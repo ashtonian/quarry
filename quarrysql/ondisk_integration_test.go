@@ -443,6 +443,7 @@ func TestOnDisk_OneSnapshot(t *testing.T) {
 			p, err := quarrysql.New(t.Context(), db)
 			require.NoError(t, err)
 			shelf := quarry.MustNew[shelved](p, "shelf", quarry.PageSize(2, 10))
+			require.NoError(t, p.Check(t.Context()))
 			other := otherHandle(t, path, "_busy_timeout=5000")
 			// The list's second read is the one after its page.
 			var reads int

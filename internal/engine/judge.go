@@ -93,31 +93,39 @@ func onePatch(p *patch.ParsedPatch) rowPatch {
 	return patchOf
 }
 
-// batchJudging is judging of req's rows, each under its own patch, which
-// its key names.
-func (r *Core) batchJudging(ctx context.Context, c UpdateConfig, req backend.UpdateBatchRequest) (func(targets RowSlice) error, error) {
+// batchJudging is judging of req's rows, each under its own patch, which the
+// key it is paired with names: pairs, once the batch's targets are read
+// (batchSink.Pair).
+func (r *Core) batchJudging(ctx context.Context, c UpdateConfig, req backend.UpdateBatchRequest, pairs *keyPairs) func(targets RowSlice) error {
 	if len(c.Judges) == 0 {
-		return nil, nil
+		return nil
 	}
-	kc := r.keyColumns()
-	patches := make(map[string]*patch.ParsedPatch, len(req.Rows))
-	for _, row := range req.Rows {
-		id, err := kc.identity(row.Key)
-		if err != nil {
-			err = fmt.Errorf("quarry: %s: update batch row key: %w", r.Table, err)
-			return nil, err
+	judging := func(targets RowSlice) error {
+		patches := make(map[string]*patch.ParsedPatch, len(req.Rows))
+		for _, row := range req.Rows {
+			id, err := pairs.id(row.Key)
+			if err != nil {
+				err = fmt.Errorf("quarry: %s: update batch row key: %w", r.Table, err)
+				return err
+			}
+			patches[id] = row.Patch
 		}
-		patches[id] = row.Patch
+		judge := r.judging(ctx, c, req.Options, func(row reflect.Value) (*patch.ParsedPatch, error) {
+			key, err := r.storedKey(row)
+			if err != nil {
+				return nil, err
+			}
+			id, err := pairs.id(key)
+			if err != nil {
+				return nil, err
+			}
+			p := patches[id]
+			return p, nil
+		})
+		err := judge(targets)
+		return err
 	}
-	judging := r.judging(ctx, c, req.Options, func(row reflect.Value) (*patch.ParsedPatch, error) {
-		id, err := r.rowKey(row)
-		if err != nil {
-			return nil, err
-		}
-		p := patches[id]
-		return p, nil
-	})
-	return judging, nil
+	return judging
 }
 
 // judgedRows are targets as they stand and as their patches leave them.

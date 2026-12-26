@@ -979,10 +979,7 @@ func (r *routes) updateMany(ctx context.Context, req Request, scope quarry.Scope
 			return Response{}, err
 		}
 	}
-	failed, err := r.failures(targets, res.Changed, res.Unchanged)
-	if err != nil {
-		return Response{}, err
-	}
+	failed := targets.failures(res.Reached)
 	updated := answerUpdate(req, res, failed, "")
 	return updated, nil
 }
@@ -1037,10 +1034,7 @@ func (r *routes) deleteMany(ctx context.Context, req Request, scope quarry.Scope
 			return Response{}, err
 		}
 	}
-	failed, err := r.failures(targets, res.Deleted)
-	if err != nil {
-		return Response{}, err
-	}
+	failed := targets.failures(res.Reached)
 	deleted := answerDelete(req, res, failed)
 	return deleted, nil
 }
@@ -1102,14 +1096,12 @@ func (r *routes) unrestorable(ctx context.Context, key quarry.Key, scope quarry.
 	return err
 }
 
-// batchKeys are the keys a batch route's id[] names: each text and its
-// key, the texts no key column holds kept apart.
+// batchKeys are the keys a batch route's id[] names: ids is each text, and
+// keys the key of each text a key column holds, of being that text.
 type batchKeys struct {
 	ids  []string
 	keys []quarry.Key
-	// texts are the canonical texts (quarry.Table.KeyTexts) of each id
-	// a key column holds, by id.
-	texts map[string]string
+	of   []string
 }
 
 // batch reads the keys a batch route's id[] names, refusing a query that
@@ -1134,7 +1126,7 @@ func (r *routes) batch(req Request) (batchKeys, error) {
 	if refused != nil {
 		return batchKeys{}, refused
 	}
-	targets := batchKeys{ids: ids, texts: make(map[string]string, len(ids))}
+	targets := batchKeys{ids: ids}
 	for _, id := range ids {
 		key, err := r.table.ParseKey(id)
 		if errors.Is(err, quarry.ErrNoSuchKey) {
@@ -1143,12 +1135,8 @@ func (r *routes) batch(req Request) (batchKeys, error) {
 		if err != nil {
 			return batchKeys{}, err
 		}
-		text, err := r.keyText(key)
-		if err != nil {
-			return batchKeys{}, err
-		}
 		targets.keys = append(targets.keys, key)
-		targets.texts[id] = text
+		targets.of = append(targets.of, id)
 	}
 	return targets, nil
 }
@@ -1157,47 +1145,24 @@ func (r *routes) batch(req Request) (batchKeys, error) {
 // text per value.
 const ParamIDs = "id[]"
 
-// keyText is key's canonical text, by which two spellings of one key are
-// told one.
-func (r *routes) keyText(key quarry.Key) (string, error) {
-	texts, err := r.table.KeyTexts(key)
-	if err != nil {
-		return "", err
-	}
-	text := strings.Join(texts, "/")
-	return text, nil
-}
-
-// failures are the ids of targets that name no row of rows, each once, as
-// E2101.
-func (r *routes) failures(targets batchKeys, rows ...engine.RowSlice) ([]client.Failure, error) {
-	matched := make(map[string]bool)
-	for _, part := range rows {
-		for i := range part.Len() {
-			row := part.Row(i)
-			key, err := r.table.Key(row)
-			if err != nil {
-				return nil, err
-			}
-			text, err := r.keyText(key)
-			if err != nil {
-				return nil, err
-			}
-			matched[text] = true
-		}
+// failures are the ids that name no row, each once, as E2101: those no key
+// column holds, and those whose key, at its place in keys, selected none
+// (engine.RowsUpdate.Reached).
+func (k batchKeys) failures(reached []bool) []client.Failure {
+	answered := make(map[string]bool, len(k.ids))
+	for i, id := range k.of {
+		answered[id] = reached[i]
 	}
 	var failed []client.Failure
-	reported := make(map[string]bool, len(targets.ids))
-	for _, id := range targets.ids {
-		text, held := targets.texts[id]
-		if held && matched[text] || reported[id] {
+	for _, id := range k.ids {
+		if answered[id] {
 			continue
 		}
-		reported[id] = true
+		answered[id] = true
 		failure := client.Failure{ID: id, Code: quarryerr.CodeNotFound.String(), Error: "the scope reaches no row with key " + id}
 		failed = append(failed, failure)
 	}
-	return failed, nil
+	return failed
 }
 
 // The targets a write route's refusal names: the collection a create

@@ -96,6 +96,7 @@ The name is an `observe.StageName`, which the table below sets out per provider.
 | `observe.StageReread` | `reread` |
 | `observe.StageInsert` | `insert` |
 | `observe.StageDelete` | `delete` |
+| `observe.StageKeys` | `keys` |
 | `observe.StageAcquire` | `acquire` |
 | `observe.StageBegin` | `begin` |
 | `observe.StageSnapshot` | `snapshot` |
@@ -131,13 +132,14 @@ CockroachDB's stages are PostgreSQL's (the column below): both providers send th
 | `current`, `conflict`, `lock`, `owner` | One statement each; no `lock` of an update but a bounded filter's count, since the write transaction holds every row (a delete's `lock` is below) | One statement each; `current` or `lock` in a batch of its own, then `conflict` and `owner` in one batch over the rows it locked, and nothing more when it locked none ([locked targets](../guides/updates.md#locked-targets)) |
 | `relations`, `touch`, `reread` | A statement each: a relation change is often a `DELETE` and an `INSERT` | As SQLite's, in one batch; when `owner` left rows, `touch` and `reread` in a second batch, once the first's row counts say whose memberships moved |
 | `insert` | A create's rows, as many a statement as its parameter budget holds (999 by default, `MaxParameters`), the statements sent in one transaction, or under a savepoint in one it runs in | One statement of every row, bound as one JSON document; where the database fills the keys and its `RETURNING` keeps no order (CockroachDB), one statement a row; in one transaction, or under a savepoint |
-| `delete` | A hard delete's `DELETE … RETURNING` of the target, after a `lock` that counts a filter target to one row past its bound and the `relations` statements that remove its rows' pairs, both reaching the rows `lock` returned alone; in one transaction, or under a savepoint | As SQLite's; the `lock` takes a target of several rows, or of rows with pairs, in key order too, in a batch of its own |
+| `delete` | A hard delete's `DELETE … RETURNING` of the target, after a `lock` that decides a filter target's rows, counted to one row past its bound, or those of a target with pairs, and the `relations` statements that remove their pairs; in one transaction, or under a savepoint | As SQLite's; the `lock` takes a target of several rows, or of rows with pairs, in key order too, in a batch of its own |
+| `keys` | The question which texts of a key column the database holds equal, for a request of several keys one of which has no row under its exact text ([how keys compare](../guides/keys.md#how-keys-compare)); it reads no row. After the `page` of a get, and within the transaction of an update, after its `current` or `owner`, or of a delete | As SQLite's |
 | `acquire` | — | The wait for a pool connection: one for each batch a request sends outside a transaction, and one for the life of a write, a one-snapshot list or a transaction `Provider.Begin` begins. Pool saturation shows here and in no other stage |
 | `begin`, `commit`, `rollback` | Taking a connection and its `BEGIN IMMEDIATE` (a write) or `BEGIN DEFERRED` (a one-snapshot list) together, and its `COMMIT` or `ROLLBACK` | A write's or a `Provider.Begin` transaction's `BEGIN`, `COMMIT` and `ROLLBACK`, each sent alone on the connection `acquire` took; a one-snapshot list's `BEGIN` and `COMMIT` ride in its first and last batches, and a `ROLLBACK` after a failure is sent alone |
 | `savepoint`, `release savepoint`, `rollback to savepoint` | A write's savepoint in a transaction it runs in (`In`) | As SQLite's |
 | `snapshot` | — | The isolation check of a one-snapshot list in a transaction |
 | `catalog` | The read of the catalog that checks the resources (`Provider.Check`, or a resource's first request): one statement of the tables and their unique indexes, in the request's transaction when that holds the pool's only connection | The read of the columns of the catalog that checks the resources, sent with `constraints` in one batch after its own `acquire` |
-| `constraints` | The read of the checked tables' foreign keys and whether the connection enforces them, sent with `catalog` | The read of the checked tables' unique indexes and foreign keys, in the batch of `catalog`; not sent under `SkipCatalogCheck` |
+| `constraints` | The read of the checked tables' foreign keys and whether the connection enforces them, sent with `catalog`; then how each uniquely indexed column compares text, a statement for each, sent together | The read of the checked tables' unique indexes and foreign keys, in the batch of `catalog`; not sent under `SkipCatalogCheck` |
 
 More on two of those rows:
 
@@ -145,6 +147,7 @@ More on two of those rows:
 - `current`, `conflict`, `lock`, `owner` on PostgreSQL: the `owner` of a patch that changes only memberships is a `SELECT … FOR UPDATE` of the owners, so the owner row is locked before its pairs change.
 - `relations`, `touch`, `reread` on SQLite, and PostgreSQL's as SQLite's:
   - A create writes one `relations` statement for each relation its rows name targets of, then one `reread` under a policy, or of computed columns once it wrote pairs.
+  - A hard delete's `relations` and `delete` reach the rows `lock` returned alone, after a `reread` of them for a resource with computed columns. They run again, after another `lock`, for rows another transaction paired in between ([deletes](../guides/deletes.md#statements-and-transaction)).
   - An update's membership changes of the rows `owner` left run owner by owner, and one `touch` statement stamps and counts the owners whose memberships alone moved ([membership writes](../guides/updates.md#membership-writes)).
 
 A stage's `Statement()` is the name its failure carries (`quarryerr.StatementError.Statement`): its name, then its relation (`include tags`), so a log line can name a stage that failed as the error the request returned does. The commit and rollback of a transaction the application began and wrapped (`quarrysql.Tx`, `quarrypgx.Tx`, `quarrycrdb.Tx`), and of a follower read (`quarrycrdb.FollowerRead`), are the application's, and no provider reports them; the requests run in it are reported.

@@ -142,6 +142,44 @@ func (r *Core) checkConflictTarget(t conflictTarget, rows []*CreateRequest) erro
 	return err
 }
 
+// checkConflictArbiters refuses a target the database resolves no conflict on
+// (E2131), as the catalog reads found the table's unique constraints: one a
+// deferrable constraint holds, whatever else holds it, and a key the database
+// holds by a constraint over fewer columns. A table whose constraints no read
+// found is left to the database. It follows the scope's own refusals: a
+// resource declared UnverifiedKey has no constraint to find either, and is
+// refused as one that only reads.
+func (r *Core) checkConflictArbiters(t conflictTarget) error {
+	held, found := r.provider.uniqueHeld(r.Table)
+	if !found {
+		return nil
+	}
+	liveOn := ""
+	if t.unique != nil && t.unique.live {
+		liveOn = r.deleted
+	}
+	arbiters := held.arbiters(t.columns, liveOn)
+	if len(arbiters) == 0 {
+		about := append(conflictTargetDetail(t), quarryerr.WithParameter(paramOnConflict))
+		err := quarryerr.NewError(quarryerr.CodeConflictTargetUnusable,
+			fmt.Sprintf("the database resolves no conflict on target %s: no unique constraint is over exactly its columns (%s)", t.name, strings.Join(t.columns, ", ")),
+			about...)
+		return err
+	}
+	at := slices.IndexFunc(arbiters, func(index backend.UniqueIndex) bool { return index.Deferrable })
+	if at < 0 {
+		return nil
+	}
+	err := quarryerr.NewError(quarryerr.CodeConflictTargetUnusable,
+		fmt.Sprintf("the database resolves no conflict on target %s: the constraint %s, which holds it, is deferrable", t.name, arbiters[at].Name),
+		quarryerr.WithDetail(quarryerr.DetailConstraint, arbiters[at].Name), quarryerr.WithParameter(paramOnConflict))
+	return err
+}
+
+// paramOnConflict is the parameter a create's route takes its target by
+// (exchange.ParamOnConflict).
+const paramOnConflict = "on_conflict"
+
 // conflictTargetDetail names t's unique constraint in an error's details;
 // the key has no name.
 func conflictTargetDetail(t conflictTarget) []quarryerr.ErrorOption {
@@ -193,7 +231,9 @@ type rowMerge struct {
 // decide a conflict on or that reaches past the tenant
 // (checkConflictTarget), Revive without a deleted column or on a target
 // among the live rows alone (LiveUnique), which no deleted row conflicts
-// on, and a member MergeMembers names that the resource lacks.
+// on, and a member MergeMembers names that the resource lacks. One the
+// database resolves no conflict on is refused once the scope is bound
+// (checkConflictArbiters).
 func (r *Core) checkConflict(option conflictOption, rows []*CreateRequest) (conflictTarget, error) {
 	target, err := r.conflictTarget(option.target)
 	if err != nil {
@@ -415,7 +455,7 @@ func (r *Core) upsert(ctx context.Context, composed composedCreate, s Scope) (Ro
 		return empty, nil
 	}
 	var result RowsCreate
-	err := r.exec.Atomic(ctx, r.Table, func(ctx context.Context, exec sqlexec.Executor) error {
+	err := r.exec.Atomic(ctx, composed.req.Resource, composed.req.KeyConstraint, func(ctx context.Context, exec sqlexec.Executor) error {
 		run := newUpsertRun(r, composed, s)
 		runErr := run.execute(ctx, exec)
 		if runErr != nil {
@@ -667,7 +707,11 @@ func (u *upsertRun) mergeBatch(ctx context.Context, exec sqlexec.Executor, batch
 	if err != nil {
 		return err
 	}
-	sink := &batchSink{r: u.r}
+	pairs, err := u.r.batchKeys(req)
+	if err != nil {
+		return err
+	}
+	sink := &batchSink{r: u.r, pairs: pairs}
 	err = exec.UpdateBatch(ctx, req, sink)
 	if err != nil {
 		return err
@@ -688,7 +732,7 @@ func (u *upsertRun) mergeBatch(ctx context.Context, exec sqlexec.Executor, batch
 func (u *upsertRun) mergeAlone(ctx context.Context, exec sqlexec.Executor, at int, key Key, byKey map[string]int) error {
 	upsert := u.composed.upsert
 	now := u.r.Cfg.Now()
-	req, err := u.r.composeUpdate(upsert.merges[at].patch, ByKeys(key), u.scope, upsert.update, now)
+	req, _, err := u.r.composeUpdate(upsert.merges[at].patch, ByKeys(key), u.scope, upsert.update, now)
 	if err != nil {
 		err = batchRowError(err, at)
 		return err

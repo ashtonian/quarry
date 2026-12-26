@@ -6,12 +6,15 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/client"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/filter/filtersql"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // ServeRoute is the answer of the route of routes that serves req's method
@@ -26,6 +29,17 @@ func ServeRoute(t *testing.T, routes []exchange.Route, path string, req exchange
 	res, err := routes[at].Serve(t.Context(), req)
 	require.NoError(t, err)
 	return res
+}
+
+// RequireProblem is the error body res carries, which must be code's,
+// answered with status.
+func RequireProblem(t *testing.T, res exchange.Response, status int, code quarryerr.Code) client.Error {
+	t.Helper()
+	problem, ok := res.Body.(client.Error)
+	require.True(t, ok, "a problem answer: %#v", res.Body)
+	assert.Equal(t, status, res.Status, "%+v", problem)
+	assert.Equal(t, string(code), string(problem.Code))
+	return problem
 }
 
 // MustListQuery is the list query over fs and ss compiling for d.

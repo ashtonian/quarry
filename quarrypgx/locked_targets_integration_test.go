@@ -216,3 +216,76 @@ func TestLockedTargets_AHardDeleteRemovesTheRowsItsLockLocked(t *testing.T) {
 	require.NoError(t, then.err, "the update of both")
 	assert.Equal(t, []uuid.UUID{lt.d}, productIDs(then.res.Changed), "e is gone")
 }
+
+// A row of the delete's that a write pairs once the delete has begun to
+// remove its pairs, from the relation's other side without locking the row,
+// is deleted with that pair too. The other write holds one of the row's
+// pairs, which the delete's removal waits for after taking its snapshot, and
+// commits a new one the removal cannot see.
+func TestLockedTargets_AHardDeleteRemovesAPairAddedSince(t *testing.T) {
+	tests := []struct {
+		name string
+		// others are the row's pairs besides the one the write holds.
+		others []string
+		// held is what the write does to the pair it holds.
+		held string
+		// removed counts the pairs the delete removes.
+		removed int64
+	}{
+		{
+			name:    "beside the row's pairs",
+			others:  []string{"other"},
+			held:    `SELECT 1 FROM product_labels WHERE product_id = $1 AND label_id = 'held' FOR UPDATE`,
+			removed: 3,
+		},
+		{
+			name:    "in place of the row's only pair",
+			held:    `DELETE FROM product_labels WHERE product_id = $1 AND label_id = 'held'`,
+			removed: 1,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := testContext(t)
+			c := newCatalog(t)
+			o := c.observed(t, 4)
+			a := c.ids["a"]
+			_, err := c.pool.Exec(ctx, `DELETE FROM product_labels WHERE product_id = $1`, a)
+			require.NoError(t, err)
+			for _, label := range append([]string{"held"}, tt.others...) {
+				_, err = c.pool.Exec(ctx, `INSERT INTO product_labels VALUES ($1, $2, $3)`, a, label, c.tenantA)
+				require.NoError(t, err)
+			}
+
+			pairing, err := c.pool.Begin(ctx)
+			require.NoError(t, err)
+			defer func() { _ = pairing.Rollback(context.WithoutCancel(ctx)) }()
+			_, err = pairing.Exec(ctx, tt.held, a)
+			require.NoError(t, err)
+			_, err = pairing.Exec(ctx, `INSERT INTO product_labels VALUES ($1, 'since', $2)`, a, c.tenantA)
+			require.NoError(t, err)
+
+			type deleted struct {
+				res quarry.DeleteResult[product]
+				err error
+			}
+			done := make(chan deleted, 1)
+			go func() {
+				res, err := o.products.Delete(ctx, quarry.ByKey(quarry.Key{a}), c.scopeA, quarry.Hard())
+				done <- deleted{res: res, err: err}
+			}()
+			o.await(t, ctx, c, "wait_event_type = 'Lock'", 1)
+			require.NoError(t, pairing.Commit(ctx))
+
+			got := await(t, ctx, done, "the delete")
+			require.NoError(t, got.err)
+			assert.Equal(t, []uuid.UUID{a}, productIDs(got.res.Deleted))
+			assert.Empty(t, got.res.Missing)
+			assert.Equal(t, tt.removed, got.res.RelationRows)
+			var left int
+			err = c.pool.QueryRow(ctx, `SELECT count(*) FROM product_labels WHERE product_id = $1`, a).Scan(&left)
+			require.NoError(t, err)
+			assert.Zero(t, left)
+		})
+	}
+}

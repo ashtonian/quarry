@@ -26,7 +26,11 @@ import (
 // the first a domain over it declares, -1 when none does. A column the
 // database fills when an insert leaves it out has a default of its own
 // (atthasdef, a generation expression's included) or of a domain it is
-// (typdefault), or is an identity (attidentity). The two differ in how they
+// (typdefault), or is an identity (attidentity). A column compares byte for
+// byte (core.CatalogColumn.Bytewise) when it is an enum, or text or varchar of
+// a deterministic collation; CockroachDB says so of no collation, and there
+// the default one is, which a CITEXT or a collated column does not have. The
+// two differ in how they
 // find the tables (postgresNames, cockroachNames).
 const (
 	PostgreSQLColumns  = `WITH RECURSIVE` + postgresNames + columnsTail
@@ -71,7 +75,7 @@ named AS MATERIALIZED (
 
 const columnsTail = `
 cols AS (
-	SELECT named.name, a.attname::text AS col, a.atttypid AS of_type, a.atttypmod AS typmod,
+	SELECT named.name, a.attname::text AS col, a.atttypid AS of_type, a.atttypmod AS typmod, a.attcollation AS collation,
 		a.atthasdef OR a.attidentity <> '' OR a.attgenerated <> '' AS filled
 	FROM named JOIN pg_catalog.pg_attribute AS a ON a.attrelid = named.rel
 	WHERE a.attnum > 0 AND NOT a.attisdropped
@@ -99,7 +103,11 @@ SELECT named.name, named.rel IS NOT NULL,
 	CASE WHEN resolved.base IN ('timestamp'::regtype::oid, 'timestamptz'::regtype::oid, 'timestamp[]'::regtype::oid, 'timestamptz[]'::regtype::oid)
 		THEN CASE WHEN cols.typmod <> -1 THEN cols.typmod ELSE resolved.typmod END
 	END,
-	COALESCE(cols.filled OR resolved.defaulted, false)
+	COALESCE(cols.filled OR resolved.defaulted, false),
+	COALESCE(resolved.enum OR resolved.base IN ('text'::regtype::oid, 'varchar'::regtype::oid) AND EXISTS (
+		SELECT 1 FROM pg_catalog.pg_collation AS o
+		WHERE o.oid = cols.collation AND COALESCE(o.collisdeterministic, o.collname = 'default')
+	), false)
 FROM named
 LEFT JOIN cols ON cols.name = named.name
 LEFT JOIN resolved ON resolved.of_type = cols.of_type`
@@ -113,24 +121,29 @@ LEFT JOIN resolved ON resolved.of_type = cols.of_type`
 // columns, the table it references, by the name the parameters give it
 // where they name it and as the search path shows it otherwise, the
 // referenced columns, paired in order, its ON DELETE action
-// (pg_constraint.confdeltype), and the columns that action names to set. A
+// (pg_constraint.confdeltype), the columns that action names to set, and
+// whether the database acts on the key at all (pg_constraint.conenforced). A
 // unique index's row ends with its predicate as the database renders it
 // (pg_get_expr), empty for an index over every row (scanConstraints keeps a
 // partial index only where it is over the rows a column holds NULL in,
 // backend.LiveColumn), its key columns that may hold NULL, a NOT NULL added
 // NOT VALID being no promise of the rows stored before it,
-// and whether the index is valid. An index over an expression holds no
-// constraint a resource declares, and is left out.
+// whether the index is valid, whether it is checked at once
+// (pg_index.indimmediate), and the key columns it compares otherwise than
+// the column does (backend.UniqueIndex.Finer). An index over an expression
+// holds no constraint a resource declares, and is left out.
 //
 // The two differ in how they find a table or an index and name it
 // (postgresNames, cockroachNames, postgresIndexes, cockroachIndexes), in the
-// columns the database adds to an index, and in whether a foreign key names
-// the columns it sets (postgresSetColumns, cockroachSetColumns). Each step
+// columns the database adds to an index, in whether an index compares a
+// column by a collation or an operator class of its own (postgresFiner,
+// cockroachFiner), and in whether a foreign key names the columns it sets
+// (postgresSetColumns, cockroachSetColumns). Each step
 // is materialized, so it reads the named tables alone whatever else the
 // database holds.
 const (
-	PostgreSQLConstraints  = `WITH` + postgresNames + uniqueIndexes + postgresIndexes + postgresSetColumns + constraintsTail
-	CockroachDBConstraints = `WITH` + cockroachNames + uniqueIndexes + cockroachIndexes + cockroachSetColumns + constraintsTail
+	PostgreSQLConstraints  = `WITH` + postgresNames + uniqueIndexes + postgresIndexes + postgresFiner + postgresSetColumns + constraintsTail
+	CockroachDBConstraints = `WITH` + cockroachNames + uniqueIndexes + cockroachIndexes + cockroachFiner + cockroachSetColumns + constraintsTail
 )
 
 // postgresIndexes are the names of the indexes the read is of. It shows no
@@ -170,6 +183,33 @@ implicit (index, col) AS MATERIALIZED (
 	WHERE s.implicit = 'YES' AND s.storing = 'NO'
 ),`
 
+// postgresFiner are the index columns whose index may hold apart two values
+// the column holds equal: one of another collation than the column's, whose
+// own is nondeterministic, and one of an operator class of another type, where
+// the column's has a default class of its own (citext under text_ops).
+const postgresFiner = `
+finer (index, col) AS MATERIALIZED (
+	SELECT i.indexrelid, a.attname::text
+	FROM pg_catalog.pg_index AS i
+	CROSS JOIN LATERAL unnest(i.indkey::int2[], i.indcollation::oid[], i.indclass::oid[]) AS k (attnum, coll, class)
+	JOIN pg_catalog.pg_attribute AS a ON a.attrelid = i.indrelid AND a.attnum = k.attnum
+	JOIN pg_catalog.pg_opclass AS o ON o.oid = k.class
+	LEFT JOIN pg_catalog.pg_collation AS c ON c.oid = a.attcollation
+	WHERE i.indexrelid IN (SELECT indexes.indexrelid FROM indexes)
+		AND (k.coll <> a.attcollation AND NOT c.collisdeterministic
+			OR o.opcintype <> pg_basetype(a.atttypid) AND EXISTS (
+				SELECT 1 FROM pg_catalog.pg_opclass AS own
+				WHERE own.opcintype = pg_basetype(a.atttypid) AND own.opcmethod = o.opcmethod AND own.opcdefault
+			))
+),`
+
+// cockroachFiner are none: a CockroachDB index compares each column as the
+// column does.
+const cockroachFiner = `
+finer (index, col) AS (
+	SELECT CAST(0 AS oid), '' WHERE false
+),`
+
 // postgresSetColumns are the columns an ON DELETE SET NULL or SET DEFAULT
 // names to set (pg_constraint.confdelsetcols), none for an action that sets
 // every column of the key.
@@ -191,7 +231,7 @@ set_columns (con, ord, col) AS (
 
 const uniqueIndexes = `
 indexes AS MATERIALIZED (
-	SELECT i.indexrelid, i.indrelid, i.indisprimary, i.indisvalid, i.indkey::int2[] AS indkey, i.indnkeyatts,
+	SELECT i.indexrelid, i.indrelid, i.indisprimary, i.indisvalid, i.indimmediate, i.indkey::int2[] AS indkey, i.indnkeyatts,
 		COALESCE(pg_catalog.pg_get_expr(i.indpred, i.indrelid), '') AS predicate
 	FROM pg_catalog.pg_index AS i
 	WHERE i.indrelid IN (SELECT named.rel FROM named) AND i.indisunique AND i.indexprs IS NULL
@@ -214,7 +254,8 @@ SELECT named.name, 'u', relations.name, i.indisprimary,
 	ARRAY(SELECT keys.col FROM keys WHERE keys.index = i.indexrelid ORDER BY keys.ord),
 	'', ARRAY[]::text[], '', i.predicate,
 	ARRAY(SELECT keys.col FROM keys WHERE keys.index = i.indexrelid AND keys.nullable ORDER BY keys.ord),
-	i.indisvalid, ARRAY[]::text[]
+	i.indisvalid, i.indimmediate, true, ARRAY[]::text[],
+	ARRAY(SELECT keys.col FROM keys JOIN finer ON finer.index = keys.index AND finer.col = keys.col WHERE keys.index = i.indexrelid ORDER BY keys.ord)
 FROM named
 JOIN indexes AS i ON i.indrelid = named.rel
 JOIN relations ON relations.oid = i.indexrelid
@@ -237,8 +278,9 @@ SELECT named.name, 'f', con.conname::text, false,
 		JOIN pg_catalog.pg_attribute AS a ON a.attrelid = con.confrelid AND a.attnum = k.attnum
 		ORDER BY k.ord
 	),
-	con.confdeltype::text, '', ARRAY[]::text[], true,
-	ARRAY(SELECT set_columns.col FROM set_columns WHERE set_columns.con = con.oid ORDER BY set_columns.ord)
+	con.confdeltype::text, '', ARRAY[]::text[], true, true, con.conenforced,
+	ARRAY(SELECT set_columns.col FROM set_columns WHERE set_columns.con = con.oid ORDER BY set_columns.ord),
+	ARRAY[]::text[]
 FROM named
 JOIN pg_catalog.pg_constraint AS con ON con.conrelid = named.rel AND con.contype = 'f'
 ORDER BY 1, 2, 3`
@@ -308,21 +350,22 @@ func scanConstraints(rows filtersql.Rows, constraints map[string]backend.TableCo
 	for rows.Next() {
 		var (
 			table, kind, name, referenced, action, predicate string
-			primary, valid                                   bool
+			primary, valid, immediate, enforced              bool
 			columns, referencedColumns, nullable, setColumns []string
+			finer                                            []string
 		)
-		err := rows.Scan(&table, &kind, &name, &primary, &columns, &referenced, &referencedColumns, &action, &predicate, &nullable, &valid, &setColumns)
+		err := rows.Scan(&table, &kind, &name, &primary, &columns, &referenced, &referencedColumns, &action, &predicate, &nullable, &valid, &immediate, &enforced, &setColumns, &finer)
 		if err != nil {
 			return err
 		}
 		c := constraints[table]
 		if kind == "f" {
-			fk := backend.ForeignKey{Name: name, Columns: columns, Referenced: referenced, ReferencedColumns: referencedColumns, OnDelete: deleteAction(action), SetColumns: setColumns}
+			fk := backend.ForeignKey{Name: name, Columns: columns, Referenced: referenced, ReferencedColumns: referencedColumns, OnDelete: deleteAction(action), SetColumns: setColumns, Unenforced: !enforced}
 			c.Foreign = append(c.Foreign, fk)
 			constraints[table] = c
 			continue
 		}
-		index := backend.UniqueIndex{Name: name, Primary: primary, Columns: columns, Nullable: nullable, Invalid: !valid}
+		index := backend.UniqueIndex{Name: name, Primary: primary, Columns: columns, Nullable: nullable, Finer: finer, Invalid: !valid, Deferrable: !immediate}
 		if predicate != "" {
 			liveOn, live := backend.LiveColumn(predicate)
 			if !live {
@@ -382,7 +425,7 @@ func scanCatalog(rows filtersql.Rows, catalog core.Catalog) error {
 			c             core.CatalogColumn
 			precision     *int32
 		)
-		err := rows.Scan(&table, &present, &column, &c.Type, &c.Domain, &c.Base, &c.Enum, &c.Labels, &precision, &c.HasDefault)
+		err := rows.Scan(&table, &present, &column, &c.Type, &c.Domain, &c.Base, &c.Enum, &c.Labels, &precision, &c.HasDefault, &c.Bytewise)
 		if err != nil {
 			return err
 		}

@@ -54,6 +54,9 @@ var ErrUpdateBatchTargets = errors.New("update batch targets did not match")
 // ErrCommitUnknown is a COMMIT whose outcome the provider cannot know.
 var ErrCommitUnknown = backend.ErrCommitUnknown
 
+// ErrTransactionRolledBack is a transaction the database rolled back whole.
+var ErrTransactionRolledBack = backend.ErrTransactionRolledBack
+
 // ErrSerialization is a transaction the database aborted to serialize it.
 var ErrSerialization = backend.ErrSerialization
 

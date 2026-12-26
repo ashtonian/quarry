@@ -80,8 +80,8 @@ func TestObserver_EachStatementRunsUnderItsStagesContext(t *testing.T) {
 	_, err = items.Update(ctx, p, quarry.ByID("a"), quarry.Scope{})
 	require.NoError(t, err)
 	update := obs.started()
-	assert.Equal(t, []observe.StageName{observe.StageCatalog, observe.StageConstraints, observe.StageBegin, observe.StageOwner, observe.StageRelations, observe.StageRelations, observe.StageCommit}, update, "the first request checks its resource first")
-	assert.Equal(t, []int{0, 1, 2, 3, 4, 5, 6}, taken(), "each stage's statements, in the order the stages ran")
+	assert.Equal(t, []observe.StageName{observe.StageCatalog, observe.StageConstraints, observe.StageConstraints, observe.StageBegin, observe.StageOwner, observe.StageRelations, observe.StageRelations, observe.StageCommit}, update, "the first request checks its resource first: its foreign keys, then how its key compares")
+	assert.Equal(t, []int{0, 1, 2, 3, 4, 5, 6, 7}, taken(), "each stage's statements, in the order the stages ran")
 
 	req, err := items.Table().ParseList(url.Values{filter.ParamIncludeTotal: {"exact"}})
 	require.NoError(t, err)

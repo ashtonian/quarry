@@ -12,14 +12,14 @@ type DeletePlan struct {
 	// Soft is the update a soft delete runs: the deleted column and
 	// quarry.UpdatedAt stamped, the version counted. Nil for a hard delete.
 	Soft *UpdatePlan
-	// Lock, set for a hard delete of a filter target, or of several rows
-	// or of rows with pairs on a dialect with row locks, locks the target's
-	// rows, in key order on such a dialect, and returns their key columns
-	// in key order, at most MaxRows+1 rows of a filter target's: a caller
-	// that runs the plan refuses the delete when it reads more, before
-	// anything is deleted. Pairs and Owner are rendered for the keys it
-	// returned and reach no other row, as an update's statements reach
-	// the rows its first statement locked (UpdatePlan).
+	// Lock, set for a hard delete of a filter target or of rows with pairs,
+	// or of several rows on a dialect with row locks, reads the target's
+	// rows, locked in key order on such a dialect, and returns their key
+	// columns, at most MaxRows+1 rows of a filter target's: a caller that
+	// runs the plan refuses the delete when it reads more, before anything
+	// is deleted. It decides the delete's rows: Pairs and Owner are rendered
+	// for the keys it returned, reach no other row and test the delete's
+	// condition no more, which the removal of the pairs may have changed.
 	Lock *Statement
 	// MaxRows is the most rows a quarry.ByFilter target may hold
 	// (quarry.Limits), zero for a target of keys.
@@ -62,12 +62,27 @@ func (p *DeletePlan) enginePlan() *engine.DeletePlan {
 
 // Describe describes the delete's stages in the order
 // quarry.Resource.Delete runs them: a soft delete's, its update's under
-// observe.OperationDelete; a hard delete's, the lock, each relation's
-// pairs, then the delete, the last two described without parameters when
-// the plan has a lock, since they are compiled once its rows are known.
+// observe.OperationDelete; a hard delete's, the lock, the reread, each
+// relation's pairs, then the delete, those after the lock described without
+// parameters, since they are compiled once its rows are known.
 func (p *DeletePlan) Describe() Description {
 	description := Description(p.enginePlan().Describe())
 	return description
+}
+
+// Reread reads the rows of locked as the resource's Columns, before Pairs
+// run, for a hard delete that removes pairs on a resource with computed
+// columns (quarry.ReadExpr): its rows are the deleted rows as they stood,
+// which a column computed over the pairs no longer reads once Pairs ran. Nil
+// for any other delete, whose Owner returns the rows as they stood. locked
+// are as Pairs takes them.
+func (p *DeletePlan) Reread(locked []quarry.Key) (*Statement, error) {
+	reread, err := p.enginePlan().Reread(locked)
+	if err != nil {
+		return nil, err
+	}
+	converted := (*Statement)(reread)
+	return converted, nil
 }
 
 // Pairs remove the pairs of the rows Owner deletes, a statement per
@@ -86,9 +101,13 @@ func (p *DeletePlan) Pairs(locked []quarry.Key) ([]Statement, error) {
 }
 
 // Owner deletes the target's rows, RETURNING the resource's Columns as
-// they stood; a hard delete that removes pairs deletes only the rows that
-// hold none once Pairs ran. locked are as Pairs takes them: nil when Lock
-// returned no row. Nil for a soft delete, whose statements are Soft's.
+// they stood, but for the computed columns Reread reads; a hard delete that
+// removes pairs deletes only the rows that hold none once Pairs ran. It leaves a row another transaction paired since
+// without locking it, whose earlier pairs are gone: a caller that finds a
+// row of locked still there runs Pairs and Owner again for it, as
+// quarry.Resource.Delete does, or rolls the transaction back. locked are as
+// Pairs takes them: nil when Lock returned no row. Nil for a soft delete,
+// whose statements are Soft's.
 func (p *DeletePlan) Owner(locked []quarry.Key) (*Statement, error) {
 	owner, err := p.enginePlan().Owner(locked)
 	if err != nil {
@@ -104,7 +123,10 @@ func (p *DeletePlan) Owner(locked []quarry.Key) (*Statement, error) {
 // (DeletePlan.Soft); otherwise the statements that remove the target's
 // rows and their pairs, under the floor a list in s reads (the tenant,
 // live rows unless s.IncludeDeleted, s.Policy). Its refusals are
-// quarry.Resource.Delete's.
+// quarry.Resource.Delete's, and quarry.RequireAll is refused with
+// quarry.ErrUnsupported: a key that selects no row is known only once the
+// statements have run, so the caller compares the rows they return with the
+// keys it named and rolls the transaction back.
 func Delete(table *quarry.Table, target quarry.Target, s quarry.Scope, opts ...quarry.DeleteOption) (*DeletePlan, error) {
 	inner, err := engine.Of(table).BuildDelete(target, engine.Scope(s), opts...)
 	if err != nil {

@@ -69,6 +69,7 @@ All known codes describe permanent failures and are listed below; retry and cata
 | E2128 | 503 | A transaction the database aborted to keep transactions serializable or to break a deadlock (`quarry.ErrSerialization`). Nothing was kept, and `Retry-After` says when to send the request again |
 | E2129 | 500 | A `COMMIT` whose outcome is unknown (`quarry.ErrCommitUnknown`): what the request wrote may have been applied, so read before sending a write again |
 | E2130 | 500 | Any other failure of the server that no request is to blame for |
+| E2131 | 422 | A create's `on_conflict` target the database resolves no conflict on: a `DEFERRABLE` constraint holds it, which `details.constraint` names, or the key is held unique by a constraint over fewer columns. `details.parameter` is `on_conflict` ([refused conflict targets](../guides/creates.md#refused-conflict-targets)) |
 
 <!-- END rendered error-codes -->
 

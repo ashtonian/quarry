@@ -13,7 +13,9 @@ err = tx.Commit(ctx)
 
 `In` returns a view of the resource for the transaction's life: it parses and builds as the resource does, and declares no relation.
 
-A write in it runs under a savepoint, so a failed write leaves the transaction as it was and usable, with one exception.
+A write in it runs under a savepoint, so a failed write leaves the transaction as it was and usable, with an exception on each of two databases.
+
+On SQLite, a statement can end the whole transaction as it fails: a trigger's `RAISE(ROLLBACK)`, a write its context cancels, or `SQLITE_FULL`. SQLite would then keep each later statement on its own. So the write, every later request in the transaction and its `Commit` fail with `quarry.ErrTransactionRolledBack`, the statement's failure its cause, and nothing the transaction wrote is kept. `Provider.Transact` returns it whether its function returns the write's error or nil. Give a write a deadline of its own only where losing the whole transaction to it is acceptable.
 
 On CockroachDB, `quarry.ErrSerialization` in a transaction that has read or written before the write means the database aborted the whole transaction, and refuses the rollback to the savepoint, which the error joins. So roll the transaction back and run it again from its start. A write that is the transaction's first statement leaves it usable there too ([`quarrycrdb` transactions](../reference/cockroachdb.md#transactions-and-retries)).
 
@@ -30,6 +32,8 @@ On every provider the transaction, once begun, is not bound to the context's can
 
 `Provider.Begin`'s `Commit` and `Rollback` settle as a write's own transaction does, past the cancellation of the context each is given. So a deadline that ends as the handler settles neither discards what it decided to keep nor leaves the outcome unknown. The settle is bounded by the settle timeout on `quarrypgx` and `quarrycrdb`, and is without a deadline on `quarrysql`, whose busy timeout bounds the wait for a lock.
 
+A constraint the database checks at the `COMMIT` (a deferred one, on PostgreSQL and SQLite) can refuse it. `Commit` then fails with the `*quarryerr.ConstraintError` a statement would, naming what the database reports rather than a resource, and nothing the transaction wrote is kept.
+
 The application's own transaction, wrapped, commits and rolls back under the context its call is given, through quarry's `Tx` as through the driver's.
 
-Generated query code joins the same way. sqlc's `New(tx)` takes the `pgx.Tx` or `*sql.Tx` the application wrapped with `quarrypgx.Tx` or `quarrysql.Tx`, so its statements and the resource's run on one connection and commit together. Commit through quarry's `Tx`: on PostgreSQL its `Commit` reports a COMMIT that went unanswered as `quarry.ErrCommitUnknown`, where pgx's own returns the driver's error alone. The [sqlc guide](sqlc.md#one-pool-one-transaction) covers the composition, and the [sqlc example](../../examples/sqlc/README.md) runs it on PostgreSQL and SQLite.
+Generated query code joins the same way. sqlc's `New(tx)` takes the `pgx.Tx` or `*sql.Tx` the application wrapped with `quarrypgx.Tx` or `quarrysql.Tx`, so its statements and the resource's run on one connection and commit together. Commit through quarry's `Tx`: on PostgreSQL and CockroachDB its `Commit` reports a COMMIT that went unanswered as `quarry.ErrCommitUnknown`, where pgx's own returns the driver's error alone. The [sqlc guide](sqlc.md#one-pool-one-transaction) covers the composition, and the [sqlc example](../../examples/sqlc/README.md) runs it on PostgreSQL and SQLite.

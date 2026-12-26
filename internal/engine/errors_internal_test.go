@@ -424,6 +424,7 @@ func fieldRules(t *testing.T, items *quarry.Resource[fieldRuleItem]) map[quarrye
 		quarryerr.CodePreferenceRefused:      {noField: "the request's preferences, which details.tokens names"},
 		quarryerr.CodeConflictTargetUnscoped: {noField: "the conflict target, which details.constraint names, or the key"},
 		quarryerr.CodeConflictTargetFilled:   {noField: "the conflict target, which details.constraint names, or the key"},
+		quarryerr.CodeConflictTargetUnusable: {noField: "the conflict target's constraint, which details.constraint names"},
 	}
 	return rules
 }

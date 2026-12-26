@@ -211,11 +211,12 @@ func (s checkSubject) unfilledRefusal(resource string, f backend.FilledColumn, r
 // onDeleteRefusal is the *quarryerr.DeclarationError of rel's OnDelete, the rule
 // of resource's has-many field on table owner, declared or the default,
 // that the foreign keys read found of rel's JoinTable do not carry out; nil
-// when they do, or when read judged no constraint of the table. A foreign
-// key references the owner when it references owner's rel.OwnerColumns from
-// rel.SourceColumns, paired in any order, and, when both tables are
-// tenant-scoped, may pair the related table's tenant column with the
-// owner's (ownerTenant) beside them. Restrict, Cascade and SetNull need
+// when they do, or when read judged no constraint of the table. A key the
+// database does not enforce (backend.ForeignKey.Unenforced) carries out none.
+// A foreign key references the owner when it references owner's
+// rel.OwnerColumns from rel.SourceColumns, paired in any order, and, when both
+// tables are tenant-scoped, may pair the related table's tenant column with
+// the owner's (ownerTenant) beside them. Restrict, Cascade and SetNull need
 // one, on a connection that enforces it, whose ON DELETE is the rule's: NO
 // ACTION or RESTRICT, CASCADE, SET NULL of no other columns than the rule
 // may clear (core.RelationSchema.SetNull). Orphan needs none the connection
@@ -226,16 +227,23 @@ func onDeleteRefusal(resource, owner, ownerTenant, field string, rel *core.Relat
 	if !judged {
 		return nil
 	}
+	fold := foldingOf(read)
 	ownerColumns := rel.OwnerColumns()
-	tenantColumns, tenantReferenced := withTenantPair(rel.SourceColumns, ownerColumns, rel.TenantColumn, ownerTenant)
-	var references, covering []backend.ForeignKey
+	tenantColumns, tenantReferenced := fold.withTenantPair(rel.SourceColumns, ownerColumns, rel.TenantColumn, ownerTenant)
+	var references, covering, idle []backend.ForeignKey
 	for _, fk := range constraints.Foreign {
-		if fk.Referenced != owner || !coversPairs(fk.Columns, fk.ReferencedColumns, rel.SourceColumns, ownerColumns) {
+		if fk.Referenced != owner || !fold.coversPairs(fk.Columns, fk.ReferencedColumns, rel.SourceColumns, ownerColumns) {
+			continue
+		}
+		declared := fold.samePairs(fk.Columns, fk.ReferencedColumns, rel.SourceColumns, ownerColumns)
+		tenanted := fold.samePairs(fk.Columns, fk.ReferencedColumns, tenantColumns, tenantReferenced)
+		if fk.Unenforced {
+			if declared || tenanted {
+				idle = append(idle, fk)
+			}
 			continue
 		}
 		covering = append(covering, fk)
-		declared := samePairs(fk.Columns, fk.ReferencedColumns, rel.SourceColumns, ownerColumns)
-		tenanted := samePairs(fk.Columns, fk.ReferencedColumns, tenantColumns, tenantReferenced)
 		if declared || tenanted {
 			references = append(references, fk)
 		}
@@ -252,6 +260,9 @@ func onDeleteRefusal(resource, owner, ownerTenant, field string, rel *core.Relat
 	case orphans:
 		refusal.Database = "its foreign key " + describeForeignKeys(covering)
 		return refusal
+	case len(references) == 0 && len(idle) > 0:
+		refusal.Database = describeIdleKeys(idle)
+		return refusal
 	case len(references) == 0:
 		refusal.Database = fmt.Sprintf("no foreign key of its references %s (%s) from (%s); OnDelete(Orphan) declares a relation the schema enforces none of",
 			owner, strings.Join(ownerColumns, ", "), strings.Join(rel.SourceColumns, ", "))
@@ -261,14 +272,14 @@ func onDeleteRefusal(resource, owner, ownerTenant, field string, rel *core.Relat
 		return refusal
 	}
 	for _, fk := range references {
-		kept := keptColumns(rel, fk)
+		kept := fold.keptColumns(rel, fk)
 		if carriesOut(rel.OnDelete, fk.OnDelete) && len(kept) == 0 {
 			return nil
 		}
 	}
 	refusal.Database = "its foreign key " + describeForeignKeys(references)
 	for _, fk := range references {
-		kept := keptColumns(rel, fk)
+		kept := fold.keptColumns(rel, fk)
 		if len(kept) > 0 {
 			refusal.Database += fmt.Sprintf("; SetNull clears (%s) alone, and the key clears (%s) too", strings.Join(rel.SetNull, ", "), strings.Join(kept, ", "))
 			break
@@ -294,18 +305,26 @@ func referenceRefusal(resource, owner, ownerTenant string, ref backend.Reference
 	if !judged {
 		return nil
 	}
-	columns, referenced := withTenantPair(ref.Columns, ref.Referenced, ownerTenant, ref.Tenant)
-	var references, covering, toTable []backend.ForeignKey
+	fold := foldingOf(read)
+	columns, referenced := fold.withTenantPair(ref.Columns, ref.Referenced, ownerTenant, ref.Tenant)
+	var references, covering, toTable, idle []backend.ForeignKey
 	for _, fk := range constraints.Foreign {
 		if fk.Referenced != ref.Table {
 			continue
 		}
 		toTable = append(toTable, fk)
-		if !coversPairs(fk.Columns, fk.ReferencedColumns, ref.Columns, ref.Referenced) {
+		if !fold.coversPairs(fk.Columns, fk.ReferencedColumns, ref.Columns, ref.Referenced) {
+			continue
+		}
+		same := fold.samePairs(fk.Columns, fk.ReferencedColumns, columns, referenced)
+		if fk.Unenforced {
+			if same {
+				idle = append(idle, fk)
+			}
 			continue
 		}
 		covering = append(covering, fk)
-		if samePairs(fk.Columns, fk.ReferencedColumns, columns, referenced) {
+		if same {
 			references = append(references, fk)
 		}
 	}
@@ -319,6 +338,9 @@ func referenceRefusal(resource, owner, ownerTenant string, ref backend.Reference
 		return nil
 	case !ref.Enforced:
 		refusal.Database = "its foreign key " + describeForeignKeys(covering) + "; Unenforced declares a relation the schema enforces no foreign key of"
+		return refusal
+	case len(references) == 0 && len(idle) > 0:
+		refusal.Database = describeIdleKeys(idle)
 		return refusal
 	case len(references) == 0:
 		refusal.Database = fmt.Sprintf("no foreign key of it references %s (%s) from (%s)", ref.Table, strings.Join(referenced, ", "), strings.Join(columns, ", "))
@@ -341,15 +363,48 @@ func referenceRefusal(resource, owner, ownerTenant string, ref backend.Reference
 	return refusal
 }
 
+// folding is how a database compares the names of a foreign key's columns
+// (backend.CatalogRead.FoldName): two it folds to one text are one column.
+type folding func(string) string
+
+// asWritten is the folding under which two names are one column only where
+// they are written alike: two declarations', and those of a database that
+// folds none.
+func asWritten(name string) string { return name }
+
+// foldingOf is the folding of the database read is of.
+func foldingOf(read backend.CatalogRead) folding {
+	if read.FoldName == nil {
+		return asWritten
+	}
+	return read.FoldName
+}
+
+// same reports whether a and b name one column.
+func (f folding) same(a, b string) bool {
+	same := f(a) == f(b)
+	return same
+}
+
+// pairs are columns paired with referenced, each name folded.
+func (f folding) pairs(columns, referenced []string) map[[2]string]bool {
+	pairs := make(map[[2]string]bool, len(columns))
+	for i, c := range columns {
+		pair := [2]string{f(c), f(referenced[i])}
+		pairs[pair] = true
+	}
+	return pairs
+}
+
 // withTenantPair is columns paired with referenced, and tenant with
 // referencedTenant when both are set and not paired already: a foreign
 // key that holds a reference within one tenant.
-func withTenantPair(columns, referenced []string, tenant, referencedTenant string) ([]string, []string) {
+func (f folding) withTenantPair(columns, referenced []string, tenant, referencedTenant string) ([]string, []string) {
 	if tenant == "" || referencedTenant == "" {
 		return columns, referenced
 	}
 	for i, c := range columns {
-		if c == tenant && referenced[i] == referencedTenant {
+		if f.same(c, tenant) && f.same(referenced[i], referencedTenant) {
 			return columns, referenced
 		}
 	}
@@ -360,16 +415,13 @@ func withTenantPair(columns, referenced []string, tenant, referencedTenant strin
 
 // coversPairs reports whether columns paired with referenced, a foreign
 // key's, hold every pair of from and to, in any order, and perhaps others.
-func coversPairs(columns, referenced, from, to []string) bool {
+func (f folding) coversPairs(columns, referenced, from, to []string) bool {
 	if len(columns) != len(referenced) {
 		return false
 	}
-	pairs := make(map[[2]string]bool, len(columns))
-	for i, c := range columns {
-		pairs[[2]string{c, referenced[i]}] = true
-	}
-	for i, c := range from {
-		if !pairs[[2]string{c, to[i]}] {
+	pairs := f.pairs(columns, referenced)
+	for pair := range f.pairs(from, to) {
+		if !pairs[pair] {
 			return false
 		}
 	}
@@ -387,10 +439,17 @@ func describeForeignKeys(fks []backend.ForeignKey) string {
 	return joined
 }
 
+// describeIdleKeys are fks, the foreign keys of a relation the database does
+// not enforce (backend.ForeignKey.Unenforced), as a refusal names them.
+func describeIdleKeys(fks []backend.ForeignKey) string {
+	described := "its foreign key " + describeForeignKeys(fks) + "; the database acts on no foreign key that is NOT ENFORCED"
+	return described
+}
+
 // keptColumns are the columns fk sets to NULL on a delete that rel's SetNull
 // rule keeps: the rows' tenant column, or one that holds no NULL. Nil for a
 // foreign key or a rule of another kind.
-func keptColumns(rel *core.RelationSchema, fk backend.ForeignKey) []string {
+func (f folding) keptColumns(rel *core.RelationSchema, fk backend.ForeignKey) []string {
 	if rel.OnDelete != core.DeleteSetNull || fk.OnDelete != "SET NULL" {
 		return nil
 	}
@@ -400,7 +459,11 @@ func keptColumns(rel *core.RelationSchema, fk backend.ForeignKey) []string {
 	}
 	var kept []string
 	for _, c := range cleared {
-		if !slices.Contains(rel.SetNull, c) {
+		clears := slices.ContainsFunc(rel.SetNull, func(column string) bool {
+			same := f.same(column, c)
+			return same
+		})
+		if !clears {
 			kept = append(kept, c)
 		}
 	}
@@ -443,16 +506,13 @@ func carriesOut(rule core.DeleteRule, action string) bool {
 
 // samePairs reports whether columns paired with referenced, a foreign
 // key's, are the pairs of from and to, in any order.
-func samePairs(columns, referenced, from, to []string) bool {
+func (f folding) samePairs(columns, referenced, from, to []string) bool {
 	if len(columns) != len(from) || len(referenced) != len(to) || len(columns) != len(referenced) {
 		return false
 	}
-	pairs := make(map[[2]string]bool, len(columns))
-	for i, c := range columns {
-		pairs[[2]string{c, referenced[i]}] = true
-	}
-	for i, c := range from {
-		if !pairs[[2]string{c, to[i]}] {
+	pairs := f.pairs(columns, referenced)
+	for pair := range f.pairs(from, to) {
+		if !pairs[pair] {
 			return false
 		}
 	}
@@ -461,12 +521,15 @@ func samePairs(columns, referenced, from, to []string) bool {
 }
 
 // describeForeignKey is a foreign key as a quarryerr.DeclarationError names it:
-// its name, when it has one, its columns, what it references and its ON
-// DELETE action, with the columns the action names.
+// its name, when it has one, its columns, what it references, its ON DELETE
+// action, with the columns the action names, and that it is not enforced.
 func describeForeignKey(fk backend.ForeignKey) string {
 	described := "(" + strings.Join(fk.Columns, ", ") + ") REFERENCES " + fk.Referenced + " (" + strings.Join(fk.ReferencedColumns, ", ") + ") ON DELETE " + fk.OnDelete
 	if len(fk.SetColumns) > 0 {
 		described += " (" + strings.Join(fk.SetColumns, ", ") + ")"
+	}
+	if fk.Unenforced {
+		described += " NOT ENFORCED"
 	}
 	if fk.Name != "" {
 		described = fk.Name + " " + described
@@ -476,16 +539,27 @@ func describeForeignKey(fk backend.ForeignKey) string {
 
 // keyRefusal is the *quarryerr.DeclarationError of the key resource declares of
 // its table when no index of indexes, the table's unique indexes, proves it
-// unique (backend.UniqueIndex.ProvesKey); nil when one does, or when the
-// resource declares UnverifiedKey.
+// unique (backend.UniqueIndex.ProvesKey), or each that does compares a column
+// as quarry pairs no key with its row in (backend.UniqueIndex.Unpaired); nil
+// when one does neither, or when the resource declares UnverifiedKey.
 func (s checkSubject) keyRefusal(resource string, indexes []backend.UniqueIndex, fold func(string) string) error {
 	if len(s.key) == 0 {
 		return nil
 	}
+	var unpaired []string
 	for _, index := range indexes {
-		if index.ProvesKey(s.key, fold) {
+		if !index.ProvesKey(s.key, fold) {
+			continue
+		}
+		if len(index.Unpaired) == 0 {
 			return nil
 		}
+		unpaired = index.Unpaired
+	}
+	if len(unpaired) > 0 {
+		database := "its key column is declared " + strings.Join(unpaired, ", ") + ", under which quarry does not pair a key with its row: declare the column BINARY (the default) or NOCASE"
+		err := &quarryerr.DeclarationError{Resource: resource, Table: s.table, Declared: s.keyOption, Database: database}
+		return err
 	}
 	database := "no primary key or unique constraint of its holds (" + strings.Join(s.key, ", ") + ") unique"
 	held := make([]string, len(indexes))
@@ -506,6 +580,9 @@ func describeKeyProof(index backend.UniqueIndex) string {
 	described := describeIndex(index)
 	if len(index.Nullable) > 0 && !index.Primary {
 		described += " (" + strings.Join(index.Nullable, ", ") + " may be NULL)"
+	}
+	if len(index.Finer) > 0 {
+		described += " (which compares " + strings.Join(index.Finer, ", ") + " by a collation of its own, and may hold two rows the column holds equal)"
 	}
 	if index.Invalid {
 		described += " (not a valid index)"

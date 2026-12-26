@@ -99,7 +99,7 @@ func (m *Model) pairInverses() error {
 					continue
 				}
 				hasMany := belongs.target.decl.FilterSchema.Fields[has.name].Relation
-				inverse := samePairs(hasMany.SourceColumns, hasMany.OwnerColumns(), belongsTo.OwnerKey, belongsTo.SourceColumns)
+				inverse := folding(asWritten).samePairs(hasMany.SourceColumns, hasMany.OwnerColumns(), belongsTo.OwnerKey, belongsTo.SourceColumns)
 				if !inverse {
 					continue
 				}

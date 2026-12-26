@@ -133,10 +133,12 @@ func (w *writtenRows) Admitted() error {
 }
 
 func (w *writtenRows) Deleted(rows backend.Rows) error {
-	w.rows = nil
 	err := w.scan(rows)
 	return err
 }
+
+// Pair asks nothing: the executor cases compare rows by their stored text.
+func (w *writtenRows) Pair(backend.SameTexts) error { return nil }
 
 func (w *writtenRows) Judge() error { return nil }
 

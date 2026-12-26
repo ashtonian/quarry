@@ -202,6 +202,12 @@ func (r *Core) composeCreate(ctx context.Context, rows []*CreateRequest, s Scope
 	if err != nil {
 		return composedCreate{}, err
 	}
+	if cfg.conflict != nil {
+		err = r.checkConflictArbiters(target)
+		if err != nil {
+			return composedCreate{}, err
+		}
+	}
 	stamps, err := r.createStamps(cfg.stamps, now)
 	if err != nil {
 		return composedCreate{}, err
@@ -597,7 +603,7 @@ func (r *Core) createIdentities(rows []map[string]any, generated []bool) ([]stri
 			err = fmt.Errorf("quarry: %s: create row %d key: %w", r.Table, i, err)
 			return nil, err
 		}
-		id, err := kc.identity(normalized)
+		id, err := kc.normalizedIdentity(normalized)
 		if err != nil {
 			err = fmt.Errorf("quarry: %s: create row %d key: %w", r.Table, i, err)
 			return nil, err

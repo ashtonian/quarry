@@ -103,7 +103,8 @@ func (r *Resource[T]) Update(ctx context.Context, p patch.Input, target Target, 
 // (WithLimits, over the resource's WriteLimits), as quarryplan.UpdateBatch
 // does, and applies them in one transaction, held as Update holds its own.
 // On a SQL provider every chunk's Current goes first, locking its targets in
-// key order, and each chunk's rows must be exactly its keys
+// key order, and each chunk's rows must be exactly its keys, as the key's
+// columns compare them, each key's a row of its own
 // (ErrUpdateBatchTargets otherwise, and nothing is written); then, with
 // Judge, the application's function over every chunk's rows; every Owner
 // then goes. The result holds as Changed the rows the owners wrote, chunk by
@@ -531,7 +532,10 @@ func Revive() MergeOption {
 // KeyConflict, as resolution says, rather than fail. A row conflicts when
 // a row of the table holds its values of the target's columns; a row
 // holding NULL in one of them conflicts with none, as NULLs are distinct.
-// A conflict on any other constraint fails the create as ever. Create
+// A conflict on any other constraint fails the create as ever. A target the
+// database resolves no conflict on, one a PostgreSQL DEFERRABLE constraint
+// holds or a key no constraint is over exactly the columns of, is refused
+// before any statement (quarryerr.CodeConflictTargetUnusable). Create
 // describes the statements.
 func OnConflict(target string, resolution ConflictResolution) CreateOption {
 	option := engine.OnConflict(target, resolution)

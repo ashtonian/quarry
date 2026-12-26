@@ -326,12 +326,23 @@ func createOnConflictHidesNoRow(t *testing.T, engine kit.Engine) {
 	})
 }
 
+// tenantKeyedItem is a row of cr_items, whose key the schema holds by id
+// alone, keyed by its tenant and id.
+type tenantKeyedItem struct {
+	ID       string `json:"id"   db:"id"        quarry:"filter,sort"`
+	TenantID string `json:"-"    db:"tenant_id"`
+	Name     string `json:"name" db:"name"      quarry:"filter,patch"`
+}
+
 // createOnConflictRefusesBeforeAnyStatement: OnConflict names the key
 // (KeyConflict) or a declared unique constraint, ErrConflictTarget
 // otherwise. A tenant-scoped resource's target holds the tenant column, so
 // a conflict stays in the tenant (E2103), and no target holds a column the
 // server fills (E2104): a generated key's value is unknown before the
-// insert. Two rows of a batch on one target value are E2097, MergeMembers
+// insert. A target the database has no unique constraint over exactly the
+// columns of, as a key a narrower constraint holds unique, is E2131: it
+// resolves no conflict there.
+// Two rows of a batch on one target value are E2097, MergeMembers
 // names members of the resource. Each refuses the create before any
 // statement.
 func createOnConflictRefusesBeforeAnyStatement(t *testing.T, engine kit.Engine) {
@@ -341,6 +352,7 @@ func createOnConflictRefusesBeforeAnyStatement(t *testing.T, engine kit.Engine) 
 		f := openUpserts(t, observed)
 		items := openCreates(t, observed)
 		generated := kit.BindCreatedItems[kit.CreatedItem](t, items.Provider, []quarry.Option{quarry.GeneratedKeys(), quarry.WithKeyGenerator(countingKeys{})})
+		byTenant := quarry.MustNew[tenantKeyedItem](items.Provider, "cr_items", quarry.TenantColumn("tenant_id"), quarry.PrimaryKey("tenant_id", "id"), quarry.ClientKeys())
 		require.NoError(t, items.Provider.Check(t.Context()))
 		t1 := quarry.Scope{Tenant: "t1"}
 		recorder.Take(t)
@@ -365,6 +377,10 @@ func createOnConflictRefusesBeforeAnyStatement(t *testing.T, engine kit.Engine) 
 			}},
 			{name: "a generated key", code: quarryerr.CodeConflictTargetFilled, run: func() error {
 				_, err := generated.Create(t.Context(), kit.Batch(t, generated, `[{"name":"a"}]`), t1, quarry.OnConflict(quarry.KeyConflict, quarry.SkipExisting()))
+				return err
+			}},
+			{name: "a key a narrower constraint holds", code: quarryerr.CodeConflictTargetUnusable, run: func() error {
+				_, err := byTenant.Create(t.Context(), kit.Batch(t, byTenant, `[{"id":"a","name":"a"}]`), t1, quarry.OnConflict(quarry.KeyConflict, quarry.SkipExisting()))
 				return err
 			}},
 			{name: "two rows of one target value", code: quarryerr.CodeDuplicateBatchRows, run: func() error {

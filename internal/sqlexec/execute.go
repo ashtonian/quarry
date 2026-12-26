@@ -2,6 +2,7 @@ package sqlexec
 
 import (
 	"context"
+	"fmt"
 	"slices"
 
 	"github.com/ashtonian/quarry/core"
@@ -228,16 +229,28 @@ func (e Executor) Update(ctx context.Context, req backend.UpdateRequest, sink ba
 	// The relation statements write pair tables and the owner's lifecycle
 	// column, no member's value.
 	related := e.violation(req.Resource, nil, req.KeyConstraint, -1)
-	transactErr := e.conn.Transact(ctx, op, e.settle, func(tx Conn, op backend.Request) error {
+	transactErr := e.conn.Transact(ctx, op, e.settle, violation, func(tx Conn, op backend.Request) error {
 		// An attempt the provider runs again starts from an empty sink.
 		if op.Attempt > 1 {
 			sink.Reset()
 		}
-		attemptErr := updateTargets(ctx, tx, op, plan, sink, violation)
+		judge := func() error {
+			pairErr := sink.Pair(e.sameTexts(ctx, tx, op, req.Resource, req.Catalog))
+			if pairErr != nil {
+				return pairErr
+			}
+			judgeErr := sink.Judge()
+			return judgeErr
+		}
+		attemptErr := updateTargets(ctx, tx, op, plan, sink, judge, violation)
 		if attemptErr != nil {
 			return attemptErr
 		}
 		attemptErr = sink.Split()
+		if attemptErr != nil {
+			return attemptErr
+		}
+		attemptErr = sink.Pair(e.sameTexts(ctx, tx, op, req.Resource, req.Catalog))
 		if attemptErr != nil || !plan.HasRelations() {
 			return attemptErr
 		}
@@ -257,11 +270,11 @@ func (e Executor) Update(ctx context.Context, req backend.UpdateRequest, sink ba
 // itself, counted against the bound, and the sink judges its rows before
 // any relation changes. A constraint Owner violates is reported as
 // violation reports it.
-func updateTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.Update, sink backend.UpdateSink, violation func(backend.Violation) error) error {
+func updateTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.Update, sink backend.UpdateSink, judge func() error, violation func(backend.Violation) error) error {
 	var locked []core.Key
 	var err error
 	if plan.Owner.Keyed() {
-		locked, err = lockTargets(ctx, tx, op, plan, sink)
+		locked, err = lockTargets(ctx, tx, op, plan, sink, judge)
 		if err != nil || len(locked) == 0 {
 			return err
 		}
@@ -314,7 +327,7 @@ func updateTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlpl
 	if err != nil || !plan.Judged || plan.Current != nil {
 		return err
 	}
-	err = sink.Judge()
+	err = judge()
 	return err
 }
 
@@ -324,7 +337,7 @@ func updateTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlpl
 // bound (sqlplan.Update.MaxRows) is ErrTooManyRows, and a judged update's
 // targets are judged (backend.UpdateSink.Judge), before anything is
 // written.
-func lockTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.Update, sink backend.UpdateSink) ([]core.Key, error) {
+func lockTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.Update, sink backend.UpdateSink, judge func() error) ([]core.Key, error) {
 	bound := &targetBound{max: plan.MaxRows, refusal: plan.TooManyRows}
 	var first Step
 	if plan.Current != nil {
@@ -341,7 +354,7 @@ func lockTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan
 		return nil, err
 	}
 	if plan.Judged && plan.Current != nil {
-		err = sink.Judge()
+		err = judge()
 		if err != nil {
 			return nil, err
 		}
@@ -549,7 +562,7 @@ func (e Executor) UpdateBatch(ctx context.Context, req backend.UpdateBatchReques
 		return members
 	}
 	violation := e.violation(req.Resource, patched, req.KeyConstraint, -1)
-	transactErr := e.conn.Transact(ctx, op, e.settle, func(tx Conn, op backend.Request) error {
+	transactErr := e.conn.Transact(ctx, op, e.settle, violation, func(tx Conn, op backend.Request) error {
 		if op.Attempt > 1 {
 			sink.Reset()
 		}
@@ -562,6 +575,10 @@ func (e Executor) UpdateBatch(ctx context.Context, req backend.UpdateBatchReques
 			})
 		}
 		err := tx.Send(ctx, op, steps...)
+		if err != nil {
+			return err
+		}
+		err = sink.Pair(e.sameTexts(ctx, tx, op, req.Resource, req.Catalog))
 		if err != nil {
 			return err
 		}
@@ -634,7 +651,14 @@ func (e Executor) Insert(ctx context.Context, req backend.InsertRequest, sink ba
 		})
 		steps[i].Violation = e.violation(req.Resource, created, req.KeyConstraint, index)
 	}
-	transactErr := e.conn.Transact(ctx, op, e.settle, func(tx Conn, op backend.Request) error {
+	// At the COMMIT no statement tells the rows apart, so only a write of one
+	// row names it.
+	index := -1
+	if len(req.Rows) == 1 {
+		index = 0
+	}
+	violation := e.violation(req.Resource, created, req.KeyConstraint, index)
+	transactErr := e.conn.Transact(ctx, op, e.settle, violation, func(tx Conn, op backend.Request) error {
 		if op.Attempt > 1 {
 			sink.Reset()
 		}
@@ -694,7 +718,7 @@ func (e Executor) afterInsertSteps(req backend.InsertRequest, sink backend.Inser
 }
 
 // Atomic runs compose, requests a caller composes from what earlier ones
-// returned, as one write of table's: in one transaction, or under one
+// returned, as one write of res's: in one transaction, or under one
 // savepoint of the transaction the executor runs in (Conn.Transact),
 // settled once compose returns. compose runs its requests on exec, the
 // transaction joined (join): each sends its statements there directly,
@@ -703,12 +727,15 @@ func (e Executor) afterInsertSteps(req backend.InsertRequest, sink backend.Inser
 // returns, a request's included, means nothing any of them wrote is kept,
 // unless errors.Is(err, quarry.ErrCommitUnknown). The begin and the
 // settling of the transaction or savepoint are stages of a transaction
-// request of table (observe.OperationTransaction). A provider that runs its
+// request of res's table (observe.OperationTransaction). A provider that runs its
 // own transactions again (CockroachDB) runs compose again from the start,
-// exec reporting the attempt (backend.Request.Attempt).
-func (e Executor) Atomic(ctx context.Context, table string, compose func(ctx context.Context, exec Executor) error) error {
-	op := e.request(table, observe.OperationTransaction)
-	err := e.conn.Transact(ctx, op, e.settle, func(tx Conn, op backend.Request) error {
+// exec reporting the attempt (backend.Request.Attempt). A constraint the
+// COMMIT finds violated is a violation of res's, whose key's constraint is
+// keyConstraint (backend.UpdateRequest.KeyConstraint).
+func (e Executor) Atomic(ctx context.Context, res *backend.Resource, keyConstraint string, compose func(ctx context.Context, exec Executor) error) error {
+	op := e.request(res.Table, observe.OperationTransaction)
+	violation := e.violation(res, nil, keyConstraint, -1)
+	err := e.conn.Transact(ctx, op, e.settle, violation, func(tx Conn, op backend.Request) error {
 		exec := e.in(join(tx), op.Attempt)
 		composeErr := compose(ctx, exec)
 		return composeErr
@@ -721,10 +748,9 @@ func (e Executor) Atomic(ctx context.Context, table string, compose func(ctx con
 // it takes a target of several rows in key order, reads a filter target to
 // one row past its bound, which fails the delete before anything is
 // deleted, and returns the keys of the rows it locked, which the pair
-// removals and the DELETE reach and no other row; no locked row deletes
-// nothing. The pairs the delete removes go before the DELETE, each counted
-// into the sink's relation rows. A foreign key that restricts the delete
-// is a violation of the resource's (quarryerr.ConstraintReference). The sink
+// removals and the DELETE reach and no other row (deleteRows); no locked
+// row deletes nothing. A foreign key that restricts the delete is a
+// violation of the resource's (quarryerr.ConstraintReference). The sink
 // judges the deleted rows last, and its refusal rolls the delete back.
 func (e Executor) Delete(ctx context.Context, req backend.DeleteRequest, sink backend.DeleteSink) error {
 	plan, err := sqlplan.CompileDelete(e.dialect, req)
@@ -732,7 +758,8 @@ func (e Executor) Delete(ctx context.Context, req backend.DeleteRequest, sink ba
 		return err
 	}
 	op := e.request(req.Resource.Table, observe.OperationDelete)
-	transactErr := e.conn.Transact(ctx, op, e.settle, func(tx Conn, op backend.Request) error {
+	violation := e.violation(req.Resource, nil, req.KeyConstraint, -1)
+	transactErr := e.conn.Transact(ctx, op, e.settle, violation, func(tx Conn, op backend.Request) error {
 		if op.Attempt > 1 {
 			sink.Reset()
 		}
@@ -751,27 +778,14 @@ func (e Executor) Delete(ctx context.Context, req backend.DeleteRequest, sink ba
 			if lockErr != nil {
 				return lockErr
 			}
-			if len(locked) == 0 {
-				lockErr = sink.Judge()
-				return lockErr
+		}
+		if plan.Lock == nil || len(locked) > 0 {
+			deleteErr := deleteRows(ctx, tx, op, plan, sink, locked, violation)
+			if deleteErr != nil {
+				return deleteErr
 			}
 		}
-		steps := make([]Step, 0, len(plan.Pairs)+1)
-		for _, pairs := range plan.Pairs {
-			removal, pairsErr := pairs.For(locked)
-			if pairsErr != nil {
-				return pairsErr
-			}
-			steps = append(steps, Step{Name: observe.StageRelations, SQL: removal.SQL, Args: removal.Args, Changed: sink.RelationRows})
-		}
-		owner, attemptErr := plan.Owner.For(locked)
-		if attemptErr != nil {
-			return attemptErr
-		}
-		deleteStep := rowsStep(observe.StageDelete, owner, sink.Deleted)
-		deleteStep.Violation = e.violation(req.Resource, nil, req.KeyConstraint, -1)
-		steps = append(steps, deleteStep)
-		attemptErr = tx.Send(ctx, op, steps...)
+		attemptErr := sink.Pair(e.sameTexts(ctx, tx, op, req.Resource, req.Catalog))
 		if attemptErr != nil {
 			return attemptErr
 		}
@@ -779,6 +793,137 @@ func (e Executor) Delete(ctx context.Context, req backend.DeleteRequest, sink ba
 		return attemptErr
 	})
 	return transactErr
+}
+
+// deleteRows sends plan's reread, when it has one, its pair removals and
+// then its DELETE, over the rows with keys locked, each pair removed counted
+// into the sink's relation rows. The DELETE leaves a row that holds a pair
+// again, one another transaction committed since the removal without locking
+// the row, and the row's earlier pairs are gone by then; so while locked rows
+// are left (sqlplan.Delete.Left), it removes their pairs and deletes them
+// again. Each further run is one more such pair, so ctx is the only bound the
+// loop needs. A repeated run that found neither a pair nor a row to delete
+// leaves rows that are the database's to keep: they fail the delete once it
+// has removed pairs (sqlplan.Delete.Kept), and are missing otherwise.
+func deleteRows(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.Delete, sink backend.DeleteSink, locked []core.Key, violation func(backend.Violation) error) error {
+	var lead []Step
+	if plan.Reread != nil {
+		reread, err := plan.Reread.For(locked)
+		if err != nil {
+			return err
+		}
+		lead = append(lead, rowsStep(observe.StageReread, reread, sink.Reread))
+	}
+	var unpaired int64
+	repeated := false
+	for {
+		var moved int64
+		removed := func(n int64) {
+			sink.RelationRows(n)
+			unpaired += n
+			moved += n
+		}
+		steps := make([]Step, 0, len(lead)+len(plan.Pairs)+1)
+		steps = append(steps, lead...)
+		lead = nil
+		for _, pairs := range plan.Pairs {
+			removal, err := pairs.For(locked)
+			if err != nil {
+				return err
+			}
+			steps = append(steps, Step{Name: observe.StageRelations, SQL: removal.SQL, Args: removal.Args, Changed: removed})
+		}
+		owner, err := plan.Owner.For(locked)
+		if err != nil {
+			return err
+		}
+		deleted := 0
+		deleteStep := rowsStep(observe.StageDelete, owner, func(rows backend.Rows) error {
+			counted := &countedRows{Rows: rows, n: &deleted}
+			deletedErr := sink.Deleted(counted)
+			return deletedErr
+		})
+		deleteStep.Violation = violation
+		steps = append(steps, deleteStep)
+		err = tx.Send(ctx, op, steps...)
+		if err != nil {
+			return err
+		}
+		if len(plan.Pairs) == 0 || deleted == len(locked) {
+			return nil
+		}
+		left, err := lockedLeft(ctx, tx, op, plan, sink, locked)
+		if err != nil || len(left) == 0 {
+			return err
+		}
+		if repeated && moved == 0 && deleted == 0 {
+			if unpaired == 0 {
+				return nil
+			}
+			err = plan.Kept(len(left))
+			return err
+		}
+		repeated = true
+		locked = left
+	}
+}
+
+// lockedLeft are the keys of the rows with keys locked that are still
+// there: none of a delete whose DELETE returned fewer rows because a
+// cascade of its own took the rest.
+func lockedLeft(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.Delete, sink backend.DeleteSink, locked []core.Key) ([]core.Key, error) {
+	stmt, err := plan.Left.For(locked)
+	if err != nil {
+		return nil, err
+	}
+	err = tx.Send(ctx, op, rowsStep(observe.StageLock, stmt, sink.Locked))
+	if err != nil {
+		return nil, err
+	}
+	left, err := sink.LockedKeys()
+	return left, err
+}
+
+// SameTexts is how a read of res by key, a request of operation op whose
+// page is read, asks the database which spellings of its keys it holds equal.
+func (e Executor) SameTexts(ctx context.Context, res *backend.Resource, catalog core.Catalog, op observe.Operation) backend.SameTexts {
+	same := e.sameTexts(ctx, e.conn, e.request(res.Table, op), res, catalog)
+	return same
+}
+
+// sameTexts sends each question of op, a statement of its own
+// (sqlplan.SameTexts), through s.
+func (e Executor) sameTexts(ctx context.Context, s Sender, op backend.Request, res *backend.Resource, catalog core.Catalog) backend.SameTexts {
+	same := func(column int, texts []string) ([]int, error) {
+		stmt, err := sqlplan.SameTexts(e.dialect, catalog, res, column, texts)
+		if err != nil {
+			return nil, err
+		}
+		first := make([]int, len(texts))
+		answered := 0
+		err = s.Send(ctx, op, rowsStep(observe.StageKeys, stmt, func(rows backend.Rows) error {
+			for rows.Next() {
+				var text, equal int
+				scanErr := rows.Scan(&text, &equal)
+				if scanErr != nil {
+					return scanErr
+				}
+				first[text] = equal
+				answered++
+			}
+			rowsErr := rows.Err()
+			return rowsErr
+		}))
+		if err != nil {
+			return nil, err
+		}
+		if answered != len(texts) {
+			err = fmt.Errorf("quarry: %s: the database compared %d of %d key texts", res.Table, answered, len(texts))
+			return nil, err
+		}
+		return first, nil
+	}
+	return same
 }
 
 // rowsStep runs stmt, a statement over the resource's Columns, and hands

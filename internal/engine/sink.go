@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/backend"
 )
@@ -213,6 +214,10 @@ type updateSink struct {
 	changed   RowSlice
 	unchanged RowSlice
 	relations int64
+	// pairs are the target's keys, nil for a filter's target, and match the
+	// rows they selected (Pair).
+	pairs *keyPairs
+	match keyMatch
 	// judge refuses the targets before the update writes them (Judge); nil
 	// judges nothing.
 	judge func(targets RowSlice) error
@@ -279,6 +284,24 @@ func (s *updateSink) Keys() (changed, unchanged []core.Key, err error) {
 }
 
 func (s *updateSink) RelationRows(n int64) { s.relations += n }
+
+// Pair pairs the target's keys with the rows the update reached: the rows
+// Targets read, until Split has given each to the changed or the unchanged.
+func (s *updateSink) Pair(same backend.SameTexts) error {
+	if s.pairs == nil || s.match.row != nil {
+		return nil
+	}
+	reached := concatRows(s.changed, s.unchanged)
+	if s.targetsRead {
+		reached = s.targets
+	}
+	keys, err := s.r.storedKeys(reached)
+	if err != nil {
+		return err
+	}
+	s.match, err = s.pairs.pair(keys, same)
+	return err
+}
 
 // Judge refuses the targets as they stand: the rows Targets read, or the
 // rows an owner statement that writes no column read (Unchanged).
@@ -355,10 +378,13 @@ func (s *updateSink) Touched(rows backend.Rows) error {
 	return nil
 }
 
-func (s *updateSink) Reset() { *s = updateSink{r: s.r, keys: s.keys, judge: s.judge} }
+func (s *updateSink) Reset() { *s = updateSink{r: s.r, keys: s.keys, pairs: s.pairs, judge: s.judge} }
 
 func (s *updateSink) result() RowsUpdate {
 	res := RowsUpdate{Changed: s.changed, Unchanged: s.unchanged, RelationRows: s.relations}
+	if s.pairs != nil {
+		res.Reached = s.match.reached(s.pairs.target)
+	}
 	return res
 }
 
@@ -368,6 +394,9 @@ type RowsUpdate struct {
 	Changed      RowSlice
 	Unchanged    RowSlice
 	RelationRows int64
+	// Reached reports, for each key the target names, as the caller gave
+	// them, whether it selected a row; nil for a filter's target.
+	Reached []bool
 }
 
 // batchSink splits an update batch's rows, part by part
@@ -376,6 +405,9 @@ type batchSink struct {
 	r     *Core
 	parts []batchPart
 	res   RowsUpdate
+	// pairs are the batch's keys, and match the rows they selected (Pair).
+	pairs *keyPairs
+	match keyMatch
 	// judge refuses the rows of every part as they stand (Judge); nil for a
 	// batch nothing judges.
 	judge func(targets RowSlice) error
@@ -396,20 +428,34 @@ func (s *batchSink) Targets(keys []core.Key, rows backend.Rows) error {
 	return err
 }
 
-// Check verifies each part's targets against its keys (checkTargets), so
-// a batch with a missing target writes nothing.
-func (s *batchSink) Check() error {
-	kc := s.r.keyColumns()
+// Pair pairs the batch's keys with the targets of every part, since two
+// parts may name one row by two spellings of its key.
+func (s *batchSink) Pair(same backend.SameTexts) error {
+	var targets RowSlice
 	for _, part := range s.parts {
-		keys, err := s.r.keys(part.targets)
-		if err != nil {
-			return err
-		}
-		err = kc.checkTargets(part.keys, keys)
-		if err != nil {
-			err = fmt.Errorf("quarry: %s: %w", s.r.Table, err)
-			return err
-		}
+		targets.pushAll(part.targets)
+	}
+	keys, err := s.r.storedKeys(targets)
+	if err != nil {
+		return err
+	}
+	s.match, err = s.pairs.pair(keys, same)
+	return err
+}
+
+// Check refuses a batch whose targets are not its keys' rows, one each, so a
+// batch with a missing target writes nothing: ErrUpdateBatchTargets.
+func (s *batchSink) Check() error {
+	keys := s.pairs.target.Keys
+	spelledTwice := slices.Index(s.match.again, true)
+	if spelledTwice >= 0 {
+		err := fmt.Errorf("quarry: %s: key %s names the row of another of the batch's keys: %w", s.r.Table, corevalue.KeyText(keys[spelledTwice]), ErrUpdateBatchTargets)
+		return err
+	}
+	missing := s.match.missing()
+	if len(missing) > 0 || s.match.doubled != unmatched {
+		err := fmt.Errorf("quarry: %s: %w", s.r.Table, ErrUpdateBatchTargets)
+		return err
 	}
 	return nil
 }
@@ -441,7 +487,7 @@ func (s *batchSink) Changed(part int, rows backend.Rows) error {
 	return err
 }
 
-func (s *batchSink) Reset() { *s = batchSink{r: s.r, judge: s.judge} }
+func (s *batchSink) Reset() { *s = batchSink{r: s.r, pairs: s.pairs, judge: s.judge} }
 
 // Split builds the result: as Changed the rows each part wrote, part by
 // part, and as Unchanged the targets each part's writes left.

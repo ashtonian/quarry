@@ -130,6 +130,8 @@ export const Code = {
   CommitUnknown: "E2129",
   /** 500: internal error. */
   Internal: "E2130",
+  /** 422: the database resolves no conflict on the conflict target. */
+  ConflictTargetUnusable: "E2131",
 } as const;
 
 /** A code quarry answers: one of {@link Code}'s values. */

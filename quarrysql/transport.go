@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/ashtonian/quarry/internal/backend"
@@ -28,7 +29,7 @@ func (d database) Send(ctx context.Context, op backend.Request, steps ...sqlexec
 // Transact runs apply in a write transaction (beginWrite, inTransaction)
 // on a connection taken under ctx, so the wait for one keeps ctx's
 // deadline.
-func (d database) Transact(ctx context.Context, op backend.Request, _ time.Duration, apply func(sqlexec.Conn, backend.Request) error) error {
+func (d database) Transact(ctx context.Context, op backend.Request, _ time.Duration, violated func(backend.Violation) error, apply func(sqlexec.Conn, backend.Request) error) error {
 	conn, err := d.begin(ctx, op, beginWrite)
 	if err != nil {
 		return err
@@ -36,7 +37,7 @@ func (d database) Transact(ctx context.Context, op backend.Request, _ time.Durat
 	// Close fails only on a second close. It runs after inTransaction's
 	// own deferred settle, which ends the transaction holding conn.
 	defer func() { _ = conn.Close() }()
-	err = inTransaction(ctx, op, conn, func() error {
+	err = inTransaction(ctx, op, conn, violated, func() error {
 		applyErr := apply(openTx{q: conn}, op)
 		return applyErr
 	})
@@ -53,7 +54,7 @@ func (d database) Snapshot(ctx context.Context, op backend.Request, _ time.Durat
 	// Close fails only on a second close. It runs after inTransaction's
 	// own deferred settle, which ends the transaction holding conn.
 	defer func() { _ = conn.Close() }()
-	err = inTransaction(ctx, op, conn, func() error {
+	err = inTransaction(ctx, op, conn, nil, func() error {
 		readThroughErr := sqlexec.ReadThrough(ctx, openTx{q: conn}, op, read)
 		return readThroughErr
 	})
@@ -117,7 +118,7 @@ func (d database) Begin(ctx context.Context, op backend.Request, _ time.Duration
 	if err != nil {
 		return nil, err
 	}
-	begun := &ownTransaction{conn: conn}
+	begun := &ownTransaction{conn: conn, held: &held{q: conn}}
 	return begun, nil
 }
 
@@ -135,29 +136,33 @@ func (d database) Attempts(_ context.Context, op backend.Request, attempt func(o
 type ownTransaction struct {
 	// conn is nil once the transaction is settled.
 	conn *sql.Conn
+	// held is the transaction on conn as its statements reach it.
+	held *held
 }
 
-// statements is what the transaction's statements run on: its connection,
-// or, once it is settled, a querier that refuses them.
-func (t *ownTransaction) statements() querier {
+// open is the transaction as its statements run in it, or, once it is
+// settled, one that refuses them.
+func (t *ownTransaction) open() openTx {
 	if t.conn == nil {
-		return settled{}
+		refusing := openTx{q: settled{}}
+		return refusing
 	}
-	return t.conn
+	running := openTx{q: t.held, held: t.held}
+	return running
 }
 
 func (t *ownTransaction) Send(ctx context.Context, op backend.Request, steps ...sqlexec.Step) error {
-	err := openTx{q: t.statements()}.Send(ctx, op, steps...)
+	err := t.open().Send(ctx, op, steps...)
 	return err
 }
 
-func (t *ownTransaction) Transact(ctx context.Context, op backend.Request, settle time.Duration, apply func(sqlexec.Conn, backend.Request) error) error {
-	err := openTx{q: t.statements()}.Transact(ctx, op, settle, apply)
+func (t *ownTransaction) Transact(ctx context.Context, op backend.Request, settle time.Duration, violated func(backend.Violation) error, apply func(sqlexec.Conn, backend.Request) error) error {
+	err := t.open().Transact(ctx, op, settle, violated, apply)
 	return err
 }
 
 func (t *ownTransaction) Snapshot(ctx context.Context, op backend.Request, settle time.Duration, read func(sqlexec.Sender, backend.Request) ([]sqlexec.Step, error)) error {
-	err := openTx{q: t.statements()}.Snapshot(ctx, op, settle, read)
+	err := t.open().Snapshot(ctx, op, settle, read)
 	return err
 }
 
@@ -169,7 +174,13 @@ func (t *ownTransaction) Commit(ctx context.Context) error {
 	t.conn = nil
 	// Close fails only on a second close: commit discarded conn.
 	defer func() { _ = conn.Close() }()
+	if t.held.ended != nil {
+		// Nothing is kept; the connection goes back outside any transaction.
+		_ = rollback(ctx, conn)
+		return t.held.ended
+	}
 	err := commit(ctx, conn)
+	err = sqlexec.Violated(backend.CommitViolation, err, violation)
 	return err
 }
 
@@ -197,6 +208,66 @@ func (settled) ExecContext(context.Context, string, ...any) (sql.Result, error) 
 	return nil, sql.ErrTxDone
 }
 
+// held is a transaction an application holds across requests, as their
+// statements reach it. SQLite can end the whole transaction at a statement's
+// failure (a trigger's RAISE(ROLLBACK), a write interrupted, SQLITE_FULL),
+// which leaves the connection outside any: it would keep each statement sent
+// after on its own. So once the transaction is known to have ended, held
+// refuses every statement.
+type held struct {
+	q querier
+	// ended is every later statement's refusal once the transaction has
+	// ended: quarry.ErrTransactionRolledBack, what ended it the cause. It is
+	// nil while the transaction is not known to have ended.
+	ended error
+}
+
+// errEndedOutside is the cause of a transaction ended by a statement quarry
+// did not send.
+var errEndedOutside = errors.New("no transaction is open: a statement the application sent in it ended it")
+
+// failed is err, the failure of a statement sent to the transaction, or the
+// refusal it makes of every later one when it ended the transaction.
+func (h *held) failed(ctx context.Context, err error) error {
+	if err == nil || errors.Is(err, backend.ErrTransactionRolledBack) {
+		return err
+	}
+	h.look(ctx, err)
+	if h.ended != nil {
+		return h.ended
+	}
+	return err
+}
+
+// look finds whether the transaction has ended, which cause did if so.
+// database/sql does not tell: neither a *sql.Tx nor the driver says whether
+// SQLite is in autocommit.
+func (h *held) look(ctx context.Context, cause error) {
+	if h.ended != nil {
+		return
+	}
+	outside, _ := outsideTransaction(ctx, h.q)
+	if outside {
+		h.ended = fmt.Errorf("%w: %w", backend.ErrTransactionRolledBack, cause)
+	}
+}
+
+func (h *held) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	if h.ended != nil {
+		return nil, h.ended
+	}
+	rs, err := h.q.QueryContext(ctx, query, args...)
+	return rs, err
+}
+
+func (h *held) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	if h.ended != nil {
+		return nil, h.ended
+	}
+	res, err := h.q.ExecContext(ctx, query, args...)
+	return res, err
+}
+
 // transaction is the application's transaction on the provider's database
 // (Tx), settled through database/sql.
 type transaction struct {
@@ -204,14 +275,39 @@ type transaction struct {
 	tx *sql.Tx
 }
 
-func (t transaction) Commit(context.Context) error {
+// newTransaction is the application's tx.
+func newTransaction(tx *sql.Tx) transaction {
+	h := &held{q: tx}
+	wrapped := transaction{openTx: openTx{q: h, held: h}, tx: tx}
+	return wrapped
+}
+
+// Transact looks first whether a statement the application sent in the
+// transaction itself has ended it, whose failure quarry never saw: the
+// savepoint would begin a transaction of its own then, and its release
+// commit it.
+func (t transaction) Transact(ctx context.Context, op backend.Request, settle time.Duration, violated func(backend.Violation) error, apply func(sqlexec.Conn, backend.Request) error) error {
+	t.held.look(ctx, errEndedOutside)
+	err := t.openTx.Transact(ctx, op, settle, violated, apply)
+	return err
+}
+
+func (t transaction) Commit(ctx context.Context) error {
+	t.held.look(ctx, errEndedOutside)
+	if t.held.ended != nil {
+		// SQLite has nothing to roll back; database/sql lets the connection
+		// go.
+		_ = t.tx.Rollback()
+		return t.held.ended
+	}
 	err := t.tx.Commit()
+	err = sqlexec.Violated(backend.CommitViolation, err, violation)
 	return err
 }
 
 func (t transaction) Rollback(context.Context) error {
 	err := t.tx.Rollback()
-	if errors.Is(err, sql.ErrTxDone) {
+	if errors.Is(err, sql.ErrTxDone) || t.held.ended != nil {
 		return nil
 	}
 	return err
@@ -222,18 +318,32 @@ func (t transaction) Rollback(context.Context) error {
 // Transact takes a savepoint of it.
 type openTx struct {
 	q querier
+	// held is q when an application holds the transaction, and nil for one
+	// of a single request's, which ends at its first failure.
+	held *held
+}
+
+// failed is err, a statement's failure in the transaction (held.failed).
+func (o openTx) failed(ctx context.Context, err error) error {
+	if o.held == nil {
+		return err
+	}
+	failed := o.held.failed(ctx, err)
+	return failed
 }
 
 func (o openTx) Send(ctx context.Context, op backend.Request, steps ...sqlexec.Step) error {
 	err := send(ctx, op, o.q, steps)
+	err = o.failed(ctx, err)
 	return err
 }
 
 // Transact runs apply in the transaction under a savepoint
 // (sqlexec.UnderSavepoint).
-func (o openTx) Transact(ctx context.Context, op backend.Request, settle time.Duration, apply func(sqlexec.Conn, backend.Request) error) error {
+func (o openTx) Transact(ctx context.Context, op backend.Request, settle time.Duration, _ func(backend.Violation) error, apply func(sqlexec.Conn, backend.Request) error) error {
 	exec := func(ctx context.Context, statement string) error {
 		_, err := o.q.ExecContext(ctx, statement)
+		err = o.failed(ctx, err)
 		return err
 	}
 	sp := sqlexec.Savepoint{Name: savepoint, Exec: exec, Failed: backend.StatementFailed}
@@ -256,8 +366,10 @@ func (o openTx) Snapshot(ctx context.Context, op backend.Request, _ time.Duratio
 // stage starts, so conn goes back to the pool outside any transaction. The
 // statements in it take ctx; the ones that begin and settle it take ctx's
 // values without its cancellation. SQLite's commit never leaves its
-// outcome unknown, so quarry.ErrCommitUnknown is not one of its errors.
-func inTransaction(ctx context.Context, op backend.Request, conn *sql.Conn, body func() error) error {
+// outcome unknown, so quarry.ErrCommitUnknown is not one of its errors, and
+// a deferred foreign key the commit finds broken is reported as violated
+// does (sqlexec.Violated).
+func inTransaction(ctx context.Context, op backend.Request, conn *sql.Conn, violated func(backend.Violation) error, body func() error) error {
 	settled := false
 	settle := func(end func(context.Context, *sql.Conn) error) func(context.Context) error {
 		settle := func(ctx context.Context) error {
@@ -281,7 +393,12 @@ func inTransaction(ctx context.Context, op backend.Request, conn *sql.Conn, body
 		err = backend.Undone(err, undone)
 		return err
 	}
-	err = backend.StatementFailed(op.Table, observe.StageCommit, "", op.Settle(ctx, observe.StageCommit, settle(commit), undo))
+	commitChecked := settle(func(ctx context.Context, conn *sql.Conn) error {
+		commitErr := commit(ctx, conn)
+		commitErr = sqlexec.Violated(violated, commitErr, violation)
+		return commitErr
+	})
+	err = backend.StatementFailed(op.Table, observe.StageCommit, "", op.Settle(ctx, observe.StageCommit, commitChecked, undo))
 	return err
 }
 
@@ -329,9 +446,7 @@ func commit(ctx context.Context, conn *sql.Conn) error {
 // cancellation, so conn goes back to the pool outside any transaction. A
 // statement that failed can have rolled the whole transaction back already
 // (a trigger's RAISE(ROLLBACK), SQLITE_FULL, an interrupt), and ROLLBACK
-// then fails with nothing kept. SQLite refuses BEGIN inside a transaction,
-// so a BEGIN that succeeds after a failed ROLLBACK shows that none is open,
-// and the transaction it began ends at once. A connection still in a
+// then fails with nothing kept (outsideTransaction). A connection still in a
 // transaction is discarded, which ends it, rather than returned to the pool
 // holding the write lock.
 func rollback(ctx context.Context, conn *sql.Conn) error {
@@ -340,15 +455,26 @@ func rollback(ctx context.Context, conn *sql.Conn) error {
 	if err == nil {
 		return nil
 	}
-	_, probe := conn.ExecContext(settle, "BEGIN")
-	if probe == nil {
-		_, probe = conn.ExecContext(settle, "ROLLBACK")
-	}
-	if probe == nil {
+	outside, probe := outsideTransaction(ctx, conn)
+	if outside && probe == nil {
 		return nil
 	}
 	_ = conn.Raw(func(any) error { return driver.ErrBadConn })
 	return err
+}
+
+// outsideTransaction reports whether no transaction is open on q, past
+// ctx's cancellation. SQLite refuses BEGIN inside a transaction, so one
+// that succeeds shows that none was open, and the transaction it began ends
+// at once; err is that ROLLBACK's failure, or the BEGIN's.
+func outsideTransaction(ctx context.Context, q querier) (outside bool, err error) {
+	probe := context.WithoutCancel(ctx)
+	_, err = q.ExecContext(probe, "BEGIN")
+	if err != nil {
+		return false, err
+	}
+	_, err = q.ExecContext(probe, "ROLLBACK")
+	return true, err
 }
 
 // querier runs statements: *sql.DB, *sql.Conn and *sql.Tx.

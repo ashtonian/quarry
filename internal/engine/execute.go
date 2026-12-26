@@ -385,11 +385,11 @@ func (r *Core) Update(ctx context.Context, p patch.Input, target Target, s Scope
 	}
 	cfg := newUpdateConfig(opts)
 	now := r.Cfg.Now()
-	req, err := r.composeUpdate(p, target, s, cfg, now)
+	req, keys, err := r.composeUpdate(p, target, s, cfg, now)
 	if err != nil {
 		return RowsUpdate{}, err
 	}
-	sink := &updateSink{r: r, keys: len(req.Keys), judge: r.judging(ctx, cfg, req.Options, onePatch(req.Patch))}
+	sink := &updateSink{r: r, keys: len(req.Keys), pairs: r.newKeyPairs(keys), judge: r.judging(ctx, cfg, req.Options, onePatch(req.Patch))}
 	err = r.exec.Update(ctx, req, sink)
 	if err != nil {
 		err = refusedBy(err)
@@ -410,11 +410,11 @@ func (r *Core) UpdateBatch(ctx context.Context, rows []RowUpdate, s Scope, opts 
 	if err != nil {
 		return RowsUpdate{}, err
 	}
-	judge, err := r.batchJudging(ctx, cfg, req)
+	pairs, err := r.batchKeys(req)
 	if err != nil {
 		return RowsUpdate{}, err
 	}
-	sink := &batchSink{r: r, judge: judge}
+	sink := &batchSink{r: r, pairs: pairs, judge: r.batchJudging(ctx, cfg, req, pairs)}
 	err = r.exec.UpdateBatch(ctx, req, sink)
 	if err != nil {
 		err = refusedBy(err)

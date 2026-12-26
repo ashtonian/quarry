@@ -100,6 +100,11 @@ type ForeignKey struct {
 	ReferencedColumns []string
 	OnDelete          string
 	SetColumns        []string
+	// Unenforced reports a key the database records and never acts on
+	// (PostgreSQL's NOT ENFORCED): it carries out no rule and holds no
+	// reference. A connection that enforces none is
+	// CatalogRead.ForeignKeysUnenforced.
+	Unenforced bool
 }
 
 // UniqueIndex is a unique index the catalog declares: of a unique
@@ -122,24 +127,37 @@ type UniqueIndex struct {
 	// two rows holding NULL in one may hold the same values in the others.
 	// A read may leave it empty for a partial index, which proves no key.
 	Nullable []string
+	// Finer are the ones of Columns the index may hold apart two values in
+	// that the column itself holds equal: it compares them by a collation of
+	// its own ("abc" and "ABC" under a BINARY index of a NOCASE column). One
+	// key then selects two rows.
+	Finer []string
+	// Unpaired are the ones of Columns, each with its collation, that quarry
+	// pairs no key with its row in: "code COLLATE RTRIM".
+	Unpaired []string
 	// Invalid reports an index the database does not vouch for over the
 	// rows the table holds: one a failed or unfinished CREATE INDEX
 	// CONCURRENTLY left, or a partitioned table's that some partition
 	// lacks (PostgreSQL's pg_index.indisvalid).
 	Invalid bool
+	// Deferrable reports the index of a constraint PostgreSQL may check as
+	// late as at COMMIT (pg_index.indimmediate is false). It proves a key,
+	// since the database holds it by then, and no ON CONFLICT takes it.
+	Deferrable bool
 }
 
 // ProvesKey reports whether the index holds the columns of key unique
 // together over every row of its table: each of its columns is one of key,
-// none may hold NULL, and it is a valid index over every row. A superset of
-// a unique index's columns is as unique as they are. fold is how the
-// database compares column names (CatalogRead.FoldName), nil for exactly.
+// none may hold NULL, it compares each as the column does (Finer), and it is a
+// valid index over every row. A superset of a unique index's columns is as
+// unique as they are. fold is how the database compares column names
+// (CatalogRead.FoldName), nil for exactly.
 //
 // A primary key's columns are taken to hold no NULL whatever Nullable says:
 // SQLite lets one hold NULL in an ordinary table that does not declare it
 // NOT NULL, and a row that does has no key to read it by.
 func (u UniqueIndex) ProvesKey(key []string, fold func(string) string) bool {
-	if u.LiveOn != "" || u.Invalid || len(u.Columns) == 0 {
+	if u.LiveOn != "" || u.Invalid || len(u.Columns) == 0 || len(u.Finer) > 0 {
 		return false
 	}
 	if len(u.Nullable) > 0 && !u.Primary {

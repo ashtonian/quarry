@@ -156,11 +156,19 @@ type Violation struct {
 	Kind       quarryerr.ConstraintKind
 	Constraint string
 	Columns    []string
-	// Table is the table a NOT NULL violation's column is a column of,
-	// where the database names it; "" where it names none, and for every
-	// other kind.
+	// Table is the table the database names, a NOT NULL violation's the one
+	// its column is a column of; "" where it names none.
 	Table string
 	Err   error
+}
+
+// CommitViolation is v, a violation the COMMIT of a transaction a caller
+// holds raised, as the error it returns. The transaction may hold any
+// number of writes, so it names what the database reports and no resource's
+// constraint, member or row.
+func CommitViolation(v Violation) error {
+	err := &quarryerr.ConstraintError{Table: v.Table, Kind: v.Kind, Constraint: v.Constraint, Columns: v.Columns, Index: -1, Err: v.Err}
+	return err
 }
 
 // WriteMembers are the JSON names of the row's members a client's body
@@ -828,7 +836,8 @@ type DeleteRequest struct {
 // and none is locked out of the key order the first statement locked in.
 type LockSink interface {
 	// Locked scans the rows a write's Lock returned: the key columns
-	// (Resource.Key), in key order, of each row it locked.
+	// (Resource.Key), in key order, of each row it locked. Each scan
+	// replaces the keys scanned before it.
 	Locked(Rows) error
 	// LockedKeys are the keys of the rows the write's first statement
 	// locked, normalized to the key columns' types: the rows Locked
@@ -839,10 +848,16 @@ type LockSink interface {
 // DeleteSink keeps a delete's rows.
 type DeleteSink interface {
 	LockSink
-	// Deleted scans the rows the delete removed, of the resource's
-	// Columns, as they stood, in any order. Each scan replaces the rows
-	// scanned before it.
+	// Reread scans the rows a delete is about to remove the pairs of, of
+	// the resource's Columns, for a resource with computed columns: the
+	// rows as they stood, which stand for those of them Deleted scans.
+	Reread(Rows) error
+	// Deleted scans rows the delete removed, of the resource's Columns, in
+	// any order. Each scan adds to the rows scanned before it.
 	Deleted(Rows) error
+	// Pair learns through same which of the target's keys selected each row
+	// Deleted scanned. The executor calls it before Judge.
+	Pair(same SameTexts) error
 	// Judge refuses the rows Deleted scanned, before the delete commits:
 	// an error it returns fails the delete, which deletes nothing, as it
 	// returns it.
@@ -900,6 +915,14 @@ type QuerySink interface {
 	Rows(Rows) error
 }
 
+// SameTexts asks the database which of texts it holds equal as values of the
+// resource's key column at index column (Resource.Key): for each text, the
+// index of the first of texts equal to it, its own where none before it is.
+// A column's collation and type decide it, which Go cannot reproduce, and no
+// row does, so the answer holds whatever else writes the table. It runs on
+// the request's connection, in its transaction when it holds one.
+type SameTexts func(column int, texts []string) ([]int, error)
+
 // UpdateSink keeps an update's rows. Each scan replaces the rows the same
 // method scanned before it.
 type UpdateSink interface {
@@ -922,6 +945,10 @@ type UpdateSink interface {
 	Keys() (changed, unchanged []core.Key, err error)
 	// RelationRows counts junction rows the relation changes touched.
 	RelationRows(int64)
+	// Pair learns through same which of the target's keys selected each row
+	// the sink scanned. The executor calls it before Judge and once Split
+	// has run; a sink that has asked does not ask again.
+	Pair(same SameTexts) error
 	// Judge refuses the target rows of a request that asks
 	// (UpdateRequest.Judged) before the update writes them: the rows
 	// Targets read, or, for an update whose owner statement writes no
@@ -951,7 +978,10 @@ type BatchSink interface {
 	// the rows' filters select, as they stand before the batch writes. Each
 	// call is the next part, numbered from zero.
 	Targets(keys []core.Key, rows Rows) error
-	// Check refuses the targets when a part's rows are not exactly its
+	// Pair learns through same which of the batch's keys selected each row
+	// Targets scanned. The executor calls it before Check.
+	Pair(same SameTexts) error
+	// Check refuses the targets when the parts' rows are not exactly their
 	// keys, before the batch writes (quarry.ErrUpdateBatchTargets).
 	Check() error
 	// Judge refuses the targets of every part together, once Check has

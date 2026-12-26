@@ -213,15 +213,15 @@ func snapshotAgain(err error) bool {
 // transaction stays open. The retry (Config.Retry) runs apply again after a
 // serialization failure alone (writeAgain), each attempt on a connection
 // and in a transaction of its own, released before the next.
-func (d DB) Transact(ctx context.Context, op backend.Request, settle time.Duration, apply func(sqlexec.Conn, backend.Request) error) error {
+func (d DB) Transact(ctx context.Context, op backend.Request, settle time.Duration, violated func(backend.Violation) error, apply func(sqlexec.Conn, backend.Request) error) error {
 	err := d.attempts(ctx, op, writeAgain, func(op backend.Request) error {
-		err := d.transact(ctx, op, settle, apply)
+		err := d.transact(ctx, op, settle, violated, apply)
 		return err
 	})
 	return err
 }
 
-func (d DB) transact(ctx context.Context, op backend.Request, settle time.Duration, apply func(sqlexec.Conn, backend.Request) error) error {
+func (d DB) transact(ctx context.Context, op backend.Request, settle time.Duration, violated func(backend.Violation) error, apply func(sqlexec.Conn, backend.Request) error) error {
 	conn, err := d.acquire(ctx, op)
 	if err != nil {
 		return err
@@ -263,7 +263,7 @@ func (d DB) transact(ctx context.Context, op backend.Request, settle time.Durati
 	}
 	commit := func(ctx context.Context) error {
 		settled = true
-		commitOutcomeErr := commitOutcome(sqlexec.Settle(ctx, settle, tx.Commit), d.cfg.CommitUnknown)
+		commitOutcomeErr := commitOutcome(sqlexec.Settle(ctx, settle, tx.Commit), d.cfg.CommitUnknown, violated)
 		return commitOutcomeErr
 	}
 	err = backend.StatementFailed(op.Table, observe.StageCommit, "", op.Settle(ctx, observe.StageCommit, commit, rollback))
@@ -466,7 +466,7 @@ func (t transaction) Send(ctx context.Context, op backend.Request, steps ...sqle
 // refuses the rollback to the savepoint too, and the error says so: the
 // caller's transaction must then be rolled back. It runs apply once,
 // whatever the database's retry: the transaction is the caller's.
-func (t transaction) Transact(ctx context.Context, op backend.Request, settle time.Duration, apply func(sqlexec.Conn, backend.Request) error) error {
+func (t transaction) Transact(ctx context.Context, op backend.Request, settle time.Duration, _ func(backend.Violation) error, apply func(sqlexec.Conn, backend.Request) error) error {
 	exec := func(ctx context.Context, statement string) error {
 		_, err := t.tx.Exec(ctx, statement)
 		return err
@@ -511,7 +511,7 @@ func holdsOneSnapshot(rows backend.Rows) error {
 func (t transaction) Commit(ctx context.Context) error {
 	err := t.settled(ctx, t.tx.Commit)
 	t.release()
-	err = commitOutcome(err, t.commitUnknown)
+	err = commitOutcome(err, t.commitUnknown, backend.CommitViolation)
 	return err
 }
 
@@ -546,7 +546,8 @@ func (t transaction) release() {
 }
 
 // commitOutcome is a failed COMMIT's cause, saying whether it may have
-// taken: err, marked as classify marks it, or err wrapped with
+// taken: err, marked as classify marks it and a constraint's violation
+// reported as violated does (sqlexec.Violated), or err wrapped with
 // quarry.ErrCommitUnknown. The database answers a COMMIT it refuses with an
 // ERROR (a deferred constraint, a serialization failure) and rolls the
 // transaction back, as it does for the COMMIT of an aborted transaction
@@ -558,7 +559,7 @@ func (t transaction) release() {
 // timeout run out while the COMMIT was in flight; or a FATAL that ends the
 // session. It is the commit stage's end, so an observer sees the outcome as
 // the caller does.
-func commitOutcome(err error, unknown []string) error {
+func commitOutcome(err error, unknown []string, violated func(backend.Violation) error) error {
 	if err == nil {
 		return nil
 	}
@@ -566,6 +567,7 @@ func commitOutcome(err error, unknown []string) error {
 	refused := answered && pgErr.SeverityUnlocalized == "ERROR" && pgErr.Code != statementCompletionUnknown && !slices.Contains(unknown, pgErr.Code)
 	if refused || errors.Is(err, pgx.ErrTxCommitRollback) || pgconn.SafeToRetry(err) {
 		err = classify(err)
+		err = sqlexec.Violated(violated, err, violation)
 		return err
 	}
 	err = fmt.Errorf("%w: %w", backend.ErrCommitUnknown, err)
@@ -591,8 +593,8 @@ func classify(err error) error {
 	return err
 }
 
-// violation is the constraint violation err, a statement's failure,
-// reports: its kind, by SQLSTATE, and the constraint the database names,
+// violation is the constraint violation err, a statement's failure or a
+// COMMIT's, reports: its kind, by SQLSTATE, and the constraint the database names,
 // which PostgreSQL and CockroachDB both report (the error's constraint
 // name field), and no columns. A NOT NULL violation (23502) names no
 // constraint: it reports its column and that column's table instead
@@ -616,7 +618,7 @@ func violation(err error) (backend.Violation, bool) {
 	default:
 		return backend.Violation{}, false
 	}
-	v := backend.Violation{Kind: kind, Constraint: pgErr.ConstraintName, Err: err}
+	v := backend.Violation{Kind: kind, Constraint: pgErr.ConstraintName, Table: pgErr.TableName, Err: err}
 	return v, true
 }
 
@@ -850,7 +852,7 @@ func startSpans(ctx context.Context, op backend.Request, steps []sqlexec.Step, s
 func mark(steps []sqlexec.Step, failed int, err error, commitUnknown []string) error {
 	_, unsent := errors.AsType[pgx.ErrPreprocessingBatch](err)
 	if failed < len(steps) && steps[failed].Name == observe.StageCommit && !unsent {
-		err = commitOutcome(err, commitUnknown)
+		err = commitOutcome(err, commitUnknown, steps[failed].Violation)
 		return err
 	}
 	err = classify(err)

@@ -353,6 +353,10 @@ func (t *Table) Exists(ctx context.Context, key Key, s Scope, opts ...ExistsOpti
 // of the relation's field mask. Nil when the page carries no rows for the
 // relation; a row of another type than U is an error.
 func ExpandedRows[U, T any](page *filter.Page[T], relation string) (map[string]Partial[U], error) {
+	if page == nil {
+		err := fmt.Errorf("quarry: expanded rows of %q: nil page", relation)
+		return nil, err
+	}
 	expandedRows, err := ExpandedRowsOf[U](page.Expanded, relation)
 	return expandedRows, err
 }

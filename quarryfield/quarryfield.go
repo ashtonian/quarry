@@ -25,6 +25,7 @@
 package quarryfield
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -158,8 +159,12 @@ func Exclude() Option {
 }
 
 // FilterOps names the operators a filter may apply to the field, in place of
-// its type's defaults (filter_ops).
+// its type's defaults (filter_ops). Naming none is refused.
 func FilterOps(ops ...filter.FilterOperator) Option {
+	if len(ops) == 0 {
+		option := invalid("FilterOps", "filter_ops", errors.New("names at least one operator; without the option the field takes its type's defaults"))
+		return option
+	}
 	names := make([]string, len(ops))
 	for i, op := range ops {
 		names[i] = string(op)
@@ -169,8 +174,12 @@ func FilterOps(ops ...filter.FilterOperator) Option {
 }
 
 // PatchOps names the operations a patch may apply to the field, in place of
-// its type's defaults (patch_ops).
+// its type's defaults (patch_ops). Naming none is refused.
 func PatchOps(ops ...patch.PatchOp) Option {
+	if len(ops) == 0 {
+		option := invalid("PatchOps", "patch_ops", errors.New("names at least one operation; without the option the field takes its type's defaults"))
+		return option
+	}
 	names := make([]string, len(ops))
 	for i, op := range ops {
 		names[i] = string(op)

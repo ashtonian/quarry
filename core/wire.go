@@ -178,7 +178,12 @@ func ToWire(w Wire, v any) (any, error) {
 		wire := strconv.FormatUint(x, 10)
 		return wire, nil
 	case float64:
-		wire := strconv.FormatFloat(x, 'g', -1, 64)
+		text, err := json.Marshal(x)
+		if err != nil {
+			err = fmt.Errorf("writing a float's string wire form: %w", err)
+			return nil, err
+		}
+		wire := string(text)
 		return wire, nil
 	case bool:
 		wire := strconv.FormatBool(x)

@@ -24,10 +24,12 @@ var ErrNoLockedKeys = errors.New("no locked keys")
 // or written by another transaction, would be reached by the later ones,
 // which would lock it after rows of higher keys and outside the key order
 // that keeps two writes from deadlocking. A statement Keyed to those rows
-// reaches no other: its SQL is head, ANDed with the condition that the row
-// of the write's table holds one of their keys, then tail. Its own
-// parameters number first and the keys' after them, which every dialect's
-// numbered placeholders bind wherever the condition stands.
+// reaches no other: its SQL is head, the condition that the row of the
+// write's table holds one of their keys, then tail. head ends in conditions
+// of its own, which the key condition is ANDed with (keyedTo), or leaves
+// them all to it (lockedRows). Its own parameters number first and the keys'
+// after them, which every dialect's numbered placeholders bind wherever the
+// condition stands.
 type Bound struct {
 	// table is the write's table, which For's refusals name.
 	table      string
@@ -43,6 +45,10 @@ type Bound struct {
 type keyedOn struct {
 	d   filtersql.Dialect
 	res *backend.Resource
+	// decided reports a statement with no condition of its own (lockedRows):
+	// the locked keys, held to tenant, are all that selects its rows.
+	decided bool
+	tenant  any
 }
 
 // unbound is the statement head followed by tail binding args, a write's
@@ -59,6 +65,18 @@ func keyedTo(d filtersql.Dialect, res *backend.Resource, locks bool, head, tail 
 	if locks {
 		b.keyed = &keyedOn{d: d, res: res}
 	}
+	return b
+}
+
+// lockedRows is the statement head followed by tail binding args, over the
+// rows of tenant's the write's first statement locked, compiled for d. head
+// ends where the condition on res's row begins. The write's WHERE is not
+// part of it: the first statement decided the rows under it, and a
+// statement of the write since may have changed what it reads, as removing a
+// row's pairs changes a filter over them.
+func lockedRows(d filtersql.Dialect, res *backend.Resource, tenant any, head, tail string, args []any) Bound {
+	b := unbound(res.Table, head, tail, args)
+	b.keyed = &keyedOn{d: d, res: res, decided: true, tenant: tenant}
 	return b
 }
 
@@ -100,7 +118,14 @@ func (b Bound) For(locked []core.Key) (Statement, error) {
 		err := fmt.Errorf("quarry: %s: %w", b.table, ErrNoLockedKeys)
 		return Statement{}, err
 	}
-	where, keyArgs, err := keysWhere(b.keyed.d, b.keyed.res, &filter.PolicyConstraints{}, locked, len(b.args))
+	on := b.keyed
+	joined := " AND "
+	base := &filter.PolicyConstraints{}
+	if on.decided {
+		joined = ""
+		base = filter.BuildBaseConstraints(on.res.Tenant, on.tenant, "", false)
+	}
+	where, keyArgs, err := keysWhere(on.d, on.res, base, locked, len(b.args))
 	if err != nil {
 		err = fmt.Errorf("quarry: %s: locked keys: %w", b.table, err)
 		return Statement{}, err
@@ -108,7 +133,7 @@ func (b Bound) For(locked []core.Key) (Statement, error) {
 	args := make([]any, 0, len(b.args)+len(keyArgs))
 	args = append(args, b.args...)
 	args = append(args, keyArgs...)
-	stmt := Statement{SQL: b.head + " AND " + where + b.tail, Args: args}
+	stmt := Statement{SQL: b.head + joined + where + b.tail, Args: args}
 	return stmt, nil
 }
 

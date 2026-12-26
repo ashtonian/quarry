@@ -108,7 +108,7 @@ JSON is always spoken. `quarryhttp.WithCodec(codec)` adds an encoding whose code
 - A get whose `If-None-Match` names it is 304.
 - A one-row replace, patch or delete under `If-Match` reads the row under its lock in a transaction of its own, compares the tag, and only then writes, 412 E2094 otherwise ([conditional requests](../reference/conditional-requests.md)).
 
-`exchange.RequirePreconditions()` refuses such a write without `If-Match` (428 E2095).
+`exchange.RequirePreconditions()` has every write of an existing row carry `If-Match`, and refuses one without it (428 E2095): the row's tag, or `*` to write it whatever its state. A batch and a create that merges name no one row's state, so they take only `*`. A restore needs none ([required preconditions](../reference/conditional-requests.md#conditional-requests)).
 
 The taggers:
 

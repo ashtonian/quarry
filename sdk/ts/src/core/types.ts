@@ -87,8 +87,8 @@ export interface CreateRequestOptions extends RequestOptions {
   onConflict?: ConflictOptions;
 }
 
-/** Options for a write of one row: a request's, and the state of the row
- *  it is held to. */
+/** Options for a write of rows by key: a request's, and the state of the
+ *  row it is held to. */
 export interface WriteRequestOptions extends RequestOptions {
   /**
    * `If-Match`: the ETag a get or a write of the row answered (`Row.etag`,
@@ -97,6 +97,10 @@ export interface WriteRequestOptions extends RequestOptions {
    * writes nothing unless the row is in one of them (412, E2094). An empty
    * tag, or a list of none, throws `RangeError` before sending, as does an
    * `If-Match` in `headers` beside it.
+   *
+   * `"*"` writes the row whatever its state. A write of several rows has no
+   * one state an ETag could name: it holds only under `"*"`, which a server
+   * that requires preconditions needs of it (428, E2095, without).
    */
   ifMatch?: string | readonly string[];
 }

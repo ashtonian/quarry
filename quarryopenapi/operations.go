@@ -170,6 +170,11 @@ func (b *builder) create(op *Operation, r *resource, route exchange.Route) error
 	}
 	op.RequestBody = &RequestBody{Required: true, Content: jsonContent(body)}
 	op.Parameters = append(op.Parameters, b.conflictParameters(r)...)
+	if route.RequiresPrecondition {
+		match := anyStateHeader(false)
+		match.Description = "What resolution=merge needs, since it writes the row held already whatever its state (428 without it): only \"*\" holds."
+		op.Parameters = append(op.Parameters, match)
+	}
 	answer, err := b.ref(r.name+suffixCreated, func() (*Schema, error) {
 		extra := map[string]*Schema{memberIndexes: RefTo(componentCreateIndexes)}
 		rows := []string{memberCreated, memberUpdated, memberExisting}
@@ -248,7 +253,7 @@ func (b *builder) update(op *Operation, r *resource, kind routeKind, route excha
 	if kind == kindUpdateMany {
 		op.Summary = "Patch " + r.table + " by key"
 		op.Description = "One patch of every row the id[] keys name; a key that names none is a failed entry."
-		op.Parameters = append(op.Parameters, idsParameter())
+		op.Parameters = append(op.Parameters, batchParameters(route)...)
 	} else {
 		op.Parameters = append(op.Parameters, ifMatchHeader(route.RequiresPrecondition))
 	}
@@ -307,7 +312,7 @@ func (b *builder) remove(op *Operation, r *resource, kind routeKind, route excha
 	if kind == kindDeleteMany {
 		op.Summary = "Delete " + r.table + " by key"
 		op.Description = "Deletes every row the id[] keys name; a key that names none is a failed entry."
-		op.Parameters = append(op.Parameters, idsParameter())
+		op.Parameters = append(op.Parameters, batchParameters(route)...)
 	} else {
 		op.Parameters = append(op.Parameters, ifMatchHeader(route.RequiresPrecondition))
 	}
@@ -323,6 +328,16 @@ func (b *builder) remove(op *Operation, r *resource, kind routeKind, route excha
 	op.Responses[statusOK] = &Response{Description: "The rows as they were.", Headers: headers, Content: jsonContent(answer)}
 	op.Responses[statusNoContent] = &Response{Description: "As 200, under Prefer: return=minimal.", Headers: headers}
 	return nil
+}
+
+// batchParameters are a batch route's: its keys, and the If-Match it needs
+// where it requires a precondition.
+func batchParameters(route exchange.Route) []*Parameter {
+	params := []*Parameter{idsParameter()}
+	if route.RequiresPrecondition {
+		params = append(params, anyStateHeader(true))
+	}
+	return params
 }
 
 // describeSchemas adds the schema routes' operations.
@@ -567,6 +582,18 @@ func ifMatchHeader(required bool) *Parameter {
 	return param
 }
 
+// anyStateHeader is If-Match on a write that names no one row's state, a
+// batch or a create, of routes that require a precondition: it holds only
+// as "*".
+func anyStateHeader(required bool) *Parameter {
+	param := &Parameter{
+		Name: headerIfMatch, In: "header", Required: required,
+		Description: "Writes the rows whatever their state: only \"*\" holds. An ETag names one row's state, which the item route holds a write to.",
+		Schema:      &Schema{Type: Types{"string"}, Enum: []any{"*"}},
+	}
+	return param
+}
+
 // ifNoneMatchHeader is If-None-Match on a read: 304 while it names the
 // target's state.
 func ifNoneMatchHeader() *Parameter {
@@ -597,7 +624,8 @@ func (b *builder) conflictParameters(r *resource) []*Parameter {
 		targets = append(targets, unique.Name)
 	}
 	resolutions := []any{exchange.ResolutionSkip}
-	if slices.Contains(r.doc.Operations, string(quarry.OperationUpdate)) {
+	merges := slices.Contains(r.doc.Operations, string(quarry.OperationUpdate))
+	if merges {
 		resolutions = append(resolutions, exchange.ResolutionMerge)
 	}
 	onConflict := &Parameter{

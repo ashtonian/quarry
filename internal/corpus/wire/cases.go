@@ -16,6 +16,7 @@ func Cases() []kit.Case {
 	cases := []kit.Case{
 		{Name: "FacetExternalName", Run: facetExternalName},
 		{Name: "QuotedRelationKeys", Run: quotedRelationKeys},
+		{Name: "RequiredPreconditions", Run: requiredPreconditions},
 		{Name: "SDKWire", Run: sdkWireFixture},
 	}
 	return cases

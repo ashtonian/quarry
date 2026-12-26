@@ -55,9 +55,13 @@ func (c *Client[T, C, P]) PatchOps(ctx context.Context, key Key, ops []client.Op
 // holds the rows the patch matched and its Failed the ids the server
 // reports updated no row. The ids travel in the URL whatever
 // Config.MaxURLLength says: the route has no body form for them.
-func (c *Client[T, C, P]) PatchMany(ctx context.Context, ids []any, patch P) (client.PatchAnswer[T], error) {
+//
+// A server that requires preconditions answers a batch without one 428
+// (client.CodePreconditionRequired): IfMatch("*") writes the rows whatever
+// their state. To hold a row to the state you read, write it with Patch.
+func (c *Client[T, C, P]) PatchMany(ctx context.Context, ids []any, patch P, opts ...WriteOption) (client.PatchAnswer[T], error) {
 	var answer client.PatchAnswer[T]
-	err := c.collection.patchRows(ctx, ids, mergePatch(patch), &answer, &answer.ETag)
+	err := c.collection.patchRows(ctx, ids, mergePatch(patch), opts, &answer, &answer.ETag)
 	if err != nil {
 		return client.PatchAnswer[T]{}, err
 	}
@@ -66,9 +70,9 @@ func (c *Client[T, C, P]) PatchMany(ctx context.Context, ids []any, patch P) (cl
 
 // PatchManyOps applies the JSON Patch document ops to the rows ids name, as
 // PatchMany applies a merge patch.
-func (c *Client[T, C, P]) PatchManyOps(ctx context.Context, ids []any, ops []client.Operation) (client.PatchAnswer[T], error) {
+func (c *Client[T, C, P]) PatchManyOps(ctx context.Context, ids []any, ops []client.Operation, opts ...WriteOption) (client.PatchAnswer[T], error) {
 	var answer client.PatchAnswer[T]
-	err := c.collection.patchRows(ctx, ids, jsonPatch(ops), &answer, &answer.ETag)
+	err := c.collection.patchRows(ctx, ids, jsonPatch(ops), opts, &answer, &answer.ETag)
 	if err != nil {
 		return client.PatchAnswer[T]{}, err
 	}
@@ -141,12 +145,12 @@ func (c *Collection) patchRow(ctx context.Context, key Key, body patchBody, opts
 }
 
 // patchRows patches the rows ids name with body, as patchRow patches one.
-func (c *Collection) patchRows(ctx context.Context, ids []any, body patchBody, answer any, etag *string) error {
+func (c *Collection) patchRows(ctx context.Context, ids []any, body patchBody, opts []WriteOption, answer any, etag *string) error {
 	if body.err != nil {
 		err := fmt.Errorf("resource: patching %s: %w", c.path, body.err)
 		return err
 	}
-	q, err := idsQuery(ids)
+	r, err := c.rowsRequest(http.MethodPatch, ids, opts)
 	if err != nil {
 		err = fmt.Errorf("resource: patching %s: %w", c.path, err)
 		return err
@@ -156,7 +160,8 @@ func (c *Collection) patchRows(ctx context.Context, ids []any, body patchBody, a
 		err = fmt.Errorf("resource: patching %s: %w", c.path, err)
 		return err
 	}
-	r := request{method: http.MethodPatch, url: withQuery(c.url, q), body: body.data, contentType: body.contentType}
+	r.body = body.data
+	r.contentType = body.contentType
 	err = c.patch(ctx, r, answer, etag)
 	return err
 }

@@ -2442,7 +2442,9 @@ describe("the reads and writes of a row", () => {
     const items = client(server.fetch).resource<WireItem>("wire_items");
     await items.patch("b", { name: "alpha" }, { ifMatch: ['"a"', 'W/"b"'], headers: { "X-Trace": "t1" } });
     await items.delete("b", { ifMatch: "*" });
-    expect(server.calls.map((call) => call.headers.get("If-Match"))).toEqual(['"a", W/"b"', "*"]);
+    await items.patchMany(["b", "c"], { name: "alpha" }, { ifMatch: "*" });
+    await items.deleteMany(["b", "c"], { ifMatch: "*" });
+    expect(server.calls.map((call) => call.headers.get("If-Match"))).toEqual(['"a", W/"b"', "*", "*", "*"]);
     expect(server.calls[0]?.headers.get("X-Trace")).toBe("t1");
   });
 
@@ -2452,6 +2454,8 @@ describe("the reads and writes of a row", () => {
     await expect(items.replace("f", put, { ifMatch: "" })).rejects.toThrow(RangeError);
     await expect(items.patch("f", { name: "alpha" }, { ifMatch: [] })).rejects.toThrow(RangeError);
     await expect(items.delete("f", { ifMatch: [tag, ""] })).rejects.toThrow(RangeError);
+    await expect(items.patchMany(["f"], { name: "alpha" }, { ifMatch: "" })).rejects.toThrow(RangeError);
+    await expect(items.deleteMany(["f"], { ifMatch: [] })).rejects.toThrow(RangeError);
     await expect(items.delete("f", { ifMatch: tag, headers: { "if-match": tag } })).rejects.toThrow("ifMatch and an If-Match header both name the row's state");
     expect(server.calls).toHaveLength(0);
   });

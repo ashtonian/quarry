@@ -563,7 +563,7 @@ function readRow<T>(doc: Record<string, unknown>, headers: Headers): Row<T> {
   return tagged(row, headers);
 }
 
-// preconditioned is reqOpts as a write of one row sends them: with the
+// preconditioned is reqOpts as a write of rows by key sends them: with the
 // If-Match field ifMatch names, each tag as the server sent it, never
 // parsed or quoted again. It throws before anything is sent for a tag
 // that names no state, or a precondition named twice.
@@ -866,8 +866,10 @@ export interface Resource<T, K extends ResourceKey = KeyValue, C = T> {
    * several columns; patch such rows one by one with {@link Resource.patch}.
    * The ids always travel in the URL: {@link ClientConfig.maxURLLength} does
    * not apply, and the server contract has no body form for them.
+   *
+   * `reqOpts.ifMatch` holds only as `"*"`, the rows whatever their state.
    */
-  patchMany(this: void, ids: readonly Extract<K, KeyValue>[], input: PatchInput<T>, reqOpts?: RequestOptions): Promise<PatchResult<T>>;
+  patchMany(this: void, ids: readonly Extract<K, KeyValue>[], input: PatchInput<T>, reqOpts?: WriteRequestOptions): Promise<PatchResult<T>>;
 
   /**
    * Delete the row `key` names (`DELETE {collection}/{value}/…`), the key
@@ -881,8 +883,9 @@ export interface Resource<T, K extends ResourceKey = KeyValue, C = T> {
    * Delete several rows (`DELETE ?id[]=…`), each named by the one value of a
    * key of one column, refused as {@link Resource.patchMany} refuses its
    * ids. An id that matches no row is in the answer's `failed`.
+   * `reqOpts.ifMatch` is as {@link Resource.patchMany} takes it.
    */
-  deleteMany(this: void, ids: readonly Extract<K, KeyValue>[], reqOpts?: RequestOptions): Promise<DeleteResult<T>>;
+  deleteMany(this: void, ids: readonly Extract<K, KeyValue>[], reqOpts?: WriteRequestOptions): Promise<DeleteResult<T>>;
 
   /**
    * Restore the soft-deleted row `key` names (`POST {collection}/{value}/…/restore`).
@@ -1525,8 +1528,9 @@ export function createClient(cfg: ClientConfig): Client {
         return tagged(answer.body, answer.headers);
       }
 
-      async function patchMany(ids: readonly Extract<K, KeyValue>[], input: PatchInput<T>, reqOpts?: RequestOptions): Promise<PatchResult<T>> {
+      async function patchMany(ids: readonly Extract<K, KeyValue>[], input: PatchInput<T>, reqOpts?: WriteRequestOptions): Promise<PatchResult<T>> {
         const targets = batchQuery("patchMany", ids);
+        const sent = preconditioned(reqOpts);
         const body = encode(input, "patch");
         if (validate) {
           await validated(async (reads) => {
@@ -1535,7 +1539,7 @@ export function createClient(cfg: ClientConfig): Client {
             v.validatePatch(body.value as Record<string, unknown>);
           }, reqOpts?.signal);
         }
-        return fetchJSON<PatchResult<T>>("PATCH", `${collectionURL}${targets}`, body.text, reqOpts, patchShape);
+        return fetchJSON<PatchResult<T>>("PATCH", `${collectionURL}${targets}`, body.text, sent, patchShape);
       }
 
       async function deleteRow(key: K, reqOpts?: WriteRequestOptions): Promise<DeleteResult<T>> {
@@ -1546,14 +1550,15 @@ export function createClient(cfg: ClientConfig): Client {
         return fetchJSON<DeleteResult<T>>("DELETE", `${collectionURL}/${item}`, undefined, sent, deleteShape);
       }
 
-      async function deleteMany(ids: readonly Extract<K, KeyValue>[], reqOpts?: RequestOptions): Promise<DeleteResult<T>> {
+      async function deleteMany(ids: readonly Extract<K, KeyValue>[], reqOpts?: WriteRequestOptions): Promise<DeleteResult<T>> {
         const targets = batchQuery("deleteMany", ids);
+        const sent = preconditioned(reqOpts);
         if (validate) {
           await validated(async (reads) => {
             checkBatchKey("deleteMany", name, validatorFor(await fetchSchema(name, reqOpts, reads)).keyColumns());
           }, reqOpts?.signal);
         }
-        return fetchJSON<DeleteResult<T>>("DELETE", `${collectionURL}${targets}`, undefined, reqOpts, deleteShape);
+        return fetchJSON<DeleteResult<T>>("DELETE", `${collectionURL}${targets}`, undefined, sent, deleteShape);
       }
 
       async function restore(key: K, reqOpts?: RequestOptions): Promise<PatchResult<T>> {

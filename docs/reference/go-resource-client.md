@@ -38,7 +38,8 @@ A collection's path is below `quarryclient.Config.BaseURL`: `NewClient(api, "dev
 
 - The write is made only while the row holds that state, and is refused 412 (`client.CodePreconditionFailed`) with nothing written otherwise; `IfMatch("*")` asserts only that the row exists.
 - Given more than once it names several states, any of which the write holds to.
-- A server that requires preconditions (`exchange.RequirePreconditions`) answers a write without one 428 (`client.CodePreconditionRequired`).
+- `PatchMany`, `PatchManyOps` and `DeleteMany` take it too, and hold only under `IfMatch("*")`: one tag names one row's state, so a batch under a tag is refused 412.
+- A server that requires preconditions (`exchange.RequirePreconditions`) answers a write of an existing row without one 428 (`client.CodePreconditionRequired`). A create that merges is such a write: send it with `Collection.Do` and `If-Match: *` in `Call.Header`.
 - A row read from routes that tag no rows has no `ETag`, and `IfMatch("")` is `ErrNoETag` before anything is sent.
 - `Restore` takes none: a deleted row is outside every read, so no tag a client holds names its state.
 
@@ -111,7 +112,7 @@ The writes' codes:
 - `CodeNotFound` (404, a key the scope reaches no row with).
 - `CodeConflict` (409, a key or a unique value another row holds; `Details["constraint"]` names a declared constraint).
 - `CodePreconditionFailed` (412).
-- `CodePreconditionRequired` (428).
+- `CodePreconditionRequired` (428, a write of an existing row without `IfMatch` where the server requires one).
 - `CodeRequiredMember` and `CodeMemberNotWritable` (a create or replace body the resource refuses).
 - `CodeStoredValueDiffers` (a replace changing a member it does not write).
 - `CodeTooManyCreateRows` and `CodeDuplicateBatchRows` (a batch create; `Index` names the row).

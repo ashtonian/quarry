@@ -121,7 +121,8 @@ LEFT JOIN resolved ON resolved.of_type = cols.of_type`
 // columns, the table it references, by the name the parameters give it
 // where they name it and as the search path shows it otherwise, the
 // referenced columns, paired in order, its ON DELETE action
-// (pg_constraint.confdeltype), and the columns that action names to set. A
+// (pg_constraint.confdeltype), the columns that action names to set, and
+// whether the database acts on the key at all (pg_constraint.conenforced). A
 // unique index's row ends with its predicate as the database renders it
 // (pg_get_expr), empty for an index over every row (scanConstraints keeps a
 // partial index only where it is over the rows a column holds NULL in,
@@ -252,7 +253,7 @@ SELECT named.name, 'u', relations.name, i.indisprimary,
 	ARRAY(SELECT keys.col FROM keys WHERE keys.index = i.indexrelid ORDER BY keys.ord),
 	'', ARRAY[]::text[], '', i.predicate,
 	ARRAY(SELECT keys.col FROM keys WHERE keys.index = i.indexrelid AND keys.nullable ORDER BY keys.ord),
-	i.indisvalid, ARRAY[]::text[],
+	i.indisvalid, true, ARRAY[]::text[],
 	ARRAY(SELECT keys.col FROM keys JOIN finer ON finer.index = keys.index AND finer.col = keys.col WHERE keys.index = i.indexrelid ORDER BY keys.ord)
 FROM named
 JOIN indexes AS i ON i.indrelid = named.rel
@@ -276,7 +277,7 @@ SELECT named.name, 'f', con.conname::text, false,
 		JOIN pg_catalog.pg_attribute AS a ON a.attrelid = con.confrelid AND a.attnum = k.attnum
 		ORDER BY k.ord
 	),
-	con.confdeltype::text, '', ARRAY[]::text[], true,
+	con.confdeltype::text, '', ARRAY[]::text[], true, con.conenforced,
 	ARRAY(SELECT set_columns.col FROM set_columns WHERE set_columns.con = con.oid ORDER BY set_columns.ord),
 	ARRAY[]::text[]
 FROM named
@@ -348,17 +349,17 @@ func scanConstraints(rows filtersql.Rows, constraints map[string]backend.TableCo
 	for rows.Next() {
 		var (
 			table, kind, name, referenced, action, predicate string
-			primary, valid                                   bool
+			primary, valid, enforced                         bool
 			columns, referencedColumns, nullable, setColumns []string
 			finer                                            []string
 		)
-		err := rows.Scan(&table, &kind, &name, &primary, &columns, &referenced, &referencedColumns, &action, &predicate, &nullable, &valid, &setColumns, &finer)
+		err := rows.Scan(&table, &kind, &name, &primary, &columns, &referenced, &referencedColumns, &action, &predicate, &nullable, &valid, &enforced, &setColumns, &finer)
 		if err != nil {
 			return err
 		}
 		c := constraints[table]
 		if kind == "f" {
-			fk := backend.ForeignKey{Name: name, Columns: columns, Referenced: referenced, ReferencedColumns: referencedColumns, OnDelete: deleteAction(action), SetColumns: setColumns}
+			fk := backend.ForeignKey{Name: name, Columns: columns, Referenced: referenced, ReferencedColumns: referencedColumns, OnDelete: deleteAction(action), SetColumns: setColumns, Unenforced: !enforced}
 			c.Foreign = append(c.Foreign, fk)
 			constraints[table] = c
 			continue

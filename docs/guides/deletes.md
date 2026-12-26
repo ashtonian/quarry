@@ -51,8 +51,9 @@ quarry.Related(owners, "devices", quarry.HasMany(devices, "owner_id", quarry.OnD
 ```
 
 - The providers leave each rule to the schema, which the [catalog check](../operations/catalog-check.md) holds to it, the default as a declared rule.
-  - `Restrict`, `Cascade` and `SetNull` need a foreign key from the relation's columns to the owner's whose `ON DELETE` carries the rule out (`RESTRICT` or `NO ACTION`, `CASCADE`, `SET NULL`), on a connection that enforces it; `Orphan` needs none the connection enforces.
+  - `Restrict`, `Cascade` and `SetNull` need a foreign key from the relation's columns to the owner's whose `ON DELETE` carries the rule out (`RESTRICT` or `NO ACTION`, `CASCADE`, `SET NULL`), and which is enforced; `Orphan` needs none that is.
   - A has-many over a table with no such foreign key is therefore refused until it declares `OnDelete(quarry.Orphan)` or the migration adds the key, so a delete does the same on every provider.
+  - On PostgreSQL a foreign key is enforced unless it is declared `NOT ENFORCED`: the database then records it and never acts on it, so it carries out no rule. CockroachDB enforces every one.
   - `quarrysql.Open` has every SQLite connection enforce foreign keys (`PRAGMA foreign_keys`), which SQLite leaves off; a database the application opens for `quarrysql.New` sets `_pragma=foreign_keys(1)` itself.
   - A row a cascade reaches loses its `Writable` pairs through the pair table's foreign key.
   - The `quarryerr.ConstraintError` of a refused delete names the foreign key on PostgreSQL and CockroachDB, and nothing on SQLite.

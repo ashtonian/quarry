@@ -100,6 +100,11 @@ type ForeignKey struct {
 	ReferencedColumns []string
 	OnDelete          string
 	SetColumns        []string
+	// Unenforced reports a key the database records and never acts on
+	// (PostgreSQL's NOT ENFORCED): it carries out no rule and holds no
+	// reference. A connection that enforces none is
+	// CatalogRead.ForeignKeysUnenforced.
+	Unenforced bool
 }
 
 // UniqueIndex is a unique index the catalog declares: of a unique

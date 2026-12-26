@@ -76,7 +76,7 @@ A list page is `{ items, page_info: { has_next_page, has_prev_page, start_cursor
 
 ## A patch's answer
 
-A patch returns `{ updated, failed? }`: `failed` lists the keys of a `patchMany` that updated no row, each with the server's `code` (E2101) and `error`.
+A patch returns `{ updated, failed? }`: `failed` lists the keys of a `patchMany` that updated no row, each with the server's `code` (E2101) and `message`.
 
 ## Conflict targets and row keys
 

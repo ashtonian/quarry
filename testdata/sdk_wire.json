@@ -748,7 +748,7 @@
             {
               "id": "zz",
               "code": "E2101",
-              "error": "the scope reaches no row with key zz"
+              "message": "the scope reaches no row with key zz"
             }
           ]
         }
@@ -780,7 +780,7 @@
             {
               "id": "zz",
               "code": "E2101",
-              "error": "the scope reaches no row with key zz"
+              "message": "the scope reaches no row with key zz"
             }
           ]
         }
@@ -2495,7 +2495,7 @@
             {
               "id": "zz",
               "code": "E2101",
-              "error": "the scope reaches no row with key zz"
+              "message": "the scope reaches no row with key zz"
             }
           ]
         }
@@ -2533,7 +2533,7 @@
             {
               "id": "zz",
               "code": "E2101",
-              "error": "the scope reaches no row with key zz"
+              "message": "the scope reaches no row with key zz"
             }
           ]
         }

@@ -55,6 +55,10 @@ func (c *Client[T, C, P]) PatchOps(ctx context.Context, key Key, ops []client.Op
 // holds the rows the patch matched and its Failed the ids the server
 // reports updated no row. The ids travel in the URL whatever
 // Config.MaxURLLength says: the route has no body form for them.
+//
+// Under a Prefer: return=minimal that Config.HTTP's transport adds, the
+// server leaves the rows out: Updated is empty whatever the patch wrote,
+// and Failed still holds the ids that updated no row.
 func (c *Client[T, C, P]) PatchMany(ctx context.Context, ids []any, patch P) (client.PatchAnswer[T], error) {
 	var answer client.PatchAnswer[T]
 	err := c.collection.patchRows(ctx, ids, mergePatch(patch), &answer, &answer.ETag)
@@ -156,7 +160,7 @@ func (c *Collection) patchRows(ctx context.Context, ids []any, body patchBody, a
 		err = fmt.Errorf("resource: patching %s: %w", c.path, err)
 		return err
 	}
-	r := request{method: http.MethodPatch, url: withQuery(c.url, q), body: body.data, contentType: body.contentType}
+	r := request{method: http.MethodPatch, url: withQuery(c.url, q), body: body.data, contentType: body.contentType, batch: true}
 	err = c.patch(ctx, r, answer, etag)
 	return err
 }
@@ -200,7 +204,11 @@ func idText(id any) (string, error) {
 // patch sends r, a write that leaves its rows in place, and reads its
 // answer into answer and the ETag a one-row write's answer sends into etag.
 func (c *Collection) patch(ctx context.Context, r request, answer any, etag *string) error {
-	header, err := c.api.call(ctx, r, answer, patchShape)
+	shape := patchShape
+	if r.batch {
+		shape = patchManyShape
+	}
+	header, err := c.api.call(ctx, r, answer, shape)
 	if err != nil {
 		return err
 	}

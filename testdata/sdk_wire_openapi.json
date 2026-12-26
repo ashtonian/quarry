@@ -817,7 +817,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -975,7 +975,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -998,7 +998,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The rows as they were.",
+            "description": "The rows as they were, and the keys that matched none. Under Prefer: return=minimal, when a key matched none, the failed keys alone.",
             "headers": {
               "Preference-Applied": {
                 "description": "The return preference the answer applied.",
@@ -1010,13 +1010,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WireItemDeleted"
+                  "$ref": "#/components/schemas/WireItemDeletedBatch"
                 }
               }
             }
           },
           "204": {
-            "description": "As 200, under Prefer: return=minimal.",
+            "description": "Every key matched a row, under Prefer: return=minimal.",
             "headers": {
               "Preference-Applied": {
                 "description": "The return preference the answer applied.",
@@ -1063,7 +1063,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -1106,7 +1106,7 @@
         },
         "responses": {
           "200": {
-            "description": "The rows as the write left them.",
+            "description": "The rows as the write left them, and the keys that matched none. Under Prefer: return=minimal, when a key matched none, the failed keys alone.",
             "headers": {
               "Preference-Applied": {
                 "description": "The return preference the answer applied.",
@@ -1118,13 +1118,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WireItemUpdated"
+                  "$ref": "#/components/schemas/WireItemUpdatedBatch"
                 }
               }
             }
           },
           "204": {
-            "description": "As 200, under Prefer: return=minimal.",
+            "description": "Every key matched a row, under Prefer: return=minimal.",
             "headers": {
               "Preference-Applied": {
                 "description": "The return preference the answer applied.",
@@ -1406,7 +1406,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -1524,7 +1524,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -1617,7 +1617,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -2089,7 +2089,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -2229,7 +2229,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -2252,7 +2252,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The rows as they were.",
+            "description": "The rows as they were, and the keys that matched none. Under Prefer: return=minimal, when a key matched none, the failed keys alone.",
             "headers": {
               "Preference-Applied": {
                 "description": "The return preference the answer applied.",
@@ -2264,13 +2264,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WireNoteDeleted"
+                  "$ref": "#/components/schemas/WireNoteDeletedBatch"
                 }
               }
             }
           },
           "204": {
-            "description": "As 200, under Prefer: return=minimal.",
+            "description": "Every key matched a row, under Prefer: return=minimal.",
             "headers": {
               "Preference-Applied": {
                 "description": "The return preference the answer applied.",
@@ -2317,7 +2317,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -2360,7 +2360,7 @@
         },
         "responses": {
           "200": {
-            "description": "The rows as the write left them.",
+            "description": "The rows as the write left them, and the keys that matched none. Under Prefer: return=minimal, when a key matched none, the failed keys alone.",
             "headers": {
               "Preference-Applied": {
                 "description": "The return preference the answer applied.",
@@ -2372,13 +2372,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WireNoteUpdated"
+                  "$ref": "#/components/schemas/WireNoteUpdatedBatch"
                 }
               }
             }
           },
           "204": {
-            "description": "As 200, under Prefer: return=minimal.",
+            "description": "Every key matched a row, under Prefer: return=minimal.",
             "headers": {
               "Preference-Applied": {
                 "description": "The return preference the answer applied.",
@@ -2604,7 +2604,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -2710,7 +2710,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -2803,7 +2803,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -3299,7 +3299,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -3634,7 +3634,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -3749,7 +3749,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -3851,7 +3851,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -3978,7 +3978,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -5284,7 +5284,23 @@
         ]
       },
       "WireItemDeleted": {
-        "description": "The rows of wire_items as they were, and the keys of a batch that matched none.",
+        "description": "The rows of wire_items as they were.",
+        "type": "object",
+        "properties": {
+          "deleted": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WireItem"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "deleted"
+        ]
+      },
+      "WireItemDeletedBatch": {
+        "description": "The rows of wire_items as they were, and the keys that matched none. Under Prefer: return=minimal it holds the failed keys alone.",
         "type": "object",
         "properties": {
           "deleted": {
@@ -5300,10 +5316,7 @@
             }
           }
         },
-        "additionalProperties": false,
-        "required": [
-          "deleted"
-        ]
+        "additionalProperties": false
       },
       "WireItemFilter": {
         "description": "A filter of wire_items: each member a field's condition, or $and, $or and $not combining filters. A view of the resource may declare fields this document does not.",
@@ -5926,7 +5939,23 @@
         ]
       },
       "WireItemUpdated": {
-        "description": "The rows of wire_items as the write left them, and the keys of a batch that matched none.",
+        "description": "The rows of wire_items as the write left them.",
+        "type": "object",
+        "properties": {
+          "updated": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WireItem"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "updated"
+        ]
+      },
+      "WireItemUpdatedBatch": {
+        "description": "The rows of wire_items as the write left them, and the keys that matched none. Under Prefer: return=minimal it holds the failed keys alone.",
         "type": "object",
         "properties": {
           "failed": {
@@ -5942,10 +5971,7 @@
             }
           }
         },
-        "additionalProperties": false,
-        "required": [
-          "updated"
-        ]
+        "additionalProperties": false
       },
       "WireNote": {
         "description": "A row of wire_notes as an answer writes it. Every member is optional: a field mask leaves members out.",
@@ -6022,7 +6048,23 @@
         ]
       },
       "WireNoteDeleted": {
-        "description": "The rows of wire_notes as they were, and the keys of a batch that matched none.",
+        "description": "The rows of wire_notes as they were.",
+        "type": "object",
+        "properties": {
+          "deleted": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WireNote"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "deleted"
+        ]
+      },
+      "WireNoteDeletedBatch": {
+        "description": "The rows of wire_notes as they were, and the keys that matched none. Under Prefer: return=minimal it holds the failed keys alone.",
         "type": "object",
         "properties": {
           "deleted": {
@@ -6038,10 +6080,7 @@
             }
           }
         },
-        "additionalProperties": false,
-        "required": [
-          "deleted"
-        ]
+        "additionalProperties": false
       },
       "WireNoteFilter": {
         "description": "A filter of wire_notes: each member a field's condition, or $and, $or and $not combining filters.",
@@ -6288,7 +6327,23 @@
         ]
       },
       "WireNoteUpdated": {
-        "description": "The rows of wire_notes as the write left them, and the keys of a batch that matched none.",
+        "description": "The rows of wire_notes as the write left them.",
+        "type": "object",
+        "properties": {
+          "updated": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WireNote"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "updated"
+        ]
+      },
+      "WireNoteUpdatedBatch": {
+        "description": "The rows of wire_notes as the write left them, and the keys that matched none. Under Prefer: return=minimal it holds the failed keys alone.",
         "type": "object",
         "properties": {
           "failed": {
@@ -6304,10 +6359,7 @@
             }
           }
         },
-        "additionalProperties": false,
-        "required": [
-          "updated"
-        ]
+        "additionalProperties": false
       },
       "WireParts": {
         "description": "A row of wire_parts as an answer writes it. Every member is optional: a field mask leaves members out.",
@@ -6589,19 +6641,13 @@
         ]
       },
       "WireStockDeleted": {
-        "description": "The rows of wire_stock as they were, and the keys of a batch that matched none.",
+        "description": "The rows of wire_stock as they were.",
         "type": "object",
         "properties": {
           "deleted": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/WireStock"
-            }
-          },
-          "failed": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Failure"
             }
           }
         },
@@ -6895,15 +6941,9 @@
         ]
       },
       "WireStockUpdated": {
-        "description": "The rows of wire_stock as the write left them, and the keys of a batch that matched none.",
+        "description": "The rows of wire_stock as the write left them.",
         "type": "object",
         "properties": {
-          "failed": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Failure"
-            }
-          },
           "updated": {
             "type": "array",
             "items": {

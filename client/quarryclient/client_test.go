@@ -216,6 +216,14 @@ func TestClient_AnAnswerThatIsNotTheCallsIsAResponseError(t *testing.T) {
 		_, err := newClient[device, device, devicePatch](t, api, "devices").Patch(t.Context(), Key{"d1"}, devicePatch{Name: client.Set("x")})
 		return err
 	}
+	patchMany := func(api *API) error {
+		_, err := newClient[device, device, devicePatch](t, api, "devices").PatchMany(t.Context(), []any{"d1"}, devicePatch{Name: client.Set("x")})
+		return err
+	}
+	deleteMany := func(api *API) error {
+		_, err := newClient[device, device, devicePatch](t, api, "devices").DeleteMany(t.Context(), []any{"d1"})
+		return err
+	}
 	facets := func(api *API) error {
 		_, err := newClient[device, device, devicePatch](t, api, "devices").Facets(t.Context(), FacetParams[device]{Facets: []string{"name"}})
 		return err
@@ -235,6 +243,11 @@ func TestClient_AnAnswerThatIsNotTheCallsIsAResponseError(t *testing.T) {
 		{"a proxy's page", list, answer(http.StatusOK, "text/html", `<html>ok</html>`), `the body is not JSON (Content-Type "text/html")`},
 		{"an item of another type", list, answer(http.StatusOK, jsonMediaType, `{"items":[{"id":7}],"page_info":{"has_next_page":false}}`), "decoding the answer"},
 		{"an empty object for a patch", patch, answer(http.StatusOK, jsonMediaType, `{}`), "the patch answer has no updated array"},
+		{"a 204 for a patch of one row", patch, answer(http.StatusNoContent, "", ""), "the answer has no body"},
+		{"a patch of one row answered with failures", patch, answer(http.StatusOK, jsonMediaType, `{"failed":[{"id":"d1"}]}`), "the patch answer has no updated array"},
+		{"an empty object for a batch patch", patchMany, answer(http.StatusOK, jsonMediaType, `{}`), "neither an updated array nor failed keys"},
+		{"a batch patch whose updated is null", patchMany, answer(http.StatusOK, jsonMediaType, `{"updated":null,"failed":[{"id":"d1"}]}`), "neither an updated array nor failed keys"},
+		{"a batch delete with no failed key", deleteMany, answer(http.StatusOK, jsonMediaType, `{"failed":[]}`), "neither a deleted array nor failed keys"},
 		{"facets that are a list", facets, answer(http.StatusOK, jsonMediaType, `{"items":[],"page_info":{"has_next_page":false},"facets":[]}`), "the page has no facets object"},
 		{"no rows without facets", facets, answer(http.StatusOK, jsonMediaType, `{"items":[],"page_info":{"has_next_page":false}}`), "the page has no facets object"},
 		{"facets beside no page", facets, answer(http.StatusOK, jsonMediaType, `{"facets":{}}`), "the page has no items array"},

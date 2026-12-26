@@ -212,6 +212,9 @@ type request struct {
 	// send again whatever its method (retry.WithReplaySafe): a read sent
 	// as a POST.
 	replaySafe bool
+	// batch declares a write of the rows id[] parameters name, whose 204,
+	// the answer under Prefer: return=minimal, says it wrote every one.
+	batch bool
 }
 
 // path is the request's URL without its query, as errors name it: a query
@@ -331,9 +334,13 @@ func (a *API) call(ctx context.Context, r request, out any, shape shape) (http.H
 	return resp.Header, nil
 }
 
-// decodeAnswer decodes a 2xx answer's body into out.
+// decodeAnswer decodes a 2xx answer's body into out, which the 204 of a
+// batch leaves as it is.
 func decodeAnswer(r request, resp *http.Response, data []byte, out any, shape shape) error {
 	trimmed := bytes.TrimSpace(data)
+	if r.batch && resp.StatusCode == http.StatusNoContent {
+		return nil
+	}
 	if len(trimmed) == 0 {
 		err := r.unread(resp.StatusCode, "the answer has no body", nil)
 		return err

@@ -50,6 +50,8 @@ Every request carries `Accept: application/json, application/problem+json`: a 2x
 
 A key value is one path segment, escaped on its own: `Key{"w1", "a/b"}` is `{collection}/w1/a%2Fb`. A batch's ids (`PatchMany`, `DeleteMany`) travel as `id[]` parameters in the URL whatever `quarryclient.Config.MaxURLLength` says, as the route has no body form for them, and each id is the value of a key of one column. A batch of no ids, or a `CreateMany` of no rows, is refused before anything is sent.
 
+Under a `Prefer: return=minimal` the `*http.Client`'s transport adds, a batch's answer leaves its rows out: `Updated` or `Deleted` is empty whatever the batch wrote, and `Failed` still holds the ids that reached no row ([preferences](conditional-requests.md#preferences)). A one-row write's 204 under it holds no row to return, so its call returns a `*ResponseError`: send that request with `Do`.
+
 The schema name is the path's last segment unless `WithSchemaName` names it, for a collection served under a path other than its registry name.
 
 A list's includes and expansions (`ListParams.Include`, `Expand`, `ExpandFields`) travel with its other parameters, in the query or the body, naming the same names on either: an element listing names apart by commas is those names, as the query's reading has it ([`ListParams`](../../client/README.md)).

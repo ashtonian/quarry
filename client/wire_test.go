@@ -91,6 +91,9 @@ const (
 	kindNotModified = "not modified"
 	// kindNoContent is a write under Prefer: return=minimal: no body.
 	kindNoContent = "no content"
+	// kindFailures is a batch under Prefer: return=minimal whose keys
+	// failed: those, without the rows.
+	kindFailures = "failures"
 )
 
 // answerKind is the kind of c's answer, from the route the request took
@@ -107,6 +110,8 @@ func answerKind(t *testing.T, name string, c wireCall) string {
 		return kindNotModified
 	case c.Response.Status == http.StatusNoContent:
 		return kindNoContent
+	case req.Header["Prefer"] == "return=minimal" && len(req.Query["id[]"]) != 0:
+		return kindFailures
 	case req.Path == "/schemas":
 		return kindSchemaList
 	case segments[0] == "schemas":
@@ -187,6 +192,14 @@ func TestWire_AnswersRoundTrip(t *testing.T) {
 				roundTrip[PatchAnswer[json.RawMessage]](t, name, body)
 			case kindDelete:
 				roundTrip[DeleteAnswer[json.RawMessage]](t, name, body)
+			case kindFailures:
+				var patched PatchAnswer[json.RawMessage]
+				must(t, json.Unmarshal(body, &patched))
+				var deleted DeleteAnswer[json.RawMessage]
+				must(t, json.Unmarshal(body, &deleted))
+				checkDeep(t, patched.Failed, deleted.Failed, "both answers read the failures")
+				checkDeep(t, 0, len(patched.Updated)+len(deleted.Deleted), "the answer leaves the rows out")
+				checkJSON(t, string(body), encode(t, map[string]any{"failed": patched.Failed}), name)
 			case kindSchema:
 				doc := roundTrip[Schema](t, name, body)
 				check(t, `"`+doc.Revision+`"`, c.Response.Header["ETag"], "the document's revision is its ETag")
@@ -202,7 +215,7 @@ func TestWire_AnswersRoundTrip(t *testing.T) {
 			}
 		})
 	}
-	for _, kind := range []string{kindPage, kindFacets, kindRow, kindCreate, kindPatch, kindDelete, kindError, kindSchema, kindSchemaList, kindNotModified, kindNoContent} {
+	for _, kind := range []string{kindPage, kindFacets, kindRow, kindCreate, kindPatch, kindDelete, kindError, kindSchema, kindSchemaList, kindNotModified, kindNoContent, kindFailures} {
 		if read[kind] == 0 {
 			t.Errorf("%s records no %s answer", sdkWirePath, kind)
 		}

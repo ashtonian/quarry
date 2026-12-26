@@ -44,12 +44,16 @@ const (
 	suffixCreated     = "Created"
 	suffixUpdated     = "Updated"
 	suffixDeleted     = "Deleted"
+	// The answers of a batch hold its failed keys, and leave the rows out
+	// under Prefer: return=minimal.
+	suffixUpdatedBatch = "UpdatedBatch"
+	suffixDeletedBatch = "DeletedBatch"
 )
 
 // resourceSuffixes are every suffix a resource's components take.
 var resourceSuffixes = []string{ //nolint:gochecknoglobals // read-only
 	"", suffixRow, suffixPage, suffixFilter, suffixListBody, suffixCreate, suffixCreateBatch, suffixReplace,
-	suffixMergePatch, suffixJSONPatch, suffixCreated, suffixUpdated, suffixDeleted,
+	suffixMergePatch, suffixJSONPatch, suffixCreated, suffixUpdated, suffixDeleted, suffixUpdatedBatch, suffixDeletedBatch,
 }
 
 // sharedComponents are the components every document holds.
@@ -502,10 +506,10 @@ func (b *builder) pageSchema(r *resource) (*Schema, error) {
 	return named, err
 }
 
-// answerSchema is a write's answer, an object of rows under members, the
-// first required (client.CreateAnswer, PatchAnswer, DeleteAnswer), with
-// extra's members beside them.
-func (b *builder) answerSchema(r *resource, suffix, description string, rows []string, extra map[string]*Schema) (*Schema, error) {
+// answerSchema is a write's answer, an object of rows under members, of
+// which it always holds required (client.CreateAnswer, PatchAnswer,
+// DeleteAnswer), with extra's members beside them.
+func (b *builder) answerSchema(r *resource, suffix, description string, rows, required []string, extra map[string]*Schema) (*Schema, error) {
 	ref, err := b.readShape(r)
 	if err != nil {
 		return nil, err
@@ -518,7 +522,7 @@ func (b *builder) answerSchema(r *resource, suffix, description string, rows []s
 	answer := &Schema{
 		Description:          description,
 		Type:                 Types{"object"},
-		Required:             rows[:1],
+		Required:             required,
 		Properties:           properties,
 		AdditionalProperties: Boolean(false),
 	}

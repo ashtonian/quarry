@@ -28,7 +28,7 @@ The default OpenAPI 3.1.1 document declares `QUERY` in `x-oai-additionalOperatio
 - **Answers.**
   - A page (`<Name>Page`: `items` of `<Name>Row`, `page_info` with its cursors, `total_count` and the flags `total_count_estimated` and `total_count_at_least`, `facets` keyed by facetable field, `groups` (the shared `RowGroups`) where a field is groupable or aggregatable, and `_relations` and `_expanded` where the resource's relations take includes and expansions).
   - A row.
-  - `<Name>Created`, `<Name>Updated`, `<Name>Deleted` with their batch `failed` entries.
+  - `<Name>Created`, `<Name>Updated`, `<Name>Deleted`; a batch's `<Name>UpdatedBatch` and `<Name>DeletedBatch` with their `failed` entries, which require neither member, since `Prefer: return=minimal` leaves the rows out.
   - 204 and 304 where `Prefer: return=minimal` and `If-None-Match` give them.
   - `ETag`, `Location`, `Preference-Applied` and `Vary` where the route sends them.
 - **Refusals.** Each status a route answers, from quarry's codes (`exchange.Status`) and the application's `Refusals`, is a component response named for the verb and status (`Create409`, `Get404`) that the routes of that verb share.

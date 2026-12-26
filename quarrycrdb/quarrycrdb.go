@@ -255,8 +255,11 @@ func onlyCockroachDB(name, product string) error {
 // savepoint and is never retried: when it fails with quarry.ErrSerialization
 // after tx has read or written, CockroachDB has aborted tx, which must be
 // rolled back and run again from its start; when it was tx's first
-// statement, the savepoint recovers tx, which stays usable. Commit or roll
-// back tx itself, or through the returned Tx.
+// statement, the savepoint recovers tx, which stays usable. Commit through
+// the returned Tx, whose Commit reports a COMMIT that went unanswered or
+// that CockroachDB calls ambiguous as quarry.ErrCommitUnknown, as the
+// provider's own transactions do; tx's own Commit returns pgx's error
+// alone. Roll back through either.
 func Tx(tx pgx.Tx) *quarry.Tx {
 	wrapped := engine.NewTx(Name, pgxconn.NewTx(tx, transportConfig()))
 	converted := (*quarry.Tx)(wrapped)

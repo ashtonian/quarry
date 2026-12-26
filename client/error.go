@@ -84,6 +84,7 @@ const (
 	CodeTransactionAborted     Code = "E2128"
 	CodeCommitUnknown          Code = "E2129"
 	CodeInternal               Code = "E2130"
+	CodeConflictTargetUnusable Code = "E2131"
 	CodeBodyTooLarge           Code = "E2136"
 	CodeBodyMalformed          Code = "E2137"
 )

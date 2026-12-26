@@ -85,6 +85,7 @@ Each code has one status, by this rule:
 | E2128 | 503 | A transaction the database aborted to keep transactions serializable or to break a deadlock (`quarry.ErrSerialization`). Nothing was kept, and `Retry-After` says when to send the request again |
 | E2129 | 500 | A `COMMIT` whose outcome is unknown (`quarry.ErrCommitUnknown`): what the request wrote may have been applied, so read before sending a write again |
 | E2130 | 500 | Any other failure of the server that no request is to blame for |
+| E2131 | 422 | A create's `on_conflict` target the database resolves no conflict on: a `DEFERRABLE` constraint holds it, which `details.constraint` names, or the key is held unique by a constraint over fewer columns. `details.parameter` is `on_conflict` ([refused conflict targets](../guides/creates.md#refused-conflict-targets)) |
 | E2136 | 413 | A request body over its limit: a create, replace or patch over `MaxInputSize` (1 MiB when that is unlimited), or a list body over `MaxListBodySize` |
 | E2137 | 400 | A request body that does not parse in its media type: text that is not JSON, a member named twice, invalid UTF-8, data after the document, or nothing at all; or a body its codec does not decode |
 

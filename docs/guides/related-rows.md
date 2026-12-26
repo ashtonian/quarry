@@ -221,6 +221,7 @@ A target's key column may compare case-insensitively: citext or a nondeterminist
 
 - Includes and expansions, a belongs-to's expansion among them, name each related row by the row's own key, `abc`, however the pair table spells it, and each row once an owner.
 - Membership writes store the row's own key ([change membership](#change-membership)).
+- The target's own resource answers for the row under either spelling, and its catalog check refuses the comparisons quarry supports for no key: `RTRIM` or an application's collation on SQLite, and a unique index that compares more finely than its column ([how keys compare](keys.md#how-keys-compare)).
 
 A pair table written outside quarry, or by an earlier version, can hold other spellings, and its column decides whether a spelling joins its row and how the cap counts two spellings of one row under one owner:
 

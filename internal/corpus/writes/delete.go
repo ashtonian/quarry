@@ -33,6 +33,9 @@ func parsedFilter[T any](t *testing.T, r *quarry.Resource[T], f map[string]any) 
 // keyTexts are keys, each of one text column, as their text.
 func keyTexts(t *testing.T, keys []quarry.Key) []string {
 	t.Helper()
+	if len(keys) == 0 {
+		return nil
+	}
 	texts := make([]string, len(keys))
 	for i, k := range keys {
 		require.Len(t, k, 1)

@@ -1,0 +1,292 @@
+//go:build integration
+
+package writes
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/exchange"
+	"github.com/ashtonian/quarry/internal/corpus/kit"
+	"github.com/ashtonian/quarry/internal/dbtest"
+	"github.com/ashtonian/quarry/internal/quarrytest"
+)
+
+// A key column may hold two texts equal: "abc" then names the row "ABC". The
+// calls and routes that take several keys pair each row with the key the
+// database found it by, on every column type that compares so (looseKeys).
+
+type spelledRow struct {
+	ID       string `json:"id"   db:"id"        quarry:"filter,sort"`
+	TenantID string `json:"-"    db:"tenant_id"`
+	Name     string `json:"name" db:"name"      quarry:"filter,sort,patch"`
+	// DeletedAt is the deleted column of a resource whose deletes are soft.
+	DeletedAt *time.Time `json:"-" db:"deleted_at"`
+}
+
+// looseKey is a key column type that holds two texts equal. The rows are
+// spelled stored, in order, and each is also named by the text at its index
+// in spelled; absent names no row, twice in two spellings.
+type looseKey struct {
+	name, column    string
+	stored, spelled []string
+	absent          []string
+}
+
+func caseless(name, column string) looseKey {
+	k := looseKey{name: name, column: column,
+		stored: []string{"ABC", "DEF", "GHI"}, spelled: []string{"abc", "Def", "ghi"}, absent: []string{"zzz", "ZZZ"}}
+	return k
+}
+
+// looseKeys are the loose key columns engine has.
+func looseKeys(engine kit.Kind) []looseKey {
+	if engine == kit.SQLite {
+		sqlite := []looseKey{
+			caseless("NOCASE", "TEXT COLLATE NOCASE"),
+			// A column of numeric affinity reads a text that spells a number
+			// as the number.
+			{name: "INTEGER", column: "INTEGER", stored: []string{"7", "8", "9"}, spelled: []string{"007", "8.0", "9e0"}, absent: []string{"10", "010"}},
+			{name: "numeric affinity and NOCASE", column: "UUID COLLATE NOCASE", stored: []string{"ABC", "8", "GHI"}, spelled: []string{"abc", "08", "ghi"}, absent: []string{"zzz", "ZZZ"}},
+		}
+		return sqlite
+	}
+	if engine == kit.Cockroach {
+		cockroach := []looseKey{
+			caseless("CITEXT", "CITEXT"),
+			caseless("a collation of no case", kit.CaseInsensitiveCockroach),
+		}
+		return cockroach
+	}
+	postgres := []looseKey{
+		caseless("citext", "citext"),
+		caseless("a nondeterministic collation", "TEXT COLLATE sp_no_case"),
+		// The check refuses the text "zzz", which the domain cannot hold and
+		// a request may still name.
+		caseless("a domain over citext", "sp_name"),
+		{name: "char(n)", column: "character(5)", stored: []string{"ABC  ", "DEF  ", "GHI  "}, spelled: []string{"ABC", "DEF ", "GHI"}, absent: []string{"zzz", "zzz "}},
+	}
+	return postgres
+}
+
+// openSpelled is a fresh database of table sp_rows, whose key is of k's
+// column type and whose rows are k's stored texts, named one, two and three.
+func openSpelled(t *testing.T, b kit.SQLBackend, k looseKey, opts ...quarry.Option) (*quarry.Resource[spelledRow], *sql.DB) {
+	t.Helper()
+	p, db := b.Open(t)
+	if b.Engine == kit.Postgres {
+		dbtest.Exec(t, db, "CREATE EXTENSION IF NOT EXISTS citext SCHEMA public",
+			"CREATE COLLATION sp_no_case (provider = icu, locale = 'und-u-ks-level2', deterministic = false)",
+			"CREATE DOMAIN sp_name AS citext CHECK (VALUE <> 'zzz')")
+	}
+	columns := []kit.SQLColumn{
+		kit.Column[string]("id").Holding(b.Engine, k.column), kit.Column[string]("tenant_id").Required(), kit.Column[string]("name").Required(), kit.Column[*time.Time]("deleted_at"),
+	}
+	b.Load(t, db, kit.SQLTable{Name: "sp_rows", Key: []string{"id"}, Columns: columns},
+		[][]any{{k.stored[0], "t1", "one", nil}, {k.stored[1], "t1", "two", nil}, {k.stored[2], "t1", "three", nil}})
+	opts = append(opts, quarry.TenantColumn("tenant_id"))
+	rows, err := quarry.New[spelledRow](p, "sp_rows", opts...)
+	require.NoError(t, err)
+	require.NoError(t, p.Check(t.Context()))
+	return rows, db
+}
+
+func spelledID(row spelledRow) string { return row.ID }
+
+// keysNameTheRowTheDatabaseMatched: the calls that take several keys report a
+// row under the key the database found it by, and two spellings of one key as
+// one key.
+func keysNameTheRowTheDatabaseMatched(t *testing.T, engine kit.Engine) {
+	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
+		for _, k := range looseKeys(b.Engine) {
+			t.Run(k.name, func(t *testing.T) {
+				spelledReads(t, b, k)
+				spelledWrites(t, b, k)
+				spelledRoutes(t, b, k)
+			})
+		}
+	})
+}
+
+func spelledReads(t *testing.T, b kit.SQLBackend, k looseKey) {
+	t.Helper()
+	t1 := quarry.Scope{Tenant: "t1"}
+	rows, _ := openSpelled(t, b, k)
+	one, err := rows.Get(t.Context(), nil, quarry.Key{k.spelled[0]}, t1)
+	require.NoError(t, err)
+	assert.Equal(t, k.stored[0], one.Item.ID)
+
+	for name, get := range map[string]struct {
+		keys, found, missing []string
+	}{
+		"one key":                 {keys: k.spelled[:1], found: k.stored[:1]},
+		"two spellings":           {keys: []string{k.spelled[0], k.stored[0]}, found: k.stored[:1]},
+		"the stored text first":   {keys: []string{k.stored[0], k.spelled[0]}, found: k.stored[:1]},
+		"in the order named":      {keys: []string{k.spelled[1], k.spelled[0]}, found: []string{k.stored[1], k.stored[0]}},
+		"beside keys of no row":   {keys: []string{k.absent[0], k.spelled[2], k.absent[1]}, found: k.stored[2:], missing: k.absent[:1]},
+		"keys of no row, no more": {keys: k.absent, missing: k.absent[:1]},
+	} {
+		t.Run("GetMany, "+name, func(t *testing.T) {
+			got, getErr := rows.GetMany(t.Context(), nil, spelledKeys(get.keys), t1)
+			require.NoError(t, getErr)
+			assert.Equal(t, get.found, quarrytest.ItemIDs(got.Found, spelledID))
+			assert.Equal(t, get.missing, keyTexts(t, got.Missing))
+		})
+	}
+}
+
+func spelledKeys(texts []string) []quarry.Key {
+	keys := make([]quarry.Key, len(texts))
+	for i, text := range texts {
+		keys[i] = quarry.Key{text}
+	}
+	return keys
+}
+
+func spelledWrites(t *testing.T, b kit.SQLBackend, k looseKey) {
+	t.Helper()
+	t1 := quarry.Scope{Tenant: "t1"}
+	for name, opts := range map[string][]quarry.Option{"a hard Delete": nil, "a soft Delete": {quarry.DeletedColumn("deleted_at")}} {
+		t.Run(name, func(t *testing.T) {
+			rows, db := openSpelled(t, b, k, opts...)
+			absent := quarry.ByKeys(spelledKeys([]string{k.spelled[2], k.absent[0], k.absent[1]})...)
+			_, err := rows.Delete(t.Context(), absent, t1, quarry.RequireAll())
+			require.ErrorIs(t, err, quarry.ErrNotFound)
+			require.ErrorContains(t, err, "target key 1 names no row")
+			assert.Equal(t, []string{"one", "three", "two"}, spelledNames(t, db))
+
+			twice := quarry.ByKeys(spelledKeys([]string{k.spelled[0], k.stored[1], k.stored[0]})...)
+			all, err := rows.Delete(t.Context(), twice, t1, quarry.RequireAll())
+			require.NoError(t, err)
+			assert.ElementsMatch(t, k.stored[:2], quarrytest.ItemIDs(all.Deleted, spelledID))
+			assert.Empty(t, all.Missing)
+			assert.Equal(t, []string{"three"}, spelledNames(t, db))
+
+			res, err := rows.Delete(t.Context(), absent, t1)
+			require.NoError(t, err)
+			assert.Equal(t, k.stored[2:], quarrytest.ItemIDs(res.Deleted, spelledID))
+			assert.Equal(t, k.absent[:1], keyTexts(t, res.Missing))
+			assert.Empty(t, spelledNames(t, db))
+		})
+	}
+	t.Run("UpdateBatch", func(t *testing.T) {
+		rows, db := openSpelled(t, b, k)
+		patched := func(key, name string) quarry.RowUpdate {
+			p, err := rows.Table().ParseMergePatch([]byte(`{"name":"` + name + `"}`))
+			require.NoError(t, err)
+			row := quarry.RowUpdate{Key: quarry.Key{key}, Patch: p}
+			return row
+		}
+		judged := map[string]string{}
+		judge := quarry.Judge(func(_ context.Context, rows []quarry.JudgedRow[spelledRow]) error {
+			for _, row := range rows {
+				judged[row.Stored.ID] = row.Patched.Name
+			}
+			return nil
+		})
+		res, err := rows.UpdateBatch(t.Context(), []quarry.RowUpdate{patched(k.spelled[0], "first"), patched(k.stored[1], "second")}, t1, judge)
+		require.NoError(t, err)
+		assert.ElementsMatch(t, k.stored[:2], quarrytest.ItemIDs(res.Changed, spelledID))
+		assert.Equal(t, map[string]string{k.stored[0]: "first", k.stored[1]: "second"}, judged)
+		assert.Equal(t, []string{"first", "second", "three"}, spelledNames(t, db))
+
+		_, err = rows.UpdateBatch(t.Context(), []quarry.RowUpdate{patched(k.spelled[0], "x"), patched(k.stored[0], "y")}, t1)
+		require.ErrorIs(t, err, quarry.ErrUpdateBatchTargets)
+		_, err = rows.UpdateBatch(t.Context(), []quarry.RowUpdate{patched(k.spelled[0], "x"), patched(k.absent[0], "y")}, t1)
+		require.ErrorIs(t, err, quarry.ErrUpdateBatchTargets)
+		assert.Equal(t, []string{"first", "second", "three"}, spelledNames(t, db))
+	})
+}
+
+// spelledNames are the names of sp_rows' live rows, sorted.
+func spelledNames(t *testing.T, db *sql.DB) []string {
+	t.Helper()
+	names := dbtest.QueryRows[string](t, db, "SELECT name FROM sp_rows WHERE deleted_at IS NULL ORDER BY name")
+	return names
+}
+
+// spelledAnswer is what a write route answers of rows and failures.
+type spelledAnswer struct {
+	Updated []spelledRow `json:"updated"`
+	Deleted []spelledRow `json:"deleted"`
+	Failed  []struct {
+		ID string `json:"id"`
+	} `json:"failed"`
+}
+
+// spelledRoutes: the item and batch routes answer for a row under every
+// spelling of its key alike.
+func spelledRoutes(t *testing.T, b kit.SQLBackend, k looseKey) {
+	t.Helper()
+	open := func(t *testing.T) (func(item, method, body string, ids ...string) (int, spelledAnswer), *sql.DB) {
+		t.Helper()
+		rows, db := openSpelled(t, b, k)
+		t1 := quarry.Scope{Tenant: "t1"}
+		scopeOf := func(context.Context, exchange.Request) (quarry.Scope, error) { return t1, nil }
+		routes, err := exchange.Routes(rows, scopeOf)
+		require.NoError(t, err)
+		send := func(item, method, body string, ids ...string) (int, spelledAnswer) {
+			req := exchange.Request{Method: method}
+			pattern := ""
+			if item != "" {
+				pattern, req.Params = "{id}", []string{item}
+			}
+			if len(ids) > 0 {
+				req.Query = url.Values{"id[]": ids}
+			}
+			if body != "" {
+				req.Media, req.Body = "application/merge-patch+json", strings.NewReader(body)
+			}
+			answer := kit.ServeRoute(t, routes, pattern, req)
+			var got spelledAnswer
+			raw, marshalErr := json.Marshal(answer.Body)
+			require.NoError(t, marshalErr)
+			if pattern == "" {
+				require.NoError(t, json.Unmarshal(raw, &got))
+			}
+			return answer.Status, got
+		}
+		return send, db
+	}
+
+	t.Run("the item routes", func(t *testing.T) {
+		send, db := open(t)
+		status, _ := send(k.spelled[0], http.MethodGet, "")
+		assert.Equal(t, http.StatusOK, status)
+		status, _ = send(k.spelled[0], http.MethodPatch, `{"name":"patched"}`)
+		assert.Equal(t, http.StatusOK, status)
+		status, _ = send(k.spelled[0], http.MethodDelete, "")
+		assert.Equal(t, http.StatusOK, status)
+		assert.Equal(t, []string{"three", "two"}, spelledNames(t, db))
+		status, _ = send(k.absent[1], http.MethodDelete, "")
+		assert.Equal(t, http.StatusNotFound, status)
+	})
+	t.Run("the batch update route", func(t *testing.T) {
+		send, db := open(t)
+		status, got := send("", http.MethodPatch, `{"name":"patched"}`, k.spelled[0], k.stored[0], k.absent[0])
+		require.Equal(t, http.StatusOK, status)
+		assert.Equal(t, k.stored[:1], quarrytest.ItemIDs(got.Updated, spelledID))
+		require.Len(t, got.Failed, 1)
+		assert.Equal(t, k.absent[0], got.Failed[0].ID)
+		assert.Equal(t, []string{"patched", "three", "two"}, spelledNames(t, db))
+	})
+	t.Run("the batch delete route", func(t *testing.T) {
+		send, db := open(t)
+		status, got := send("", http.MethodDelete, "", k.spelled[0], k.stored[0], k.spelled[2], k.absent[0])
+		require.Equal(t, http.StatusOK, status)
+		assert.ElementsMatch(t, []string{k.stored[0], k.stored[2]}, quarrytest.ItemIDs(got.Deleted, spelledID))
+		require.Len(t, got.Failed, 1)
+		assert.Equal(t, k.absent[0], got.Failed[0].ID)
+		assert.Equal(t, []string{"two"}, spelledNames(t, db))
+	})
+}

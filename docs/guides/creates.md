@@ -199,6 +199,9 @@ Refused before any statement, beside a plain create's refusals:
   - Under `ClientOrGeneratedKeys`, a target that includes only part of a composite key is E2104 if it respects the tenant scope and any row leaves its key to the generator. A generated value could otherwise select another row for the merge.
   - When the target includes the entire key, only rows that supply their keys can resolve a conflict. A generated key that already exists fails as it would on a plain create.
 - On a tenant-scoped resource, a target that does not hold the tenant column is E2103, since another tenant's row could hold the row's values: the constraint spans tenants. This refuses `KeyConflict` too where the key does not hold the tenant column. Each error names the constraint in `details.constraint`, the key's none.
+- A target the database resolves no conflict on is E2131, naming `on_conflict` in `details.parameter`. The catalog check's read tells, so a provider opened with `SkipCatalogCheck` leaves these to the database, which fails the statement:
+  - A `DEFERRABLE` PostgreSQL constraint over the target's columns, which `details.constraint` names. PostgreSQL refuses it even beside a constraint that is not deferrable.
+  - A key [held unique](keys.md#a-key-the-schema-holds-unique) by a constraint over fewer columns: `PRIMARY KEY (id)` under a key of `tenant_id` and `id`.
 - Two rows with one value of the target are E2097, as two of the key or of any declared `Unique` are.
 
 ### How an upsert runs

@@ -68,6 +68,7 @@ var statuses = map[string]int{ //nolint:gochecknoglobals // the status table, re
 	"E2128": 503, // the database aborted the transaction, which kept nothing; send the request again
 	"E2129": 500, // the commit's outcome is unknown: what the request wrote may have been applied, so read before sending a write again
 	"E2130": 500, // internal error
+	"E2131": 422, // the database resolves no conflict on the conflict target
 	"E2136": 413, // the request body is over its limit
 	"E2137": 400, // the request body does not parse in its media type
 }

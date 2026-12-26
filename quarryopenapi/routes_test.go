@@ -468,6 +468,7 @@ func writeRefusals(api parityAPI) []raised {
 		raised{code: quarryerr.CodeConflictTargetUnscoped, on: api.unscoped, call: withQuery(created(`{"id":"a","code":"c"}`), "on_conflict=$key&resolution=skip")},
 		raised{code: quarryerr.CodeConflictTargetFilled, on: api.filled, call: withQuery(created(`{"code":"c"}`), "on_conflict=$key&resolution=skip")},
 		raised{code: quarryerr.CodePreconditionRequired, on: api.tagged, call: withQuery(created(validCreate), "on_conflict=$key&resolution=merge")},
+		raised{code: quarryerr.CodeConflictTargetUnusable, kind: kindCreate, unserved: "the constraint that holds a target is read from a database's catalog"},
 	)
 
 	out = append(out, documentRefusals(api, replace, replaceMembers)...)

@@ -305,6 +305,11 @@
     "message": "internal error"
   },
   {
+    "code": "E2131",
+    "status": 422,
+    "message": "the database resolves no conflict on the conflict target"
+  },
+  {
     "code": "E2136",
     "status": 413,
     "message": "the request body is over its limit"

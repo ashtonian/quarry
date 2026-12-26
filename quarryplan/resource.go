@@ -47,11 +47,20 @@ func ColumnNames(table *quarry.Table) []string {
 // and clock as quarry.Table.ParseFilter. When the row type declares
 // `quarry:"...,search"` fields, a filtersql.ListSearch query composes the
 // dialect's search predicate. A computed column (quarry.ReadExpr) compiles
-// as its expression. Its parameters are typed as List's are, by the
-// catalog the provider's checks have read when it is called, and on
-// CockroachDB it is quarry.ErrCatalogUnchecked until quarry.Provider.Check
-// has read the resource's tables. The error is otherwise
-// filtersql.NewListQuery's, for a key the list cannot end its keyset on.
+// as its expression.
+//
+// The builder takes no quarry.Scope, so a statement it builds reaches every
+// row of the table that its filter does: another tenant's, the soft-deleted
+// ones and those a policy withholds. The caller adds the tenant, the live
+// rows and the policy (filtersql.ListPolicy) to its statement, and says how
+// the filter reaches related rows (filtersql.ListRelationScope). List
+// composes all of them from the scope.
+//
+// Its parameters are typed as List's are, by the catalog the provider's
+// checks have read when it is called, and on CockroachDB it is
+// quarry.ErrCatalogUnchecked until quarry.Provider.Check has read the
+// resource's tables. The error is otherwise filtersql.NewListQuery's, for a
+// key the list cannot end its keyset on.
 func ListQuery(table *quarry.Table) (*filtersql.ListQuery, error) {
 	listQuery, err := engine.Of(table).ListQuery()
 	return listQuery, err

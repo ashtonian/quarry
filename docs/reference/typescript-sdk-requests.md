@@ -80,7 +80,7 @@ A patch returns `{ updated, failed? }`: `failed` lists the keys of a `patchMany`
 
 ## Conflict targets and row keys
 
-- `create(body, { onConflict })`, `createMany(bodies, { onConflict })`: an undeclared target, or `merge` on a resource that serves no update, is E2067; a target that reaches past the tenant E2103; one the server fills E2104.
+- `create(body, { onConflict })`, `createMany(bodies, { onConflict })`: an undeclared target, or `merge` on a resource that serves no update, is E2067; a target that reaches past the tenant E2103; one the server fills E2104; one the database resolves no conflict on E2131.
 - `patch(key, input, { ifMatch })`: the key `["w1", "a/b"]` is `/stock/w1/a%2Fb` and a one-column key one segment (`/products/p01`).
 
 `patch` throws `RangeError` before sending for a key of no value, and for a value no path segment carries: `""` is no segment, and URL parsing drops `"."` and `".."` from a path, escaped or not, so each would `PATCH` another path than the row's. `patchMany([])` throws `RangeError` too: it would `PATCH` the collection itself. A request carries `Content-Type: application/json` only when it has a body.

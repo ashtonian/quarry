@@ -26,13 +26,20 @@ func TestKeyColumns_CheckTargetsComparesWholeKeys(t *testing.T) {
 	}
 	r, err := quarry.New[stock](compiling(t, filtersql.SQLite()), "stock_rows", quarry.PrimaryKey("warehouse_id", "sku"))
 	require.NoError(t, err)
-	kc := engine.KeyColumnsOf(engine.Of(r.Table()).Core)
+	core := engine.Of(r.Table()).Core
 	want := []quarry.Key{{"w2", "a"}, {"w1", "b"}}
+	bytewise := func(_ int, texts []string) ([]int, error) {
+		first := make([]int, len(texts))
+		for i := range first {
+			first[i] = i
+		}
+		return first, nil
+	}
 
-	require.NoError(t, engine.CheckTargets(kc, want, []quarry.Key{{"w2", "a"}, {"w1", "b"}}))
-	require.ErrorIs(t, engine.CheckTargets(kc, want, []quarry.Key{{"w2", "b"}, {"w1", "a"}}), quarry.ErrUpdateBatchTargets)
-	require.ErrorIs(t, engine.CheckTargets(kc, want, []quarry.Key{{"w2", "a"}, {"w2", "a"}}), quarry.ErrUpdateBatchTargets, "one key twice")
-	require.ErrorIs(t, engine.CheckTargets(kc, want, []quarry.Key{{"w2", "a"}}), quarry.ErrUpdateBatchTargets, "a key missing")
+	require.NoError(t, engine.CheckTargets(core, want, []quarry.Key{{"w2", "a"}, {"w1", "b"}}, bytewise))
+	require.ErrorIs(t, engine.CheckTargets(core, want, []quarry.Key{{"w2", "b"}, {"w1", "a"}}, bytewise), quarry.ErrUpdateBatchTargets)
+	require.ErrorIs(t, engine.CheckTargets(core, want, []quarry.Key{{"w2", "a"}, {"w2", "a"}}, bytewise), quarry.ErrUpdateBatchTargets, "one key twice")
+	require.ErrorIs(t, engine.CheckTargets(core, want, []quarry.Key{{"w2", "a"}}, bytewise), quarry.ErrUpdateBatchTargets, "a key missing")
 }
 
 // A key orders and is identified by its columns' one order: keys sort as

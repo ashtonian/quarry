@@ -626,3 +626,25 @@ func TestClock_OneInstantPerUpdatePlan(t *testing.T) {
 		assert.Equal(t, policy, timestamps(t, chunk.Owner.Args), "every row's Owner at the batch's one instant")
 	})
 }
+
+// A delete that requires every key judges the rows its statements selected,
+// which no plan of statements does, so the builder refuses the option rather
+// than compile a delete that keeps what it found.
+func TestPlanDelete_RefusesRequireAll(t *testing.T) {
+	r := quarrytest.Notes(t, fixture.OnPostgres)
+	t1 := quarry.Scope{Tenant: "t1"}
+	for _, tt := range []struct {
+		name string
+		opts []quarry.DeleteOption
+	}{
+		{"soft", []quarry.DeleteOption{quarry.RequireAll()}},
+		{"hard", []quarry.DeleteOption{quarry.Hard(), quarry.RequireAll()}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			plan, err := quarryplan.Delete(r.Table(), quarry.ByIDs("n1", "n2"), t1, tt.opts...)
+			require.ErrorIs(t, err, quarry.ErrUnsupported)
+			require.ErrorContains(t, err, "quarry: notes: quarryplan.Delete: RequireAll is judged on the rows the statements select")
+			assert.Nil(t, plan)
+		})
+	}
+}

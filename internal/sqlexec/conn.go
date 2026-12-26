@@ -76,7 +76,8 @@ type Conn interface {
 	// when it fails and stays usable, unless the database aborted the whole
 	// transaction and refuses the rollback to the savepoint (CockroachDB's
 	// 40001 once the transaction has read or written), whose failure the
-	// error joins. Every settling statement runs past ctx's cancellation,
+	// error joins, or ended it (SQLite), when the error is
+	// quarry.ErrTransactionRolledBack. Every settling statement runs past ctx's cancellation,
 	// under Settle with the settle timeout, but SQLite's COMMIT and
 	// ROLLBACK of a transaction of its own, which run in process and take
 	// no deadline. An error means nothing apply wrote is

@@ -343,7 +343,8 @@ func TestWritePlans_LaterStatementsReachTheLockedRows(t *testing.T) {
 	deleted, err = hard.Owner(locked)
 	require.NoError(t, err)
 	require.NotNil(t, deleted)
-	assert.Contains(t, deleted.SQL, ` AND "notes"."id" = ANY($`+strconv.Itoa(len(deleted.Args))+`) RETURNING `)
+	assert.Contains(t, deleted.SQL, ` AND "notes"."id" = ANY($`+strconv.Itoa(len(deleted.Args))+`)) AND NOT EXISTS (SELECT 1 FROM "note_tags" `,
+		"the DELETE leaves a locked row paired since Pairs ran")
 
 	soft, err := quarryplan.Delete(r.Table(), quarry.ByIDs("n2", "n1"), t1)
 	require.NoError(t, err)

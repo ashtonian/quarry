@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"fmt"
+	"reflect"
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
@@ -43,14 +44,14 @@ type DeletePlan struct {
 	// Soft is the update a soft delete runs: the deleted column and
 	// UpdatedAt stamped, the version counted. Nil for a hard delete.
 	Soft *UpdatePlan
-	// Lock, set for a hard delete of a filter target, or of several rows
-	// or of rows with pairs on a dialect with row locks, locks the target's
-	// rows, in key order on such a dialect, and returns their key columns
-	// in key order, at most MaxRows+1 rows of a filter target's: a caller
-	// that runs the plan refuses the delete when it reads more, before
-	// anything is deleted. Pairs and Owner are rendered for the keys it
-	// returned and reach no other row, as an update's statements reach
-	// the rows its first statement locked (UpdatePlan).
+	// Lock, set for a hard delete of a filter target or of rows with pairs,
+	// or of several rows on a dialect with row locks, reads the target's
+	// rows, locked in key order on such a dialect, and returns their key
+	// columns, at most MaxRows+1 rows of a filter target's: a caller that
+	// runs the plan refuses the delete when it reads more, before anything
+	// is deleted. It decides the delete's rows: Pairs and Owner are rendered
+	// for the keys it returned, reach no other row and test the delete's
+	// condition no more, which the removal of the pairs may have changed.
 	Lock *Statement
 	// MaxRows is the most rows a ByFilter target may hold (Limits), zero
 	// for a target of keys.
@@ -59,6 +60,15 @@ type DeletePlan struct {
 	compiled  *sqlplan.Delete
 	table     string
 	ownerKeys func([]Key) ([]core.Key, error)
+}
+
+// Reread reads the rows of locked as they stand, before Pairs.
+func (p *DeletePlan) Reread(locked []Key) (*Statement, error) {
+	if p.compiled == nil || p.compiled.Reread == nil {
+		return nil, nil
+	}
+	stmt, err := boundStatement(*p.compiled.Reread, locked, p.ownerKeys)
+	return stmt, err
 }
 
 // Pairs remove the pairs of the rows of locked, before Owner.
@@ -397,7 +407,10 @@ type deleteSink struct {
 	r *Core
 	// locked are the keys of the rows Lock locked, which the delete's
 	// pair removals and DELETE reach and no other.
-	locked    []core.Key
+	locked []core.Key
+	// stood are the rows as they stood before their pairs went (Reread), by
+	// their keys' identities (rowKey); nil when Deleted's rows are.
+	stood     map[string]reflect.Value
 	rows      RowSlice
 	relations int64
 	// judge refuses the deleted rows (Judge); nil judges nothing.
@@ -412,10 +425,61 @@ func (s *deleteSink) Locked(rows backend.Rows) error {
 
 func (s *deleteSink) LockedKeys() ([]core.Key, error) { return s.locked, nil }
 
+func (s *deleteSink) Reread(rows backend.Rows) error {
+	items, err := s.r.scanRows(rows)
+	if err != nil {
+		return err
+	}
+	s.stood = make(map[string]reflect.Value, items.Len())
+	for i := range items.Len() {
+		row := items.at(i)
+		var id string
+		id, err = s.r.rowKey(row)
+		if err != nil {
+			return err
+		}
+		s.stood[id] = row
+	}
+	return nil
+}
+
 func (s *deleteSink) Deleted(rows backend.Rows) error {
 	items, err := s.r.scanRows(rows)
-	s.rows = items
-	return err
+	if err != nil {
+		return err
+	}
+	if s.stood != nil {
+		err = s.asTheyStood(items)
+		if err != nil {
+			return err
+		}
+	}
+	scannedBefore := s.rows.Len()
+	if scannedBefore == 0 {
+		s.rows = items
+		return nil
+	}
+	s.rows.pushAll(items)
+	return nil
+}
+
+// asTheyStood sets each of rows, deleted, to the row Reread read under its
+// key.
+func (s *deleteSink) asTheyStood(rows RowSlice) error {
+	for i := range rows.Len() {
+		row := rows.at(i)
+		id, err := s.r.rowKey(row)
+		if err != nil {
+			return err
+		}
+		stood, ok := s.stood[id]
+		if !ok {
+			err = fmt.Errorf("quarry: %s: delete: a row deleted was not among the rows read before its pairs went", s.r.Table)
+			return err
+		}
+		row.Set(stood)
+	}
+	return nil
 }
 
 func (s *deleteSink) Judge() error {
@@ -428,4 +492,6 @@ func (s *deleteSink) Judge() error {
 
 func (s *deleteSink) RelationRows(n int64) { s.relations += n }
 
-func (s *deleteSink) Reset() { s.locked, s.rows, s.relations = nil, RowSlice{}, 0 }
+func (s *deleteSink) Reset() {
+	s.locked, s.stood, s.rows, s.relations = nil, nil, RowSlice{}, 0
+}

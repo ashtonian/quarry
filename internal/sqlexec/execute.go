@@ -721,10 +721,9 @@ func (e Executor) Atomic(ctx context.Context, table string, compose func(ctx con
 // it takes a target of several rows in key order, reads a filter target to
 // one row past its bound, which fails the delete before anything is
 // deleted, and returns the keys of the rows it locked, which the pair
-// removals and the DELETE reach and no other row; no locked row deletes
-// nothing. The pairs the delete removes go before the DELETE, each counted
-// into the sink's relation rows. A foreign key that restricts the delete
-// is a violation of the resource's (quarryerr.ConstraintReference). The sink
+// removals and the DELETE reach and no other row (deleteRows); no locked
+// row deletes nothing. A foreign key that restricts the delete is a
+// violation of the resource's (quarryerr.ConstraintReference). The sink
 // judges the deleted rows last, and its refusal rolls the delete back.
 func (e Executor) Delete(ctx context.Context, req backend.DeleteRequest, sink backend.DeleteSink) error {
 	plan, err := sqlplan.CompileDelete(e.dialect, req)
@@ -732,6 +731,7 @@ func (e Executor) Delete(ctx context.Context, req backend.DeleteRequest, sink ba
 		return err
 	}
 	op := e.request(req.Resource.Table, observe.OperationDelete)
+	violation := e.violation(req.Resource, nil, req.KeyConstraint, -1)
 	transactErr := e.conn.Transact(ctx, op, e.settle, func(tx Conn, op backend.Request) error {
 		if op.Attempt > 1 {
 			sink.Reset()
@@ -756,22 +756,7 @@ func (e Executor) Delete(ctx context.Context, req backend.DeleteRequest, sink ba
 				return lockErr
 			}
 		}
-		steps := make([]Step, 0, len(plan.Pairs)+1)
-		for _, pairs := range plan.Pairs {
-			removal, pairsErr := pairs.For(locked)
-			if pairsErr != nil {
-				return pairsErr
-			}
-			steps = append(steps, Step{Name: observe.StageRelations, SQL: removal.SQL, Args: removal.Args, Changed: sink.RelationRows})
-		}
-		owner, attemptErr := plan.Owner.For(locked)
-		if attemptErr != nil {
-			return attemptErr
-		}
-		deleteStep := rowsStep(observe.StageDelete, owner, sink.Deleted)
-		deleteStep.Violation = e.violation(req.Resource, nil, req.KeyConstraint, -1)
-		steps = append(steps, deleteStep)
-		attemptErr = tx.Send(ctx, op, steps...)
+		attemptErr := deleteRows(ctx, tx, op, plan, sink, locked, violation)
 		if attemptErr != nil {
 			return attemptErr
 		}
@@ -779,6 +764,95 @@ func (e Executor) Delete(ctx context.Context, req backend.DeleteRequest, sink ba
 		return attemptErr
 	})
 	return transactErr
+}
+
+// deleteRows sends plan's reread, when it has one, its pair removals and
+// then its DELETE, over the rows with keys locked, each pair removed counted
+// into the sink's relation rows. The DELETE leaves a row that holds a pair
+// again, one another transaction committed since the removal without locking
+// the row, and the row's earlier pairs are gone by then; so while locked rows
+// are left (sqlplan.Delete.Left), it removes their pairs and deletes them
+// again. Each further run is one more such pair, so ctx is the only bound the
+// loop needs. A repeated run that found neither a pair nor a row to delete
+// leaves rows that are the database's to keep: they fail the delete once it
+// has removed pairs (sqlplan.Delete.Kept), and are missing otherwise.
+func deleteRows(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.Delete, sink backend.DeleteSink, locked []core.Key, violation func(backend.Violation) error) error {
+	var lead []Step
+	if plan.Reread != nil {
+		reread, err := plan.Reread.For(locked)
+		if err != nil {
+			return err
+		}
+		lead = append(lead, rowsStep(observe.StageReread, reread, sink.Reread))
+	}
+	var unpaired int64
+	repeated := false
+	for {
+		var moved int64
+		removed := func(n int64) {
+			sink.RelationRows(n)
+			unpaired += n
+			moved += n
+		}
+		steps := make([]Step, 0, len(lead)+len(plan.Pairs)+1)
+		steps = append(steps, lead...)
+		lead = nil
+		for _, pairs := range plan.Pairs {
+			removal, err := pairs.For(locked)
+			if err != nil {
+				return err
+			}
+			steps = append(steps, Step{Name: observe.StageRelations, SQL: removal.SQL, Args: removal.Args, Changed: removed})
+		}
+		owner, err := plan.Owner.For(locked)
+		if err != nil {
+			return err
+		}
+		deleted := 0
+		deleteStep := rowsStep(observe.StageDelete, owner, func(rows backend.Rows) error {
+			counted := &countedRows{Rows: rows, n: &deleted}
+			deletedErr := sink.Deleted(counted)
+			return deletedErr
+		})
+		deleteStep.Violation = violation
+		steps = append(steps, deleteStep)
+		err = tx.Send(ctx, op, steps...)
+		if err != nil {
+			return err
+		}
+		if len(plan.Pairs) == 0 || deleted == len(locked) {
+			return nil
+		}
+		left, err := lockedLeft(ctx, tx, op, plan, sink, locked)
+		if err != nil || len(left) == 0 {
+			return err
+		}
+		if repeated && moved == 0 && deleted == 0 {
+			if unpaired == 0 {
+				return nil
+			}
+			err = plan.Kept(len(left))
+			return err
+		}
+		repeated = true
+		locked = left
+	}
+}
+
+// lockedLeft are the keys of the rows with keys locked that are still
+// there: none of a delete whose DELETE returned fewer rows because a
+// cascade of its own took the rest.
+func lockedLeft(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.Delete, sink backend.DeleteSink, locked []core.Key) ([]core.Key, error) {
+	stmt, err := plan.Left.For(locked)
+	if err != nil {
+		return nil, err
+	}
+	err = tx.Send(ctx, op, rowsStep(observe.StageLock, stmt, sink.Locked))
+	if err != nil {
+		return nil, err
+	}
+	left, err := sink.LockedKeys()
+	return left, err
 }
 
 // rowsStep runs stmt, a statement over the resource's Columns, and hands

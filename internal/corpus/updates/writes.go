@@ -133,7 +133,6 @@ func (w *writtenRows) Admitted() error {
 }
 
 func (w *writtenRows) Deleted(rows backend.Rows) error {
-	w.rows = nil
 	err := w.scan(rows)
 	return err
 }

@@ -261,9 +261,9 @@ func deleteStagesUnderItsOperation(t *testing.T, engine kit.Engine) {
 // buildDeleteAndRestoreDescribeWhatRuns: quarryplan.Delete and
 // quarryplan.Restore compile the statements Delete and Restore run, so each
 // plan describes the stages the verb reports: a soft delete's as the update
-// it runs, under OperationDelete; a hard delete's as its lock, where the
-// dialect takes row locks, its pairs' removal and its DELETE; a restore's as
-// its guarded update, under OperationRestore.
+// it runs, under OperationDelete; a hard delete's as the read that decides
+// its rows, its pairs' removal and its DELETE; a restore's as its guarded
+// update, under OperationRestore.
 func buildDeleteAndRestoreDescribeWhatRuns(t *testing.T, engine kit.Engine) {
 	recorder := &kit.StageRecorder{}
 	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
@@ -290,11 +290,8 @@ func buildDeleteAndRestoreDescribeWhatRuns(t *testing.T, engine kit.Engine) {
 		hard, err := quarryplan.Delete(f.Items.Table(), i0, t1, quarry.Hard())
 		require.NoError(t, err)
 		assert.Nil(t, hard.Soft)
-		var locked []quarry.Key
-		if hard.Lock != nil {
-			locked = []quarry.Key{{"i0"}}
-		}
-		pairs, err := hard.Pairs(locked)
+		require.NotNil(t, hard.Lock, "the rows are decided before their pairs go")
+		pairs, err := hard.Pairs([]quarry.Key{{"i0"}})
 		require.NoError(t, err)
 		assert.Len(t, pairs, 1)
 		_, err = f.Items.Delete(ctx, i0, t1, quarry.Hard())
@@ -305,11 +302,7 @@ func buildDeleteAndRestoreDescribeWhatRuns(t *testing.T, engine kit.Engine) {
 		for _, stage := range described.Stages {
 			names = append(names, stage.Name)
 		}
-		want := []observe.StageName{observe.StageLock, observe.StageRelations, observe.StageDelete}
-		if b.Engine == kit.SQLite {
-			want = want[1:]
-		}
-		assert.Equal(t, want, names)
+		assert.Equal(t, []observe.StageName{observe.StageLock, observe.StageRelations, observe.StageDelete}, names)
 	}, kit.Observing(recorder))
 }
 

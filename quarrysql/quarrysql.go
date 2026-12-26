@@ -363,8 +363,14 @@ func mainFile(ctx context.Context, db *sql.DB, reader bool) (string, error) {
 // returned Tx. database/sql begins tx in the mode the connection string
 // names: an update that reads before it writes holds its targets only if
 // that mode is IMMEDIATE (_txlock=immediate), as it is on Open's database.
+//
+// A statement the application sends on tx can end the transaction as one of
+// quarry's can (quarry.ErrTransactionRolledBack), and quarry does not see it
+// fail. So each write in the returned Tx, and its Commit, first send a BEGIN,
+// which SQLite refuses while the transaction is open: a driver that traces
+// statements reports that refusal.
 func Tx(tx *sql.Tx) *quarry.Tx {
-	wrapped := engine.NewTx(Name, transaction{openTx: openTx{q: tx}, tx: tx})
+	wrapped := engine.NewTx(Name, newTransaction(tx))
 	converted := (*quarry.Tx)(wrapped)
 	return converted
 }

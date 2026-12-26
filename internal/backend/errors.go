@@ -17,6 +17,10 @@ import (
 // (quarry.ErrCommitUnknown).
 var ErrCommitUnknown = errors.New("commit outcome unknown")
 
+// ErrTransactionRolledBack is a transaction the database rolled back whole
+// at a statement's failure, and ended (quarry.ErrTransactionRolledBack).
+var ErrTransactionRolledBack = errors.New("the database rolled the transaction back")
+
 // ErrSerialization is a transaction the database aborted to keep
 // concurrent transactions serializable, or to break a deadlock
 // (quarry.ErrSerialization).

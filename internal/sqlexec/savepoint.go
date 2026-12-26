@@ -33,7 +33,9 @@ type Savepoint struct {
 // the savepoint as it unwinds; once the release has run, the transaction
 // holds what apply wrote. The SAVEPOINT runs under ctx, and the release
 // and the rollback to the savepoint settle (Settle) within settle, each
-// statement its own. Each is a stage of op, its failure named so.
+// statement its own. Each is a stage of op, its failure named so. A failure
+// that ended the whole transaction (quarry.ErrTransactionRolledBack) took
+// the savepoint with it, and nothing is left to undo.
 func UnderSavepoint(ctx context.Context, op backend.Request, settle time.Duration, sp Savepoint, tx Conn, apply func(Conn, backend.Request) error) error {
 	taken, settled := false, false
 	undo := func(ctx context.Context) error {
@@ -68,6 +70,10 @@ func UnderSavepoint(ctx context.Context, op backend.Request, settle time.Duratio
 		return failed
 	}
 	err = apply(tx, op)
+	if errors.Is(err, backend.ErrTransactionRolledBack) {
+		settled = true
+		return err
+	}
 	if err != nil {
 		err = backend.Undone(err, undoSavepoint())
 		return err
@@ -79,6 +85,10 @@ func UnderSavepoint(ctx context.Context, op backend.Request, settle time.Duratio
 		return classified
 	}
 	err = op.Settle(ctx, observe.StageReleaseSavepoint, release, undo)
+	if errors.Is(err, backend.ErrTransactionRolledBack) {
+		failed := sp.Failed(op.Table, observe.StageReleaseSavepoint, "", err)
+		return failed
+	}
 	if err != nil {
 		err = errors.Join(sp.Failed(op.Table, observe.StageReleaseSavepoint, "", err), undoSavepoint())
 		return err

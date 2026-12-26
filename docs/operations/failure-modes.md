@@ -56,3 +56,4 @@ A schema behind the code fails startup rather than every request ([the catalog c
 |---|---|
 | A statement the database fails | `*quarryerr.StatementError` naming the table and the statement |
 | A `COMMIT` whose outcome is unknown | `ErrCommitUnknown`: an update's may have been applied; a one-snapshot list's wrote nothing |
+| A statement that ends its whole transaction, on SQLite | `ErrTransactionRolledBack`, from it, every later request in the transaction and its `Commit`: nothing was kept |

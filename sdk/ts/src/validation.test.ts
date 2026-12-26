@@ -121,6 +121,13 @@ describe("field mask validation", () => {
     expect(() => { validator.validateFields(["__proto__"]); }).toThrow("response field '__proto__' does not exist");
   });
 
+  it("takes * for every field, alone, as the server does", () => {
+    expect(() => { validator.validateFields([" * ", "", "*"]); }).not.toThrow();
+    expectCode(() => { validator.validateFields(["id", "*"]); }, "E2067");
+    expect(() => { validator.validateFields(["*", "id"]); }).toThrow("* names every field, and stands alone in fields");
+    expectCode(() => { validator.validateFields(["*", "owner_id"]); }, "E2071");
+  });
+
   it("leaves a mask to the server when the schema lists no names", () => {
     const unlisted = new SchemaValidator({ version: SCHEMA_VERSION, resource: "items" });
     expect(() => { unlisted.validateFields(["anything"]); }).not.toThrow();

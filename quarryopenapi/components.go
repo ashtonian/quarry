@@ -832,6 +832,14 @@ func nameEnum(given []string, open bool) *Schema {
 	return array
 }
 
+// maskEnum is a response field mask of fields: their names, or
+// filter.EveryField alone.
+func maskEnum(fields []string, open bool) *Schema {
+	names := append(slices.Clone(fields), filter.EveryField)
+	mask := nameEnum(names, open)
+	return mask
+}
+
 // listBodySchema is a list's body, the POST of its query (quarry's
 // ParseListBody): the list parameters as members.
 func (b *builder) listBodySchema(r *resource) (*Schema, error) {
@@ -864,7 +872,7 @@ func (b *builder) listBodySchema(r *resource) (*Schema, error) {
 		properties[filter.ParamSearch] = &Schema{Type: Types{"string"}}
 	}
 	if r.doc.Mask != nil {
-		properties[filter.ParamFields] = nameEnum(r.doc.Mask.Fields, open)
+		properties[filter.ParamFields] = maskEnum(r.doc.Mask.Fields, open)
 	}
 	if slices.Contains(r.doc.Operations, string(quarry.OperationFacets)) {
 		properties[filter.ParamFacets] = nameEnum(r.facetable(), open)

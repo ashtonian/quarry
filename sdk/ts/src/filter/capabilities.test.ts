@@ -587,6 +587,9 @@ describe("typed list options", () => {
 
   it("mask maskable fields only", () => {
     expect(itemsList({ fields: ["name", "unit/si~v"] }).fields).toEqual(["name", "unit/si~v"]);
+    expect(itemsList({ fields: ["*"] }).fields).toEqual(["*"]);
+    // @ts-expect-error "*" stands alone
+    itemsList({ fields: ["*", "name"] });
     // @ts-expect-error parts is no maskable field of wire_items
     itemsList({ fields: ["parts"] });
   });

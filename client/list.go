@@ -91,7 +91,9 @@ type ListParams[T any] struct {
 	Include []string
 	// Fields names the members each row returns, the response field mask. A
 	// name that is no field of the response is E2071; the schema document
-	// lists the names it takes (Schema.Mask). A server that lists with
+	// lists the names it takes (Schema.Mask). "*" alone asks for every
+	// member: a server that withholds fields from some callers refuses it
+	// where it would leave one out. A server that lists with
 	// quarry's ListPartial selects only the columns the mask and the page
 	// need; one that lists with List reads every column and narrows the
 	// rows it writes.

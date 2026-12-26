@@ -1,6 +1,6 @@
 import type { FieldType, WriteOperation } from "../core/types.js";
 import type { Wire } from "../core/wire.js";
-import type { AggregateName, ExpandableField, ExpandFields, FilterExpression, GroupTerm, IncludableField, ListFacetField, MaskField, SortableField, SortString } from "./capabilities.js";
+import type { AggregateName, EveryField, ExpandableField, ExpandFields, FilterExpression, GroupTerm, IncludableField, ListFacetField, MaskField, SortableField, SortString } from "./capabilities.js";
 
 export type { FilterExpression } from "./capabilities.js";
 
@@ -261,8 +261,10 @@ export interface ListOptions<X> {
   /** `fields` — the response field mask: the members each item carries.
    *  The server refuses a name that is no field of its response (E2071);
    *  `validateBeforeSend` checks each against the schema document's
-   *  `mask.fields`, when it has a mask. */
-  fields?: readonly MaskField<X>[];
+   *  `mask.fields`, when it has a mask. `["*"]` asks for every member: a
+   *  server that withholds fields from some callers refuses it where it
+   *  would leave one out. */
+  fields?: readonly MaskField<X>[] | EveryField;
   /** `expand` — expandable relation fields whose related IDs the page
    *  carries in `_relations` and whose rows it carries in `_expanded`, one
    *  hop away. The server caps the rows per item (an item cut there is in

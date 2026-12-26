@@ -222,7 +222,7 @@ A bool, integer or float field tagged with encoding/json's `string` option, `jso
 
 Code passes Go values:
 
-- `ParseFilterMap`, `MergePatchMap`, `ServerMergePatchMap` and `ValidateOperations` take the field's Go number (`int64(5)`) as well as its quoted text, while a `json.Number` there is a decoded bare JSON number and is refused.
+- `ParseFilterMap`, `MergePatchMap`, `ServerMergePatchMap` and `ValidateOperations` take the field's Go number (`int64(5)`), or a pointer to one, as well as its quoted text, while a `json.Number` there is a decoded bare JSON number and is refused.
 - Policy constraints and resolved memberships take Go values too.
 - SQL binds the number and `filtermem.Evaluate` compares it, so the SQL dialects and the Go evaluator select the same rows (`filtertest.RunQuoted`).
 

@@ -5,9 +5,6 @@ package client
 import (
 	"encoding/json"
 	"testing"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 type byteKey uint8
@@ -40,8 +37,13 @@ func TestMembers_KeysOfAByteTypeAreAList(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			data, err := json.Marshal(tt.op)
-			require.NoError(t, err)
-			assert.JSONEq(t, tt.want, string(data))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := string(data)
+			if got != tt.want {
+				t.Errorf("got %s, want %s", got, tt.want)
+			}
 		})
 	}
 }

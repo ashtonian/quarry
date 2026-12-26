@@ -390,9 +390,12 @@ func main() {
 	}
 	cmd := exec.CommandContext(t.Context(), "go", "run", "-overlay", overlayPath, "./bytelists")
 	cmd.Dir = module
-	output, err := cmd.CombinedOutput()
+	// The go command's own messages are not the program's output.
+	var messages strings.Builder
+	cmd.Stderr = &messages
+	output, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("running the generated catalog: %v: %s", err, output)
+		t.Fatalf("running the generated catalog: %v: %s", err, messages.String())
 	}
 	const want = `[{"level":{"$eq":1}},{"level":{"$in":[1,2]}},{"level":{"$in":[]}},{"level":{"$nin":[3]}},{"levels":{"$contains":[1,2]}}]<nil>`
 	got := string(output)

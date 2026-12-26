@@ -23,6 +23,10 @@ describe("fromWire", () => {
 
   it("reads a quoted float and bool", () => {
     expect(fromWire("float", "0.5")).toBe(0.5);
+    // As the server writes them (Go core.ToWire).
+    for (const value of [1e6, 123456789.5, 1e20, 1e21, 2.5e-7, Number.MAX_VALUE, Number.MIN_VALUE]) {
+      expect(fromWire("float", String(value))).toBe(value);
+    }
     expect(fromWire("bool", "true")).toBe(true);
     expect(fromWire("bool", "false")).toBe(false);
     expect(fromWire("bool", true)).toBe(true);

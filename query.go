@@ -278,6 +278,11 @@ func (t *Table) listTotal(ctx context.Context, req *ListRequest, s Scope, opts [
 // a write cannot interpret it as a bound on the rows it will change.
 func Matching[T any](q *Query[T]) Target {
 	target := q.expr.matching()
+	if q == nil {
+		noQuery := errors.New("quarry: a matching write target needs a query")
+		target := engine.FailedTarget(noQuery)
+		return target
+	}
 	return target
 }
 

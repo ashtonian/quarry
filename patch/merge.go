@@ -9,6 +9,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/reqbody"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -21,7 +22,7 @@ func ParseMergePatch(body []byte, schema *PatchSchema, config *core.ParserConfig
 	config = config.Effective()
 
 	if config.MaxInputSize > 0 && len(body) > config.MaxInputSize {
-		err := quarryerr.NewError(quarryerr.CodeInputTooLarge, fmt.Sprintf("input size %d exceeds maximum %d bytes", len(body), config.MaxInputSize))
+		err := reqbody.TooLarge("patch", config.MaxInputSize)
 		return nil, err
 	}
 
@@ -29,7 +30,7 @@ func ParseMergePatch(body []byte, schema *PatchSchema, config *core.ParserConfig
 	decoder := config.Decoder()
 	err := decoder.Decode(body, &raw)
 	if err != nil {
-		err = quarryerr.NewError(quarryerr.CodeInvalidJSON, "invalid JSON Merge Patch syntax", quarryerr.WithCause(err))
+		err = reqbody.Undecoded(decoder, body, "a JSON Merge Patch is a JSON object", err)
 		return nil, err
 	}
 	mergePatch, err := ParseMergePatchMap(raw, schema, config, opts...)

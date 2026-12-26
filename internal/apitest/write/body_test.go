@@ -84,7 +84,7 @@ func TestParsePatchRequest_TheBodyIsBoundedByTheInputSize(t *testing.T) {
 	assert.NoError(t, err, "a body of exactly the limit")
 	r := &countingReader{r: strings.NewReader(body(64) + strings.Repeat(" ", 1<<20))}
 	_, err = docs.Table().ParsePatchRequest(quarry.MediaTypeJSONPatch, r)
-	require.ErrorIs(t, err, quarryerr.CodeInputTooLarge)
+	require.ErrorIs(t, err, quarryerr.CodeBodyTooLarge)
 	assert.ErrorContains(t, err, "patch body exceeds maximum 64 bytes")
 	assert.Equal(t, 65, r.n, "read one byte past the limit and no further")
 
@@ -94,7 +94,7 @@ func TestParsePatchRequest_TheBodyIsBoundedByTheInputSize(t *testing.T) {
 		require.NoError(t, err, "input size %d reads a body of 1 MiB", size)
 		r := &countingReader{r: strings.NewReader(body(4 << 20))}
 		_, err = unlimited.Table().ParsePatchRequest(quarry.MediaTypeMergePatch, r)
-		require.ErrorIs(t, err, quarryerr.CodeInputTooLarge, "input size %d", size)
+		require.ErrorIs(t, err, quarryerr.CodeBodyTooLarge, "input size %d", size)
 		require.ErrorContains(t, err, "patch body exceeds maximum 1048576 bytes")
 		assert.Equal(t, 1<<20+1, r.n, "input size %d reads one byte past 1 MiB and no further", size)
 	}
@@ -140,9 +140,9 @@ func TestRequestDocuments_RefuseDuplicateNamesAndInvalidUTF8(t *testing.T) {
 		"filter member twice":         {listFilter, `{"name":"a","name":"b"}`, quarryerr.CodeInvalidJSON.String()},
 		"nested filter member twice":  {listFilter, `{"$or":[{"name":"a","name":"b"}]}`, quarryerr.CodeInvalidJSON.String()},
 		"filter invalid UTF-8":        {listFilter, "{\"name\":\"\xff\"}", quarryerr.CodeInvalidJSON.String()},
-		"merge patch member twice":    {mergePatch, `{"name":"a","name":"b"}`, quarryerr.CodeInvalidJSON.String()},
-		"JSON Patch operation twice":  {jsonPatch, `[{"op":"replace","op":"remove","path":"/name","value":"a"}]`, quarryerr.CodeInvalidJSON.String()},
-		"JSON Patch value invalid":    {jsonPatch, "[{\"op\":\"replace\",\"path\":\"/name\",\"value\":\"\xff\"}]", quarryerr.CodeInvalidJSON.String()},
+		"merge patch member twice":    {mergePatch, `{"name":"a","name":"b"}`, quarryerr.CodeBodyMalformed.String()},
+		"JSON Patch operation twice":  {jsonPatch, `[{"op":"replace","op":"remove","path":"/name","value":"a"}]`, quarryerr.CodeBodyMalformed.String()},
+		"JSON Patch value invalid":    {jsonPatch, "[{\"op\":\"replace\",\"path\":\"/name\",\"value\":\"\xff\"}]", quarryerr.CodeBodyMalformed.String()},
 		"data after the filter value": {listFilter, `{"name":"a"} {"name":"b"}`, quarryerr.CodeInvalidJSON.String()},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -199,8 +199,8 @@ func TestParseListBody_Refusals(t *testing.T) {
 	}{
 		{"an array", `[]`, quarryerr.CodeInvalidJSON, ""},
 		{"a string", `"filter"`, quarryerr.CodeInvalidJSON, ""},
-		{"a member named twice", `{"sort":"name","sort":"rank"}`, quarryerr.CodeInvalidJSON, ""},
-		{"data after the object", `{} {}`, quarryerr.CodeInvalidJSON, ""},
+		{"a member named twice", `{"sort":"name","sort":"rank"}`, quarryerr.CodeBodyMalformed, ""},
+		{"data after the object", `{} {}`, quarryerr.CodeBodyMalformed, ""},
 		{"an unknown member", `{"filtr":{"name":"beta"}}`, quarryerr.CodeInvalidListParam, "filtr"},
 		{"a flat field filter", `{"name":"beta"}`, quarryerr.CodeInvalidListParam, "name"},
 		{"a filter as text", `{"filter":"{\"name\":\"beta\"}"}`, quarryerr.CodeInvalidListParam, "filter"},
@@ -215,7 +215,7 @@ func TestParseListBody_Refusals(t *testing.T) {
 		{"a sort as an array", `{"sort":["name"]}`, quarryerr.CodeInvalidListParam, "sort"},
 		{"a filter naming no field", `{"filter":{"nope":1}}`, quarryerr.CodeUnknownField, ""},
 		{"a filter over the input limit", `{"filter":` + nameFilter(64<<10+1) + `}`, quarryerr.CodeInputTooLarge, ""},
-		{"a body over the list body limit", searchBody(80<<10 + 1), quarryerr.CodeInputTooLarge, ""},
+		{"a body over the list body limit", searchBody(80<<10 + 1), quarryerr.CodeBodyTooLarge, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -285,7 +285,7 @@ func TestParseListBody_BodyLimit(t *testing.T) {
 
 			body := &countingReader{r: strings.NewReader(searchBody(4 * tt.limit))}
 			_, err = res.Table().ParseListBody(body)
-			require.ErrorIs(t, err, quarryerr.CodeInputTooLarge)
+			require.ErrorIs(t, err, quarryerr.CodeBodyTooLarge)
 			require.ErrorContains(t, err, "list body exceeds")
 			assert.Equal(t, tt.limit+1, body.n, "read one byte past the limit and no further")
 		})
@@ -417,17 +417,17 @@ func (c *countingReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// A patch body over MaxInputSize is E2063, the code the error table
-// documents for every oversized body, filter or patch.
-func TestPatch_OversizedBodyIsInputTooLarge(t *testing.T) {
+// A patch over MaxInputSize is E2136, as every request body over its limit
+// is, whether it is read from a request or parsed from its bytes.
+func TestPatch_OversizedBodyIsBodyTooLarge(t *testing.T) {
 	cfg := core.DefaultConfig()
 	cfg.MaxInputSize = 16
 	schema := fixture.NewSchema("", 0, map[string]*patch.PathSchema{"/name": {AllowedOps: []patch.PatchOp{patch.PatchOpReplace}}})
 	body := []byte(`{"name":"` + strings.Repeat("x", 32) + `"}`)
 
 	_, err := patch.ParseMergePatch(body, schema, cfg)
-	fixture.RequireCode(t, err, quarryerr.CodeInputTooLarge.String())
+	fixture.RequireCode(t, err, quarryerr.CodeBodyTooLarge.String())
 
 	_, err = patch.NewParser(schema, cfg).Parse([]byte(`[{"op":"replace","path":"/name","value":"` + strings.Repeat("x", 32) + `"}]`))
-	fixture.RequireCode(t, err, quarryerr.CodeInputTooLarge.String())
+	fixture.RequireCode(t, err, quarryerr.CodeBodyTooLarge.String())
 }

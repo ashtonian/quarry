@@ -181,7 +181,7 @@ func (k routeKind) codes(requires bool) []quarryerr.Code {
 		codes = append(codes, quarryerr.CodeNotFound, quarryerr.CodeConflict, quarryerr.CodeCheckViolated)
 	}
 	if k.readsBody() {
-		codes = append(codes, quarryerr.CodeUnsupportedMediaType)
+		codes = append(codes, quarryerr.CodeUnsupportedMediaType, quarryerr.CodeBodyTooLarge, quarryerr.CodeBodyMalformed)
 	}
 	if requires {
 		codes = append(codes, k.unnamedState())
@@ -228,7 +228,7 @@ func (k routeKind) failures() []quarryerr.Code {
 // operations applies.
 func documentCodes() []quarryerr.Code {
 	codes := []quarryerr.Code{
-		quarryerr.CodeInputTooLarge, quarryerr.CodeInvalidJSON, quarryerr.CodePatchFieldNotFound, quarryerr.CodePatchValueInvalid,
+		quarryerr.CodeInvalidJSON, quarryerr.CodePatchFieldNotFound, quarryerr.CodePatchValueInvalid,
 		quarryerr.CodePatchPolicyForbidden, quarryerr.CodePatchPolicyValue, quarryerr.CodeRelationValueInvalid, quarryerr.CodeRelationPatchTooLarge,
 	}
 	return codes

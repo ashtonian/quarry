@@ -24,7 +24,7 @@ func (a *Resource) Operations() []Operation {
 }
 
 // ListBodyLimit is the most bytes quarry.Table.ParseListBody reads of
-// a list body (core.ParserConfig.ListBodyLimit); a longer one is E2063.
+// a list body (core.ParserConfig.ListBodyLimit); a longer one is E2136.
 func (a *Resource) ListBodyLimit() int {
 	r := a.Core
 	limit := r.Cfg.ListBodyLimit()
@@ -32,7 +32,7 @@ func (a *Resource) ListBodyLimit() int {
 }
 
 // WriteBodyLimit is the most bytes a create, replace or patch body is read
-// to (core.ParserConfig.PatchBodyLimit); a longer one is E2063. A binding
+// to (core.ParserConfig.PatchBodyLimit); a longer one is E2136. A binding
 // that reads a body whole before quarry does, to transcode it from another
 // encoding, bounds its read by these.
 func (a *Resource) WriteBodyLimit() int {

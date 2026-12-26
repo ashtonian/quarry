@@ -215,8 +215,8 @@ func checkQueryHTTP(t *testing.T, server http.Handler) {
 		{"mismatched type", "{}", "Content-Type", "text/plain", 415},
 		{"patch type", "{}", "Content-Type", "application/merge-patch+x-hexjson", 415},
 		{"unsupported coding", "{}", "Content-Encoding", "gzip", 415},
-		{"bad hex", "{}", "Content-Type", hex, 422},
-		{"duplicate field", `{"sort":"id","sort":"name"}`, "Content-Type", media, 422},
+		{"bad hex", "{}", "Content-Type", hex, 400},
+		{"duplicate field", `{"sort":"id","sort":"name"}`, "Content-Type", media, 400},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			h := http.Header{"Content-Type": {media}}

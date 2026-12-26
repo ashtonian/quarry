@@ -9,7 +9,7 @@ A create serves `POST {collection}` in two calls: a parser validates the body in
 ```go
 rows, err := devices.Table().ParseCreateRequest(r.Header.Get("Content-Type"), r.Body)
 if err != nil {
-	s.answer(w, r, err) // exchange.Problem: E2063, E2076, E2086, E2090, E2091, E2096, or a member's own code
+	s.answer(w, r, err) // exchange.Problem: E2076, E2086, E2090, E2091, E2096, E2136, E2137, or a member's own code
 	return
 }
 res, err := devices.Create(ctx, rows, quarry.Scope{Tenant: tenantID, Policy: policy})
@@ -49,7 +49,7 @@ A list body travels to the collection's `/query` ([the same request as a POST bo
 - The schema document's `create` lists the members it writes, each `required` one, and the members it refuses (`refused`), and each typed document's `members` with what a create does with each left out ([schema discovery](schema-discovery.md)).
 - The member of a `Writable` many-to-many names the row's related keys, as a replace of the set names them (`{"tags": ["red", "blue"]}`, [change membership](related-rows.md#change-membership)).
 - `ParseCreateBatch(body)` validates a JSON array of objects, each element as `ParseCreate` validates one, an element's error carrying its index. An array of more elements than the resource's `MaxRows` is E2096, refused at the element past the bound, before the rest is read; E2096 also matches `quarry.ErrTooManyRows`.
-- `ParseCreateRequest(contentType, body)` reads an HTTP body of `application/json`: an object is a create of one row and an array a batch. The body is read no further than `PatchBodyLimit` (E2063); another media type is 415 E2123 ([body media types](../reference/http-requests.md#body-media-types)), and a read that fails is a `*quarryerr.BodyReadError`.
+- `ParseCreateRequest(contentType, body)` reads an HTTP body of `application/json`: an object is a create of one row and an array a batch. The body is read no further than `PatchBodyLimit` (413 E2136); another media type is 415 E2123 ([body media types](../reference/http-requests.md#body-media-types)), and a read that fails is a `*quarryerr.BodyReadError`.
 - The server makes a create of its own with one of two calls:
   - `ServerCreate(row)`: every field a create body or the server writes taken from `row` as it is, none left to a default.
   - `ServerCreateMap(values)`: a body's members by their JSON names, the `server` fields among them, a member left out taking its default on create, and one required on create refused (E2090).

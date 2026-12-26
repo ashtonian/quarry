@@ -38,7 +38,7 @@ The root package forwards to `engine` everything that does not depend on a row t
 | `canonical/` | The form a stored value is compared in when an update skips unchanged rows (SQLite's `parse_canonical` and `ComposedPatch.Apply`) |
 | `geo/` | The WGS 84 geodesic distance and planar point-in-polygon test geo filters use outside PostGIS |
 | `httpjson/` | The JSON media type and response encoding, without the transport, that a list body is read and `quarryhttp` answers with |
-| `reqbody/` | The bounded read of a request body (to its limit, one byte past it telling a body over it, whatever the limit) that quarry's body parsers and `quarryhttp`'s codec bodies share |
+| `reqbody/` | The bounded read of a request body (to its limit, one byte past it telling a body over it, whatever the limit) and the refusals of one over it (E2136), one that does not parse (E2137) and one of another shape (E2086), which quarry's body parsers and `quarryhttp`'s codec bodies share |
 | `dbtest/` | A database whose connections report each statement to a hook its context carries, over whichever connector a provider's tests pass (`Hooked`, `OnStatement`), and the rows a test reads back (`QueryRows`, `Exec`), importing no driver |
 | `ordertest/` | The canonical order of every scalar type that comparators, canonical text, filters, keysets, keys, policies, facets and both dialects' ORDER BY are held to |
 | `intervalgrid/` | A grid of mixed-sign intervals with PostgreSQL's exact comparison of them and the pairs CockroachDB's own `=` miscalls, which `corevalue.IntervalKey` and every provider's interval filters are held to |

@@ -111,9 +111,9 @@ Each element is one name, not split at commas as a query's value is: `{"expand":
 
 `Table.ParseListBody` validates it as `ParseList` validates a query string, with the same limits and codes.
 
-- An unknown member, or one of the wrong JSON type, is E2067; a member named twice is E2086.
+- An unknown member, or one of the wrong JSON type, is E2067. A body that is not JSON, one naming a member twice included, is 400 E2137, and one that is JSON but no object 422 E2086.
 - The `filter` member is bounded by `MaxInputSize`, as the `filter` parameter is.
-- The whole body is bounded by `MaxListBodySize` ([`core.WithMaxListBodySize`](parser-options.md)): by default `MaxInputSize` plus 16 KiB for the other members, or 1 MiB when `MaxInputSize` is unlimited. A body over it is E2063, read no further.
+- The whole body is bounded by `MaxListBodySize` ([`core.WithMaxListBodySize`](parser-options.md)): by default `MaxInputSize` plus 16 KiB for the other members, or 1 MiB when `MaxInputSize` is unlimited. A body over it is 413 E2136, read no further. Its `filter` is bounded by `MaxInputSize`, as a URL's is: 422 E2063.
 - Flat field filters don't apply to a body.
 - A body that cannot be read to its end is a `*quarryerr.BodyReadError`, not a request error ([reading a patch request](../guides/patches.md#reading-a-patch-request)).
 - `client.ListParams.Body` encodes the document from Go.
@@ -132,7 +132,7 @@ The query string on either body transport may carry only the parameters the endp
 `QUERY` is case-sensitive, safe and idempotent ([RFC 10008](https://www.rfc-editor.org/rfc/rfc10008.html)). Send one explicit `Content-Type` and no content coding. `Accept-Query` lists supported types on QUERY results and media refusals. Enable `quarryhttp.WithQueryDiscovery()` to advertise them on `OPTIONS {collection}`.
 
 - A missing, repeated or unsupported type is 415 E2123.
-- A malformed document in a supported format is 422 E2086.
+- A body that does not parse in its media type is 400 E2137; one that parses as another shape than its request takes is 422 E2086.
 - If no encoding that carries the page satisfies `Accept`, the response is 406 with no body. An encoding does not carry a page that holds a number it has no form for ([encodings](http-encodings.md)).
 
 Replay the document with `If-None-Match` to revalidate. Quarry reapplies scope and policy, then tags the selected page using the collection path, tenant, response media type and encoded bytes. A match returns 304 with the same `ETag`, `Vary` and cache policy. A failed `If-Match` returns 412 E2094. The default `Cache-Control: private, no-cache` requires revalidation. Byte ranges are ignored. Use cursors for pagination.
@@ -195,7 +195,7 @@ POST /api/products  Content-Type: text/plain
     {"code":"E2123","message":"a create body is application/json","details":{"accept":["application/json"]}}
 ```
 
-A binding that carries another encoding to JSON (`quarryhttp.WithCodec`) adds each type it reads as one of the route's to those fields, after the route's; `details.accept` keeps the route's JSON types. An empty body keeps the type its request names, so an empty `application/json` body is refused as JSON (E2086), not as a type the route does not read.
+A binding that carries another encoding to JSON (`quarryhttp.WithCodec`) adds each type it reads as one of the route's to those fields, after the route's; `details.accept` keeps the route's JSON types. An empty body keeps the type its request names, so an empty `application/json` body is refused as JSON (400 E2137), not as a type the route does not read.
 
 A handler of the application's own that calls `ParseCreateRequest`, `ParseReplaceRequest`, `ParsePatchRequest` or `ParseListPost` and answers with `exchange.Problem(err)` gets `Accept`. It sets the answer's `ResponseHeader.Accepted.Method` to the request's method to send `Accept-Patch` or `Accept-Post` too, as the routes do.
 

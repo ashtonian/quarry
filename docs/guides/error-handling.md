@@ -108,7 +108,7 @@ Each code is defined once, as a row of the `quarryerr.Code` table (`quarryerr.Co
 - Schema discovery's E2078, E2120 and E2121 (`quarryerr.CodeSchemaNotFound`, `quarryerr.CodeSchemaEncodingFailed`, `quarryerr.CodeSchemaViewFailed`).
 - The contract's E2094, E2095, E2102 and E2135 (`quarryerr.CodePreconditionFailed`, `quarryerr.CodePreconditionRequired`, `quarryerr.CodePreferenceRefused`, `quarryerr.CodeUnguardedWrite`).
 
-A limit both grammars enforce, such as E2063, is one value. The package imports no application error catalog. Consumers can map these values when registering their own catalog.
+A limit both grammars enforce, such as E2074, is one value. The package imports no application error catalog. Consumers can map these values when registering their own catalog.
 
 ## Failures
 

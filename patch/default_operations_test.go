@@ -41,7 +41,7 @@ func TestGeneratedSchemaOperationLimit(t *testing.T) {
 			cfg := core.DefaultConfig()
 			cfg.MaxInputSize = len(body) - 1
 			_, err = patch.NewParser(schema, cfg).Parse(body)
-			requireCode(t, err, quarryerr.CodeInputTooLarge.String())
+			requireCode(t, err, quarryerr.CodeBodyTooLarge.String())
 			_, err = patch.NewParser(schema, nil).Parse([]byte(`[{"op":"replace","path":"/name","value":"xx"}]`))
 			requireCode(t, err, quarryerr.CodePatchValueInvalid.String())
 		})

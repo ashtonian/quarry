@@ -85,6 +85,8 @@ const (
 	CodeCommitUnknown          Code = "E2129"
 	CodeInternal               Code = "E2130"
 	CodeUnguardedWrite         Code = "E2135"
+	CodeBodyTooLarge           Code = "E2136"
+	CodeBodyMalformed          Code = "E2137"
 )
 
 // Error is a refused request: the HTTP status and the error body a quarry

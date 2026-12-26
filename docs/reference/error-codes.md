@@ -2,7 +2,23 @@
 
 Every error code quarry answers a request with, its HTTP status and its message. For a client matching on a code and a server mapping one to an answer.
 
-All known codes describe permanent failures and are listed below; retry and catalog classification belong to the consumer. `exchange.Status(code)` answers each code's status, the HTTP column below, so a handler that writes `client.Error` itself needs no table of its own; a code quarry does not define is 422. A code quarry no longer raises is retired, never given to another error: [`testdata/retired_error_codes.json`](../../testdata/retired_error_codes.json) lists each with the release that last raised it.
+All known codes describe permanent failures and are listed below; retry and catalog classification belong to the consumer. `exchange.Status(code)` answers each code's status, the HTTP column below, so a handler that writes `client.Error` itself needs no table of its own. A code quarry no longer raises is retired, never given to another error: [`testdata/retired_error_codes.json`](../../testdata/retired_error_codes.json) lists each with the release that last raised it.
+
+## Which status a code has
+
+Each code has one status, by this rule:
+
+- **A refusal HTTP has a status for** is answered with it:
+  - 404: no such schema, or no such row in the request's scope.
+  - 409: the stored rows refuse the write, a held member, a unique value or a reference.
+  - 412: a precondition fails. 428: a required one is missing.
+  - 413: a request body is over its limit.
+  - 415: a request body is in a media type the route does not read.
+- **400** is a request that does not read as what it is sent as: a body that was not received whole or does not parse in its media type, or a value that is no UUID, coordinate, distance or polygon. A geo operator the database has none of, and a preference refused under `handling=strict`, are 400 too.
+- **422** is every other refusal: the request was read, and the resource's grammar, declaration or limits refuse it. What a URL carries is held to it, so a filter over `MaxInputSize`, or one that is not JSON, is 422 where a body is 413 or 400. A body that is JSON of another shape than its request takes is 422. A code quarry does not define is 422.
+- **499, 500, 503 and 504** are failures no request is to blame for ([failures no route answers](../operations/http-binding.md#failures-no-route-answers)).
+
+## The codes
 
 <!-- BEGIN rendered error-codes: edit the code, then go test -tags=unit -run TestDocTables ./internal/apitest/wire -update -->
 
@@ -10,7 +26,7 @@ All known codes describe permanent failures and are listed below; retry and cata
 |---|---|---|
 | E2061 | 422 | Filter cost exceeds `MaxCost` |
 | E2062 | 422 | `$in` / `$nin` value is not an array |
-| E2063 | 422 | Filter or patch body exceeds `MaxInputSize` (for a patch body read from a request, 1 MiB when `MaxInputSize` is unlimited), or a POST list body exceeds `MaxListBodySize` |
+| E2063 | 422 | A filter exceeds `MaxInputSize`, in a URL or as a list body's `filter`. A body over its own limit is E2136 |
 | E2064 | 422 | Patch operation not allowed on the path, or a null that clears a field whose operations allow no `remove`: a JSON Patch `replace` or `add` of null, a merge-patch null, or a replace body's null over a stored value; and a patch that removes or nulls a field `required` on `patch`, or moves from it |
 | E2065 | 422 | Sort values at a page boundary too large for a cursor |
 | E2066 | 422 | Too many patch operations |
@@ -31,7 +47,7 @@ All known codes describe permanent failures and are listed below; retry and cata
 | E2083 | 422 | Invalid relation |
 | E2084 | 422 | Patch path forbidden by policy |
 | E2085 | 422 | Patch value violates policy, or a created row the scope's policy does not admit (`Index`: the first) |
-| E2086 | 422 | Invalid JSON — a member named twice, invalid UTF-8 or data after the document included — or malformed `$and` / `$or` / `$not` |
+| E2086 | 422 | A filter in a URL that is not JSON (a member named twice, invalid UTF-8 or data after the document included), a malformed `$and` / `$or` / `$not`, or a body that is JSON of another shape than its request takes. A body that is not JSON is E2137 |
 | E2087 | 422 | Value not in the enum |
 | E2088 | 422 | Array or document exceeds `MaxArraySize` |
 | E2089 | 422 | Too many filter conditions |
@@ -69,6 +85,9 @@ All known codes describe permanent failures and are listed below; retry and cata
 | E2128 | 503 | A transaction the database aborted to keep transactions serializable or to break a deadlock (`quarry.ErrSerialization`). Nothing was kept, and `Retry-After` says when to send the request again |
 | E2129 | 500 | A `COMMIT` whose outcome is unknown (`quarry.ErrCommitUnknown`): what the request wrote may have been applied, so read before sending a write again |
 | E2130 | 500 | Any other failure of the server that no request is to blame for |
+| E2135 | 428 | A batch patch or delete, or a create with `resolution=merge`, on routes built with `exchange.RequirePreconditions`: no `If-Match` guards it. `details.route` is the item route to send each row to under its `ETag` |
+| E2136 | 413 | A request body over its limit: a create, replace or patch over `MaxInputSize` (1 MiB when that is unlimited), or a list body over `MaxListBodySize` |
+| E2137 | 400 | A request body that does not parse in its media type: text that is not JSON, a member named twice, invalid UTF-8, data after the document, or nothing at all; or a body its codec does not decode |
 
 <!-- END rendered error-codes -->
 

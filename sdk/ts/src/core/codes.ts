@@ -130,6 +130,12 @@ export const Code = {
   CommitUnknown: "E2129",
   /** 500: internal error. */
   Internal: "E2130",
+  /** 428: the write takes no precondition where one is required. */
+  UnguardedWrite: "E2135",
+  /** 413: the request body is over its limit. */
+  BodyTooLarge: "E2136",
+  /** 400: the request body does not parse in its media type. */
+  BodyMalformed: "E2137",
 } as const;
 
 /** A code quarry answers: one of {@link Code}'s values. */

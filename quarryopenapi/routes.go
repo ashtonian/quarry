@@ -181,13 +181,24 @@ func (k routeKind) codes(requires bool) []quarryerr.Code {
 		codes = append(codes, quarryerr.CodeNotFound, quarryerr.CodeConflict, quarryerr.CodeCheckViolated)
 	}
 	if k.readsBody() {
-		codes = append(codes, quarryerr.CodeUnsupportedMediaType)
+		codes = append(codes, quarryerr.CodeUnsupportedMediaType, quarryerr.CodeBodyTooLarge, quarryerr.CodeBodyMalformed)
 	}
 	if requires {
-		codes = append(codes, quarryerr.CodePreconditionRequired)
+		codes = append(codes, k.unnamedState())
 	}
 	sorted := sortedCodes(codes)
 	return sorted
+}
+
+// unnamedState is the code a route of kind that requires a precondition
+// refuses the write of a row whose state the request does not name with:
+// an item route takes the If-Match it lacks, and a collection's takes none.
+func (k routeKind) unnamedState() quarryerr.Code {
+	switch k {
+	case kindCreate, kindUpdateMany, kindDeleteMany:
+		return quarryerr.CodeUnguardedWrite
+	}
+	return quarryerr.CodePreconditionRequired
 }
 
 // failures are the codes a route of kind answers for a failure no request
@@ -217,7 +228,7 @@ func (k routeKind) failures() []quarryerr.Code {
 // operations applies.
 func documentCodes() []quarryerr.Code {
 	codes := []quarryerr.Code{
-		quarryerr.CodeInputTooLarge, quarryerr.CodeInvalidJSON, quarryerr.CodePatchFieldNotFound, quarryerr.CodePatchValueInvalid,
+		quarryerr.CodeInvalidJSON, quarryerr.CodePatchFieldNotFound, quarryerr.CodePatchValueInvalid,
 		quarryerr.CodePatchPolicyForbidden, quarryerr.CodePatchPolicyValue, quarryerr.CodeRelationValueInvalid, quarryerr.CodeRelationPatchTooLarge,
 	}
 	return codes

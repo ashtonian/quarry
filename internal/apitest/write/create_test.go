@@ -80,8 +80,8 @@ func TestParseCreate_HoldsTheBodyToTheCreateSchema(t *testing.T) {
 }
 
 // A body the decoder refuses, such as one cut short or naming a member
-// twice, is told from a body that is another JSON value: each is E2086,
-// under the message that says which.
+// twice, is E2137, and one that is another JSON value E2086, each under the
+// message that says which.
 func TestParseCreateAndReplace_SayWhyABodyIsNotRead(t *testing.T) {
 	r := issues(t)
 	const invalid = "invalid JSON syntax in a %s body"
@@ -90,20 +90,21 @@ func TestParseCreateAndReplace_SayWhyABodyIsNotRead(t *testing.T) {
 		name string
 		body string
 		want string
+		code quarryerr.Code
 	}{
-		{"cut short", `{"id":"i1","title":"one"`, invalid},
-		{"a member named twice", `{"id":"i1","title":"one","title":"two"}`, invalid},
-		{"data after the object", `{"id":"i1","title":"one"} {}`, invalid},
-		{"an array", `["i1"]`, notAnObject},
-		{"a string", `"i1"`, notAnObject},
-		{"null", `null`, notAnObject},
+		{"cut short", `{"id":"i1","title":"one"`, invalid, quarryerr.CodeBodyMalformed},
+		{"a member named twice", `{"id":"i1","title":"one","title":"two"}`, invalid, quarryerr.CodeBodyMalformed},
+		{"data after the object", `{"id":"i1","title":"one"} {}`, invalid, quarryerr.CodeBodyMalformed},
+		{"an array", `["i1"]`, notAnObject, quarryerr.CodeInvalidJSON},
+		{"a string", `"i1"`, notAnObject, quarryerr.CodeInvalidJSON},
+		{"null", `null`, notAnObject, quarryerr.CodeInvalidJSON},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := r.Table().ParseCreate([]byte(tc.body))
-			created := codedError(t, err, quarryerr.CodeInvalidJSON, "")
+			created := codedError(t, err, tc.code, "")
 			assert.Equal(t, fmt.Sprintf(tc.want, "create"), created.Message)
 			_, err = r.Table().ParseReplace([]byte(tc.body))
-			replaced := codedError(t, err, quarryerr.CodeInvalidJSON, "")
+			replaced := codedError(t, err, tc.code, "")
 			assert.Equal(t, fmt.Sprintf(tc.want, "replace"), replaced.Message)
 		})
 	}
@@ -285,15 +286,21 @@ func TestParseCreateBatch_RefusesARowWithItsIndex(t *testing.T) {
 	assert.Equal(t, 2, *pe.Index, "the first row past the bound")
 	require.ErrorIs(t, err, quarry.ErrTooManyRows)
 
-	for name, body := range map[string]string{
-		"an object":          `{"id":"a","title":"one"}`,
-		"an element no body": `[{"id":"a","title":"one"},3]`,
-		"data after it":      `[] []`,
-		"unterminated":       `[{"id":"a","title":"one"}`,
+	for _, tc := range []struct {
+		name, body string
+		code       quarryerr.Code
+	}{
+		{"an object", `{"id":"a","title":"one"}`, quarryerr.CodeInvalidJSON},
+		{"an element no body", `[{"id":"a","title":"one"},3]`, quarryerr.CodeInvalidJSON},
+		{"an object cut short", `{"id":"a"`, quarryerr.CodeBodyMalformed},
+		{"data after it", `[] []`, quarryerr.CodeBodyMalformed},
+		{"unterminated", `[{"id":"a","title":"one"}`, quarryerr.CodeBodyMalformed},
+		{"a member named twice", `[{"id":"a","id":"b","title":"one"}]`, quarryerr.CodeBodyMalformed},
+		{"nothing", ``, quarryerr.CodeBodyMalformed},
 	} {
-		t.Run(name, func(t *testing.T) {
-			_, err := r.Table().ParseCreateBatch([]byte(body))
-			fixture.RequireFieldCode(t, err, quarryerr.CodeInvalidJSON, "")
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := r.Table().ParseCreateBatch([]byte(tc.body))
+			fixture.RequireFieldCode(t, err, tc.code, "")
 		})
 	}
 }

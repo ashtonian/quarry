@@ -14,6 +14,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/httpjson"
+	"github.com/ashtonian/quarry/internal/reqbody"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -95,12 +96,12 @@ func (a *Resource) ParseCreate(body []byte, opts ...PatchOption) (*CreateRequest
 
 // decodeMembers is body, a request's JSON object, decoded by the JSON
 // decoder (core.WithJSONDecoder) into its members: a body over MaxInputSize
-// is E2063, and one the decoder refuses, or that is not a JSON object,
-// E2086, naming request.
+// is E2136, one the decoder refuses E2137, and one that is another JSON
+// value than an object E2086, each naming request.
 func (r *Core) decodeMembers(body []byte, request string) (map[string]any, error) {
 	cfg := r.Cfg.Effective()
 	if cfg.MaxInputSize > 0 && len(body) > cfg.MaxInputSize {
-		err := quarryerr.NewError(quarryerr.CodeInputTooLarge, fmt.Sprintf("input size %d exceeds maximum %d bytes", len(body), cfg.MaxInputSize))
+		err := reqbody.TooLarge(request, cfg.MaxInputSize)
 		return nil, err
 	}
 	// Decoded as any value, so that a body the decoder refuses, such as one
@@ -109,7 +110,7 @@ func (r *Core) decodeMembers(body []byte, request string) (map[string]any, error
 	var document any
 	err := r.decoder.Decode(body, &document)
 	if err != nil {
-		err = quarryerr.NewError(quarryerr.CodeInvalidJSON, "invalid JSON syntax in a "+request+" body", quarryerr.WithCause(err))
+		err = reqbody.Malformed("invalid JSON syntax in a "+request+" body", err)
 		return nil, err
 	}
 	members, isObject := document.(map[string]any)
@@ -299,12 +300,15 @@ func (r *Core) checkRequired(members map[string]any) error {
 	return err
 }
 
-// ParseCreateBatch validates body, a JSON array, as a batch create.
+// ParseCreateBatch validates body, a JSON array, as a batch create. It is
+// read element by element, so a batch of too many rows is refused at the
+// first past the limit and a body that does not parse where its text stops
+// being JSON.
 func (a *Resource) ParseCreateBatch(body []byte, opts ...PatchOption) ([]*CreateRequest, error) {
 	r := a.Core
 	cfg := r.Cfg.Effective()
 	if cfg.MaxInputSize > 0 && len(body) > cfg.MaxInputSize {
-		err := quarryerr.NewError(quarryerr.CodeInputTooLarge, fmt.Sprintf("input size %d exceeds maximum %d bytes", len(body), cfg.MaxInputSize))
+		err := reqbody.TooLarge("create", cfg.MaxInputSize)
 		return nil, err
 	}
 	limits, err := r.limits(Limits{})
@@ -315,7 +319,7 @@ func (a *Resource) ParseCreateBatch(body []byte, opts ...PatchOption) ([]*Create
 	start, err := dec.ReadToken()
 	kind := start.Kind()
 	if err != nil || kind != '[' {
-		err = quarryerr.NewError(quarryerr.CodeInvalidJSON, "a create batch is a JSON array of objects", quarryerr.WithCause(err))
+		err = reqbody.Undecoded(r.decoder, body, "a create batch is a JSON array of objects", err)
 		return nil, err
 	}
 	var (
@@ -332,7 +336,8 @@ func (a *Resource) ParseCreateBatch(body []byte, opts ...PatchOption) ([]*Create
 		}
 		element, err = dec.ReadValue()
 		if err != nil {
-			err = quarryerr.NewError(quarryerr.CodeInvalidJSON, "a create batch is a JSON array of objects", quarryerr.WithIndex(i), quarryerr.WithCause(err))
+			err = reqbody.Malformed("a create batch is a JSON array of objects", err)
+			err = batchRowError(err, i)
 			return nil, err
 		}
 		req, err = a.ParseCreate(element, opts...)
@@ -347,7 +352,7 @@ func (a *Resource) ParseCreateBatch(body []byte, opts ...PatchOption) ([]*Create
 		_, err = dec.ReadToken()
 	}
 	if !errors.Is(err, io.EOF) {
-		err = quarryerr.NewError(quarryerr.CodeInvalidJSON, "a create batch is one JSON array", quarryerr.WithCause(err))
+		err = reqbody.Malformed("a create batch is one JSON array", err)
 		return nil, err
 	}
 	return reqs, nil

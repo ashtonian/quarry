@@ -141,7 +141,7 @@ The checks hold as well that:
 - `run` serves on the database the settings select (with none set, in-memory SQLite) to the holders of tokens its `token` command prints, and closes it after the drain.
 - The seed keeps a persisted database's changes and holds each row once.
 - The readiness probe follows the database's ping.
-- A list answers in MessagePack where `Accept` prefers it, and a list body and a merge patch sent in MessagePack read as their JSON, a document that does not decode 422 `E2086`.
+- A list answers in MessagePack where `Accept` prefers it, and a list body and a merge patch sent in MessagePack read as their JSON, a document that does not decode 400 `E2137`.
 - A list under a field mask, over GET and POST, answers only the masked members of each product, with the unmasked list's cursors, total and facets, a cursor that continues the walk, `[]` for no match and 422 `E2071` for a name that is no field.
 
 ### Failure and metrics checks

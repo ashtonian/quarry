@@ -277,3 +277,29 @@ func TestRouter_RoutesAsAServeMuxWould(t *testing.T) {
 		assert.ErrorContains(t, err, "no route serves the request", sent.Path)
 	}
 }
+
+// A handler's answer holds the header it had set when it wrote the status,
+// as a client receives it, whether it writes the status itself or not.
+func TestHandler_AnswersTheHeaderSent(t *testing.T) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Sent", "before")
+		switch r.URL.Path {
+		case "/status":
+			w.WriteHeader(http.StatusAccepted)
+		case "/body":
+			_, _ = io.WriteString(w, "{}")
+		case "/silent":
+			return
+		}
+		w.Header().Set("X-Sent", "after")
+		w.Header().Set("X-Late", "never sent")
+	})
+	binding := exchangetest.Handler(handler)
+	for path, status := range map[string]int{"/status": http.StatusAccepted, "/body": http.StatusOK, "/silent": http.StatusOK} {
+		got, err := binding.RoundTrip(t.Context(), exchangetest.Sent{Method: http.MethodGet, Path: path})
+		require.NoError(t, err, path)
+		assert.Equal(t, status, got.Status, path)
+		assert.Equal(t, "before", got.Header.Get("X-Sent"), path)
+		assert.Empty(t, got.Header.Values("X-Late"), path)
+	}
+}

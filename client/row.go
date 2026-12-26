@@ -73,7 +73,7 @@ type Row[T any] struct {
 	// ETag is the answer's ETag field, which its body does not carry: the
 	// row's entity-tag, as a Go client reads it, "" from routes that tag no
 	// rows. Sent back in If-Match, it writes the row only in the state it
-	// was read in.
+	// was read in, whatever became of the related rows it was read with.
 	ETag string
 }
 

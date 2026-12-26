@@ -65,7 +65,7 @@ func (a *Resource) ParsePatchRequest(contentType string, body io.Reader, opts ..
 
 // readBody reads body up to limit bytes, which is positive (a request body
 // is always bounded: ListBodyLimit, PatchBodyLimit), without reading past
-// it (reqbody.Read). A body over limit is E2063; a read that fails is a
+// it (reqbody.Read). A body over limit is E2136; a read that fails is a
 // *quarryerr.BodyReadError.
 func (r *Core) readBody(body io.Reader, limit int, request string) ([]byte, error) {
 	if body == nil {
@@ -73,7 +73,7 @@ func (r *Core) readBody(body io.Reader, limit int, request string) ([]byte, erro
 	}
 	data, err := reqbody.Read(body, limit)
 	if errors.Is(err, reqbody.ErrTooLarge) {
-		err = quarryerr.NewError(quarryerr.CodeInputTooLarge, fmt.Sprintf("%s body exceeds maximum %d bytes", request, limit))
+		err = reqbody.TooLarge(request, limit)
 		return nil, err
 	}
 	if err != nil {
@@ -93,8 +93,7 @@ func (a *Resource) ParseListBody(body io.Reader, opts ...ListParseOption) (*List
 	var members map[string]json.RawMessage
 	err = r.decoder.Decode(data, &members)
 	if err != nil || members == nil {
-		err = quarryerr.NewError(quarryerr.CodeInvalidJSON, "a list body is one JSON object, each member named once",
-			quarryerr.WithCause(err))
+		err = reqbody.Undecoded(r.decoder, data, "a list body is one JSON object, each member named once", err)
 		return nil, err
 	}
 	var in ListInput

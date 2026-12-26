@@ -303,5 +303,20 @@
     "code": "E2130",
     "status": 500,
     "message": "internal error"
+  },
+  {
+    "code": "E2135",
+    "status": 428,
+    "message": "the write takes no precondition where one is required"
+  },
+  {
+    "code": "E2136",
+    "status": 413,
+    "message": "the request body is over its limit"
+  },
+  {
+    "code": "E2137",
+    "status": 400,
+    "message": "the request body does not parse in its media type"
   }
 ]

@@ -257,6 +257,9 @@
             "412": {
               "$ref": "#/components/responses/HttpQuery412"
             },
+            "413": {
+              "$ref": "#/components/responses/HttpQuery413"
+            },
             "415": {
               "$ref": "#/components/responses/HttpQuery415"
             },
@@ -817,7 +820,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -944,6 +947,9 @@
           "412": {
             "$ref": "#/components/responses/Create412"
           },
+          "413": {
+            "$ref": "#/components/responses/Create413"
+          },
           "415": {
             "$ref": "#/components/responses/Create415"
           },
@@ -975,7 +981,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -998,7 +1004,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The rows as they were.",
+            "description": "The rows as they were, and the keys that matched none. Under Prefer: return=minimal, when a key matched none, the failed keys alone.",
             "headers": {
               "Preference-Applied": {
                 "description": "The return preference the answer applied.",
@@ -1010,13 +1016,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WireItemDeleted"
+                  "$ref": "#/components/schemas/WireItemDeletedBatch"
                 }
               }
             }
           },
           "204": {
-            "description": "As 200, under Prefer: return=minimal.",
+            "description": "Every key matched a row, under Prefer: return=minimal.",
             "headers": {
               "Preference-Applied": {
                 "description": "The return preference the answer applied.",
@@ -1063,7 +1069,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -1106,7 +1112,7 @@
         },
         "responses": {
           "200": {
-            "description": "The rows as the write left them.",
+            "description": "The rows as the write left them, and the keys that matched none. Under Prefer: return=minimal, when a key matched none, the failed keys alone.",
             "headers": {
               "Preference-Applied": {
                 "description": "The return preference the answer applied.",
@@ -1118,13 +1124,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WireItemUpdated"
+                  "$ref": "#/components/schemas/WireItemUpdatedBatch"
                 }
               }
             }
           },
           "204": {
-            "description": "As 200, under Prefer: return=minimal.",
+            "description": "Every key matched a row, under Prefer: return=minimal.",
             "headers": {
               "Preference-Applied": {
                 "description": "The return preference the answer applied.",
@@ -1142,6 +1148,9 @@
           },
           "412": {
             "$ref": "#/components/responses/UpdateMany412"
+          },
+          "413": {
+            "$ref": "#/components/responses/UpdateMany413"
           },
           "415": {
             "$ref": "#/components/responses/UpdateMany415"
@@ -1208,6 +1217,9 @@
           },
           "412": {
             "$ref": "#/components/responses/Query412"
+          },
+          "413": {
+            "$ref": "#/components/responses/Query413"
           },
           "415": {
             "$ref": "#/components/responses/Query415"
@@ -1335,7 +1347,7 @@
             "description": "The row.",
             "headers": {
               "ETag": {
-                "description": "The row's state, for If-Match and If-None-Match.",
+                "description": "The row's state and the related rows the answer carries, for If-None-Match. In a write's If-Match it names the row's state alone.",
                 "schema": {
                   "type": "string"
                 }
@@ -1350,10 +1362,10 @@
             }
           },
           "304": {
-            "description": "If-None-Match names the row's state: it is unchanged.",
+            "description": "If-None-Match names the row's state and the related rows it would carry: they are unchanged.",
             "headers": {
               "ETag": {
-                "description": "The row's state, for If-Match and If-None-Match.",
+                "description": "The row's state and the related rows the answer carries, for If-None-Match. In a write's If-Match it names the row's state alone.",
                 "schema": {
                   "type": "string"
                 }
@@ -1406,7 +1418,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -1484,6 +1496,9 @@
           "412": {
             "$ref": "#/components/responses/Replace412"
           },
+          "413": {
+            "$ref": "#/components/responses/Replace413"
+          },
           "415": {
             "$ref": "#/components/responses/Replace415"
           },
@@ -1524,7 +1539,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -1617,7 +1632,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -1704,6 +1719,9 @@
           },
           "412": {
             "$ref": "#/components/responses/Update412"
+          },
+          "413": {
+            "$ref": "#/components/responses/Update413"
           },
           "415": {
             "$ref": "#/components/responses/Update415"
@@ -1833,6 +1851,9 @@
             },
             "412": {
               "$ref": "#/components/responses/HttpQuery412"
+            },
+            "413": {
+              "$ref": "#/components/responses/HttpQuery413"
             },
             "415": {
               "$ref": "#/components/responses/HttpQuery415"
@@ -2089,7 +2110,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -2198,6 +2219,9 @@
           "412": {
             "$ref": "#/components/responses/Create412"
           },
+          "413": {
+            "$ref": "#/components/responses/Create413"
+          },
           "415": {
             "$ref": "#/components/responses/Create415"
           },
@@ -2229,7 +2253,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -2252,7 +2276,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The rows as they were.",
+            "description": "The rows as they were, and the keys that matched none. Under Prefer: return=minimal, when a key matched none, the failed keys alone.",
             "headers": {
               "Preference-Applied": {
                 "description": "The return preference the answer applied.",
@@ -2264,13 +2288,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WireNoteDeleted"
+                  "$ref": "#/components/schemas/WireNoteDeletedBatch"
                 }
               }
             }
           },
           "204": {
-            "description": "As 200, under Prefer: return=minimal.",
+            "description": "Every key matched a row, under Prefer: return=minimal.",
             "headers": {
               "Preference-Applied": {
                 "description": "The return preference the answer applied.",
@@ -2317,7 +2341,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -2360,7 +2384,7 @@
         },
         "responses": {
           "200": {
-            "description": "The rows as the write left them.",
+            "description": "The rows as the write left them, and the keys that matched none. Under Prefer: return=minimal, when a key matched none, the failed keys alone.",
             "headers": {
               "Preference-Applied": {
                 "description": "The return preference the answer applied.",
@@ -2372,13 +2396,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WireNoteUpdated"
+                  "$ref": "#/components/schemas/WireNoteUpdatedBatch"
                 }
               }
             }
           },
           "204": {
-            "description": "As 200, under Prefer: return=minimal.",
+            "description": "Every key matched a row, under Prefer: return=minimal.",
             "headers": {
               "Preference-Applied": {
                 "description": "The return preference the answer applied.",
@@ -2396,6 +2420,9 @@
           },
           "412": {
             "$ref": "#/components/responses/UpdateMany412"
+          },
+          "413": {
+            "$ref": "#/components/responses/UpdateMany413"
           },
           "415": {
             "$ref": "#/components/responses/UpdateMany415"
@@ -2462,6 +2489,9 @@
           },
           "412": {
             "$ref": "#/components/responses/Query412"
+          },
+          "413": {
+            "$ref": "#/components/responses/Query413"
           },
           "415": {
             "$ref": "#/components/responses/Query415"
@@ -2556,7 +2586,7 @@
             }
           },
           "304": {
-            "description": "If-None-Match names the row's state: it is unchanged."
+            "description": "If-None-Match names the row's state and the related rows it would carry: they are unchanged."
           },
           "400": {
             "$ref": "#/components/responses/Get400"
@@ -2604,7 +2634,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -2670,6 +2700,9 @@
           "412": {
             "$ref": "#/components/responses/Replace412"
           },
+          "413": {
+            "$ref": "#/components/responses/Replace413"
+          },
           "415": {
             "$ref": "#/components/responses/Replace415"
           },
@@ -2710,7 +2743,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -2803,7 +2836,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -2878,6 +2911,9 @@
           },
           "412": {
             "$ref": "#/components/responses/Update412"
+          },
+          "413": {
+            "$ref": "#/components/responses/Update413"
           },
           "415": {
             "$ref": "#/components/responses/Update415"
@@ -3007,6 +3043,9 @@
             },
             "412": {
               "$ref": "#/components/responses/HttpQuery412"
+            },
+            "413": {
+              "$ref": "#/components/responses/HttpQuery413"
             },
             "415": {
               "$ref": "#/components/responses/HttpQuery415"
@@ -3299,7 +3338,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -3408,6 +3447,9 @@
           "412": {
             "$ref": "#/components/responses/Create412"
           },
+          "413": {
+            "$ref": "#/components/responses/Create413"
+          },
           "415": {
             "$ref": "#/components/responses/Create415"
           },
@@ -3473,6 +3515,9 @@
           },
           "412": {
             "$ref": "#/components/responses/Query412"
+          },
+          "413": {
+            "$ref": "#/components/responses/Query413"
           },
           "415": {
             "$ref": "#/components/responses/Query415"
@@ -3577,7 +3622,7 @@
             }
           },
           "304": {
-            "description": "If-None-Match names the row's state: it is unchanged."
+            "description": "If-None-Match names the row's state and the related rows it would carry: they are unchanged."
           },
           "400": {
             "$ref": "#/components/responses/Get400"
@@ -3634,7 +3679,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -3700,6 +3745,9 @@
           "412": {
             "$ref": "#/components/responses/Replace412"
           },
+          "413": {
+            "$ref": "#/components/responses/Replace413"
+          },
           "415": {
             "$ref": "#/components/responses/Replace415"
           },
@@ -3749,7 +3797,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -3851,7 +3899,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -3927,6 +3975,9 @@
           "412": {
             "$ref": "#/components/responses/Update412"
           },
+          "413": {
+            "$ref": "#/components/responses/Update413"
+          },
           "415": {
             "$ref": "#/components/responses/Update415"
           },
@@ -3978,7 +4029,7 @@
           {
             "name": "Prefer",
             "in": "header",
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "schema": {
               "type": "string"
             }
@@ -4048,7 +4099,7 @@
   "components": {
     "schemas": {
       "Code": {
-        "description": "The codes quarry answers:\n- E2061: query too expensive\n- E2062: invalid array value\n- E2063: input too large\n- E2064: operation not allowed\n- E2065: sort value too large to page\n- E2066: too many operations\n- E2067: invalid list parameter\n- E2068: test op cannot compile to SQL\n- E2070: patch operation cannot compile to SQL\n- E2071: unknown field\n- E2072: invalid operator\n- E2073: value type mismatch\n- E2074: depth exceeded\n- E2075: invalid patch operation\n- E2076: patch field not found\n- E2077: patch value invalid\n- E2078: schema not found\n- E2079: sort field not allowed\n- E2081: sort field limit exceeded\n- E2082: invalid cursor\n- E2083: invalid relation\n- E2084: patch policy forbidden\n- E2085: patch policy value violation\n- E2086: invalid JSON\n- E2087: invalid enum value\n- E2088: array too large\n- E2089: max conditions exceeded\n- E2090: required member missing\n- E2091: member not writable\n- E2092: member differs from the stored value\n- E2093: a unique value or the key is held already\n- E2094: precondition failed\n- E2095: precondition required\n- E2096: too many rows in a create batch\n- E2097: rows of a batch share a key or unique value\n- E2098: the request reaches too many rows\n- E2099: a reference refuses the write\n- E2100: a check constraint refuses the row\n- E2101: no row with this key\n- E2102: preference not applied\n- E2103: conflict target not scoped to the tenant\n- E2104: conflict target holds a server-filled column\n- E2112: invalid geo coordinates\n- E2113: invalid distance value\n- E2114: invalid geo polygon\n- E2115: geo operator not supported by dialect\n- E2116: invalid UUID\n- E2117: patch verb not allowed on relation field\n- E2118: relation patch value must be array\n- E2119: relation patch values exceed maximum\n- E2120: schema encoding failed\n- E2121: schema view failed\n- E2122: tenant scope unbound\n- E2123: unsupported media type\n- E2124: a member that takes no null has no value\n- E2125: the request body was not received whole\n- E2126: the request was cancelled before it finished\n- E2127: the request did not finish within its deadline\n- E2128: the database aborted the transaction, which kept nothing; send the request again\n- E2129: the commit's outcome is unknown: what the request wrote may have been applied, so read before sending a write again\n- E2130: internal error",
+        "description": "The codes quarry answers:\n- E2061: query too expensive\n- E2062: invalid array value\n- E2063: input too large\n- E2064: operation not allowed\n- E2065: sort value too large to page\n- E2066: too many operations\n- E2067: invalid list parameter\n- E2068: test op cannot compile to SQL\n- E2070: patch operation cannot compile to SQL\n- E2071: unknown field\n- E2072: invalid operator\n- E2073: value type mismatch\n- E2074: depth exceeded\n- E2075: invalid patch operation\n- E2076: patch field not found\n- E2077: patch value invalid\n- E2078: schema not found\n- E2079: sort field not allowed\n- E2081: sort field limit exceeded\n- E2082: invalid cursor\n- E2083: invalid relation\n- E2084: patch policy forbidden\n- E2085: patch policy value violation\n- E2086: invalid JSON\n- E2087: invalid enum value\n- E2088: array too large\n- E2089: max conditions exceeded\n- E2090: required member missing\n- E2091: member not writable\n- E2092: member differs from the stored value\n- E2093: a unique value or the key is held already\n- E2094: precondition failed\n- E2095: precondition required\n- E2096: too many rows in a create batch\n- E2097: rows of a batch share a key or unique value\n- E2098: the request reaches too many rows\n- E2099: a reference refuses the write\n- E2100: a check constraint refuses the row\n- E2101: no row with this key\n- E2102: preference not applied\n- E2103: conflict target not scoped to the tenant\n- E2104: conflict target holds a server-filled column\n- E2112: invalid geo coordinates\n- E2113: invalid distance value\n- E2114: invalid geo polygon\n- E2115: geo operator not supported by dialect\n- E2116: invalid UUID\n- E2117: patch verb not allowed on relation field\n- E2118: relation patch value must be array\n- E2119: relation patch values exceed maximum\n- E2120: schema encoding failed\n- E2121: schema view failed\n- E2122: tenant scope unbound\n- E2123: unsupported media type\n- E2124: a member that takes no null has no value\n- E2125: the request body was not received whole\n- E2126: the request was cancelled before it finished\n- E2127: the request did not finish within its deadline\n- E2128: the database aborted the transaction, which kept nothing; send the request again\n- E2129: the commit's outcome is unknown: what the request wrote may have been applied, so read before sending a write again\n- E2130: internal error\n- E2135: the write takes no precondition where one is required\n- E2136: the request body is over its limit\n- E2137: the request body does not parse in its media type",
         "type": "string",
         "enum": [
           "E2061",
@@ -4111,7 +4162,10 @@
           "E2127",
           "E2128",
           "E2129",
-          "E2130"
+          "E2130",
+          "E2135",
+          "E2136",
+          "E2137"
         ]
       },
       "CreateIndexes": {
@@ -4181,10 +4235,10 @@
           "code": {
             "type": "string"
           },
-          "error": {
+          "id": {
             "type": "string"
           },
-          "id": {
+          "message": {
             "type": "string"
           }
         },
@@ -4192,7 +4246,7 @@
         "required": [
           "id",
           "code",
-          "error"
+          "message"
         ]
       },
       "PageInfo": {
@@ -5283,7 +5337,23 @@
         ]
       },
       "WireItemDeleted": {
-        "description": "The rows of wire_items as they were, and the keys of a batch that matched none.",
+        "description": "The rows of wire_items as they were.",
+        "type": "object",
+        "properties": {
+          "deleted": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WireItem"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "deleted"
+        ]
+      },
+      "WireItemDeletedBatch": {
+        "description": "The rows of wire_items as they were, and the keys that matched none. Under Prefer: return=minimal it holds the failed keys alone.",
         "type": "object",
         "properties": {
           "deleted": {
@@ -5299,10 +5369,7 @@
             }
           }
         },
-        "additionalProperties": false,
-        "required": [
-          "deleted"
-        ]
+        "additionalProperties": false
       },
       "WireItemFilter": {
         "description": "A filter of wire_items: each member a field's condition, or $and, $or and $not combining filters. A view of the resource may declare fields this document does not.",
@@ -5925,7 +5992,23 @@
         ]
       },
       "WireItemUpdated": {
-        "description": "The rows of wire_items as the write left them, and the keys of a batch that matched none.",
+        "description": "The rows of wire_items as the write left them.",
+        "type": "object",
+        "properties": {
+          "updated": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WireItem"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "updated"
+        ]
+      },
+      "WireItemUpdatedBatch": {
+        "description": "The rows of wire_items as the write left them, and the keys that matched none. Under Prefer: return=minimal it holds the failed keys alone.",
         "type": "object",
         "properties": {
           "failed": {
@@ -5941,10 +6024,7 @@
             }
           }
         },
-        "additionalProperties": false,
-        "required": [
-          "updated"
-        ]
+        "additionalProperties": false
       },
       "WireNote": {
         "description": "A row of wire_notes as an answer writes it. Every member is optional: a field mask leaves members out.",
@@ -6021,7 +6101,23 @@
         ]
       },
       "WireNoteDeleted": {
-        "description": "The rows of wire_notes as they were, and the keys of a batch that matched none.",
+        "description": "The rows of wire_notes as they were.",
+        "type": "object",
+        "properties": {
+          "deleted": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WireNote"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "deleted"
+        ]
+      },
+      "WireNoteDeletedBatch": {
+        "description": "The rows of wire_notes as they were, and the keys that matched none. Under Prefer: return=minimal it holds the failed keys alone.",
         "type": "object",
         "properties": {
           "deleted": {
@@ -6037,10 +6133,7 @@
             }
           }
         },
-        "additionalProperties": false,
-        "required": [
-          "deleted"
-        ]
+        "additionalProperties": false
       },
       "WireNoteFilter": {
         "description": "A filter of wire_notes: each member a field's condition, or $and, $or and $not combining filters.",
@@ -6287,7 +6380,23 @@
         ]
       },
       "WireNoteUpdated": {
-        "description": "The rows of wire_notes as the write left them, and the keys of a batch that matched none.",
+        "description": "The rows of wire_notes as the write left them.",
+        "type": "object",
+        "properties": {
+          "updated": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WireNote"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "updated"
+        ]
+      },
+      "WireNoteUpdatedBatch": {
+        "description": "The rows of wire_notes as the write left them, and the keys that matched none. Under Prefer: return=minimal it holds the failed keys alone.",
         "type": "object",
         "properties": {
           "failed": {
@@ -6303,10 +6412,7 @@
             }
           }
         },
-        "additionalProperties": false,
-        "required": [
-          "updated"
-        ]
+        "additionalProperties": false
       },
       "WireParts": {
         "description": "A row of wire_parts as an answer writes it. Every member is optional: a field mask leaves members out.",
@@ -6588,19 +6694,13 @@
         ]
       },
       "WireStockDeleted": {
-        "description": "The rows of wire_stock as they were, and the keys of a batch that matched none.",
+        "description": "The rows of wire_stock as they were.",
         "type": "object",
         "properties": {
           "deleted": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/WireStock"
-            }
-          },
-          "failed": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Failure"
             }
           }
         },
@@ -6894,15 +6994,9 @@
         ]
       },
       "WireStockUpdated": {
-        "description": "The rows of wire_stock as the write left them, and the keys of a batch that matched none.",
+        "description": "The rows of wire_stock as the write left them.",
         "type": "object",
         "properties": {
-          "failed": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Failure"
-            }
-          },
           "updated": {
             "type": "array",
             "items": {
@@ -6918,7 +7012,7 @@
     },
     "responses": {
       "Create400": {
-        "description": "Refused:\n- E2102: preference not applied\n- E2125: the request body was not received whole",
+        "description": "Refused:\n- E2102: preference not applied\n- E2137: the request body does not parse in its media type\n- E2125: the request body was not received whole",
         "content": {
           "application/json": {
             "schema": {
@@ -6927,6 +7021,7 @@
                 "code": {
                   "enum": [
                     "E2102",
+                    "E2137",
                     "E2125"
                   ]
                 }
@@ -6970,6 +7065,23 @@
           }
         }
       },
+      "Create413": {
+        "description": "Refused:\n- E2136: the request body is over its limit",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "E2136"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
       "Create415": {
         "description": "Refused:\n- E2123: unsupported media type",
         "headers": {
@@ -7002,7 +7114,7 @@
         }
       },
       "Create422": {
-        "description": "Refused:\n- E2063: input too large\n- E2067: invalid list parameter\n- E2074: depth exceeded\n- E2076: patch field not found\n- E2077: patch value invalid\n- E2084: patch policy forbidden\n- E2085: patch policy value violation\n- E2086: invalid JSON\n- E2090: required member missing\n- E2091: member not writable\n- E2096: too many rows in a create batch\n- E2097: rows of a batch share a key or unique value\n- E2100: a check constraint refuses the row\n- E2103: conflict target not scoped to the tenant\n- E2104: conflict target holds a server-filled column\n- E2118: relation patch value must be array\n- E2119: relation patch values exceed maximum\n- E2124: a member that takes no null has no value",
+        "description": "Refused:\n- E2067: invalid list parameter\n- E2074: depth exceeded\n- E2076: patch field not found\n- E2077: patch value invalid\n- E2084: patch policy forbidden\n- E2085: patch policy value violation\n- E2086: invalid JSON\n- E2090: required member missing\n- E2091: member not writable\n- E2096: too many rows in a create batch\n- E2097: rows of a batch share a key or unique value\n- E2100: a check constraint refuses the row\n- E2103: conflict target not scoped to the tenant\n- E2104: conflict target holds a server-filled column\n- E2118: relation patch value must be array\n- E2119: relation patch values exceed maximum\n- E2124: a member that takes no null has no value",
         "content": {
           "application/json": {
             "schema": {
@@ -7010,7 +7122,6 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E2063",
                     "E2067",
                     "E2074",
                     "E2076",
@@ -7659,7 +7770,7 @@
         }
       },
       "HttpQuery400": {
-        "description": "Refused:\n- E2102: preference not applied\n- E2112: invalid geo coordinates\n- E2113: invalid distance value\n- E2114: invalid geo polygon\n- E2115: geo operator not supported by dialect\n- E2116: invalid UUID\n- E2125: the request body was not received whole",
+        "description": "Refused:\n- E2102: preference not applied\n- E2112: invalid geo coordinates\n- E2113: invalid distance value\n- E2114: invalid geo polygon\n- E2115: geo operator not supported by dialect\n- E2116: invalid UUID\n- E2137: the request body does not parse in its media type\n- E2125: the request body was not received whole",
         "content": {
           "application/json": {
             "schema": {
@@ -7673,6 +7784,7 @@
                     "E2114",
                     "E2115",
                     "E2116",
+                    "E2137",
                     "E2125"
                   ]
                 }
@@ -7691,6 +7803,23 @@
                 "code": {
                   "enum": [
                     "E2094"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "HttpQuery413": {
+        "description": "Refused:\n- E2136: the request body is over its limit",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "E2136"
                   ]
                 }
               }
@@ -8027,7 +8156,7 @@
         }
       },
       "Query400": {
-        "description": "Refused:\n- E2102: preference not applied\n- E2112: invalid geo coordinates\n- E2113: invalid distance value\n- E2114: invalid geo polygon\n- E2115: geo operator not supported by dialect\n- E2116: invalid UUID\n- E2125: the request body was not received whole",
+        "description": "Refused:\n- E2102: preference not applied\n- E2112: invalid geo coordinates\n- E2113: invalid distance value\n- E2114: invalid geo polygon\n- E2115: geo operator not supported by dialect\n- E2116: invalid UUID\n- E2137: the request body does not parse in its media type\n- E2125: the request body was not received whole",
         "content": {
           "application/json": {
             "schema": {
@@ -8041,6 +8170,7 @@
                     "E2114",
                     "E2115",
                     "E2116",
+                    "E2137",
                     "E2125"
                   ]
                 }
@@ -8059,6 +8189,23 @@
                 "code": {
                   "enum": [
                     "E2094"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "Query413": {
+        "description": "Refused:\n- E2136: the request body is over its limit",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "E2136"
                   ]
                 }
               }
@@ -8209,7 +8356,7 @@
         }
       },
       "Replace400": {
-        "description": "Refused:\n- E2102: preference not applied\n- E2125: the request body was not received whole",
+        "description": "Refused:\n- E2102: preference not applied\n- E2137: the request body does not parse in its media type\n- E2125: the request body was not received whole",
         "content": {
           "application/json": {
             "schema": {
@@ -8218,6 +8365,7 @@
                 "code": {
                   "enum": [
                     "E2102",
+                    "E2137",
                     "E2125"
                   ]
                 }
@@ -8279,6 +8427,23 @@
           }
         }
       },
+      "Replace413": {
+        "description": "Refused:\n- E2136: the request body is over its limit",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "E2136"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
       "Replace415": {
         "description": "Refused:\n- E2123: unsupported media type",
         "headers": {
@@ -8305,7 +8470,7 @@
         }
       },
       "Replace422": {
-        "description": "Refused:\n- E2063: input too large\n- E2064: operation not allowed\n- E2067: invalid list parameter\n- E2076: patch field not found\n- E2077: patch value invalid\n- E2084: patch policy forbidden\n- E2085: patch policy value violation\n- E2086: invalid JSON\n- E2090: required member missing\n- E2091: member not writable\n- E2100: a check constraint refuses the row\n- E2118: relation patch value must be array\n- E2119: relation patch values exceed maximum\n- E2124: a member that takes no null has no value",
+        "description": "Refused:\n- E2064: operation not allowed\n- E2067: invalid list parameter\n- E2076: patch field not found\n- E2077: patch value invalid\n- E2084: patch policy forbidden\n- E2085: patch policy value violation\n- E2086: invalid JSON\n- E2090: required member missing\n- E2091: member not writable\n- E2100: a check constraint refuses the row\n- E2118: relation patch value must be array\n- E2119: relation patch values exceed maximum\n- E2124: a member that takes no null has no value",
         "content": {
           "application/json": {
             "schema": {
@@ -8313,7 +8478,6 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E2063",
                     "E2064",
                     "E2067",
                     "E2076",
@@ -8577,7 +8741,7 @@
         }
       },
       "Update400": {
-        "description": "Refused:\n- E2102: preference not applied\n- E2125: the request body was not received whole",
+        "description": "Refused:\n- E2102: preference not applied\n- E2137: the request body does not parse in its media type\n- E2125: the request body was not received whole",
         "content": {
           "application/json": {
             "schema": {
@@ -8586,6 +8750,7 @@
                 "code": {
                   "enum": [
                     "E2102",
+                    "E2137",
                     "E2125"
                   ]
                 }
@@ -8646,6 +8811,23 @@
           }
         }
       },
+      "Update413": {
+        "description": "Refused:\n- E2136: the request body is over its limit",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "E2136"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
       "Update415": {
         "description": "Refused:\n- E2123: unsupported media type",
         "headers": {
@@ -8678,7 +8860,7 @@
         }
       },
       "Update422": {
-        "description": "Refused:\n- E2063: input too large\n- E2064: operation not allowed\n- E2066: too many operations\n- E2067: invalid list parameter\n- E2068: test op cannot compile to SQL\n- E2070: patch operation cannot compile to SQL\n- E2074: depth exceeded\n- E2075: invalid patch operation\n- E2076: patch field not found\n- E2077: patch value invalid\n- E2084: patch policy forbidden\n- E2085: patch policy value violation\n- E2086: invalid JSON\n- E2100: a check constraint refuses the row\n- E2117: patch verb not allowed on relation field\n- E2118: relation patch value must be array\n- E2119: relation patch values exceed maximum\n- E2124: a member that takes no null has no value",
+        "description": "Refused:\n- E2064: operation not allowed\n- E2066: too many operations\n- E2067: invalid list parameter\n- E2068: test op cannot compile to SQL\n- E2070: patch operation cannot compile to SQL\n- E2074: depth exceeded\n- E2075: invalid patch operation\n- E2076: patch field not found\n- E2077: patch value invalid\n- E2084: patch policy forbidden\n- E2085: patch policy value violation\n- E2086: invalid JSON\n- E2100: a check constraint refuses the row\n- E2117: patch verb not allowed on relation field\n- E2118: relation patch value must be array\n- E2119: relation patch values exceed maximum\n- E2124: a member that takes no null has no value",
         "content": {
           "application/json": {
             "schema": {
@@ -8686,7 +8868,6 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E2063",
                     "E2064",
                     "E2066",
                     "E2067",
@@ -8790,7 +8971,7 @@
         }
       },
       "UpdateMany400": {
-        "description": "Refused:\n- E2102: preference not applied\n- E2125: the request body was not received whole",
+        "description": "Refused:\n- E2102: preference not applied\n- E2137: the request body does not parse in its media type\n- E2125: the request body was not received whole",
         "content": {
           "application/json": {
             "schema": {
@@ -8799,6 +8980,7 @@
                 "code": {
                   "enum": [
                     "E2102",
+                    "E2137",
                     "E2125"
                   ]
                 }
@@ -8842,6 +9024,23 @@
           }
         }
       },
+      "UpdateMany413": {
+        "description": "Refused:\n- E2136: the request body is over its limit",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "E2136"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
       "UpdateMany415": {
         "description": "Refused:\n- E2123: unsupported media type",
         "headers": {
@@ -8874,7 +9073,7 @@
         }
       },
       "UpdateMany422": {
-        "description": "Refused:\n- E2063: input too large\n- E2064: operation not allowed\n- E2066: too many operations\n- E2067: invalid list parameter\n- E2068: test op cannot compile to SQL\n- E2070: patch operation cannot compile to SQL\n- E2074: depth exceeded\n- E2075: invalid patch operation\n- E2076: patch field not found\n- E2077: patch value invalid\n- E2084: patch policy forbidden\n- E2085: patch policy value violation\n- E2086: invalid JSON\n- E2098: the request reaches too many rows\n- E2100: a check constraint refuses the row\n- E2117: patch verb not allowed on relation field\n- E2118: relation patch value must be array\n- E2119: relation patch values exceed maximum\n- E2124: a member that takes no null has no value",
+        "description": "Refused:\n- E2064: operation not allowed\n- E2066: too many operations\n- E2067: invalid list parameter\n- E2068: test op cannot compile to SQL\n- E2070: patch operation cannot compile to SQL\n- E2074: depth exceeded\n- E2075: invalid patch operation\n- E2076: patch field not found\n- E2077: patch value invalid\n- E2084: patch policy forbidden\n- E2085: patch policy value violation\n- E2086: invalid JSON\n- E2098: the request reaches too many rows\n- E2100: a check constraint refuses the row\n- E2117: patch verb not allowed on relation field\n- E2118: relation patch value must be array\n- E2119: relation patch values exceed maximum\n- E2124: a member that takes no null has no value",
         "content": {
           "application/json": {
             "schema": {
@@ -8882,7 +9081,6 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E2063",
                     "E2064",
                     "E2066",
                     "E2067",

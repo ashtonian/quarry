@@ -241,7 +241,7 @@ func fieldRules(t *testing.T, items *quarry.Resource[fieldRuleItem]) map[quarrye
 		quarryerr.CodeInvalidArray: {requests: []fieldRequest{
 			{"set operand", filterDoc(`{"name":{"$in":"a"}}`), "name"},
 		}},
-		quarryerr.CodeInputTooLarge: {noField: "the body's size"},
+		quarryerr.CodeInputTooLarge: {noField: "the filter's size"},
 		quarryerr.CodeOpNotAllowed: {requests: []fieldRequest{
 			{"JSON Patch", jsonPatch(`[{"op":"remove","path":"/name"}]`), "name"},
 			{"merge patch", merge(`{"memo":null}`), "memo"},
@@ -421,6 +421,9 @@ func fieldRules(t *testing.T, items *quarry.Resource[fieldRuleItem]) map[quarrye
 		quarryerr.CodeNotFound:               {noField: "the row's key"},
 		quarryerr.CodePreconditionFailed:     {noField: "the row's state, which If-Match names"},
 		quarryerr.CodePreconditionRequired:   {noField: "a header, which details.header names"},
+		quarryerr.CodeUnguardedWrite:         {noField: "a write no header can guard, whose item route details.route names"},
+		quarryerr.CodeBodyTooLarge:           {noField: "the body's size"},
+		quarryerr.CodeBodyMalformed:          {noField: "the body's text"},
 		quarryerr.CodePreferenceRefused:      {noField: "the request's preferences, which details.tokens names"},
 		quarryerr.CodeConflictTargetUnscoped: {noField: "the conflict target, which details.constraint names, or the key"},
 		quarryerr.CodeConflictTargetFilled:   {noField: "the conflict target, which details.constraint names, or the key"},

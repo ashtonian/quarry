@@ -182,7 +182,7 @@ func TestServer_ListBodyRefusals(t *testing.T) {
 			{"a field filter in the query", "/api/products/query?category=books", "application/json", `{}`, http.StatusUnprocessableEntity, client.CodeInvalidListParam, "category"},
 			{"a form body", "/api/products/query", "application/x-www-form-urlencoded", "filter=%7B%7D", http.StatusUnsupportedMediaType, client.CodeUnsupportedMediaType, ""},
 			{"an unknown member", "/api/products/query", "application/json", `{"filtr":{"category":"books"}}`, http.StatusUnprocessableEntity, client.CodeInvalidListParam, "filtr"},
-			{"a body over the list body limit", "/api/products/query", "application/json", `{"cursor":"` + strings.Repeat("c", 80<<10) + `"}`, http.StatusUnprocessableEntity, client.CodeInputTooLarge, ""},
+			{"a body over the list body limit", "/api/products/query", "application/json", `{"cursor":"` + strings.Repeat("c", 80<<10) + `"}`, http.StatusRequestEntityTooLarge, client.CodeBodyTooLarge, ""},
 			{"a filter past the cost budget", "/api/products/query", "application/json", `{"filter":{"$or":[` + strings.Repeat(`{"name":{"$contains":"a"}},`, 9) + `{"name":"b"}]}}`, http.StatusUnprocessableEntity, client.CodeQueryTooExpensive, ""},
 		}
 		for _, tt := range tests {
@@ -537,11 +537,11 @@ func TestServer_RequestBodies(t *testing.T) {
 			status                          int
 			code                            client.Code
 		}{
-			{http.MethodPatch, "/api/products/p03", "application/json", `{"name":"` + strings.Repeat("x", 70000) + `"}`, http.StatusUnprocessableEntity, client.CodeInputTooLarge},
+			{http.MethodPatch, "/api/products/p03", "application/json", `{"name":"` + strings.Repeat("x", 70000) + `"}`, http.StatusRequestEntityTooLarge, client.CodeBodyTooLarge},
 			{http.MethodPatch, "/api/products/p03", "text/plain", `{"price":7}`, http.StatusUnsupportedMediaType, client.CodeUnsupportedMediaType},
 			{http.MethodPatch, "/api/products/p03", "", `{"price":7}`, http.StatusUnsupportedMediaType, client.CodeUnsupportedMediaType},
 			{http.MethodPatch, "/api/products?id[]=p03", "text/plain", `{"price":7}`, http.StatusUnsupportedMediaType, client.CodeUnsupportedMediaType},
-			{http.MethodPost, "/api/products/query", "application/json", `{"search":"` + strings.Repeat("x", 90000) + `"}`, http.StatusUnprocessableEntity, client.CodeInputTooLarge},
+			{http.MethodPost, "/api/products/query", "application/json", `{"search":"` + strings.Repeat("x", 90000) + `"}`, http.StatusRequestEntityTooLarge, client.CodeBodyTooLarge},
 		} {
 			var body client.Error
 			assert.Equal(t, tt.status, send(t, srv, tt.method, tt.path, tt.contentType, tt.body, &body), "%s %s %s", tt.method, tt.path, tt.contentType)
@@ -650,10 +650,10 @@ func TestServer_SpeaksMessagePack(t *testing.T) {
 		assert.InDelta(t, 12.5, updated.Updated[0].Price, 0)
 
 		status, _, data = sendMessagePack(t, srv, http.MethodPatch, "/api/products/p02", "application/msgpack", []byte{0xc1})
-		assert.Equal(t, http.StatusUnprocessableEntity, status)
+		assert.Equal(t, http.StatusBadRequest, status)
 		var refused client.Error
 		require.NoError(t, msgpack.Codec.Decode(data, &refused))
-		assert.Equal(t, client.CodeInvalidJSON, refused.Code)
+		assert.Equal(t, client.CodeBodyMalformed, refused.Code)
 	})
 }
 

@@ -10,14 +10,22 @@ How the routes `exchange.Routes` builds name a row's state with an entity-tag, h
 `exchange.WithTagger` names each row's state with an `exchange.Tagger`. Without one no route sends an `ETag`, and an `If-Match` naming a tag is 412 E2094.
 
 - **Answers.** A get, and a one-row create, replace, patch or restore, send the row's tag as a strong `ETag` (`"…"`). A get whose `If-None-Match` names it, or is `*`, is 304 with no body.
+  - **A get that answers related rows** (`_relations` or `_expanded`, from `include` or `expand`) sends a tag that names them too: the row's tag, `;related=`, and a digest of what the body carries of its relations, as in `"7;related=jH17UA_5TYULzha1vbQMdg"`. It is 304 only while the row and those related rows are unchanged, whichever tagger names the row.
+  - Either tag holds a write: `If-Match` and `If-None-Match` on a write read the row's part and leave the digest out, so a change to a related row alone fails no write of the row. On a get they are compared with the whole tag that get sends.
+  - A tagger's own tag may not end in `;related=` and 22 base64url characters. One that does is the tagger's error: a read is a 500 E2130, and a write is answered as the next point says.
+  - A write whose row the tagger fails to name is answered as made, without an `ETag`, and the tagger's error goes to the binding's reporter. A tagger that reads beyond the row's columns, or a write under a precondition, has the row tagged in the write's transaction, so there the failure undoes the write and is a 500 E2130.
 - **Writes.** A one-row replace, patch or delete under `If-Match` or `If-None-Match` runs through `exchange.Conditional`: in a transaction of its own (`quarry.Provider.Transact`) it reads the row with `quarry.ForUpdate` and what the tagger reads, holds the preconditions to the row's tag, and only then writes.
   - No other writer changes the row between the comparison and the write: of writers that all name one state, one writes and every other is 412 E2094, nothing written.
   - A key the scope reaches no row with is 404 E2101, as without the precondition (RFC 9110 §13.2.1).
-- **Required preconditions.** `exchange.RequirePreconditions` refuses a one-row replace, patch or delete without `If-Match` as 428 E2095, so no client writes a row without naming the state it read.
+- **Required preconditions.** Under `exchange.RequirePreconditions` every write of an existing row names the state its client read, or is refused with 428 and nothing written. `Route.RequiresPrecondition` is true for each route below but the restore's:
+  - `PUT`, `PATCH` and `DELETE {collection}/{item}` need `If-Match`: 428 E2095 without one.
+  - `PATCH` and `DELETE {collection}?id[]=…` are refused whatever they send, `If-Match: *` included: 428 E2135. One `If-Match` names one row's state, so send each row to the item route, which `details.route` names.
+  - `POST {collection}` with `resolution=merge` writes the existing row, and is refused the same way: 428 E2135. A plain create and `resolution=skip` write no existing row and need no `If-Match`. The field is false for a create of a resource that serves no update, which merges into none.
+  - `POST {collection}/{item}/restore` needs none. No read reaches a soft-deleted row, so a client has no tag to send.
 - **Collections.** [QUERY](http-requests.md#http-query) validates the encoded page after applying the current scope.
   - A create, a batch, a restore and lists over GET or POST have no validator: `If-Match` holds for them only as `*`, and `If-None-Match: *` fails them (a GET of a list 304, anything else 412).
   - A restore those fields refuse is 404 E2101 when the scope reaches no row of the key, deleted or live, as the restore without them would be (RFC 9110 §13.2.1). The check reads the key alone (`quarry.Table.Exists` on the writer, under a scope with `IncludeDeleted`), and only for a refused restore.
-- **Malformed fields.** An `If-Match` the grammar does not read is 422 E2067, never read as no condition.
+- **Malformed fields.** An `If-Match` the grammar does not read is 422 E2067, `details.header` naming it, and so is an `If-None-Match` on a write: neither is read as no condition. An `If-None-Match` on a read (`GET`, `HEAD`, `QUERY`) counts the tags before the text that is none, since one that names no tag costs its client the body alone.
 
 Preconditions are evaluated in RFC 9110 §13.2.2's order: `If-Match` by strong comparison, then `If-None-Match` by weak comparison.
 
@@ -29,6 +37,7 @@ Preconditions are evaluated in RFC 9110 §13.2.2's order: `If-Match` by strong c
 Every route reads `Prefer` (RFC 7240 §2: several fields, comma lists, parameters, quoted strings) and answers `Vary: Prefer`.
 
 - `return=minimal` on a write: a create answers 201 with no body (204 for an empty array, which creates nothing), a replace, patch, delete or restore 204, the `Location` and `ETag` still sent.
+  - A batch patch or delete with a key that named no row answers 200 with its failures alone, `{"failed": [...]}`, and `Preference-Applied: return=minimal`. The answer has no `updated` or `deleted` member, whatever the batch wrote. Its 204 says every key was written.
 - `return=representation` on a write: the default answer.
 - `handling=strict`: a preference the server does not recognise, or the route cannot apply (`return=` on a read; both `return=` values at once), is 400 E2102, `details.tokens` naming them, before anything runs. Without it they are ignored.
 - `Preference-Applied` names what the answer honoured, when the request sent any preference.

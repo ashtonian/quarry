@@ -35,7 +35,8 @@ The routes `exchange.Routes` builds for a resource: each one's method, path, bod
 - **A batch** names its rows by `id[]`, one key column's text each, so it is served only for a key of one column.
   - Any other query parameter is 422 E2067 (a filter meant to narrow it would otherwise widen it), as is a batch that names no `id[]`.
   - A batch that reaches more rows than the resource's `WriteLimits` `MaxRows` is 422 E2098, refused before any statement runs.
-  - Each id that names no row the scope reaches is a `failed` entry, `{"id": "…", "code": "E2101", "error": "the scope reaches no row with key …"}`, and the rest are written.
+  - On routes built with `exchange.RequirePreconditions` it is refused, 428 E2135: a batch names no row's state ([required preconditions](conditional-requests.md#conditional-requests)).
+  - Each id that names no row the scope reaches is a `failed` entry, `{"id": "…", "code": "E2101", "message": "the scope reaches no row with key …"}`, and the rest are written. The answer holds those entries under [`Prefer: return=minimal`](conditional-requests.md#preferences) too.
 - **A create and a one-row write** (replace, update, delete, restore) refuse a query parameter (422 E2067), but a create's two below: each reads none, and one meant to narrow it would be ignored.
 - **A body in another media type**, or one whose request names none, is 415 E2123 on every route that reads a body, unread. `details.accept` lists the types the route reads, sent too as `Accept` and as `Accept-Patch` to a `PATCH` or `Accept-Post` to a `POST` or `Accept-Query` to a `QUERY` ([body media types](http-requests.md#body-media-types)).
 - **A create that resolves conflicts** names its target and resolution together, once each: `POST {collection}?on_conflict=<name|$key>&resolution=merge|skip` (`quarry.OnConflict` with `quarry.MergeExisting()` or `quarry.SkipExisting()`, [resolving conflicts](../guides/creates.md#resolving-conflicts)).
@@ -43,6 +44,7 @@ The routes `exchange.Routes` builds for a resource: each one's method, path, bod
   - A row that conflicts is merged into the existing row, as a merge patch of its members would be, or left as it stands.
   - The answer holds the rows `created`, those merged into that the merge changed (`updated`), those left as they stood (`existing`), and `indexes`, each one's position among the request's rows. It is 201 when every row was created and 200 otherwise; for one row it carries the row's `ETag`, and its `Location` only when the row was created.
   - Only one of the two parameters, a repeated one, another resolution, `merge` on a resource that serves no update, or a target the resource does not declare is 422 E2067 naming the parameter.
+  - `merge` on routes built with `exchange.RequirePreconditions` is 428 E2135: it writes the existing row without naming its state.
   - A target of a tenant-scoped resource without the tenant column is 422 E2103, and one holding a column the server fills 422 E2104.
 - **A key no row has** — not in the scope, not stored, or text no key column holds (letters for an integer key) — is 404 E2101 "the scope reaches no row with this key". The answer does not tell a row outside the scope from one that does not exist.
 - **The get route** reads `fields`, `include` and `expand` as a list does (`quarry.Table.ParseGet`); a masked row is the masked members alone.

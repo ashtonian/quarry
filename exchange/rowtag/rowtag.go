@@ -26,12 +26,14 @@ type VersionTagger[T any] struct {
 }
 
 // Version is the tagger naming a row's state by its version column
-// (quarry.VersionColumn): its value in decimal. Every write that changes
+// (quarry.VersionColumn), a field of any integer type, named or not: its
+// value in decimal. Every write that changes
 // the row, its memberships of Writable relations included, moves it, so
 // it reads nothing beside the row's columns. A key deleted and created
 // again starts again at 1, so a tag of the row the key held before matches
 // the new row's; where keys are reused, tag with Digest. A resource
-// without a version column is refused.
+// without a version column is refused, and quarry.New refuses one whose
+// version field is no integer.
 func Version[T any](res *quarry.Resource[T]) (*VersionTagger[T], error) {
 	if res == nil {
 		err := errors.New("rowtag: Version needs a resource")
@@ -56,7 +58,7 @@ func (v *VersionTagger[T]) Tag(row quarry.Row[T]) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	tag, ok := decimal(value)
+	tag, ok := decimal(reflect.ValueOf(value))
 	if !ok {
 		err = fmt.Errorf("rowtag: %s.%s holds %s, not an integer", v.res.Table().Name(), v.column, gowalker.TypeText(reflect.TypeOf(value)))
 		return "", err
@@ -64,34 +66,17 @@ func (v *VersionTagger[T]) Tag(row quarry.Row[T]) (string, error) {
 	return tag, nil
 }
 
-// decimal is value, an integer of any width, in decimal.
-func decimal(value any) (string, bool) {
-	var text string
-	switch n := value.(type) {
-	case int:
-		text = strconv.FormatInt(int64(n), 10)
-	case int8:
-		text = strconv.FormatInt(int64(n), 10)
-	case int16:
-		text = strconv.FormatInt(int64(n), 10)
-	case int32:
-		text = strconv.FormatInt(int64(n), 10)
-	case int64:
-		text = strconv.FormatInt(n, 10)
-	case uint:
-		text = strconv.FormatUint(uint64(n), 10)
-	case uint8:
-		text = strconv.FormatUint(uint64(n), 10)
-	case uint16:
-		text = strconv.FormatUint(uint64(n), 10)
-	case uint32:
-		text = strconv.FormatUint(uint64(n), 10)
-	case uint64:
-		text = strconv.FormatUint(n, 10)
-	default:
-		return "", false
+// decimal is value, of an integer kind, in decimal.
+func decimal(value reflect.Value) (string, bool) {
+	switch {
+	case value.CanInt():
+		text := strconv.FormatInt(value.Int(), 10)
+		return text, true
+	case value.CanUint():
+		text := strconv.FormatUint(value.Uint(), 10)
+		return text, true
 	}
-	return text, true
+	return "", false
 }
 
 // DefaultMaxKeys is how many related keys of one Writable relation Digest

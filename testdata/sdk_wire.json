@@ -686,7 +686,7 @@
               "id": "f",
               "name": "delta",
               "labels": {
-                "env": "dev"
+                "env": "test"
               },
               "unit/si~v": "kg"
             }
@@ -738,7 +738,9 @@
             {
               "id": "g",
               "name": "bravo",
-              "labels": {},
+              "labels": {
+                "env": "test"
+              },
               "unit/si~v": null
             }
           ],
@@ -746,9 +748,62 @@
             {
               "id": "zz",
               "code": "E2101",
-              "error": "the scope reaches no row with key zz"
+              "message": "the scope reaches no row with key zz"
             }
           ]
+        }
+      }
+    },
+    "delete_many_minimal": {
+      "request": {
+        "method": "DELETE",
+        "path": "/wire_items",
+        "query": {
+          "id[]": [
+            "h",
+            "zz"
+          ]
+        },
+        "header": {
+          "Prefer": "return=minimal"
+        }
+      },
+      "response": {
+        "status": 200,
+        "header": {
+          "Preference-Applied": "return=minimal",
+          "Vary": "Prefer"
+        },
+        "content_type": "application/json",
+        "body": {
+          "failed": [
+            {
+              "id": "zz",
+              "code": "E2101",
+              "message": "the scope reaches no row with key zz"
+            }
+          ]
+        }
+      }
+    },
+    "delete_many_written": {
+      "request": {
+        "method": "DELETE",
+        "path": "/wire_items",
+        "query": {
+          "id[]": [
+            "i"
+          ]
+        },
+        "header": {
+          "Prefer": "return=minimal"
+        }
+      },
+      "response": {
+        "status": 204,
+        "header": {
+          "Preference-Applied": "return=minimal",
+          "Vary": "Prefer"
         }
       }
     },
@@ -974,7 +1029,7 @@
       "response": {
         "status": 200,
         "header": {
-          "ETag": "\"ICBnLxjSMNOGMwkYA_rWcQ\"",
+          "ETag": "\"ICBnLxjSMNOGMwkYA_rWcQ;related=jH17UA_5TYULzha1vbQMdg\"",
           "Vary": "Prefer"
         },
         "content_type": "application/json",
@@ -2440,9 +2495,75 @@
             {
               "id": "zz",
               "code": "E2101",
-              "error": "the scope reaches no row with key zz"
+              "message": "the scope reaches no row with key zz"
             }
           ]
+        }
+      }
+    },
+    "patch_many_minimal": {
+      "request": {
+        "method": "PATCH",
+        "path": "/wire_items",
+        "query": {
+          "id[]": [
+            "f",
+            "zz"
+          ]
+        },
+        "header": {
+          "Prefer": "return=minimal"
+        },
+        "content_type": "application/json",
+        "body": {
+          "labels": {
+            "env": "test"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "header": {
+          "Preference-Applied": "return=minimal",
+          "Vary": "Prefer"
+        },
+        "content_type": "application/json",
+        "body": {
+          "failed": [
+            {
+              "id": "zz",
+              "code": "E2101",
+              "message": "the scope reaches no row with key zz"
+            }
+          ]
+        }
+      }
+    },
+    "patch_many_written": {
+      "request": {
+        "method": "PATCH",
+        "path": "/wire_items",
+        "query": {
+          "id[]": [
+            "f",
+            "g"
+          ]
+        },
+        "header": {
+          "Prefer": "return=minimal"
+        },
+        "content_type": "application/json",
+        "body": {
+          "labels": {
+            "env": "test"
+          }
+        }
+      },
+      "response": {
+        "status": 204,
+        "header": {
+          "Preference-Applied": "return=minimal",
+          "Vary": "Prefer"
         }
       }
     },

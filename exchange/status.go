@@ -68,20 +68,35 @@ var statuses = map[string]int{ //nolint:gochecknoglobals // the status table, re
 	"E2128": 503, // the database aborted the transaction, which kept nothing; send the request again
 	"E2129": 500, // the commit's outcome is unknown: what the request wrote may have been applied, so read before sending a write again
 	"E2130": 500, // internal error
+	"E2135": 428, // the write takes no precondition where one is required
+	"E2136": 413, // the request body is over its limit
+	"E2137": 400, // the request body does not parse in its media type
 }
 
 // statusUnprocessable is the status of a code the table does not hold.
 const statusUnprocessable = 422
 
-// Status is the HTTP status a code is answered with: 400 for a value the
-// request cannot hold (a geometry, a UUID) or a preference refused under
-// handling=strict, 404 for a schema the registry lacks or a row the scope
-// does not reach, 409 for a write the stored rows refuse (a held member,
-// a unique value, a reference), 412 and 428 for a precondition that fails
-// or is missing, 415 for a body in a media type the route does not read,
-// 500 for a schema the server could not build, the statuses of the
-// failures no request is to blame for (Failure: 400, 499, 500, 503 and
-// 504), and 422 for every other code and for one quarry does not define.
+// Status is the HTTP status a code is answered with: one per code, by one
+// rule, which docs/reference/error-codes.md states for a client.
+//
+//   - A refusal HTTP has a status for is answered with it: 404 for a schema
+//     the registry lacks or a row the scope does not reach, 409 for a write
+//     the stored rows refuse (a held member, a unique value, a reference),
+//     412 for a precondition that fails and 428 for a required one missing,
+//     413 for a body over its limit, 415 for a body in a media type the
+//     route does not read.
+//   - 400 is a request that does not read as what it is sent as: a body not
+//     received whole or not parsing in its media type, or a value that is no
+//     UUID, coordinate, distance or polygon. A geo operator the database has
+//     none of, and a preference refused under handling=strict, are 400 too.
+//   - 422 is every other refusal, a request that was read and that the
+//     resource's grammar, declaration or limits refuse. What a URL carries
+//     is held to it: a filter over its limit or that is not JSON is 422, as
+//     a request's 413 and 400 are for its body. A code quarry does not
+//     define is 422.
+//   - A failure no request is to blame for (Failure) is 499, 500, 503 or
+//     504, but for a body not received whole.
+//
 // Problem and Failure answer through it.
 func Status(code quarryerr.Code) int {
 	status, ok := statuses[code.String()]

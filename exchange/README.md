@@ -75,7 +75,7 @@ The [server example](../examples/server) is a complete server built this way.
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `WithTagger(t)` | `Tagger[T]` | none: no `ETag`, and `If-Match` naming a tag is 412 | Names each row's state for `ETag`, 304 and conditional writes. A tagger of another row type is refused |
-| `RequirePreconditions()` | — | off | A one-row replace, patch or delete without `If-Match` is 428 E2095. Refused without a tagger |
+| `RequirePreconditions()` | — | off | Every write of an existing row names the state its client read: a one-row replace, patch or delete without `If-Match` is 428 E2095, and a batch or a create that merges, which no `If-Match` guards, 428 E2135. A restore is exempt. Refused without a tagger |
 | `WithPatchOptions(fn)` | `PatchOptionsFunc` | none | The options each create, replace and patch body is parsed with for its request: request-scoped validators and policies (`quarry.WithPatchConstraints`, `quarry.WithPatchValidators`), and `quarry.WithPatchFindings`, which needs a `quarry.Judge` in `WithUpdateOptions` |
 | `WithUpdateOptions(fn)` | `UpdateOptionsFunc` | none | The options each update, replace and restore runs with for its request, such as the application's judgment of the rows it would leave (`quarry.Judge`, [judging rows](../docs/guides/updates.md#judging-rows)). A `quarryerr.Error` its function returns is answered as a problem, any other error returned to the application |
 | `WithListOptions(opts...)` | `...quarry.ListParseOption` | none: the resource's page sizes | The options every list is parsed with, over GET, QUERY and POST alike (`quarry.PageBounds(def, max)`). Refused when the bounds are none, or the resource serves no list |

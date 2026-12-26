@@ -706,9 +706,9 @@ type FacetBucket struct {
 
 // Failure A key of a batch that matched no row the scope reaches.
 type Failure struct {
-	Code  string `json:"code"`
-	Error string `json:"error"`
-	Id    string `json:"id"`
+	Code    string `json:"code"`
+	Id      string `json:"id"`
+	Message string `json:"message"`
 }
 
 // PageInfo defines model for PageInfo.
@@ -807,9 +807,14 @@ type ProductCreated struct {
 	Updated *[]Product     `json:"updated,omitempty"`
 }
 
-// ProductDeleted The rows of products as they were, and the keys of a batch that matched none.
+// ProductDeleted The rows of products as they were.
 type ProductDeleted struct {
-	Deleted []Product  `json:"deleted"`
+	Deleted []Product `json:"deleted"`
+}
+
+// ProductDeletedBatch The rows of products as they were, and the keys that matched none. Under Prefer: return=minimal it holds the failed keys alone.
+type ProductDeletedBatch struct {
+	Deleted *[]Product `json:"deleted,omitempty"`
 	Failed  *[]Failure `json:"failed,omitempty"`
 }
 
@@ -1170,10 +1175,15 @@ type ProductRow struct {
 	Version             *int64          `json:"version,omitempty"`
 }
 
-// ProductUpdated The rows of products as the write left them, and the keys of a batch that matched none.
+// ProductUpdated The rows of products as the write left them.
 type ProductUpdated struct {
+	Updated []Product `json:"updated"`
+}
+
+// ProductUpdatedBatch The rows of products as the write left them, and the keys that matched none. Under Prefer: return=minimal it holds the failed keys alone.
+type ProductUpdatedBatch struct {
 	Failed  *[]Failure `json:"failed,omitempty"`
-	Updated []Product  `json:"updated"`
+	Updated *[]Product `json:"updated,omitempty"`
 }
 
 // SchemaDocument A resource's native schema document: its filter, sort, search, patch, create and replace grammars and bounds.
@@ -1500,6 +1510,9 @@ type Create409 = Problem
 // Create412 A refused request: its code, a message for people, and where in the request the problem is.
 type Create412 = Problem
 
+// Create413 A refused request: its code, a message for people, and where in the request the problem is.
+type Create413 = Problem
+
 // Create415 A refused request: its code, a message for people, and where in the request the problem is.
 type Create415 = Problem
 
@@ -1662,6 +1675,9 @@ type Query401 = Problem
 // Query412 A refused request: its code, a message for people, and where in the request the problem is.
 type Query412 = Problem
 
+// Query413 A refused request: its code, a message for people, and where in the request the problem is.
+type Query413 = Problem
+
 // Query415 A refused request: its code, a message for people, and where in the request the problem is.
 type Query415 = Problem
 
@@ -1694,6 +1710,9 @@ type Replace409 = Problem
 
 // Replace412 A refused request: its code, a message for people, and where in the request the problem is.
 type Replace412 = Problem
+
+// Replace413 A refused request: its code, a message for people, and where in the request the problem is.
+type Replace413 = Problem
 
 // Replace415 A refused request: its code, a message for people, and where in the request the problem is.
 type Replace415 = Problem
@@ -1758,6 +1777,9 @@ type Update409 = Problem
 // Update412 A refused request: its code, a message for people, and where in the request the problem is.
 type Update412 = Problem
 
+// Update413 A refused request: its code, a message for people, and where in the request the problem is.
+type Update413 = Problem
+
 // Update415 A refused request: its code, a message for people, and where in the request the problem is.
 type Update415 = Problem
 
@@ -1788,6 +1810,9 @@ type UpdateMany409 = Problem
 // UpdateMany412 A refused request: its code, a message for people, and where in the request the problem is.
 type UpdateMany412 = Problem
 
+// UpdateMany413 A refused request: its code, a message for people, and where in the request the problem is.
+type UpdateMany413 = Problem
+
 // UpdateMany415 A refused request: its code, a message for people, and where in the request the problem is.
 type UpdateMany415 = Problem
 
@@ -1811,7 +1836,7 @@ type DeleteManyProductParams struct {
 	// Id The key of each row, the parameter repeated.
 	Id []string `form:"id[]" json:"id[]"`
 
-	// Prefer return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).
+	// Prefer return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).
 	Prefer *string `json:"Prefer,omitempty"`
 }
 
@@ -2075,7 +2100,7 @@ type UpdateManyProductParams struct {
 	// Id The key of each row, the parameter repeated.
 	Id []string `form:"id[]" json:"id[]"`
 
-	// Prefer return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).
+	// Prefer return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).
 	Prefer *string `json:"Prefer,omitempty"`
 }
 
@@ -2092,7 +2117,7 @@ type CreateProductParams struct {
 	// Resolution What a row whose target is held already does, given with on_conflict: merge into the held row, or skip it.
 	Resolution *CreateProductParamsResolution `form:"resolution,omitempty" json:"resolution,omitempty"`
 
-	// Prefer return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).
+	// Prefer return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).
 	Prefer *string `json:"Prefer,omitempty"`
 }
 
@@ -2110,7 +2135,7 @@ type QueryProductParams struct {
 
 // DeleteProductParams defines parameters for DeleteProduct.
 type DeleteProductParams struct {
-	// Prefer return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).
+	// Prefer return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).
 	Prefer *string `json:"Prefer,omitempty"`
 
 	// IfMatch Holds the request to the row's state an ETag names, or "*" for any (412 otherwise).
@@ -2137,7 +2162,7 @@ type GetProductParamsFields string
 
 // UpdateProductParams defines parameters for UpdateProduct.
 type UpdateProductParams struct {
-	// Prefer return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).
+	// Prefer return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).
 	Prefer *string `json:"Prefer,omitempty"`
 
 	// IfMatch Holds the request to the row's state an ETag names, or "*" for any (412 otherwise).
@@ -2146,7 +2171,7 @@ type UpdateProductParams struct {
 
 // ReplaceProductParams defines parameters for ReplaceProduct.
 type ReplaceProductParams struct {
-	// Prefer return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).
+	// Prefer return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).
 	Prefer *string `json:"Prefer,omitempty"`
 
 	// IfMatch Holds the request to the row's state an ETag names, or "*" for any (412 otherwise).
@@ -2155,7 +2180,7 @@ type ReplaceProductParams struct {
 
 // RestoreProductParams defines parameters for RestoreProduct.
 type RestoreProductParams struct {
-	// Prefer return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).
+	// Prefer return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).
 	Prefer *string `json:"Prefer,omitempty"`
 }
 
@@ -6409,7 +6434,7 @@ type DeleteManyProductResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *ProductDeleted
+	JSON200 *ProductDeletedBatch
 	// JSON400 the response for an HTTP 400 `application/json` response
 	JSON400 *DeleteMany400
 	// JSON401 the response for an HTTP 401 `application/json` response
@@ -6439,7 +6464,7 @@ type DeleteManyProductResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r DeleteManyProductResponse) GetJSON200() *ProductDeleted {
+func (r DeleteManyProductResponse) GetJSON200() *ProductDeletedBatch {
 	return r.JSON200
 }
 
@@ -6714,7 +6739,7 @@ type UpdateManyProductResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *ProductUpdated
+	JSON200 *ProductUpdatedBatch
 	// JSON400 the response for an HTTP 400 `application/json` response
 	JSON400 *UpdateMany400
 	// JSON401 the response for an HTTP 401 `application/json` response
@@ -6723,6 +6748,8 @@ type UpdateManyProductResponse struct {
 	JSON409 *UpdateMany409
 	// JSON412 the response for an HTTP 412 `application/json` response
 	JSON412 *UpdateMany412
+	// JSON413 the response for an HTTP 413 `application/json` response
+	JSON413 *UpdateMany413
 	// JSON415 the response for an HTTP 415 `application/json` response
 	JSON415 *UpdateMany415
 	// JSON422 the response for an HTTP 422 `application/json` response
@@ -6748,7 +6775,7 @@ type UpdateManyProductResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r UpdateManyProductResponse) GetJSON200() *ProductUpdated {
+func (r UpdateManyProductResponse) GetJSON200() *ProductUpdatedBatch {
 	return r.JSON200
 }
 
@@ -6770,6 +6797,11 @@ func (r UpdateManyProductResponse) GetJSON409() *UpdateMany409 {
 // GetJSON412 returns the response for an HTTP 412 `application/json` response
 func (r UpdateManyProductResponse) GetJSON412() *UpdateMany412 {
 	return r.JSON412
+}
+
+// GetJSON413 returns the response for an HTTP 413 `application/json` response
+func (r UpdateManyProductResponse) GetJSON413() *UpdateMany413 {
+	return r.JSON413
 }
 
 // GetJSON415 returns the response for an HTTP 415 `application/json` response
@@ -6881,6 +6913,8 @@ type CreateProductResponse struct {
 	JSON409 *Create409
 	// JSON412 the response for an HTTP 412 `application/json` response
 	JSON412 *Create412
+	// JSON413 the response for an HTTP 413 `application/json` response
+	JSON413 *Create413
 	// JSON415 the response for an HTTP 415 `application/json` response
 	JSON415 *Create415
 	// JSON422 the response for an HTTP 422 `application/json` response
@@ -6935,6 +6969,11 @@ func (r CreateProductResponse) GetJSON409() *Create409 {
 // GetJSON412 returns the response for an HTTP 412 `application/json` response
 func (r CreateProductResponse) GetJSON412() *Create412 {
 	return r.JSON412
+}
+
+// GetJSON413 returns the response for an HTTP 413 `application/json` response
+func (r CreateProductResponse) GetJSON413() *Create413 {
+	return r.JSON413
 }
 
 // GetJSON415 returns the response for an HTTP 415 `application/json` response
@@ -7023,6 +7062,8 @@ type QueryProductResponse struct {
 	JSON401 *Query401
 	// JSON412 the response for an HTTP 412 `application/json` response
 	JSON412 *Query412
+	// JSON413 the response for an HTTP 413 `application/json` response
+	JSON413 *Query413
 	// JSON415 the response for an HTTP 415 `application/json` response
 	JSON415 *Query415
 	// JSON422 the response for an HTTP 422 `application/json` response
@@ -7061,6 +7102,11 @@ func (r QueryProductResponse) GetJSON401() *Query401 {
 // GetJSON412 returns the response for an HTTP 412 `application/json` response
 func (r QueryProductResponse) GetJSON412() *Query412 {
 	return r.JSON412
+}
+
+// GetJSON413 returns the response for an HTTP 413 `application/json` response
+func (r QueryProductResponse) GetJSON413() *Query413 {
+	return r.JSON413
 }
 
 // GetJSON415 returns the response for an HTTP 415 `application/json` response
@@ -7436,6 +7482,8 @@ type UpdateProductResponse struct {
 	JSON409 *Update409
 	// JSON412 the response for an HTTP 412 `application/json` response
 	JSON412 *Update412
+	// JSON413 the response for an HTTP 413 `application/json` response
+	JSON413 *Update413
 	// JSON415 the response for an HTTP 415 `application/json` response
 	JSON415 *Update415
 	// JSON422 the response for an HTTP 422 `application/json` response
@@ -7488,6 +7536,11 @@ func (r UpdateProductResponse) GetJSON409() *Update409 {
 // GetJSON412 returns the response for an HTTP 412 `application/json` response
 func (r UpdateProductResponse) GetJSON412() *Update412 {
 	return r.JSON412
+}
+
+// GetJSON413 returns the response for an HTTP 413 `application/json` response
+func (r UpdateProductResponse) GetJSON413() *Update413 {
+	return r.JSON413
 }
 
 // GetJSON415 returns the response for an HTTP 415 `application/json` response
@@ -7591,6 +7644,8 @@ type ReplaceProductResponse struct {
 	JSON409 *Replace409
 	// JSON412 the response for an HTTP 412 `application/json` response
 	JSON412 *Replace412
+	// JSON413 the response for an HTTP 413 `application/json` response
+	JSON413 *Replace413
 	// JSON415 the response for an HTTP 415 `application/json` response
 	JSON415 *Replace415
 	// JSON422 the response for an HTTP 422 `application/json` response
@@ -7643,6 +7698,11 @@ func (r ReplaceProductResponse) GetJSON409() *Replace409 {
 // GetJSON412 returns the response for an HTTP 412 `application/json` response
 func (r ReplaceProductResponse) GetJSON412() *Replace412 {
 	return r.JSON412
+}
+
+// GetJSON413 returns the response for an HTTP 413 `application/json` response
+func (r ReplaceProductResponse) GetJSON413() *Replace413 {
+	return r.JSON413
 }
 
 // GetJSON415 returns the response for an HTTP 415 `application/json` response
@@ -8359,7 +8419,7 @@ func ParseDeleteManyProductResponse(rsp *http.Response) (*DeleteManyProductRespo
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest ProductDeleted
+		var dest ProductDeletedBatch
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -8661,7 +8721,7 @@ func ParseUpdateManyProductResponse(rsp *http.Response) (*UpdateManyProductRespo
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest ProductUpdated
+		var dest ProductUpdatedBatch
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -8697,6 +8757,13 @@ func ParseUpdateManyProductResponse(rsp *http.Response) (*UpdateManyProductRespo
 			return nil, err
 		}
 		response.JSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest UpdateMany413
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON413 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 415:
 		var dest UpdateMany415
@@ -8863,6 +8930,13 @@ func ParseCreateProductResponse(rsp *http.Response) (*CreateProductResponse, err
 			return nil, err
 		}
 		response.JSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest Create413
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON413 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 415:
 		var dest Create415
@@ -9050,6 +9124,13 @@ func ParseQueryProductResponse(rsp *http.Response) (*QueryProductResponse, error
 			return nil, err
 		}
 		response.JSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest Query413
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON413 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 415:
 		var dest Query415
@@ -9474,6 +9555,13 @@ func ParseUpdateProductResponse(rsp *http.Response) (*UpdateProductResponse, err
 		}
 		response.JSON412 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest Update413
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON413 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 415:
 		var dest Update415
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -9653,6 +9741,13 @@ func ParseReplaceProductResponse(rsp *http.Response) (*ReplaceProductResponse, e
 			return nil, err
 		}
 		response.JSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest Replace413
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON413 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 415:
 		var dest Replace415

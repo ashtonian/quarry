@@ -91,6 +91,9 @@ const (
 	CodeTransactionAborted     Code = "E2128"
 	CodeCommitUnknown          Code = "E2129"
 	CodeInternal               Code = "E2130"
+	CodeUnguardedWrite         Code = "E2135"
+	CodeBodyTooLarge           Code = "E2136"
+	CodeBodyMalformed          Code = "E2137"
 )
 
 // codeMessages is each code's default message: the catalog of codes.
@@ -156,6 +159,9 @@ var codeMessages = map[Code]string{ //nolint:gochecknoglobals // the catalog, re
 	CodeTransactionAborted:     "the database aborted the transaction, which kept nothing; send the request again",
 	CodeCommitUnknown:          "the commit's outcome is unknown: what the request wrote may have been applied, so read before sending a write again",
 	CodeInternal:               "internal error",
+	CodeUnguardedWrite:         "the write takes no precondition where one is required",
+	CodeBodyTooLarge:           "the request body is over its limit",
+	CodeBodyMalformed:          "the request body does not parse in its media type",
 }
 
 // Codes returns every code in order. The table is the catalog: a code

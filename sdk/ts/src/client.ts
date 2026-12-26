@@ -474,6 +474,21 @@ const pageShape: Shape = (doc) => {
 const patchShape: Shape = (doc) =>
   isRecord(doc) && Array.isArray(doc["updated"]) ? undefined : "the patch answer has no updated array";
 
+// batchShape is the shape of a batch's answer: a rows array, or, from a
+// batch under Prefer: return=minimal, no such member and the keys that
+// failed. A body with neither is no batch's answer, since one that wrote
+// every key under the preference is a 204.
+const batchShape = (rows: "updated" | "deleted", lacks: string): Shape => (doc) => {
+  if (!isRecord(doc)) return lacks;
+  if (doc[rows] !== undefined) return Array.isArray(doc[rows]) ? undefined : lacks;
+  const failed = doc["failed"];
+  return Array.isArray(failed) && failed.length > 0 ? undefined : lacks;
+};
+
+const patchManyShape = batchShape("updated", "the patch answer has neither an updated array nor failed keys");
+
+const deleteManyShape = batchShape("deleted", "the delete answer has neither a deleted array nor failed keys");
+
 const createShape: Shape = (doc) =>
   isRecord(doc) && Array.isArray(doc["created"]) ? undefined : "the create answer has no created array";
 
@@ -866,6 +881,11 @@ export interface Resource<T, K extends ResourceKey = KeyValue, C = T> {
    * several columns; patch such rows one by one with {@link Resource.patch}.
    * The ids always travel in the URL: {@link ClientConfig.maxURLLength} does
    * not apply, and the server contract has no body form for them.
+   *
+   * An id that matches no row is in the answer's `failed`. Under a
+   * `Prefer: return=minimal` in `reqOpts.headers` the server leaves the rows
+   * out: `updated` is empty whatever the patch wrote, and `failed` still
+   * holds the ids that matched no row.
    */
   patchMany(this: void, ids: readonly Extract<K, KeyValue>[], input: PatchInput<T>, reqOpts?: RequestOptions): Promise<PatchResult<T>>;
 
@@ -880,7 +900,9 @@ export interface Resource<T, K extends ResourceKey = KeyValue, C = T> {
   /**
    * Delete several rows (`DELETE ?id[]=…`), each named by the one value of a
    * key of one column, refused as {@link Resource.patchMany} refuses its
-   * ids. An id that matches no row is in the answer's `failed`.
+   * ids. An id that matches no row is in the answer's `failed`, which
+   * `Prefer: return=minimal` keeps while it leaves `deleted` empty, as it
+   * does {@link Resource.patchMany}'s `updated`.
    */
   deleteMany(this: void, ids: readonly Extract<K, KeyValue>[], reqOpts?: RequestOptions): Promise<DeleteResult<T>>;
 
@@ -1073,6 +1095,18 @@ export function createClient(cfg: ClientConfig): Client {
     const res = await send(method, url, body, reqOpts);
     const doc = await parseResponse<R>(res, url, maxResponseBytes, shape);
     return { body: doc, headers: res.headers };
+  }
+
+  // fetchBatch is fetchJSON for a write of the rows id[] parameters name,
+  // whose 204, the answer under Prefer: return=minimal, says it wrote every
+  // one. It reads as an answer with no members.
+  async function fetchBatch<R>(method: string, url: string, body: JSONText | undefined, reqOpts: RequestOptions | undefined, shape: Shape): Promise<Partial<R>> {
+    const res = await send(method, url, body, reqOpts);
+    if (res.status === 204) {
+      await discardResponse(res, url, maxResponseBytes);
+      return {};
+    }
+    return parseResponse<Partial<R>>(res, url, maxResponseBytes, shape);
   }
 
   // sendRequest is the request methods' call. Its query and body are encoded
@@ -1535,7 +1569,8 @@ export function createClient(cfg: ClientConfig): Client {
             v.validatePatch(body.value as Record<string, unknown>);
           }, reqOpts?.signal);
         }
-        return fetchJSON<PatchResult<T>>("PATCH", `${collectionURL}${targets}`, body.text, reqOpts, patchShape);
+        const answer = await fetchBatch<PatchResult<T>>("PATCH", `${collectionURL}${targets}`, body.text, reqOpts, patchManyShape);
+        return { updated: [], ...answer };
       }
 
       async function deleteRow(key: K, reqOpts?: WriteRequestOptions): Promise<DeleteResult<T>> {
@@ -1553,7 +1588,8 @@ export function createClient(cfg: ClientConfig): Client {
             checkBatchKey("deleteMany", name, validatorFor(await fetchSchema(name, reqOpts, reads)).keyColumns());
           }, reqOpts?.signal);
         }
-        return fetchJSON<DeleteResult<T>>("DELETE", `${collectionURL}${targets}`, undefined, reqOpts, deleteShape);
+        const answer = await fetchBatch<DeleteResult<T>>("DELETE", `${collectionURL}${targets}`, undefined, reqOpts, deleteManyShape);
+        return { deleted: [], ...answer };
       }
 
       async function restore(key: K, reqOpts?: RequestOptions): Promise<PatchResult<T>> {

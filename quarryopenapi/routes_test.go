@@ -72,8 +72,8 @@ type parityAPI struct {
 	// items are every route of items, untagged, each write's body held to
 	// a policy that forbids /memo and allows /status only "active".
 	items []exchange.Route
-	// tagged are items' routes tagged by version, each one-row write
-	// requiring If-Match.
+	// tagged are items' routes tagged by version, each write of an
+	// existing row held to the state its client read.
 	tagged []exchange.Route
 	// tenanted are items' routes under a scope naming a tenant, which
 	// items, declaring no tenancy, cannot hold.
@@ -308,9 +308,11 @@ func listRefusals(api parityAPI) []raised {
 		raised{code: quarryerr.CodeTenantUnbound, on: api.tenanted, call: listCall("")},
 		raised{code: quarryerr.CodeTenantUnbound, on: api.tenanted, call: queryCall(`{}`)},
 		raised{code: quarryerr.CodeInputTooLarge, on: api.items, call: listCall("filter=" + url.QueryEscape(`{"name":"`+strings.Repeat("x", def.MaxInputSize)+`"}`))},
-		raised{code: quarryerr.CodeInputTooLarge, on: api.items, call: queryCall(`{"filter":{"name":"` + strings.Repeat("x", 2*def.MaxInputSize) + `"}}`)},
+		raised{code: quarryerr.CodeInputTooLarge, on: api.items, call: queryCall(`{"filter":{"name":"` + strings.Repeat("x", def.MaxInputSize) + `"}}`)},
+		raised{code: quarryerr.CodeBodyTooLarge, on: api.items, call: queryCall(`{"filter":{"name":"` + strings.Repeat("x", 2*def.MaxInputSize) + `"}}`)},
 		raised{code: quarryerr.CodeInvalidJSON, on: api.items, call: listCall("filter=" + url.QueryEscape(`{"name":`))},
-		raised{code: quarryerr.CodeInvalidJSON, on: api.items, call: queryCall(`{"filter":`)},
+		raised{code: quarryerr.CodeInvalidJSON, on: api.items, call: queryCall(`{"filter":{"$or":1}}`)},
+		raised{code: quarryerr.CodeBodyMalformed, on: api.items, call: queryCall(`{"filter":`)},
 		raised{code: quarryerr.CodeSortFieldNotAllowed, on: api.items, call: listCall("sort=status")},
 		raised{code: quarryerr.CodeSortFieldNotAllowed, on: api.items, call: queryCall(`{"sort":"status"}`)},
 		raised{code: quarryerr.CodeSortFieldLimit, on: api.items, call: listCall("sort=" + sortLimit)},
@@ -367,12 +369,13 @@ func documentRefusals(api parityAPI, c call, members string) []raised {
 	out := []raised{
 		{code: quarryerr.CodePreferenceRefused, on: api.items, call: withHeader(valid, "Prefer", strictPrefer)},
 		{code: quarryerr.CodeTenantUnbound, on: api.tenanted, call: valid},
-		{code: quarryerr.CodeInputTooLarge, on: api.items, call: sent(`"note":"` + strings.Repeat("x", def.MaxInputSize) + `"`)},
+		{code: quarryerr.CodeBodyTooLarge, on: api.items, call: sent(`"note":"` + strings.Repeat("x", def.MaxInputSize) + `"`)},
 		{code: quarryerr.CodePatchFieldNotFound, on: api.items, call: sent(`"status":"active","colour":"x"`)},
 		{code: quarryerr.CodePatchValueInvalid, on: api.items, call: sent(`"status":"active","note":5`)},
 		{code: quarryerr.CodePatchPolicyForbidden, on: api.items, call: sent(`"status":"active","memo":"x"`)},
 		{code: quarryerr.CodePatchPolicyValue, on: api.items, call: sent(`"status":"offline"`)},
-		{code: quarryerr.CodeInvalidJSON, on: api.items, call: withBody(c, mediaJSON, `{`)},
+		{code: quarryerr.CodeInvalidJSON, on: api.items, call: withBody(c, mediaJSON, `3`)},
+		{code: quarryerr.CodeBodyMalformed, on: api.items, call: withBody(c, mediaJSON, `{`)},
 		{code: quarryerr.CodeUnsupportedMediaType, on: api.items, call: withBody(c, "text/plain", "{"+members+`,"status":"active"}`)},
 		{code: quarryerr.CodeRelationValueInvalid, on: api.items, call: sent(`"status":"active","tags":[null]`)},
 		{code: quarryerr.CodeRelationPatchTooLarge, on: api.items, call: sent(`"status":"active","tags":` + tooManyTags())},
@@ -401,7 +404,7 @@ func patchRefusals(api parityAPI, c call) []raised {
 	out := []raised{
 		{code: quarryerr.CodePreferenceRefused, on: api.items, call: withHeader(valid, "Prefer", strictPrefer)},
 		{code: quarryerr.CodeTenantUnbound, on: api.tenanted, call: valid},
-		{code: quarryerr.CodeInputTooLarge, on: api.items, call: merge(`{"name":"` + strings.Repeat("x", def.MaxInputSize) + `"}`)},
+		{code: quarryerr.CodeBodyTooLarge, on: api.items, call: merge(`{"name":"` + strings.Repeat("x", def.MaxInputSize) + `"}`)},
 		{code: quarryerr.CodeOpNotAllowed, on: api.items, call: jsonPatch(`[{"op":"remove","path":"/name"}]`)},
 		{code: quarryerr.CodeDepthExceeded, on: api.items, call: jsonPatch(`[{"op":"replace","path":"/` + repeat(def.MaxDepth+2, "a", "/") + `","value":1}]`)},
 		{code: quarryerr.CodeTooManyOps, on: api.items, call: jsonPatch(`[` + repeat(patch.DefaultMaxOperations+1, `{"op":"replace","path":"/name","value":"v%d"}`, ",") + `]`)},
@@ -411,7 +414,8 @@ func patchRefusals(api parityAPI, c call) []raised {
 		{code: quarryerr.CodePatchValueInvalid, on: api.items, call: jsonPatch(`[{"op":"replace","path":"/name","value":5}]`)},
 		{code: quarryerr.CodePatchPolicyForbidden, on: api.items, call: merge(`{"memo":"x"}`)},
 		{code: quarryerr.CodePatchPolicyValue, on: api.items, call: merge(`{"status":"offline"}`)},
-		{code: quarryerr.CodeInvalidJSON, on: api.items, call: merge(`{`)},
+		{code: quarryerr.CodeInvalidJSON, on: api.items, call: merge(`[]`)},
+		{code: quarryerr.CodeBodyMalformed, on: api.items, call: merge(`{`)},
 		{code: quarryerr.CodeUnsupportedMediaType, on: api.items, call: withBody(c, "text/plain", `{"name":"n"}`)},
 		{code: quarryerr.CodeRelationValueInvalid, on: api.items, call: jsonPatch(`[{"op":"add","path":"/tags","value":[]}]`)},
 		{code: quarryerr.CodeRelationPatchTooLarge, on: api.items, call: jsonPatch(`[{"op":"add","path":"/tags","value":` + tooManyTags() + `}]`)},
@@ -463,6 +467,7 @@ func writeRefusals(api parityAPI) []raised {
 		raised{code: quarryerr.CodeDuplicateBatchRows, on: api.items, call: created(`[{"id":1,"name":"a"},{"id":1,"name":"b"}]`)},
 		raised{code: quarryerr.CodeConflictTargetUnscoped, on: api.unscoped, call: withQuery(created(`{"id":"a","code":"c"}`), "on_conflict=$key&resolution=skip")},
 		raised{code: quarryerr.CodeConflictTargetFilled, on: api.filled, call: withQuery(created(`{"code":"c"}`), "on_conflict=$key&resolution=skip")},
+		raised{code: quarryerr.CodeUnguardedWrite, on: api.tagged, call: withQuery(created(validCreate), "on_conflict=$key&resolution=merge")},
 	)
 
 	out = append(out, documentRefusals(api, replace, replaceMembers)...)
@@ -488,6 +493,7 @@ func writeRefusals(api parityAPI) []raised {
 		raised{code: quarryerr.CodeInvalidListParam, on: api.items, call: withQuery(withBody(updateMany, mediaMergePatch, `{"name":"n"}`), "")},
 		raised{code: quarryerr.CodePreconditionFailed, on: api.items, call: withHeader(withBody(updateMany, mediaMergePatch, `{"name":"n"}`), "If-None-Match", "*")},
 		raised{code: quarryerr.CodeTooManyRows, on: api.items, call: withQuery(withBody(updateMany, mediaMergePatch, `{"name":"n"}`), tooMany)},
+		raised{code: quarryerr.CodeUnguardedWrite, on: api.tagged, call: withBody(updateMany, mediaMergePatch, `{"name":"n"}`)},
 	)
 
 	out = append(out,
@@ -504,6 +510,7 @@ func writeRefusals(api parityAPI) []raised {
 		raised{code: quarryerr.CodePreconditionFailed, on: api.items, call: withHeader(deleteMany, "If-None-Match", "*")},
 		raised{code: quarryerr.CodeTenantUnbound, on: api.tenanted, call: deleteMany},
 		raised{code: quarryerr.CodeTooManyRows, on: api.items, call: withQuery(deleteMany, tooMany)},
+		raised{code: quarryerr.CodeUnguardedWrite, on: api.tagged, call: deleteMany},
 		raised{code: quarryerr.CodeReferenceViolated, on: api.refused(reference), call: deleteMany},
 
 		raised{code: quarryerr.CodePreferenceRefused, on: api.items, call: withHeader(restore, "Prefer", strictPrefer)},

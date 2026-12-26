@@ -160,13 +160,32 @@ func TestBuild_DescribesEveryRoute(t *testing.T) {
 			ifMatch := header(op, "If-Match")
 			_, precondition := op.Responses["428"]
 			assert.Equal(t, route.RequiresPrecondition, precondition, "%s %s answers 428 exactly when it requires If-Match", route.Method, path)
-			if route.RequiresPrecondition {
+			// An item route takes the If-Match it requires; a collection's
+			// takes none, so it refuses the write (E2135).
+			takesIfMatch := route.RequiresPrecondition && len(route.Params) > 0
+			if takesIfMatch {
 				require.NotNil(t, ifMatch)
 				assert.True(t, ifMatch.Required)
+			}
+			if route.RequiresPrecondition && !takesIfMatch {
+				assert.Nil(t, ifMatch, "%s %s", route.Method, path)
 			}
 		}
 	}
 	assert.Equal(t, 11+8+2, described, "items serve every route; owners every route but the batch routes, keyed by two columns, and the restore of rows they do not delete softly; and the two schema routes")
+
+	resolutions := func(path string) []any {
+		op := operation(doc, "POST", path)
+		at := slices.IndexFunc(op.Parameters, func(p *quarryopenapi.Parameter) bool {
+			named := p.Name == exchange.ParamResolution
+			return named
+		})
+		require.GreaterOrEqual(t, at, 0)
+		offered := op.Parameters[at].Schema.Enum
+		return offered
+	}
+	assert.Equal(t, []any{exchange.ResolutionSkip}, resolutions("/api/items"), "a merge names no state of the row it writes, which these routes require")
+	assert.Equal(t, []any{exchange.ResolutionSkip, exchange.ResolutionMerge}, resolutions("/api/owners"))
 
 	get := operation(doc, "GET", "/api/items/{id}")
 	assert.Contains(t, get.Responses["200"].Headers, "ETag", "a tagged route's one-row answer names its state")

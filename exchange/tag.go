@@ -25,6 +25,11 @@ type Tagger[T any] interface {
 	// or control characters), the same for every read of one state and
 	// another for another state. A read that does not hold what Tag needs,
 	// as a relation cut at its cap, is ErrNoTag.
+	//
+	// Tag need not name related rows a request includes or expands: a get
+	// whose body carries them adds a digest of them to the tag, as
+	// ";related=" and 22 characters of base64url, and a write is held to
+	// what comes before it. A tag of Tag's own that ends so is an error.
 	Tag(row quarry.Row[T]) (string, error)
 }
 
@@ -98,7 +103,11 @@ func (t *rowTagger) named(row quarry.Row[any]) (string, error) {
 		return "", err
 	}
 	etag, err := entityTag(tag)
-	return etag, err
+	if err != nil {
+		err = fmt.Errorf("exchange: tagging a row: %w", err)
+		return "", err
+	}
+	return etag, nil
 }
 
 // rowOf is got, a get's row, as the row a get answers and a tagger names.
@@ -117,6 +126,12 @@ func rowOf(got engine.GotRow) quarry.Row[any] {
 // Call it in the write's transaction (Conditional), so the tag names the state
 // the write left, whatever commits after. It is "" without a tagger, or
 // when in reaches no row of item's key.
+//
+// An error is tagger's, or the read's. In the write's transaction, return
+// it, and the write is undone. Conditional opens none for a request without
+// preconditions whose tagger reads the columns alone, so there the write is
+// already committed: answer it as made, without an ETag, and report the
+// error, as the routes do.
 func Tag[T any](ctx context.Context, in *quarry.Resource[T], scope quarry.Scope, tagger Tagger[T], item T) (string, error) {
 	if tagger == nil {
 		return "", nil
@@ -160,15 +175,16 @@ func tagRow(ctx context.Context, in *engine.Resource, scope quarry.Scope, tagger
 // Conditional runs write, a one-row write of the row of key, under req's
 // If-Match and If-None-Match: in a transaction of its own
 // (quarry.Provider.Transact), it reads the row with quarry.ForUpdate and
-// what tagger reads, holds the row's tag to them, and only then runs write
+// what tagger reads, holds the row's tag to them (the row's part alone of a
+// tag a get sent with related rows, Tagger.Tag), and only then runs write
 // with res bound to the transaction, so no other writer changes the row
 // between the comparison and the write. A key the scope reaches no row
 // with is quarry.ErrNotFound (404 E2101), as the request without its
 // preconditions would be (RFC 9110 §13.2.1); a precondition that does not
 // hold is E2094 (ErrPrecondition), and nothing is written. Without a
 // tagger the row has no tag, so If-Match holds only as "*" and
-// If-None-Match fails only as "*". A malformed If-Match is E2067. Call Tag
-// in write for the ETag of the row it leaves.
+// If-None-Match fails only as "*". A malformed one of either is E2067. Call
+// Tag in write for the ETag of the row it leaves.
 //
 // Without either field, write runs as it is: in a transaction of its own
 // when tagger reads beyond the columns, so Tag reads the state write left,
@@ -215,6 +231,7 @@ func conditional(ctx context.Context, table *quarry.Table, key quarry.Key, scope
 		err = tagging(ctx, table, tagger, write)
 		return err
 	}
+	p = p.ofRow()
 	run := func(ctx context.Context, tx *quarry.Tx) error {
 		in, bindErr := bound(table, tx)
 		if bindErr != nil {

@@ -291,7 +291,8 @@ func (c *Collection) deleteRow(ctx context.Context, key Key, opts []WriteOption,
 // DeleteMany deletes the rows ids name: a DELETE of the collection with an
 // id[] parameter per id, written as PatchMany writes them. The answer's
 // Deleted holds the rows deleted and its Failed the ids the server reports
-// reached no row.
+// reached no row. Prefer: return=minimal leaves the rows out of it as it
+// does of PatchMany's.
 func (c *Client[T, C, P]) DeleteMany(ctx context.Context, ids []any) (client.DeleteAnswer[T], error) {
 	var answer client.DeleteAnswer[T]
 	err := c.collection.deleteRows(ctx, ids, &answer)
@@ -308,8 +309,8 @@ func (c *Collection) deleteRows(ctx context.Context, ids []any, answer any) erro
 		err = fmt.Errorf("resource: deleting rows of %s: %w", c.path, err)
 		return err
 	}
-	r := request{method: http.MethodDelete, url: withQuery(c.url, q)}
-	_, err = c.api.call(ctx, r, answer, deleteShape)
+	r := request{method: http.MethodDelete, url: withQuery(c.url, q), batch: true}
+	_, err = c.api.call(ctx, r, answer, deleteManyShape)
 	return err
 }
 

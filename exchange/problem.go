@@ -2,6 +2,7 @@ package exchange
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/ashtonian/quarry/client"
@@ -10,9 +11,9 @@ import (
 
 // ErrPrecondition matches a write refused because the row's state is not
 // the one If-Match names (errors.Is): E2094, nothing written. E2094, E2095
-// (a required If-Match left out) and E2102 (a preference refused under
-// handling=strict) are the contract's own codes: the routes raise them, and
-// no store verb does.
+// (a required If-Match left out), E2135 (a write that takes none where one
+// is required) and E2102 (a preference refused under handling=strict) are
+// the contract's own codes: the routes raise them, and no store verb does.
 var ErrPrecondition error = quarryerr.CodePreconditionFailed
 
 // preconditionFailed is the E2094 of a request whose If-Match or
@@ -26,6 +27,15 @@ func preconditionFailed() *quarryerr.Error {
 // on routes that require one.
 func preconditionRequired() *quarryerr.Error {
 	err := quarryerr.NewError(quarryerr.CodePreconditionRequired, "this write needs If-Match naming the row's ETag", quarryerr.WithDetail("header", "If-Match"))
+	return err
+}
+
+// unguardedWrite is the E2135 of write, one that no If-Match
+// guards, on routes that require one: route is the item route that takes
+// one.
+func unguardedWrite(write, route string) *quarryerr.Error {
+	message := fmt.Sprintf("%s takes no If-Match, which these routes require of a write of an existing row: send each row to %s under its ETag", write, route)
+	err := quarryerr.NewError(quarryerr.CodeUnguardedWrite, message, quarryerr.WithDetail("route", route))
 	return err
 }
 

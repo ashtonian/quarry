@@ -10,7 +10,7 @@ What the document `quarryopenapi.Build` returns says about a server's routes: ea
 The default OpenAPI 3.1.1 document declares `QUERY` in `x-oai-additionalOperations.QUERY`. Call `Document.UseOpenAPI32` before serving to emit the native `query` field in OpenAPI 3.2.0 and serve it with `Content-Type: application/vnd.oai.openapi+json;version=3.2`. Both use the same list body and page schemas as POST and GET. Generators that ignore extensions can still use `POST {collection}/query`.
 
 - **Operations.** One per route, tagged with the resource's table. Operation IDs are the verb and the resource's name: `listProduct`, `httpQueryProduct`, `queryProduct`, `getProduct`, `createProduct`, `replaceProduct`, `updateProduct`, `updateManyProduct`, `deleteProduct`, `deleteManyProduct`, `restoreProduct`, and `listSchemas`, `getSchema`.
-- **Parameters.** An item route's key columns as path parameters, in key order. A create's `on_conflict` (an enum of `$key` and the declared unique constraints) and `resolution`; a batch's `id[]`. `Prefer` on every route. `If-None-Match` on a get and a list, and `If-Match` on a one-row route when the routes tag rows (`Route.Tagged`), required where the route requires a precondition (`Route.RequiresPrecondition`). A list's query:
+- **Parameters.** An item route's key columns as path parameters, in key order. A create's `on_conflict` (an enum of `$key` and the declared unique constraints) and `resolution`; a batch's `id[]`. `Prefer` on every route. `If-None-Match` on a get and a list, and `If-Match` on a one-row route when the routes tag rows (`Route.Tagged`), required where the route requires a precondition (`Route.RequiresPrecondition`). Such a batch route's description says it refuses every request (E2135), and such a create's `resolution` offers `skip` alone. A list's query:
   - `filter` (a JSON filter, `content: application/json` holding `<Name>Filter`).
   - Every flat filter parameter a field's declared operators give (`price_gte`, `category_in`, from `filter.FlatParam`).
   - `sort`, `cursor`, `page_size` (its default the resource's).
@@ -28,7 +28,7 @@ The default OpenAPI 3.1.1 document declares `QUERY` in `x-oai-additionalOperatio
 - **Answers.**
   - A page (`<Name>Page`: `items` of `<Name>Row`, `page_info` with its cursors, `total_count` and the flags `total_count_estimated` and `total_count_at_least`, `facets` keyed by facetable field, `groups` (the shared `RowGroups`) where a field is groupable or aggregatable, and `_relations` and `_expanded` where the resource's relations take includes and expansions).
   - A row.
-  - `<Name>Created`, `<Name>Updated`, `<Name>Deleted` with their batch `failed` entries.
+  - `<Name>Created`, `<Name>Updated`, `<Name>Deleted`; a batch's `<Name>UpdatedBatch` and `<Name>DeletedBatch` with their `failed` entries, which require neither member, since `Prefer: return=minimal` leaves the rows out.
   - 204 and 304 where `Prefer: return=minimal` and `If-None-Match` give them.
   - `ETag`, `Location`, `Preference-Applied` and `Vary` where the route sends them.
 - **Refusals.** Each status a route answers, from quarry's codes (`exchange.Status`) and the application's `Refusals`, is a component response named for the verb and status (`Create409`, `Get404`) that the routes of that verb share.

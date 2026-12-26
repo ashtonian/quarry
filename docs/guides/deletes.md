@@ -83,6 +83,8 @@ A delete runs in one transaction, or under a savepoint of the transaction the re
 - A soft delete is `Soft`, the `*quarryplan.UpdatePlan` it runs.
 - A hard delete is `Lock`, when set, which returns the key columns of the rows it locked; then `Reread(locked)` when it is not nil, `Pairs(locked)` in order and `Owner(locked)`, `locked` the keys `Lock` returned, or nil without `Lock`. They reach those rows alone, and are nil when `Lock` returned no row: nothing is deleted. A row of `locked` still there after `Owner` was paired by another transaction since: run `Pairs` and `Owner` again for it, or roll back. When `MaxRows` is set, the application refuses the delete (`ErrTooManyRows`) and rolls back when `Lock` returns more than `MaxRows` rows.
 
+`quarryplan.Delete` refuses `quarry.RequireAll()` (`quarry.ErrUnsupported`): whether a key selected no row is known only once the statements have run. Compare the rows they return with the keys you named, and roll back when one is missing.
+
 `Describe` lists the stages under `OperationDelete`. On CockroachDB `quarryplan.Delete` refuses a resource no catalog read has found yet (`ErrCatalogUnchecked`).
 
 ### Observing a delete

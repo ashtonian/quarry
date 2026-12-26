@@ -81,7 +81,7 @@ Each function takes the resource first, after `ctx` where there is one: `quarryp
 - **`*UpdatePlan`:** `Current` or `Lock`, then `Conflict`, `Owner`, `Relations`, `Touch` and `Reread`, each rendered for the keys the statement before returned. `Writes`, `Assigns`, `MaxRows`, `HasConflict` and `HasRelations` describe it.
 - **`*ReplacePlan[T]`:** an `*UpdatePlan` and `Judge`, the check of the members the body named that it does not write against the rows `Current` or `Owner` returned.
 - **`*UpdateBatchPlan`:** `Chunks`, each `UpdateBatchChunk`'s `Keys`, `Current` and `Owner`.
-- **`*DeletePlan`:** a soft delete's `Soft` update, or a hard delete's `Lock`, `Pairs` and `Owner`.
+- **`*DeletePlan`:** a soft delete's `Soft` update, or a hard delete's `Lock`, `Pairs` and `Owner`. `Delete` refuses `quarry.RequireAll()` (`quarry.ErrUnsupported`), which only the rows the statements return can answer.
 
 ### Describe
 

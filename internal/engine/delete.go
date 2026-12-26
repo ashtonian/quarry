@@ -97,9 +97,15 @@ func (p *DeletePlan) Owner(locked []Key) (*Statement, error) {
 }
 
 // BuildDelete compiles a delete of target under scope s as Delete runs it.
+// It refuses RequireAll, which Delete judges on the rows its statements
+// select.
 func (a *Resource) BuildDelete(target Target, s Scope, opts ...DeleteOption) (*DeletePlan, error) {
 	r := a.Core
 	cfg := newDeleteConfig(opts)
+	if cfg.requireAll {
+		err := fmt.Errorf("quarry: %s: quarryplan.Delete: RequireAll is judged on the rows the statements select, which no plan of statements holds: %w", r.Table, quarryerr.ErrUnsupported)
+		return nil, err
+	}
 	composed, err := r.composeDelete(target, s, cfg)
 	if err != nil {
 		return nil, err

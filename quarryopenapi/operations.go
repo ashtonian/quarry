@@ -734,7 +734,7 @@ func (b *builder) maskParameters(r *resource) ([]*Parameter, error) {
 	open := b.open(r)
 	var params []*Parameter
 	if r.doc.Mask != nil {
-		params = append(params, commaList(filter.ParamFields, "The members each row carries.", nameEnum(r.doc.Mask.Fields, open)))
+		params = append(params, commaList(filter.ParamFields, "The members each row carries; \"*\" alone names every one.", maskEnum(r.doc.Mask.Fields, open)))
 	}
 	included := r.relations(false)
 	if len(included) > 0 || open {

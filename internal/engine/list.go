@@ -39,9 +39,13 @@ type ListRequest struct {
 	search         string
 	facets         []string
 	include        []string
-	fields         []string
+	// fields are the response fields the mask names, none for a request
+	// without a mask and for one of everyField.
+	fields []string
 	// members are the JSON members fields encode as (FieldMembers).
 	members []string
+	// everyField is a request whose mask is filter.EveryField (EveryField).
+	everyField bool
 	// expand are the relations whose related rows the page carries
 	// (Expand).
 	expand []listExpansion
@@ -175,6 +179,12 @@ func (req *ListRequest) Fields() []string {
 func (req *ListRequest) FieldMembers() []string {
 	fieldMembers := slices.Clone(req.members)
 	return fieldMembers
+}
+
+// EveryField reports whether the request asks for every field of the
+// response by name (filter.EveryField).
+func (req *ListRequest) EveryField() bool {
+	return req.everyField
 }
 
 // ListInput is a list request in transport-neutral form.
@@ -357,15 +367,9 @@ func (r *Core) parseListInputAt(in ListInput, now time.Time, opts ...ListParseOp
 	if err != nil {
 		return nil, err
 	}
-	req.fields, err = listNames(in.Fields, r.maskName)
+	err = r.parseMask(req, in.Fields)
 	if err != nil {
 		return nil, err
-	}
-	for _, name := range req.fields {
-		member := r.maskable[name].member
-		if member != "" {
-			req.members = append(req.members, member)
-		}
 	}
 	req.expand, err = r.parseExpand(in.Expand, in.ExpandFields, req.include, req.pageSize)
 	if err != nil {
@@ -429,6 +433,38 @@ func (r *Core) parseOffset(in ListInput) (int, error) {
 func (r *Core) facetName(name string) error {
 	_, err := r.FilterSchema.FacetField(name)
 	return err
+}
+
+// parseMask reads the field mask names into req. filter.EveryField reads as
+// no mask does and marks the request; a name beside it would say the
+// opposite of it, so it stands alone.
+func (r *Core) parseMask(req *ListRequest, names []string) error {
+	fields, err := listNames(names, func(name string) error {
+		if name == filter.EveryField {
+			return nil
+		}
+		unknown := r.maskName(name)
+		return unknown
+	})
+	if err != nil {
+		return err
+	}
+	if slices.Contains(fields, filter.EveryField) {
+		if len(fields) > 1 {
+			err = listParamError(filter.ParamFields, filter.EveryField+" names every field, and stands alone in "+filter.ParamFields)
+			return err
+		}
+		req.everyField = true
+		return nil
+	}
+	req.fields = fields
+	for _, name := range fields {
+		member := r.maskable[name].member
+		if member != "" {
+			req.members = append(req.members, member)
+		}
+	}
+	return nil
 }
 
 // maskName refuses a field mask name that is no field of the response,

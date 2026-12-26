@@ -579,7 +579,8 @@ func rowExchanges(t *testing.T, api *API, wire sdkWire) {
 	withParts, err := items.Get(ctx, Key{"b"}, related)
 	must(t, err)
 	answers("get_expanded", withParts)
-	check(t, row.ETag, withParts.ETag, "a read with its relations carries the row's tag")
+	check(t, recordedHeader("get_expanded", "ETag"), withParts.ETag)
+	check(t, false, row.ETag == withParts.ETag, "a read with its relations has a tag that names them too")
 	type partState struct {
 		State string `json:"state"`
 	}

@@ -155,8 +155,11 @@ func (b *builder) get(op *Operation, r *resource, route exchange.Route) error {
 		return err
 	}
 	headers := tagHeaders(route.Tagged)
+	if route.Tagged {
+		headers[headerETag].Description = "The row's state and the related rows the answer carries, for If-None-Match. In a write's If-Match it names the row's state alone."
+	}
 	op.Responses[statusOK] = &Response{Description: "The row.", Headers: headers, Content: jsonContent(row)}
-	op.Responses[statusNotModified] = &Response{Description: "If-None-Match names the row's state: it is unchanged.", Headers: headers}
+	op.Responses[statusNotModified] = &Response{Description: "If-None-Match names the row's state and the related rows it would carry: they are unchanged.", Headers: headers}
 	return nil
 }
 

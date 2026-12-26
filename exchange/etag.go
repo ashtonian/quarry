@@ -1,17 +1,35 @@
 package exchange
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/quarryerr"
 )
+
+// The tag of a get whose body carries related rows is the row's tag,
+// relatedMark, and a digest of the related part of the body: SHA-256 cut to
+// relatedDigestBytes, in unpadded base64url. entityTag refuses a tagger's
+// own tag that ends so, which leaves one reading of every tag a get sends
+// (rowTag).
+const (
+	relatedMark        = ";related="
+	relatedDigestBytes = 16
+)
+
+// relatedEncoding writes and reads the digest a related tag ends with.
+var relatedEncoding = base64.RawURLEncoding.Strict() //nolint:gochecknoglobals // read-only
 
 // entityTag is tag, a tagger's name of a row's state, as the strong
 // entity-tag an ETag field sends: in double quotes. A tag an entity-tag
 // cannot hold (empty, or holding a quote, a space, a control character or
-// DEL; RFC 9110 §8.8.3's etagc) is the tagger's error.
+// DEL; RFC 9110 §8.8.3's etagc) is the tagger's error, as is one that ends
+// as a related tag does.
 func entityTag(tag string) (string, error) {
 	if tag == "" {
 		err := errors.New("the tagger named the row's state with no text")
@@ -24,8 +42,74 @@ func entityTag(tag string) (string, error) {
 			return "", err
 		}
 	}
+	at := relatedAt(tag)
+	if at >= 0 {
+		err := fmt.Errorf("the tagger's tag %q ends in %q, the form a get adds to the tag of a row it answers with related rows", tag, tag[at:])
+		return "", err
+	}
 	quoted := `"` + tag + `"`
 	return quoted, nil
+}
+
+// relatedAt is where the related part of tag, an entity-tag without its
+// quotes, starts, or -1 for a tag of the row alone.
+func relatedAt(tag string) int {
+	digest := relatedEncoding.EncodedLen(relatedDigestBytes)
+	at := len(tag) - digest - len(relatedMark)
+	if at < 0 || !strings.HasPrefix(tag[at:], relatedMark) {
+		return -1
+	}
+	_, err := relatedEncoding.DecodeString(tag[at+len(relatedMark):])
+	if err != nil {
+		return -1
+	}
+	return at
+}
+
+// relatedPart is what a row's JSON carries beside its item's members.
+type relatedPart struct {
+	Relations     map[string][]string            `json:"_relations"`
+	Truncated     []string                       `json:"_truncated"`
+	PathRelations map[string]map[string][]string `json:"_path_relations"`
+	PathTruncated map[string][]string            `json:"_path_truncated"`
+	Expanded      map[string]map[string]any      `json:"_expanded"`
+}
+
+// relatedTag is the entity-tag of a get that answers shown, whose own
+// entity-tag is etag: etag itself when shown carries nothing of its
+// relations, and otherwise etag with a digest of what it carries, since a
+// tagger need not name related rows and a strong validator changes with the
+// body (RFC 9110 §8.8.1). "" stays "": a row without a tag has none here.
+func relatedTag(etag string, shown quarry.Row[any]) (string, error) {
+	carried := len(shown.Relations) + len(shown.Truncated) + len(shown.PathRelations) + len(shown.PathTruncated) + len(shown.Expanded)
+	if etag == "" || carried == 0 {
+		return etag, nil
+	}
+	part := relatedPart{
+		Relations: shown.Relations, Truncated: shown.Truncated,
+		PathRelations: shown.PathRelations, PathTruncated: shown.PathTruncated, Expanded: shown.Expanded,
+	}
+	data, err := json.Marshal(part)
+	if err != nil {
+		err = fmt.Errorf("exchange: tagging a row's related rows: %w", err)
+		return "", err
+	}
+	sum := sha256.Sum256(data)
+	digest := relatedEncoding.EncodeToString(sum[:relatedDigestBytes])
+	tag := strings.TrimSuffix(etag, `"`) + relatedMark + digest + `"`
+	return tag, nil
+}
+
+// rowTag is the row's own part of etag, an entity-tag with its quotes that
+// a get may have sent with related rows (relatedTag).
+func rowTag(etag string) string {
+	tag := strings.Trim(etag, `"`)
+	at := relatedAt(tag)
+	if at < 0 {
+		return etag
+	}
+	own := `"` + tag[:at] + `"`
+	return own
 }
 
 // condition is what an If-Match or If-None-Match field list names: any
@@ -73,6 +157,23 @@ func (c condition) matchesWeak(etag string) bool {
 type preconditions struct {
 	match, noneMatch       condition
 	hasMatch, hasNoneMatch bool
+}
+
+// ofRow is p with each tag it names cut to the row's own part, for a write:
+// it is held to the row's state, which a client may have read with related
+// rows, and those are not what it writes.
+func (p preconditions) ofRow() preconditions {
+	p.match = p.match.ofRow()
+	p.noneMatch = p.noneMatch.ofRow()
+	return p
+}
+
+func (c condition) ofRow() condition {
+	own := condition{any: c.any, tags: make([]conditionTag, len(c.tags))}
+	for i, t := range c.tags {
+		own.tags[i] = conditionTag{tag: rowTag(t.tag), weak: t.weak}
+	}
+	return own
 }
 
 // conditional reports whether the request sent either field.

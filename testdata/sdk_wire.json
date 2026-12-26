@@ -1029,7 +1029,7 @@
       "response": {
         "status": 200,
         "header": {
-          "ETag": "\"ICBnLxjSMNOGMwkYA_rWcQ\"",
+          "ETag": "\"ICBnLxjSMNOGMwkYA_rWcQ;related=jH17UA_5TYULzha1vbQMdg\"",
           "Vary": "Prefer"
         },
         "content_type": "application/json",

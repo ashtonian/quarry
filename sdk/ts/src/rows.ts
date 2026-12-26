@@ -43,8 +43,8 @@ export interface Row<T> {
   /** `expand` rows: relation field or path → related id → the row, under its `fields[<relation>]` mask. */
   _expanded?: Record<string, Record<string, Record<string, unknown>>>;
   /** The answer's ETag field, which the body does not carry: the row's
-   *  state, which a write of it names in `ifMatch`. Absent from routes that
-   *  tag no rows. */
+   *  state, which a write of it names in `ifMatch`, whatever became of the
+   *  related rows it was read with. Absent from routes that tag no rows. */
   etag?: string;
 }
 

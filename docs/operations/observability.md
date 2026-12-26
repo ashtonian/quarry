@@ -66,7 +66,7 @@ An `observe.Stage` carries:
 
 The operation is a `quarry.Operation`, one of `OperationList`, `OperationFacets`, `observe.OperationQuery`, `OperationGet`, `OperationUpdate`, `observe.OperationUpdateBatch`, `OperationCreate`, `OperationReplace`, `OperationDelete`, `OperationRestore`, `observe.OperationTransaction` and `observe.OperationCheck` (`list` … `check`):
 
-- `get` for a get's list stages (`Get`, `GetPartial`, `GetMany`).
+- `get` for a get's list stages (`Get`, `GetPartial`, `GetMany`), and for the row a list reads back for a cursor that carries [long sort values](../guides/lists.md#long-sort-values) short.
 - `replace` for a replace's, which are an update's ([replaces](../guides/replaces.md#how-a-replace-runs)).
 - `delete` for a delete's, a soft delete's an update's.
 - `restore` for a restore's, an update's too ([deletes](../guides/deletes.md#deletes)).

@@ -994,6 +994,9 @@ func (r *Core) listPlan(list backend.ListRequest) (*ListPlan, error) {
 	if err != nil {
 		return nil, err
 	}
+	keyset := list.List.Plan()
+	// Whoever runs the plan reads no row back for the next one's cursor.
+	keyset.ReadBack = nil
 	plan := &ListPlan{
 		Page:              Statement(compiled.Page),
 		Fragment:          compiled.Fragment,
@@ -1003,7 +1006,7 @@ func (r *Core) listPlan(list backend.ListRequest) (*ListPlan, error) {
 		Facets:            compiled.Facets,
 		Groups:            compiled.Groups,
 		Include:           list.Include,
-		Keyset:            list.List.Plan(),
+		Keyset:            keyset,
 		Limit:             list.List.Limit(),
 		NoRows:            list.NoRows,
 		table:             r.Table,
@@ -1071,6 +1074,7 @@ func (r *Core) composeListOf(req *ListRequest, s Scope, target *filter.PolicyCon
 		filtersql.ListSearch(req.search),
 		filtersql.ListWithTotal(req.total),
 		filtersql.ListRelationScope(relations),
+		filtersql.ListReadBack(r.PK...),
 	}
 	if req.filter != nil {
 		opts = append(opts, filtersql.ListFilterAST(req.filter.AST()))

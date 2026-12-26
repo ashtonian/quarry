@@ -183,11 +183,11 @@ func (p preconditions) conditional() bool {
 }
 
 // readPreconditions reads req's If-Match and If-None-Match fields: each
-// "*" or a list of entity-tags (RFC 9110 §13.1.1, §13.1.2). An If-Match
-// the grammar does not read is E2067, never read as no condition, so a
-// write is never made without the precondition its client sent; an
-// If-None-Match is read tag by tag up to text that is no tag, as a failed
-// If-None-Match only withholds an answer the request would otherwise get.
+// "*" or a list of entity-tags (RFC 9110 §13.1.1, §13.1.2). A field the
+// grammar does not read is E2067, never read as no condition, so a write is
+// never made without the precondition its client sent. A read's
+// If-None-Match is the exception: it is read tag by tag up to text that is
+// no tag, since one that fails only withholds a body the client holds.
 func readPreconditions(req Request) (preconditions, error) {
 	var p preconditions
 	for _, value := range req.header("If-Match") {
@@ -199,8 +199,7 @@ func readPreconditions(req Request) (preconditions, error) {
 		}
 		tags, ok := readEntityTags(value)
 		if !ok {
-			err := quarryerr.NewError(quarryerr.CodeInvalidListParam, fmt.Sprintf("If-Match %q is not * or a list of entity-tags", value),
-				quarryerr.WithDetail("header", "If-Match"))
+			err := malformedCondition("If-Match", value)
 			return preconditions{}, err
 		}
 		p.match.tags = append(p.match.tags, tags...)
@@ -212,10 +211,30 @@ func readPreconditions(req Request) (preconditions, error) {
 			p.noneMatch.any = true
 			continue
 		}
-		tags, _ := readEntityTags(value)
+		tags, ok := readEntityTags(value)
+		if !ok && !safe(req.Method) {
+			err := malformedCondition("If-None-Match", value)
+			return preconditions{}, err
+		}
 		p.noneMatch.tags = append(p.noneMatch.tags, tags...)
 	}
 	return p, nil
+}
+
+// malformedCondition refuses the precondition field, sent as value, that
+// the grammar does not read.
+func malformedCondition(field, value string) error {
+	err := quarryerr.NewError(quarryerr.CodeInvalidListParam, fmt.Sprintf("%s %q is not * or a list of entity-tags", field, value),
+		quarryerr.WithDetail("header", field))
+	return err
+}
+
+// safe reports whether a request of method reads: an If-None-Match that
+// names the target's state answers it 304, and fails any other (RFC 9110
+// §13.1.2).
+func safe(method string) bool {
+	reads := method == "GET" || method == "HEAD" || method == "QUERY"
+	return reads
 }
 
 // The outcomes of evaluating a request's preconditions.
@@ -248,8 +267,7 @@ func (p preconditions) evaluate(method, etag string) outcome {
 	}
 	if p.hasNoneMatch {
 		named := p.noneMatch.any || (etag != "" && p.noneMatch.matchesWeak(etag))
-		safe := method == "GET" || method == "HEAD" || method == "QUERY"
-		if named && safe {
+		if named && safe(method) {
 			return notModified
 		}
 		if named {

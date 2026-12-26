@@ -16,6 +16,7 @@ func Cases() []kit.Case {
 	cases := []kit.Case{
 		{Name: "FacetExternalName", Run: facetExternalName},
 		{Name: "RelatedTags", Run: relatedTags},
+		{Name: "MalformedPreconditions", Run: malformedPreconditions},
 		{Name: "MinimalBatches", Run: minimalBatches},
 		{Name: "QuotedRelationKeys", Run: quotedRelationKeys},
 		{Name: "RequiredPreconditions", Run: requiredPreconditions},

@@ -183,8 +183,8 @@ func tagRow(ctx context.Context, in *engine.Resource, scope quarry.Scope, tagger
 // preconditions would be (RFC 9110 §13.2.1); a precondition that does not
 // hold is E2094 (ErrPrecondition), and nothing is written. Without a
 // tagger the row has no tag, so If-Match holds only as "*" and
-// If-None-Match fails only as "*". A malformed If-Match is E2067. Call Tag
-// in write for the ETag of the row it leaves.
+// If-None-Match fails only as "*". A malformed one of either is E2067. Call
+// Tag in write for the ETag of the row it leaves.
 //
 // Without either field, write runs as it is: in a transaction of its own
 // when tagger reads beyond the columns, so Tag reads the state write left,

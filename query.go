@@ -2,6 +2,7 @@ package quarry
 
 import (
 	"context"
+	"encoding"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -277,12 +278,12 @@ func (t *Table) listTotal(ctx context.Context, req *ListRequest, s Scope, opts [
 // Matching targets the rows satisfying q's filter. A page boundary is refused:
 // a write cannot interpret it as a bound on the rows it will change.
 func Matching[T any](q *Query[T]) Target {
-	target := q.expr.matching()
 	if q == nil {
 		noQuery := errors.New("quarry: a matching write target needs a query")
 		target := engine.FailedTarget(noQuery)
 		return target
 	}
+	target := q.expr.matching()
 	return target
 }
 
@@ -401,7 +402,10 @@ type Bucket[V any] struct {
 }
 
 // Facet counts the scoped matching population by field. Range buckets use
-// their declared string labels. Terms buckets use the field's key type.
+// their declared string labels. Terms buckets use the field's key type: a
+// string, a type that reads its text (time.Time, uuid.UUID), or one the key
+// decodes into as JSON, such as a number. A key V does not take is an error
+// that names both.
 func (q *Query[T]) Facet[V any](ctx context.Context, scope Scope, field interface {
 	FacetField() client.FacetField[T, V]
 }, opts ...ListOption) ([]Bucket[V], error) {
@@ -418,18 +422,30 @@ func (q *Query[T]) Facet[V any](ctx context.Context, scope Scope, field interfac
 	buckets := make([]Bucket[V], 0, len(result))
 	for _, raw := range result {
 		var key V
-		value := reflect.ValueOf(&key).Elem()
-		kind := value.Kind()
-		if kind == reflect.String {
-			value.SetString(raw.Key)
-		} else {
-			err = json.Unmarshal([]byte(raw.Key), &key)
-			if err != nil {
-				err = fmt.Errorf("quarry: decoding facet %s key %q: %w", name, raw.Key, err)
-				return nil, err
-			}
+		err = decodeFacetKey(raw.Key, &key)
+		if err != nil {
+			err = fmt.Errorf("quarry: decoding facet %s key %q as %s: %w", name, raw.Key, gowalker.TypeText(reflect.TypeFor[V]()), err)
+			return nil, err
 		}
 		buckets = append(buckets, Bucket[V]{Key: key, Count: raw.Count})
 	}
 	return buckets, nil
+}
+
+// decodeFacetKey reads a bucket's key into the value key points to: as it is
+// into a string, through a type's own text decoder, and as JSON otherwise.
+func decodeFacetKey(text string, key any) error {
+	value := reflect.ValueOf(key).Elem()
+	kind := value.Kind()
+	if kind == reflect.String {
+		value.SetString(text)
+		return nil
+	}
+	decoder, readsText := key.(encoding.TextUnmarshaler)
+	if readsText {
+		err := decoder.UnmarshalText([]byte(text))
+		return err
+	}
+	err := json.Unmarshal([]byte(text), key)
+	return err
 }

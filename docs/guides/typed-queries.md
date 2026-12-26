@@ -18,7 +18,7 @@ It is read by:
 - **First** returns a row, a found flag and an error.
 - **All** yields rows and errors through a cursor iterator. Each iteration resolves relative filter operands once, and each page rechecks time-dependent scope policies.
 - **Count** counts the full matching population with an exact total and a zero-row page. It returns a `RowCount` whose `AtLeast` reports a count the resource's `TotalsUpTo` stopped at.
-- **Facet** takes a facetable handle and returns typed buckets in the provider's order.
+- **Facet** takes a facetable handle and returns typed buckets in the provider's order. The handle's key type is a string, a type that reads its text (`time.Time`, `uuid.UUID`), or one the key decodes into as JSON, such as a number; a key it does not take is an error that names both.
 - **Into** takes a projection struct type and selects the columns for its JSON members through the resource's field mask.
 
 What the reads share:

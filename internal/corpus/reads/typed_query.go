@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -118,6 +119,47 @@ func typedQueryMatching(t *testing.T, engine kit.Engine) {
 		restored, err := r.Restore(ctx, quarry.Matching(q), scope)
 		require.NoError(t, err)
 		require.Len(t, restored.Changed, 1)
+	})
+}
+
+type facetedEvent struct {
+	ID  string    `json:"id"  db:"id"  quarry:"filter"`
+	At  time.Time `json:"at"  db:"at"  quarry:"filter,facet"`
+	Ref uuid.UUID `json:"ref" db:"ref" quarry:"filter,facet"`
+	N   int64     `json:"n"   db:"n"   quarry:"filter,facet"`
+}
+
+// A facet's keys decode into the type its field names: a string, a type that
+// reads text or one that reads JSON.
+func typedQueryFacetKeys(t *testing.T, engine kit.Engine) {
+	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
+		p, db := b.Open(t)
+		at := time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC)
+		ref := uuid.MustParse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
+		table := kit.SQLTable{Name: "faceted_events", Key: []string{"id"}, Columns: []kit.SQLColumn{
+			kit.Column[string]("id"), kit.Column[time.Time]("at"), kit.Column[uuid.UUID]("ref"), kit.Column[int64]("n"),
+		}}
+		b.Load(t, db, table, [][]any{{"a", at, ref, int64(7)}, {"b", at, ref, int64(7)}})
+		r, err := quarry.New[facetedEvent](p, "faceted_events")
+		require.NoError(t, err)
+		q := r.Query()
+		ctx := t.Context()
+		scope := quarry.Scope{}
+
+		times, err := q.Facet(ctx, scope, client.FacetField[facetedEvent, time.Time]("at"))
+		require.NoError(t, err)
+		require.Len(t, times, 1)
+		assert.True(t, times[0].Key.Equal(at), "%s", times[0].Key)
+		assert.EqualValues(t, 2, times[0].Count)
+		refs, err := q.Facet(ctx, scope, client.FacetField[facetedEvent, uuid.UUID]("ref"))
+		require.NoError(t, err)
+		assert.Equal(t, []quarry.Bucket[uuid.UUID]{{Key: ref, Count: 2}}, refs)
+		numbers, err := q.Facet(ctx, scope, client.FacetField[facetedEvent, int64]("n"))
+		require.NoError(t, err)
+		assert.Equal(t, []quarry.Bucket[int64]{{Key: 7, Count: 2}}, numbers)
+
+		_, err = q.Facet(ctx, scope, client.FacetField[facetedEvent, int64]("ref"))
+		require.ErrorContains(t, err, `quarry: decoding facet ref key "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" as int64: `)
 	})
 }
 

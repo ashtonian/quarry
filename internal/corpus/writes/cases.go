@@ -28,6 +28,7 @@ func Cases() []kit.Case {
 		{Name: "Create_PreservesJSONNull", Covers: []kit.Capability{kit.Creates}, Run: createPreservesJSONNull},
 		{Name: "Create_StampsTheDatabaseEvaluates", Covers: []kit.Capability{kit.DatabaseStamps}, Run: createStampsTheDatabaseEvaluates},
 		{Name: "Create_TakesTheDatabasesKeys", Covers: []kit.Capability{kit.DatabaseFills, kit.CreateRelations}, Run: createTakesTheDatabasesKeys},
+		{Name: "Create_KeepsTheFormOfAStoredKey", Covers: []kit.Capability{kit.Creates, kit.CreateBatches, kit.CreatePolicies, kit.Upserts}, Run: createKeepsTheFormOfAStoredKey},
 		{Name: "Create_ReadsBackTheDatabasesDefaults", Covers: []kit.Capability{kit.DatabaseFills, kit.Upserts}, Run: createReadsBackTheDatabasesDefaults},
 		{Name: "Create_WritesThePairs", Covers: []kit.Capability{kit.CreateRelations, kit.CreateBatches}, Run: createWritesThePairs},
 

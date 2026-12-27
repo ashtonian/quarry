@@ -133,9 +133,11 @@ const (
 	StageInsert StageName = "insert"
 	// StageDelete deletes a delete's target rows.
 	StageDelete StageName = "delete"
-	// StageKeys asks the database which texts of a key column it holds
-	// equal, for a request that names several keys and read no row under
-	// the exact text of one: the row may be stored under another spelling.
+	// StageKeys asks the database how a column compares texts, where a
+	// request of several rows cannot tell by their exact texts which is
+	// whose: a key it names that no row it read holds, since the row may be
+	// stored under another spelling, or a row a create inserted that came
+	// back under another text than given.
 	StageKeys StageName = "keys"
 	// StageAcquire is the wait for a pool's connection on PostgreSQL,
 	// which every request outside a transaction takes for each batch it

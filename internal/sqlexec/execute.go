@@ -666,6 +666,10 @@ func (e Executor) Insert(ctx context.Context, req backend.InsertRequest, sink ba
 		if attemptErr != nil {
 			return attemptErr
 		}
+		attemptErr = sink.Pair(e.compareTexts(ctx, tx, op, req.Resource, req.Catalog))
+		if attemptErr != nil {
+			return attemptErr
+		}
 		after, attemptErr := e.afterInsertSteps(req, sink)
 		if attemptErr != nil {
 			return attemptErr

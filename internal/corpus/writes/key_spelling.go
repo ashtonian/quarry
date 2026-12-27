@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -17,9 +18,11 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/exchange"
+	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/corpus/kit"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // A key column may hold two texts equal: "abc" then names the row "ABC". The
@@ -289,4 +292,141 @@ func spelledRoutes(t *testing.T, b kit.SQLBackend, k looseKey) {
 		assert.Equal(t, k.absent[0], got.Failed[0].ID)
 		assert.Equal(t, []string{"two"}, spelledNames(t, db))
 	})
+}
+
+// reformedKey is a key column type that stores a text it is given in another
+// form: the texts given, and as the column stores each.
+type reformedKey struct {
+	name, column  string
+	given, stored []string
+}
+
+// reformedKeys are the key columns of engine that store a text in another form.
+func reformedKeys(engine kit.Kind) []reformedKey {
+	const upper, lower = "A0EEBC99-9C0B-4EF8-BB6D-6BB9BD380A1", "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a1"
+	uuids := reformedKey{name: "uuid", column: "UUID",
+		given: []string{upper + "1", upper + "2", lower + "3"}, stored: []string{lower + "1", lower + "2", lower + "3"}}
+	switch engine {
+	case kit.SQLite:
+		sqlite := []reformedKey{
+			{name: "INTEGER", column: "INTEGER", given: []string{"012", "11.0", "10"}, stored: []string{"12", "11", "10"}},
+		}
+		return sqlite
+	case kit.Cockroach:
+		cockroach := []reformedKey{uuids}
+		return cockroach
+	}
+	postgres := []reformedKey{
+		uuids,
+		{name: "char(n)", column: "character(5)", given: []string{"mno", "jkl ", "ghijk"}, stored: []string{"mno  ", "jkl  ", "ghijk"}},
+	}
+	return postgres
+}
+
+// createKeepsTheFormOfAStoredKey: a create returns each row at its request's
+// position with its key as the column stores it, though that is another text
+// than the request gave. It asks the database which row is whose only where
+// several rows leave one without its request, and nothing where every text
+// comes back as given.
+func createKeepsTheFormOfAStoredKey(t *testing.T, engine kit.Engine) {
+	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
+		for _, k := range reformedKeys(b.Engine) {
+			t.Run(k.name, func(t *testing.T) {
+				createsReformed(t, b, k)
+				createsReformedValues(t, b, k)
+			})
+		}
+	})
+}
+
+func createsReformed(t *testing.T, b kit.SQLBackend, k reformedKey) {
+	t.Helper()
+	recorder := &kit.StageRecorder{}
+	p, db := b.With(kit.Observing(recorder)).Open(t)
+	columns := []kit.SQLColumn{
+		kit.Column[string]("id").Holding(b.Engine, k.column), kit.Column[string]("tenant_id").Required(), kit.Column[string]("name").Required(), kit.Column[*time.Time]("deleted_at"),
+	}
+	b.Load(t, db, kit.SQLTable{Name: "sp_rows", Key: []string{"id"}, Columns: columns}, nil)
+	rows, err := quarry.New[spelledRow](p, "sp_rows", quarry.TenantColumn("tenant_id"), quarry.ClientKeys())
+	require.NoError(t, err)
+	require.NoError(t, p.Check(t.Context()))
+	named := func(name string, ids ...string) []*quarry.CreateRequest {
+		bodies := make([]string, len(ids))
+		for i, id := range ids {
+			bodies[i] = fmt.Sprintf(`{"id":%q,"name":%q}`, id, name)
+		}
+		batch := kit.Batch(t, rows, "["+strings.Join(bodies, ",")+"]")
+		return batch
+	}
+	t1 := quarry.Scope{Tenant: "t1"}
+	removed := func() {
+		t.Helper()
+		dbtest.Exec(t, db, "DELETE FROM sp_rows")
+		recorder.Take(t)
+	}
+	removed()
+
+	one, err := rows.Create(t.Context(), named("one", k.given[0]), t1)
+	require.NoError(t, err)
+	assert.Equal(t, k.stored[:1], quarrytest.ItemIDs(one.Created, spelledID))
+	assert.Equal(t, map[string]int{"create/insert": 1}, stageCounts(recorder.Take(t)))
+	removed()
+
+	several, err := rows.Create(t.Context(), named("several", k.given...), t1)
+	require.NoError(t, err)
+	assert.Equal(t, k.stored, quarrytest.ItemIDs(several.Created, spelledID))
+	assert.Equal(t, map[string]int{"create/insert": 1, "create/keys": 1}, stageCounts(recorder.Take(t)))
+	removed()
+
+	asStored, err := rows.Create(t.Context(), named("as stored", k.stored...), t1)
+	require.NoError(t, err)
+	assert.Equal(t, k.stored, quarrytest.ItemIDs(asStored.Created, spelledID))
+	assert.Equal(t, map[string]int{"create/insert": 1}, stageCounts(recorder.Take(t)))
+	removed()
+
+	admitting := quarry.Scope{Tenant: "t1", Policy: &filter.PolicyConstraints{Constraints: []*filter.PolicyConstraint{
+		{Field: "name", Operator: filter.OpEq, Value: "admitted"},
+	}}}
+	admitted, err := rows.Create(t.Context(), named("admitted", k.given...), admitting)
+	require.NoError(t, err)
+	assert.Equal(t, k.stored, quarrytest.ItemIDs(admitted.Created, spelledID))
+	removed()
+	_, err = rows.Create(t.Context(), named("refused", k.given...), admitting)
+	requireRowCode(t, err, quarryerr.CodePatchPolicyValue, 0)
+	assert.Empty(t, spelledNames(t, db))
+}
+
+// reformedValue is a row of sp_values, whose key the database fills: an insert
+// that skips conflicts tells its rows by their codes.
+type reformedValue struct {
+	ID       int64  `json:"id"   db:"id"        quarry:"filter,sort"`
+	TenantID string `json:"-"    db:"tenant_id"`
+	Code     string `json:"code" db:"code"      quarry:"filter,sort,patch"`
+	Name     string `json:"name" db:"name"      quarry:"filter,sort,patch"`
+}
+
+// createsReformedValues: a create that skips conflicts on a unique constraint
+// tells the rows it inserted by the constraint's columns, stored in another
+// form than given, where the database fills their keys.
+func createsReformedValues(t *testing.T, b kit.SQLBackend, k reformedKey) {
+	t.Helper()
+	p, db := b.Open(t)
+	key := map[kit.Kind]string{
+		kit.SQLite:    "id INTEGER PRIMARY KEY",
+		kit.Postgres:  "id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY",
+		kit.Cockroach: "id INT8 PRIMARY KEY DEFAULT unique_rowid()",
+	}[b.Engine]
+	dbtest.Exec(t, db, "CREATE TABLE sp_values ("+key+", tenant_id TEXT NOT NULL, code "+k.column+" NOT NULL, name TEXT NOT NULL, CONSTRAINT sp_values_code UNIQUE (tenant_id, code))")
+	rows, err := quarry.New[reformedValue](p, "sp_values", quarry.TenantColumn("tenant_id"), quarry.Unique("sp_values_code", "tenant_id", "code"), quarry.DatabaseKeys())
+	require.NoError(t, err)
+	require.NoError(t, p.Check(t.Context()))
+	bodies := make([]string, len(k.given))
+	for i, code := range k.given {
+		bodies[i] = fmt.Sprintf(`{"code":%q,"name":"n%d"}`, code, i)
+	}
+	batch := kit.Batch(t, rows, "["+strings.Join(bodies, ",")+"]")
+	created, err := rows.Create(t.Context(), batch, quarry.Scope{Tenant: "t1"}, quarry.OnConflict("sp_values_code", quarry.SkipExisting()))
+	require.NoError(t, err)
+	assert.Equal(t, k.stored, quarrytest.ItemIDs(created.Created, func(v reformedValue) string { return v.Code }))
+	assert.Equal(t, []string{"n0", "n1", "n2"}, quarrytest.ItemIDs(created.Created, func(v reformedValue) string { return v.Name }))
 }

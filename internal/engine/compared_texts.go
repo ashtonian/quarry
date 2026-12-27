@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"fmt"
+	"reflect"
 	"strconv"
 	"strings"
 
@@ -84,6 +86,61 @@ func (c *comparedTexts) identity(row []string) string {
 	}
 	identity := id.String()
 	return identity
+}
+
+// tellRows tells whose each of rows is, rows of one insert or read whose texts
+// of target's columns are none a create row gives: the position, among open, of
+// the create row the database holds equal to it by those columns, values being
+// the create rows' values of them. The rows of one open position are its own,
+// and nothing is asked. A row equal to none is an error, and one equal to two
+// is E2097.
+func (r *Core) tellRows(target conflictTarget, values []Key, open []int, rows []reflect.Value, compare backend.CompareTexts) ([]int, error) {
+	told := make([]int, len(rows))
+	if len(open) == 1 {
+		for i := range told {
+			told[i] = open[0]
+		}
+		return told, nil
+	}
+	texts := make([][]string, 0, len(open)+len(rows))
+	for _, at := range open {
+		given, err := r.targetTexts(target, values[at])
+		if err != nil {
+			return nil, err
+		}
+		texts = append(texts, given)
+	}
+	for _, row := range rows {
+		stored, err := r.storedTargetTexts(target, row)
+		if err != nil {
+			return nil, err
+		}
+		texts = append(texts, stored)
+	}
+	compared, err := r.compareTexts(target.columns, texts, compare)
+	if err != nil {
+		return nil, err
+	}
+	asked := make(map[string][]int, len(open))
+	for i, at := range open {
+		id := compared.identity(texts[i])
+		asked[id] = append(asked[id], at)
+	}
+	for i := range rows {
+		id := compared.identity(texts[len(open)+i])
+		at := asked[id]
+		switch len(at) {
+		case 0:
+			err = fmt.Errorf("quarry: %s: the database returned a row whose %s no create row names", r.Table, strings.Join(target.columns, ", "))
+			return nil, err
+		case 1:
+			told[i] = at[0]
+		default:
+			err = duplicateRows(at[0], at[1], "")
+			return nil, err
+		}
+	}
+	return told, nil
 }
 
 // loose reports whether column may hold two different texts equal: a text

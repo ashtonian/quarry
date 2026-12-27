@@ -777,6 +777,11 @@ type InsertSink interface {
 	// the database fills the keys, by its values of the conflict's columns.
 	// Each call is the next part.
 	Inserted(first int, rows Rows) error
+	// Pair learns through compare whose each row is that Inserted scanned
+	// under a text no request gives: a column may store a text in another
+	// form (a char(5) one holds "ABC" as "ABC  "). The executor calls it once
+	// every part has run, before Keys.
+	Pair(compare CompareTexts) error
 	// Keys are the keys of the rows Inserted scanned, in the request's
 	// order, each as its row holds it, normalized to the key columns'
 	// types: the owners of the insert's pairs. A row the insert skipped

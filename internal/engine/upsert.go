@@ -260,13 +260,13 @@ func (r *Core) checkConflict(option conflictOption, rows []*CreateRequest) (conf
 	return target, nil
 }
 
-// composeUpsert composes the conflict handling of a create of rows on
-// target (checkConflict), written being each row's composed columns, ids
-// their key identities and generated the rows whose key the KeyGenerator
-// made (composeCreate): its rows' values of the target, and, for a merge,
-// each row's merge, so a member no merge writes refuses the create before
-// any statement whether or not its row conflicts.
-func (r *Core) composeUpsert(target conflictTarget, rows []*CreateRequest, written []map[string]any, ids []string, generated []bool, cfg createConfig) (*composedUpsert, error) {
+// composeUpsert composes the conflict handling of composed, a create of rows,
+// on target (checkConflict), written being each row's composed columns and
+// generated the rows whose key the KeyGenerator made (composeCreate): its
+// rows' values of the target, and, for a merge, each row's merge, so a member
+// no merge writes refuses the create before any statement whether or not its
+// row conflicts.
+func (r *Core) composeUpsert(target conflictTarget, rows []*CreateRequest, written []map[string]any, composed composedCreate, generated []bool, cfg createConfig) (*composedUpsert, error) {
 	resolution := cfg.conflict.resolution
 	var err error
 	u := &composedUpsert{
@@ -280,7 +280,11 @@ func (r *Core) composeUpsert(target conflictTarget, rows []*CreateRequest, writt
 			u.generatedKeys[i] = true
 			continue
 		}
-		u.identities[i], u.values[i], err = r.targetValues(target, row, ids, i)
+		if target.unique == nil {
+			u.identities[i], u.values[i] = composed.ids[i], composed.keys[i]
+			continue
+		}
+		u.identities[i], u.values[i], err = r.targetValues(*target.unique, row)
 		if err != nil {
 			err = fmt.Errorf("quarry: %s: create row %d: %w", r.Table, i, err)
 			return nil, err
@@ -311,25 +315,27 @@ func (r *Core) targetHoldsKey(t conflictTarget) bool {
 	return true
 }
 
-// targetValues are row i's identity on target and its values of target's
-// columns, row being its composed columns and ids the rows' key
-// identities: the key's identity for KeyConflict, which every row holds;
-// otherwise the unique constraint's (uniqueIdentity), "" and nil when the
-// row holds NULL in one of its columns.
-func (r *Core) targetValues(target conflictTarget, row map[string]any, ids []string, i int) (string, Key, error) {
-	values := make(Key, len(target.columns))
-	for j, column := range target.columns {
-		values[j] = row[column]
-	}
-	if target.unique == nil {
-		keyID := ids[i]
-		return keyID, values, nil
-	}
-	id, held, err := r.uniqueIdentity(*target.unique, row)
+// targetValues are the identity and the values of the columns of u, a conflict
+// target, in row, a create row's composed columns: "" and nil when it holds
+// NULL in one of them.
+func (r *Core) targetValues(u uniqueConstraint, row map[string]any) (string, Key, error) {
+	values := columnValues(row, u.columns)
+	id, held, err := r.uniqueIdentity(u, values)
 	if err != nil || !held {
 		return "", nil, err
 	}
 	return id, values, nil
+}
+
+// targetTexts are the canonical texts of values, a create row's of target's
+// columns (composedUpsert.values), in their order.
+func (r *Core) targetTexts(target conflictTarget, values Key) ([]string, error) {
+	if target.unique == nil {
+		texts, err := r.keyColumns().texts(values)
+		return texts, err
+	}
+	texts, _, err := r.uniqueTexts(*target.unique, values)
+	return texts, err
 }
 
 // checkMergeMembers refuses a member MergeMembers named that no write
@@ -552,18 +558,25 @@ func (u *upsertRun) insert(ctx context.Context, exec sqlexec.Executor, positions
 	return conflicted, nil
 }
 
-// reindex sets the batch row an insert of the rows at positions names in
+// reindex sets the batch rows an insert of the rows at positions names in
 // err, a *quarryerr.ConstraintError's or a *quarryerr.Error's, to the
-// position of that row among the create's requests.
+// positions of those rows among the create's requests.
 func reindex(err error, positions []int) {
 	ce, constraint := errors.AsType[*quarryerr.ConstraintError](err)
 	if constraint && ce.Index >= 0 && ce.Index < len(positions) {
 		ce.Index = positions[ce.Index]
 	}
 	pe, coded := errors.AsType[*quarryerr.Error](err)
-	if coded && pe.Index != nil && *pe.Index >= 0 && *pe.Index < len(positions) {
+	if !coded {
+		return
+	}
+	if pe.Index != nil && *pe.Index >= 0 && *pe.Index < len(positions) {
 		at := positions[*pe.Index]
 		pe.Index = &at
+	}
+	rows, named := pe.Details[quarryerr.DetailRows].([]int)
+	if named {
+		pe.Details[quarryerr.DetailRows] = pick(positions, rows)
 	}
 }
 
@@ -878,7 +891,7 @@ func (r *Core) targetIdentity(target conflictTarget, row reflect.Value) (string,
 		id, err := r.rowKey(row)
 		return id, err
 	}
-	stored, err := r.storedColumns(row, target.columns)
+	stored, err := r.storedValues(row, target.columns)
 	if err != nil {
 		return "", err
 	}
@@ -886,16 +899,35 @@ func (r *Core) targetIdentity(target conflictTarget, row reflect.Value) (string,
 	return id, err
 }
 
-// storedColumns are row's values of columns as the database holds them
-// (corevalue.StorageValue).
-func (r *Core) storedColumns(row reflect.Value, columns []string) (map[string]any, error) {
-	stored := make(map[string]any, len(columns))
-	for _, column := range columns {
+// storedTargetTexts are row's canonical texts of target's columns, as
+// targetTexts gives a create row's.
+func (r *Core) storedTargetTexts(target conflictTarget, row reflect.Value) ([]string, error) {
+	if target.unique == nil {
+		key, err := r.storedKey(row)
+		if err != nil {
+			return nil, err
+		}
+		texts, err := r.keyColumns().texts(key)
+		return texts, err
+	}
+	stored, err := r.storedValues(row, target.columns)
+	if err != nil {
+		return nil, err
+	}
+	texts, _, err := r.uniqueTexts(*target.unique, stored)
+	return texts, err
+}
+
+// storedValues are row's values of columns, in their order, as the database
+// holds them (corevalue.StorageValue).
+func (r *Core) storedValues(row reflect.Value, columns []string) ([]any, error) {
+	stored := make([]any, len(columns))
+	for i, column := range columns {
 		value, err := r.ColumnValue(row, column)
 		if err != nil {
 			return nil, err
 		}
-		stored[column], err = corevalue.StorageValue(r.columnTypeInfo(column), value)
+		stored[i], err = corevalue.StorageValue(r.columnTypeInfo(column), value)
 		if err != nil {
 			err = fmt.Errorf("quarry: %s: column %s: %w", r.Table, column, err)
 			return nil, err
@@ -907,11 +939,11 @@ func (r *Core) storedColumns(row reflect.Value, columns []string) (map[string]an
 // softDeleted reports whether row holds a value in the resource's deleted
 // column: whether a list reads it only with IncludeDeleted.
 func (r *Core) softDeleted(row reflect.Value) (bool, error) {
-	stored, err := r.storedColumns(row, []string{r.deleted})
+	stored, err := r.storedValues(row, []string{r.deleted})
 	if err != nil {
 		return false, err
 	}
-	_, present, err := corevalue.StoredScalarOf(r.columnTypeInfo(r.deleted), stored[r.deleted])
+	_, present, err := corevalue.StoredScalarOf(r.columnTypeInfo(r.deleted), stored[0])
 	if err != nil {
 		err = fmt.Errorf("quarry: %s: column %s: %w", r.Table, r.deleted, err)
 		return false, err

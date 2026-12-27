@@ -127,13 +127,14 @@ func (a *Resource) BuildCreate(ctx context.Context, rows []*CreateRequest, s Sco
 }
 
 // composedCreate is a create composed for the provider's executor: the
-// insert, and each row's key identity as the database holds it
+// insert, and each row's key as the database holds it, with its identity
 // (keyColumns.identity), by which its returned row is told; nil when the
 // database fills the keys, whose rows come back in the request's order.
 // upsert is the conflict handling of a create with OnConflict, nil for
 // none.
 type composedCreate struct {
 	req    backend.InsertRequest
+	keys   []Key
 	ids    []string
 	upsert *composedUpsert
 }
@@ -149,6 +150,7 @@ func (c composedCreate) subset(positions []int) composedCreate {
 		part.req.Relations[i] = rel
 	}
 	if c.ids != nil {
+		part.keys = pick(c.keys, positions)
 		part.ids = pick(c.ids, positions)
 	}
 	if c.upsert != nil {
@@ -259,7 +261,7 @@ func (r *Core) composeCreate(ctx context.Context, rows []*CreateRequest, s Scope
 			return composedCreate{}, err
 		}
 	}
-	ids, err := r.createIdentities(written, generated)
+	keys, ids, err := r.createKeys(written, generated)
 	if err != nil {
 		return composedCreate{}, err
 	}
@@ -267,11 +269,11 @@ func (r *Core) composeCreate(ctx context.Context, rows []*CreateRequest, s Scope
 	if err != nil {
 		return composedCreate{}, err
 	}
-	composed := composedCreate{req: req, ids: ids}
+	composed := composedCreate{req: req, keys: keys, ids: ids}
 	if cfg.conflict == nil {
 		return composed, nil
 	}
-	composed.upsert, err = r.composeUpsert(target, rows, written, ids, generated, cfg)
+	composed.upsert, err = r.composeUpsert(target, rows, written, composed, generated, cfg)
 	if err != nil {
 		return composedCreate{}, err
 	}
@@ -578,16 +580,17 @@ func (c *createRelations) add(i int, row createRow) {
 	}
 }
 
-// createIdentities are the rows' key identities as the database holds the
-// keys (keyColumns.stored), refusing two rows of one key: E2097 for keys
-// the requests name, the server's error when its KeyGenerator gave one of
-// them (generated); nil when the database fills the keys.
-func (r *Core) createIdentities(rows []map[string]any, generated []bool) ([]string, error) {
+// createKeys are the rows' keys as the database holds them
+// (keyColumns.stored) and their identities, refusing two rows of one key: E2097
+// for keys the requests name, the server's error when its KeyGenerator gave one
+// of them (generated); nil when the database fills the keys.
+func (r *Core) createKeys(rows []map[string]any, generated []bool) ([]Key, []string, error) {
 	source := r.writes.keys.kind()
 	if source == KeySourceDatabase {
-		return nil, nil
+		return nil, nil, nil
 	}
 	kc := r.keyColumns()
+	keys := make([]Key, len(rows))
 	ids := make([]string, len(rows))
 	first := make(map[string]int, len(rows))
 	for i, row := range rows {
@@ -601,22 +604,22 @@ func (r *Core) createIdentities(rows []map[string]any, generated []bool) ([]stri
 		}
 		if err != nil {
 			err = fmt.Errorf("quarry: %s: create row %d key: %w", r.Table, i, err)
-			return nil, err
+			return nil, nil, err
 		}
 		id, err := kc.normalizedIdentity(normalized)
 		if err != nil {
 			err = fmt.Errorf("quarry: %s: create row %d key: %w", r.Table, i, err)
-			return nil, err
+			return nil, nil, err
 		}
 		earlier, dup := first[id]
 		if dup {
 			err = r.duplicateKey(earlier, i, generated)
-			return nil, err
+			return nil, nil, err
 		}
 		first[id] = i
-		ids[i] = id
+		keys[i], ids[i] = normalized, id
 	}
-	return ids, nil
+	return keys, ids, nil
 }
 
 // duplicateKey is the error of create rows earlier and later sharing a
@@ -646,7 +649,7 @@ func (r *Core) checkBatchUniques(rows []map[string]any) error {
 	for _, u := range r.writes.uniques {
 		first := make(map[string]int, len(rows))
 		for i, row := range rows {
-			id, held, err := r.uniqueIdentity(u, row)
+			id, held, err := r.uniqueIdentity(u, columnValues(row, u.columns))
 			if err != nil {
 				err = fmt.Errorf("quarry: %s: create row %d: %w", r.Table, i, err)
 				return err
@@ -665,25 +668,44 @@ func (r *Core) checkBatchUniques(rows []map[string]any) error {
 	return nil
 }
 
-// uniqueIdentity is the identity of row's values of u's columns: their
-// canonical texts, encoded as one JSON array; false when one is NULL.
-func (r *Core) uniqueIdentity(u uniqueConstraint, row map[string]any) (string, bool, error) {
+// columnValues are row's values of columns, in their order.
+func columnValues(row map[string]any, columns []string) []any {
+	values := make([]any, len(columns))
+	for i, column := range columns {
+		values[i] = row[column]
+	}
+	return values
+}
+
+// uniqueTexts are the canonical texts of values, a row's of u's columns, in
+// their order; false when one is NULL.
+func (r *Core) uniqueTexts(u uniqueConstraint, values []any) ([]string, bool, error) {
 	texts := make([]string, len(u.columns))
 	for i, column := range u.columns {
 		info := r.columnTypeInfo(column)
-		scalar, present, err := corevalue.StoredScalarOf(info, row[column])
+		scalar, present, err := corevalue.StoredScalarOf(info, values[i])
 		if err != nil {
 			err = fmt.Errorf("unique constraint %s: column %s: %w", u.name, column, err)
-			return "", false, err
+			return nil, false, err
 		}
 		if !present {
-			return "", false, nil
+			return nil, false, nil
 		}
 		texts[i], err = scalar.CanonicalText(info)
 		if err != nil {
 			err = fmt.Errorf("unique constraint %s: column %s: %w", u.name, column, err)
-			return "", false, err
+			return nil, false, err
 		}
+	}
+	return texts, true, nil
+}
+
+// uniqueIdentity is the identity of values, a row's of u's columns: their
+// texts (uniqueTexts), encoded as one JSON array; false when one is NULL.
+func (r *Core) uniqueIdentity(u uniqueConstraint, values []any) (string, bool, error) {
+	texts, held, err := r.uniqueTexts(u, values)
+	if err != nil || !held {
+		return "", false, err
 	}
 	encoded, err := json.Marshal(texts)
 	if err != nil {
@@ -719,14 +741,19 @@ func duplicateRows(earlier, later int, constraint string) error {
 // that does not inserts each row by a statement of its own.
 type createSink struct {
 	r       *Core
+	keys    []Key
 	byID    map[string]int
 	created RowSlice
 	filled  []bool
 	reread  []bool
+	// strays are the rows returned under a text no request gives, which a
+	// column stored in a form of its own, until Pair tells whose they are.
+	strays []reflect.Value
 	// skips marks an insert that skips conflicts: a row it did not return
 	// is one it skipped, which owns no pairs (backend.InsertSink.Keys).
 	skips     bool
 	target    conflictTarget
+	values    []Key
 	byTarget  map[string]int
 	unheld    []int
 	relations int64
@@ -736,6 +763,7 @@ func newCreateSink(r *Core, c composedCreate) *createSink {
 	n := len(c.req.Rows)
 	s := &createSink{r: r, created: newRowSlice(r.rowsType, n, n), filled: make([]bool, n), reread: make([]bool, n), skips: c.upsert != nil}
 	if c.ids != nil {
+		s.keys = c.keys
 		s.byID = make(map[string]int, len(c.ids))
 		for i, id := range c.ids {
 			s.byID[id] = i
@@ -745,7 +773,7 @@ func newCreateSink(r *Core, c composedCreate) *createSink {
 	if c.upsert == nil {
 		return s
 	}
-	s.target = c.upsert.target
+	s.target, s.values = c.upsert.target, c.upsert.values
 	s.byTarget = make(map[string]int, n)
 	for i, id := range c.upsert.identities {
 		if id == "" {
@@ -764,64 +792,103 @@ func (s *createSink) Inserted(first int, rows backend.Rows) error {
 	}
 	for j := range items.Len() {
 		item := items.at(j)
-		at := first + j
+		at, told := first+j, true
 		switch {
 		case s.byID != nil:
-			at, err = s.position(item)
+			at, told, err = s.position(item)
 		case s.byTarget != nil:
-			at, err = s.targetPosition(item)
+			at, told, err = s.targetPosition(item)
 		}
 		if err != nil {
 			return err
 		}
-		requested := s.created.Len()
-		if at >= requested || s.filled[at] {
-			err = fmt.Errorf("quarry: %s: the insert returned row %d twice or past its %d rows", s.r.Table, at, requested)
+		if !told {
+			s.strays = append(s.strays, item)
+			continue
+		}
+		err = s.keep(at, item)
+		if err != nil {
 			return err
 		}
-		s.created.at(at).Set(item)
-		s.filled[at] = true
 	}
 	return nil
 }
 
+// keep keeps item, a returned row, as the row of request at.
+func (s *createSink) keep(at int, item reflect.Value) error {
+	requested := s.created.Len()
+	if at >= requested || s.filled[at] {
+		err := fmt.Errorf("quarry: %s: the insert returned row %d twice or past its %d rows", s.r.Table, at, requested)
+		return err
+	}
+	s.created.at(at).Set(item)
+	s.filled[at] = true
+	return nil
+}
+
 // targetPosition is the request item's values of the conflict target
-// name (byTarget), or the next request holding NULL in one of them
-// (unheld).
-func (s *createSink) targetPosition(item reflect.Value) (int, error) {
+// name (byTarget), false when none gives their texts, or the next request
+// holding NULL in one of them (unheld).
+func (s *createSink) targetPosition(item reflect.Value) (int, bool, error) {
 	id, err := s.r.targetIdentity(s.target, item)
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	if id != "" {
 		at, ok := s.byTarget[id]
-		if !ok {
-			err = fmt.Errorf("quarry: %s: the insert returned a row of conflict target values no request names", s.r.Table)
-			return 0, err
-		}
-		return at, nil
+		return at, ok, nil
 	}
 	if len(s.unheld) == 0 {
 		err = fmt.Errorf("quarry: %s: the insert returned more rows holding NULL in conflict target %s than it was asked to write", s.r.Table, s.target.name)
-		return 0, err
+		return 0, false, err
 	}
 	at := s.unheld[0]
 	s.unheld = s.unheld[1:]
-	return at, nil
+	return at, true, nil
 }
 
-// position is the request item's key names (byID).
-func (s *createSink) position(item reflect.Value) (int, error) {
+// position is the request item's key names (byID), false when none gives its
+// texts.
+func (s *createSink) position(item reflect.Value) (int, bool, error) {
 	id, err := s.r.rowKey(item)
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	at, ok := s.byID[id]
-	if !ok {
-		err = fmt.Errorf("quarry: %s: the insert returned a row of a key no request names", s.r.Table)
-		return 0, err
+	return at, ok, nil
+}
+
+// Pair gives each stray the request the database holds equal to it, among those
+// no row was told to: by its key, or by its values of the conflict target
+// where the database fills the keys. Two such requests of one key, one of which
+// the insert skipped by a conflict on another constraint, leave no telling
+// which was written: E2097.
+func (s *createSink) Pair(compare backend.CompareTexts) error {
+	if len(s.strays) == 0 {
+		return nil
 	}
-	return at, nil
+	target, requests := s.target, s.values
+	if s.byID != nil {
+		target, requests = conflictTarget{columns: s.r.PK}, s.keys
+	}
+	var open []int
+	for at, values := range requests {
+		if !s.filled[at] && values != nil {
+			open = append(open, at)
+		}
+	}
+	told, err := s.r.tellRows(target, requests, open, s.strays, compare)
+	if err != nil {
+		return err
+	}
+	for i, item := range s.strays {
+		err = s.keep(told[i], item)
+		if err != nil {
+			return err
+		}
+	}
+	s.strays = nil
+	return nil
 }
 
 // Keys are the inserted rows' owner keys in the request's order, nil for
@@ -912,6 +979,7 @@ func (s *createSink) Reset() {
 	s.created.V.Clear()
 	clear(s.filled)
 	clear(s.reread)
+	s.strays = nil
 	s.relations = 0
 }
 

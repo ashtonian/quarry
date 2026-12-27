@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.42.0](https://github.com/ashtonian/quarry/compare/v0.41.0...v0.42.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* **exchange:** two refusals change their code and status, on every route that reads a body and in the Parse methods behind them. A create, replace or patch over MaxInputSize, or a list body over MaxListBodySize, is 413 E2136, which was 422 E2063. A body that is not JSON, names a member twice, holds invalid UTF-8 or data after the document, is empty, or that its codec does not decode is 400 E2137, which was 422 E2086. patch.Codes lists E2136 and E2137, and no longer E2063.
+* **exchange:** a create, replace, patch, delete or restore with an If-None-Match that is neither * nor a list of entity-tags is 422 E2067 and writes nothing.
+* **exchange:** a batch patch's or delete's failed entries carry their text in message instead of error. In Go, client.Failure.Error is client.Failure.Message; in TypeScript, BatchItemError.error is BatchItemError.message.
+* **exchange:** on routes built with exchange.RequirePreconditions, PATCH and DELETE of a collection by id[] and a POST with resolution=merge answer 428 E2095 without If-Match. Send If-Match: * to write the rows whatever their state, or write each row on its item route with its ETag.
+* quarryfield.FilterOps() and quarryfield.PatchOps() with no argument fail Define. Leave the option out for the type's defaults.
+* a repeated flat parameter and a member of an _in or _nin list keep the space around their values. name_in=a,%20b looks for b after a space, and count_in=1,%202 is E2073. Send the values without the space.
+* quarry targets PostgreSQL 19 alone. PostgreSQL 17 and 18 are no longer tested or documented, and 14 to 16 cannot open the provider, which compiles string order under pg_c_utf8 alone. Removed with the "C" collation: quarrypgx.Collation, quarrypgx.Config.Collation and its collation setting, filtersql.PostgresCollation, filtersql.CollationPgCUTF8, filtersql.CollationC, filtersql.PostgresConfig.Collation and the example server's db.postgres.collation, QUARRY_SERVER_DB_POSTGRES_COLLATION in its environment. An index that orders a sorted text column under "C" for quarry is declared under pg_c_utf8 instead.
+
+### Features
+
+* **exchange:** hold writes, entity-tags and refusals to the HTTP contract ([#114](https://github.com/ashtonian/quarry/issues/114)) ([a2165a3](https://github.com/ashtonian/quarry/commit/a2165a3785832009f5a440245909c857c6d0366d)), refs [#97](https://github.com/ashtonian/quarry/issues/97) [#98](https://github.com/ashtonian/quarry/issues/98) [#102](https://github.com/ashtonian/quarry/issues/102) [#99](https://github.com/ashtonian/quarry/issues/99) [#94](https://github.com/ashtonian/quarry/issues/94)
+* **filter:** key memberships and document numbers in policies, and domains over CITEXT on CockroachDB ([#128](https://github.com/ashtonian/quarry/issues/128)) ([bd99930](https://github.com/ashtonian/quarry/commit/bd9993061c7bf70292d50c759695108a0c94edfa)), refs [#121](https://github.com/ashtonian/quarry/issues/121) [#117](https://github.com/ashtonian/quarry/issues/117) [#122](https://github.com/ashtonian/quarry/issues/122)
+* **filter:** let fields=* ask for every response field ([#119](https://github.com/ashtonian/quarry/issues/119)) ([c8760db](https://github.com/ashtonian/quarry/commit/c8760db3b4f461f7469874cca04d583ad0759cd7))
+* target PostgreSQL 19 alone ([#105](https://github.com/ashtonian/quarry/issues/105)) ([e8f0901](https://github.com/ashtonian/quarry/commit/e8f09012d2e1c4727aac7a0541f469d610cd3f84))
+
+
+### Bug Fixes
+
+* close the lane's remaining review items in the clients, patches and guides ([#113](https://github.com/ashtonian/quarry/issues/113)) ([ef86b3a](https://github.com/ashtonian/quarry/commit/ef86b3a75f866a46ae4365f5a46b67d86f71bc66)), refs [#103](https://github.com/ashtonian/quarry/issues/103)
+* **core:** take a Go number behind a pointer for a quoted field ([#116](https://github.com/ashtonian/quarry/issues/116)) ([16dc87b](https://github.com/ashtonian/quarry/commit/16dc87b3ea08eab517d76d986188613895d723ed)), refs [#115](https://github.com/ashtonian/quarry/issues/115)
+* correct defects in the filter, the clients, the generator and patches ([#111](https://github.com/ashtonian/quarry/issues/111)) ([1ca1980](https://github.com/ashtonian/quarry/commit/1ca1980c97ae28a7e6499fdaacb0846db16532fb)), refs [#96](https://github.com/ashtonian/quarry/issues/96) [#110](https://github.com/ashtonian/quarry/issues/110) [#100](https://github.com/ashtonian/quarry/issues/100) [#95](https://github.com/ashtonian/quarry/issues/95) [#92](https://github.com/ashtonian/quarry/issues/92)
+* create, upsert and replace a row as its columns compare ([#127](https://github.com/ashtonian/quarry/issues/127)) ([e931a77](https://github.com/ashtonian/quarry/commit/e931a77101d71f6c4d6eb76ee25292510954046a)), refs [#125](https://github.com/ashtonian/quarry/issues/125) [#123](https://github.com/ashtonian/quarry/issues/123) [#126](https://github.com/ashtonian/quarry/issues/126)
+* delete the rows a membership selects, and refuse statements in a transaction SQLite has ended ([#112](https://github.com/ashtonian/quarry/issues/112)) ([c806b54](https://github.com/ashtonian/quarry/commit/c806b5467ef50f2a8975dfdf11634fc9c7a25c58)), refs [#90](https://github.com/ashtonian/quarry/issues/90) [#91](https://github.com/ashtonian/quarry/issues/91)
+* **filter:** page past a row whose sort values are too long for a cursor ([#124](https://github.com/ashtonian/quarry/issues/124)) ([29b5b5e](https://github.com/ashtonian/quarry/commit/29b5b5e2b906f15d323c77e951ba93ac95d0f48c)), refs [#101](https://github.com/ashtonian/quarry/issues/101)
+* pair rows with their keys as the database compares them, and hold the catalog check to what a constraint does ([#118](https://github.com/ashtonian/quarry/issues/118)) ([6eda017](https://github.com/ashtonian/quarry/commit/6eda01788ab451341b22739bdec707bd38e2c7d3)), refs [#109](https://github.com/ashtonian/quarry/issues/109) [#103](https://github.com/ashtonian/quarry/issues/103) [#108](https://github.com/ashtonian/quarry/issues/108) [#107](https://github.com/ashtonian/quarry/issues/107) [#93](https://github.com/ashtonian/quarry/issues/93)
+
 ## [0.41.0](https://github.com/ashtonian/quarry/compare/v0.40.0...v0.41.0) (2026-12-25)
 
 

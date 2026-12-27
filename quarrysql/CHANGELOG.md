@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.42.0](https://github.com/ashtonian/quarry/compare/quarrysql/v0.41.0...quarrysql/v0.42.0) (2026-12-27)
+
+
+### Bug Fixes
+
+* create, upsert and replace a row as its columns compare ([#127](https://github.com/ashtonian/quarry/issues/127)) ([e931a77](https://github.com/ashtonian/quarry/commit/e931a77101d71f6c4d6eb76ee25292510954046a)), refs [#123](https://github.com/ashtonian/quarry/issues/123)
+* delete the rows a membership selects, and refuse statements in a transaction SQLite has ended ([#112](https://github.com/ashtonian/quarry/issues/112)) ([c806b54](https://github.com/ashtonian/quarry/commit/c806b5467ef50f2a8975dfdf11634fc9c7a25c58)), refs [#91](https://github.com/ashtonian/quarry/issues/91)
+* pair rows with their keys as the database compares them, and hold the catalog check to what a constraint does ([#118](https://github.com/ashtonian/quarry/issues/118)) ([6eda017](https://github.com/ashtonian/quarry/commit/6eda01788ab451341b22739bdec707bd38e2c7d3)), refs [#109](https://github.com/ashtonian/quarry/issues/109) [#108](https://github.com/ashtonian/quarry/issues/108) [#93](https://github.com/ashtonian/quarry/issues/93)
+
 ## [0.41.0](https://github.com/ashtonian/quarry/compare/quarrysql/v0.40.0...quarrysql/v0.41.0) (2026-12-25)
 
 

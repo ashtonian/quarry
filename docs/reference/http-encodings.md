@@ -10,7 +10,7 @@ How `quarryhttp` reads a request body and writes an answer in an encoding other 
 
 JSON is always spoken. `quarryhttp.WithCodec` adds another encoding, whose `quarryhttp.Codec` carries the JSON data model: `Encode` writes what `encoding/json` writes for a value (its members, field masks, `json:"-"` and `MarshalJSON` alike), and `Decode` into a `*json.RawMessage` gives a document's JSON text. `httpx/codec/msgpack`'s `Codec` is one; quarry imports no codec.
 
-- **Requests.** A body whose `Content-Type` is a codec's media type is read whole, to one byte past the route's `BodyLimit` (E2063 past it, measured on the bytes that arrived), and carried to JSON text, which the route reads as it reads JSON. A body that does not decode is E2086.
+- **Requests.** A body whose `Content-Type` is a codec's media type is read whole, to one byte past the route's `BodyLimit` (413 E2136 past it, measured on the bytes that arrived), and carried to JSON text, which the route reads as it reads JSON. A body that does not decode is 400 E2137.
   - A codec of type `application/x` also carries the patch media types: `application/merge-patch+x` is read as `application/merge-patch+json`, and `application/json-patch+x` as `application/json-patch+json`.
   - A body of any other type, JSON's among them, is passed to the route as it arrived, for the route to read in the type it names or to refuse (415 E2123); an empty body is passed with the type its request names.
   - A 415's `Accept`, and its `Accept-Patch` or `Accept-Post`, list the route's types and then each codec's type that carries to one of them ([body media types](http-requests.md#body-media-types)).

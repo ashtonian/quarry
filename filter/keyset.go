@@ -55,9 +55,12 @@ type CursorKey struct {
 }
 
 // Keyset derives the effective keys for a sort: its fields followed by each
-// tie-breaker the sort does not already name, in the order given — a
-// composite key's columns, in key order. A tie-breaker without a name is
-// none. The tie-breakers inherit the primary direction so a
+// tie-breaker the sort does not already order by, in the order given — a
+// composite key's columns, in key order. A sort field orders by a
+// tie-breaker when both read the same column (CursorKey.orders), whatever
+// they are named: a sort field may be named as a key column it does not
+// read. A tie-breaker without a name is none. The tie-breakers inherit the
+// primary direction so a
 // uniform-direction list keeps native row-value comparison available. SQL
 // backends get this from filtersql.ListQuery.Build; a backend that walks
 // rows in Go calls it directly so every backend walks one key list.
@@ -85,17 +88,21 @@ func Keyset(sort *SortResult, tieBreakers ...CursorKey) []CursorKey {
 		direction = keys[0].Direction
 	}
 	for _, tieBreaker := range tieBreakers {
-		named := slices.ContainsFunc(keys, func(k CursorKey) bool {
-			ok := k.Name == tieBreaker.Name
-			return ok
-		})
-		if tieBreaker.Name == "" || named {
+		ordered := slices.ContainsFunc(keys, tieBreaker.orders)
+		if tieBreaker.Name == "" || ordered {
 			continue
 		}
 		tieBreaker.Direction = direction
 		keys = append(keys, tieBreaker)
 	}
 	return keys
+}
+
+// orders reports whether k and other order rows by the same value: one
+// column, or one expression, and no path into a document.
+func (k CursorKey) orders(other CursorKey) bool {
+	same := k.Path == nil && other.Path == nil && columnOf(k.Table, k.Column, k.Expr) == columnOf(other.Table, other.Column, other.Expr)
+	return same
 }
 
 // CursorPlan is what a repository needs to turn a fetched row set into a
@@ -108,6 +115,12 @@ type CursorPlan struct {
 	// Offset is the rows the page's query skips; above 0 the page has rows
 	// before it, as one after a cursor does.
 	Offset int
+	// ReadBack are the row columns of the rows' key, for a list that reads a
+	// row back by it to place a cursor (filtersql.ListReadBack): a cursor too
+	// long for its row's sort values then carries the key whole and each long
+	// value short (ShortValue). Empty where nothing reads the row back, and a
+	// cursor too long is E2065.
+	ReadBack []string
 }
 
 // Token mints the PageToken positioned at a row. get resolves a key's value
@@ -461,6 +474,15 @@ func (k CursorKey) valueType() core.TypeInfo {
 // token is unchanged. Keys without scalar schema metadata (including custom
 // scalar marshalers) are checked only for a canonical scalar and nullability.
 func ValidateCursor(token *PageToken, keys []CursorKey) error {
+	plan := CursorPlan{Keys: keys}
+	err := plan.Validate(token)
+	return err
+}
+
+// Validate is ValidateCursor of token on p's keys, which also takes the
+// values a cursor of p carries short (ShortValue): Resume makes them whole.
+func (p CursorPlan) Validate(token *PageToken) error {
+	keys := p.Keys
 	mismatch := token == nil || len(token.Fields) != len(keys) || len(keys) == 0
 	if !mismatch {
 		for i, f := range token.Fields {
@@ -476,7 +498,7 @@ func ValidateCursor(token *PageToken, keys []CursorKey) error {
 	}
 	values := make([]any, len(keys))
 	for i, k := range keys {
-		v, err := cursorKeyValue(k, token.Fields[i].Value)
+		v, err := p.cursorValue(k, token.Fields[i].Value)
 		if err != nil {
 			err = quarryerr.NewError(quarryerr.CodeInvalidCursor, fmt.Sprintf("invalid cursor value for field %q", k.Name),
 				quarryerr.WithCause(err))
@@ -488,6 +510,19 @@ func ValidateCursor(token *PageToken, keys []CursorKey) error {
 		token.Fields[i].Value = v
 	}
 	return nil
+}
+
+// cursorValue is raw, a token's value for k, one of p's keys: a value cut
+// short as it is, where p's cursors carry k's so, and any other normalized
+// (cursorKeyValue).
+func (p CursorPlan) cursorValue(k CursorKey, raw any) (any, error) {
+	short, isShort := raw.(ShortValue)
+	if isShort && p.shortens(k) {
+		err := corevalue.CheckText(short.start)
+		return short, err
+	}
+	v, err := cursorKeyValue(k, raw)
+	return v, err
 }
 
 // cursorKeyValue is a token's value for key k, normalized as a value k's
@@ -571,7 +606,8 @@ type PageToken struct {
 // resumes. A float key's NaN or infinity, which a release that predates
 // carrying them refuses to decode, is "invalid cursor data"; a number
 // path's decimal text, which a release that predates it refuses for the
-// key, is "invalid cursor value for field".
+// key, is "invalid cursor value for field"; a value cut short (ShortValue),
+// a list to a release that predates it, is "invalid cursor data".
 const cursorGeneration uint32 = 3
 
 // maxCursorLen bounds a cursor both ways: DecodeCursor rejects a longer
@@ -586,9 +622,8 @@ func EncodeCursor(token *PageToken) (string, error) {
 	if token == nil {
 		return "", nil
 	}
-	cur, err := cursor.Encode(*token, cursor.WithGeneration(cursorGeneration))
+	cur, err := encodeToken(token)
 	if err != nil {
-		err = fmt.Errorf("encoding cursor: %w", err)
 		return "", err
 	}
 	if len(cur) > maxCursorLen {
@@ -602,9 +637,29 @@ func EncodeCursor(token *PageToken) (string, error) {
 	return cur, nil
 }
 
+// encodeToken is token encoded, whatever its length.
+func encodeToken(token *PageToken) (string, error) {
+	wire := *token
+	if token.Short() {
+		wire.Fields = slices.Clone(token.Fields)
+	}
+	for i, f := range wire.Fields {
+		short, isShort := f.Value.(ShortValue)
+		if isShort {
+			wire.Fields[i].Value = short.wire()
+		}
+	}
+	cur, err := cursor.Encode(wire, cursor.WithGeneration(cursorGeneration))
+	if err != nil {
+		err = fmt.Errorf("encoding cursor: %w", err)
+		return "", err
+	}
+	return cur, nil
+}
+
 // DecodeCursor decodes an opaque cursor to a PageToken whose values are
-// canonical (as CursorPlan.Token mints them); a token carrying any other
-// value type is rejected as malformed.
+// canonical (as CursorPlan.Token mints them) or cut short (ShortValue); a
+// token carrying any other value type is rejected as malformed.
 func DecodeCursor(encoded string) (*PageToken, error) {
 	invalid := func(msg string, cause error) error {
 		err := quarryerr.NewError(quarryerr.CodeInvalidCursor, msg, quarryerr.WithCause(cause))
@@ -631,6 +686,14 @@ func DecodeCursor(encoded string) (*PageToken, error) {
 		return nil, err
 	}
 	for i, f := range token.Fields {
+		list, isList := f.Value.([]any)
+		if isList {
+			short, isShort := readShortValue(list)
+			if isShort {
+				token.Fields[i].Value = short
+				continue
+			}
+		}
 		switch f.Value.(type) {
 		case nil, string, bool, float64, float32,
 			int, int8, int16, int32, int64,
@@ -753,6 +816,12 @@ func mintCursor(plan CursorPlan, reverse bool, get func(string) (any, error)) (C
 		return "", err
 	}
 	s, err := EncodeCursor(token)
+	if errors.Is(err, quarryerr.CodeCursorTooLarge) && len(plan.ReadBack) > 0 {
+		s, err = encodeToken(plan.shortened(token))
+		if err == nil && len(s) > maxCursorLen {
+			err = plan.keyTooLarge(len(s))
+		}
+	}
 	if err != nil {
 		return "", err
 	}

@@ -41,7 +41,7 @@ type Route struct {
 	// values, unescaped, as Request.Params.
 	Params []string
 	// BodyLimit is the most bytes of body the route reads, 0 for a route
-	// that reads none; a longer body is E2063. A binding that reads a body
+	// that reads none; a longer body is E2136. A binding that reads a body
 	// whole before the route does, to transcode it, reads at most one byte
 	// more, so the route still refuses it.
 	BodyLimit int
@@ -54,9 +54,20 @@ type Route struct {
 	// If-None-Match to it. False for a schema route, whose document's
 	// revision is its tag whatever the options.
 	Tagged bool
-	// RequiresPrecondition reports that the route refuses a one-row write
-	// without If-Match, 428 E2095 (RequirePreconditions): set on the item
-	// routes of replace, update and delete.
+	// RequiresPrecondition reports that the route writes no existing row
+	// whose state the request does not name (RequirePreconditions), each
+	// refusal a 428:
+	//
+	//   - PUT, PATCH and DELETE {item} are refused without If-Match, E2095.
+	//   - PATCH and DELETE {collection}, the batch routes, are refused
+	//     without If-Match, E2095, and hold it only as "*", any state: one
+	//     tag names one row's state, and is E2094.
+	//   - POST {collection} with resolution=merge writes the existing row,
+	//     and is held as a batch is. Any other create needs no If-Match,
+	//     and the field is false where the resource serves no update, so
+	//     no merge.
+	//
+	// False for a restore, whose row no response tags.
 	RequiresPrecondition bool
 	// Serve answers one request. A Response with no error is the answer,
 	// or the problem a refusal is answered with. An error with no Response
@@ -113,9 +124,17 @@ func WithTagger[T any](tagger Tagger[T]) Option {
 	return withTagger
 }
 
-// RequirePreconditions has a one-row patch, replace or delete without
-// If-Match refused with 428 E2095, so no client writes a row without
-// naming the state it read. Routes refuses it without a tagger.
+// RequirePreconditions has every write of an existing row carry If-Match,
+// and refuses one without it, 428 E2095: a one-row patch, replace or delete,
+// a batch patch or delete, and a create that merges into the existing row.
+// The header names the state the client read, or is "*" to write whatever
+// state the row is in, so no client overwrites a change it has not seen
+// without saying so. A batch and a merge hold it only as "*", since one tag
+// names one row's state; their refusal names the item route, which takes a
+// tag. A restore needs none: no response carries a soft-deleted row's tag, so
+// a client has none to send. Route.RequiresPrecondition says which routes it
+// holds.
+// Routes refuses the option without a tagger.
 func RequirePreconditions() Option {
 	requirePreconditions := func(o *options) { o.require = true }
 	return requirePreconditions
@@ -220,8 +239,10 @@ type routes struct {
 	pageSize    int
 	// serves are the operations the resource serves.
 	serves map[quarry.Operation]bool
-	// keyColumns are the key's columns, an item path's parameters.
+	// keyColumns are the key's columns, an item path's parameters, and
+	// item that path.
 	keyColumns []string
+	item       string
 }
 
 // Routes is res's route table: the routes of the verbs its Operations
@@ -324,7 +345,8 @@ func buildRoutes(table *quarry.Table, scopeOf ScopeFunc, opts []Option) ([]Route
 	if err != nil {
 		return nil, err
 	}
-	routeTable := r.routeTable(item)
+	r.item = item
+	routeTable := r.routeTable()
 	return routeTable, nil
 }
 
@@ -348,10 +370,10 @@ func itemPath(table string, columns []string) (string, error) {
 	return path, nil
 }
 
-// routeTable is the route table of the operations r serves, item being an
-// item route's path.
-func (r *routes) routeTable(item string) []Route {
+// routeTable is the route table of the operations r serves.
+func (r *routes) routeTable() []Route {
 	var table []Route
+	item := r.item
 	batch := len(r.keyColumns) == 1
 	inner := engine.Of(r.table)
 	listBody := inner.ListBodyLimit()
@@ -360,11 +382,9 @@ func (r *routes) routeTable(item string) []Route {
 		if !r.serves[op] {
 			return
 		}
-		// A one-row write but a restore names the state it read (required).
-		requires := r.require && write && params != nil && op != quarry.OperationRestore
 		route := Route{
 			Operation: op, Method: method, Path: path, Params: params, BodyLimit: body,
-			Tagged: r.tagger != nil, RequiresPrecondition: requires, Serve: r.serve(write, serve),
+			Tagged: r.tagger != nil, RequiresPrecondition: r.requires(op), Serve: r.serve(write, serve),
 		}
 		if op == quarry.OperationList {
 			route.PageSize = r.pageSize
@@ -387,6 +407,23 @@ func (r *routes) routeTable(item string) []Route {
 	}
 	add(quarry.OperationRestore, "POST", item+"/restore", r.keyColumns, 0, true, (*routes).restore)
 	return table
+}
+
+// requires is the RequiresPrecondition of the routes of op: whether they
+// refuse a write of an existing row without If-Match (required,
+// requiredAny).
+func (r *routes) requires(op quarry.Operation) bool {
+	if !r.require {
+		return false
+	}
+	switch op {
+	case quarry.OperationReplace, quarry.OperationUpdate, quarry.OperationDelete:
+		return true
+	case quarry.OperationCreate:
+		merges := r.serves[quarry.OperationUpdate]
+		return merges
+	}
+	return false
 }
 
 // handler serves one route's request under its scope, by in, the routes
@@ -592,6 +629,10 @@ func (r *routes) get(ctx context.Context, req Request, scope quarry.Scope) (Resp
 		return Response{}, err
 	}
 	shown := requestedRow(row, gr)
+	etag, err = relatedTag(etag, shown)
+	if err != nil {
+		return Response{}, err
+	}
 	fields := gr.Fields()
 	if len(fields) == 0 {
 		found := Found(req, shown, etag)
@@ -669,11 +710,11 @@ func maskRow(row quarry.Row[any], members []string) (json.RawMessage, error) {
 }
 
 func (r *routes) create(ctx context.Context, req Request, scope quarry.Scope) (Response, error) {
-	err := collectionPrecondition(req)
+	createOpts, err := r.createOptions(req)
 	if err != nil {
 		return Response{}, err
 	}
-	createOpts, err := r.createOptions(req)
+	err = collectionPrecondition(req)
 	if err != nil {
 		return Response{}, err
 	}
@@ -685,8 +726,14 @@ func (r *routes) create(ctx context.Context, req Request, scope quarry.Scope) (R
 	if err != nil {
 		return Response{}, err
 	}
+	// Only a create of one row leaves a row to tag, so only it runs in the
+	// tag's transaction.
+	tagger := r.tagger
+	if len(rows) != 1 {
+		tagger = nil
+	}
 	var made tagged[engine.RowsCreate]
-	err = tagging(ctx, r.table, r.tagger, r.creating(rows, scope, createOpts, &made))
+	err = tagging(ctx, r.table, tagger, r.creating(rows, scope, createOpts, &made))
 	if errors.Is(err, quarry.ErrConflictTarget) {
 		err = quarryerr.NewError(quarryerr.CodeInvalidListParam, fmt.Sprintf("%s declares no unique constraint %q", r.table.Name(), req.Query.Get(ParamOnConflict)),
 			quarryerr.WithParameter(ParamOnConflict), quarryerr.WithCause(err))
@@ -716,8 +763,9 @@ const (
 // createOptions are the options a create's parameters name: OnConflict of
 // on_conflict's target, resolved as resolution says, merge or skip, each
 // named once and together. A merge writes the existing row as a patch
-// does, so it needs the update operation. Any other parameter, value or
-// combination is E2067, before anything runs.
+// does, so it needs the update operation, and If-Match on routes that
+// require one (requiredAny). Any other parameter, value or combination is
+// E2067, before anything runs.
 func (r *routes) createOptions(req Request) ([]quarry.CreateOption, error) {
 	for _, name := range slices.Sorted(maps.Keys(req.Query)) {
 		if name != ParamOnConflict && name != ParamResolution {
@@ -749,6 +797,10 @@ func (r *routes) createOptions(req Request) ([]quarry.CreateOption, error) {
 		if !r.serves[quarry.OperationUpdate] {
 			err := quarryerr.NewError(quarryerr.CodeInvalidListParam, fmt.Sprintf("%s serves no update, which a merge into an existing row is", r.table.Name()),
 				quarryerr.WithParameter(ParamResolution))
+			return nil, err
+		}
+		err := r.requiredAny(req, fmt.Sprintf("%s %s with %s=%s", req.Method, collectionTarget, ParamResolution, ResolutionMerge), "PATCH")
+		if err != nil {
 			return nil, err
 		}
 		resolution = quarry.MergeExisting()
@@ -847,6 +899,19 @@ func (r *routes) required(req Request) error {
 	return err
 }
 
+// requiredAny refuses write, req's of rows no one tag names, without
+// If-Match on routes that require one, naming the item route of method,
+// which takes a row's tag. collectionPrecondition holds the If-Match it is
+// given.
+func (r *routes) requiredAny(req Request, write, method string) error {
+	ifMatch := req.header("If-Match")
+	if !r.require || len(ifMatch) > 0 {
+		return nil
+	}
+	err := anyStateRequired(write, method+" "+collectionTarget+"/"+r.item)
+	return err
+}
+
 func (r *routes) replace(ctx context.Context, req Request, scope quarry.Scope) (Response, error) {
 	key, err := r.key(req)
 	if err != nil {
@@ -886,7 +951,8 @@ func (r *routes) replace(ctx context.Context, req Request, scope quarry.Scope) (
 }
 
 // taggedUpdates is write, a one-row write, run into written with the ETag
-// of the row it left beside its result (taggedUpdate).
+// of the row it left beside its result; quarry.ErrNotFound when it matched
+// none.
 func (r *routes) taggedUpdates(scope quarry.Scope, write func(ctx context.Context, in *engine.Resource) (engine.RowsUpdate, error), written *tagged[engine.RowsUpdate]) txWrite {
 	run := func(ctx context.Context, tx *quarry.Tx) error {
 		*written = tagged[engine.RowsUpdate]{}
@@ -898,23 +964,16 @@ func (r *routes) taggedUpdates(scope quarry.Scope, write func(ctx context.Contex
 		if err != nil {
 			return err
 		}
-		*written, err = r.taggedUpdate(ctx, in, scope, res)
+		row := firstRow(res.Changed, res.Unchanged)
+		if row == nil {
+			err = fmt.Errorf("exchange: %s: %w", r.table.Name(), quarry.ErrNotFound)
+			return err
+		}
+		written.result = res
+		written.etag, err = tagRow(ctx, in, scope, r.tagger, row)
 		return err
 	}
 	return run
-}
-
-// taggedUpdate is res, a one-row write's result, with the ETag of its row;
-// quarry.ErrNotFound when it matched none.
-func (r *routes) taggedUpdate(ctx context.Context, in *engine.Resource, scope quarry.Scope, res engine.RowsUpdate) (tagged[engine.RowsUpdate], error) {
-	row := firstRow(res.Changed, res.Unchanged)
-	if row == nil {
-		err := fmt.Errorf("exchange: %s: %w", r.table.Name(), quarry.ErrNotFound)
-		return tagged[engine.RowsUpdate]{}, err
-	}
-	etag, err := tagRow(ctx, in, scope, r.tagger, row)
-	result := tagged[engine.RowsUpdate]{result: res, etag: etag}
-	return result, err
 }
 
 func (r *routes) updateOne(ctx context.Context, req Request, scope quarry.Scope) (Response, error) {
@@ -956,6 +1015,10 @@ func (r *routes) updateOne(ctx context.Context, req Request, scope quarry.Scope)
 }
 
 func (r *routes) updateMany(ctx context.Context, req Request, scope quarry.Scope) (Response, error) {
+	err := r.requiredAny(req, req.Method+" "+collectionTarget, req.Method)
+	if err != nil {
+		return Response{}, err
+	}
 	targets, err := r.batch(req)
 	if err != nil {
 		return Response{}, err
@@ -979,10 +1042,7 @@ func (r *routes) updateMany(ctx context.Context, req Request, scope quarry.Scope
 			return Response{}, err
 		}
 	}
-	failed, err := r.failures(targets, res.Changed, res.Unchanged)
-	if err != nil {
-		return Response{}, err
-	}
+	failed := targets.failures(res.Reached)
 	updated := answerUpdate(req, res, failed, "")
 	return updated, nil
 }
@@ -1026,6 +1086,10 @@ func (r *routes) deleting(key quarry.Key, scope quarry.Scope, deleted *engine.Ro
 }
 
 func (r *routes) deleteMany(ctx context.Context, req Request, scope quarry.Scope) (Response, error) {
+	err := r.requiredAny(req, req.Method+" "+collectionTarget, req.Method)
+	if err != nil {
+		return Response{}, err
+	}
 	targets, err := r.batch(req)
 	if err != nil {
 		return Response{}, err
@@ -1037,10 +1101,7 @@ func (r *routes) deleteMany(ctx context.Context, req Request, scope quarry.Scope
 			return Response{}, err
 		}
 	}
-	failed, err := r.failures(targets, res.Deleted)
-	if err != nil {
-		return Response{}, err
-	}
+	failed := targets.failures(res.Reached)
 	deleted := answerDelete(req, res, failed)
 	return deleted, nil
 }
@@ -1054,7 +1115,7 @@ func (r *routes) restore(ctx context.Context, req Request, scope quarry.Scope) (
 	if err != nil {
 		return Response{}, err
 	}
-	// A deleted row is outside every read, so none of its tags is one a
+	// No response carries a deleted row's tag, so none of its tags is one a
 	// client read: only If-Match: * passes.
 	refused := collectionPrecondition(req)
 	if refused != nil {
@@ -1082,7 +1143,7 @@ func (r *routes) restore(ctx context.Context, req Request, scope quarry.Scope) (
 // refused it: quarry.ErrNotFound, as the restore would answer without them,
 // when the scope reaches no row of key, deleted or live, since that answer
 // takes precedence over a precondition's (RFC 9110 §13.2.1); refused
-// otherwise. A malformed If-Match (E2067) is refused before any read.
+// otherwise. A malformed precondition (E2067) is refused before any read.
 func (r *routes) unrestorable(ctx context.Context, key quarry.Key, scope quarry.Scope, refused error) error {
 	if !errors.Is(refused, ErrPrecondition) {
 		return refused
@@ -1102,14 +1163,12 @@ func (r *routes) unrestorable(ctx context.Context, key quarry.Key, scope quarry.
 	return err
 }
 
-// batchKeys are the keys a batch route's id[] names: each text and its
-// key, the texts no key column holds kept apart.
+// batchKeys are the keys a batch route's id[] names: ids is each text, and
+// keys the key of each text a key column holds, of being that text.
 type batchKeys struct {
 	ids  []string
 	keys []quarry.Key
-	// texts are the canonical texts (quarry.Table.KeyTexts) of each id
-	// a key column holds, by id.
-	texts map[string]string
+	of   []string
 }
 
 // batch reads the keys a batch route's id[] names, refusing a query that
@@ -1134,7 +1193,7 @@ func (r *routes) batch(req Request) (batchKeys, error) {
 	if refused != nil {
 		return batchKeys{}, refused
 	}
-	targets := batchKeys{ids: ids, texts: make(map[string]string, len(ids))}
+	targets := batchKeys{ids: ids}
 	for _, id := range ids {
 		key, err := r.table.ParseKey(id)
 		if errors.Is(err, quarry.ErrNoSuchKey) {
@@ -1143,12 +1202,8 @@ func (r *routes) batch(req Request) (batchKeys, error) {
 		if err != nil {
 			return batchKeys{}, err
 		}
-		text, err := r.keyText(key)
-		if err != nil {
-			return batchKeys{}, err
-		}
 		targets.keys = append(targets.keys, key)
-		targets.texts[id] = text
+		targets.of = append(targets.of, id)
 	}
 	return targets, nil
 }
@@ -1157,47 +1212,24 @@ func (r *routes) batch(req Request) (batchKeys, error) {
 // text per value.
 const ParamIDs = "id[]"
 
-// keyText is key's canonical text, by which two spellings of one key are
-// told one.
-func (r *routes) keyText(key quarry.Key) (string, error) {
-	texts, err := r.table.KeyTexts(key)
-	if err != nil {
-		return "", err
-	}
-	text := strings.Join(texts, "/")
-	return text, nil
-}
-
-// failures are the ids of targets that name no row of rows, each once, as
-// E2101.
-func (r *routes) failures(targets batchKeys, rows ...engine.RowSlice) ([]client.Failure, error) {
-	matched := make(map[string]bool)
-	for _, part := range rows {
-		for i := range part.Len() {
-			row := part.Row(i)
-			key, err := r.table.Key(row)
-			if err != nil {
-				return nil, err
-			}
-			text, err := r.keyText(key)
-			if err != nil {
-				return nil, err
-			}
-			matched[text] = true
-		}
+// failures are the ids that name no row, each once, as E2101: those no key
+// column holds, and those whose key, at its place in keys, selected none
+// (engine.RowsUpdate.Reached).
+func (k batchKeys) failures(reached []bool) []client.Failure {
+	answered := make(map[string]bool, len(k.ids))
+	for i, id := range k.of {
+		answered[id] = reached[i]
 	}
 	var failed []client.Failure
-	reported := make(map[string]bool, len(targets.ids))
-	for _, id := range targets.ids {
-		text, held := targets.texts[id]
-		if held && matched[text] || reported[id] {
+	for _, id := range k.ids {
+		if answered[id] {
 			continue
 		}
-		reported[id] = true
-		failure := client.Failure{ID: id, Code: quarryerr.CodeNotFound.String(), Error: "the scope reaches no row with key " + id}
+		answered[id] = true
+		failure := client.Failure{ID: id, Code: quarryerr.CodeNotFound.String(), Message: "the scope reaches no row with key " + id}
 		failed = append(failed, failure)
 	}
-	return failed, nil
+	return failed
 }
 
 // The targets a write route's refusal names: the collection a create
@@ -1223,8 +1255,8 @@ func noParameters(req Request, target string) error {
 // collectionPrecondition holds a write that no one row's tag guards, a
 // create, a batch or a restore, to its If-Match and If-None-Match: the
 // target exists and has no tag a client read, so If-Match holds only as
-// "*" and If-None-Match fails only as "*" (E2094). A malformed If-Match is
-// E2067.
+// "*" and If-None-Match fails only as "*" (E2094). A malformed one of
+// either is E2067.
 func collectionPrecondition(req Request) error {
 	p, err := readPreconditions(req)
 	if err != nil {

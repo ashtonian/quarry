@@ -4,7 +4,7 @@ The errors that are the server's to fix rather than the request's: what each mea
 
 Errors the root package returns read `quarry: <table>: <operation or field>: <cause>`, naming the package and the table once. A sentinel carries no prefix of its own, so branch on it with `errors.Is`:
 
-`ErrTenantRequired`, `ErrTenantUnbound`, `ErrTenancyUndeclared`, `ErrTenantInvalid`, `ErrKeyInvalid`, `ErrKeyUnverified`, `ErrKeyRepeated`, `ErrNoTarget`, `ErrWriteScope`, `ErrForeign`, `ErrUnjudged`, `ErrUpdateBatchTargets`, `ErrUnsupported`, `ErrSerialization`, `ErrSnapshotIsolation`, `ErrTableNotFound`, `ErrColumnNotFound`.
+`ErrTenantRequired`, `ErrTenantUnbound`, `ErrTenancyUndeclared`, `ErrTenantInvalid`, `ErrKeyInvalid`, `ErrKeyUnverified`, `ErrKeyRepeated`, `ErrNoTarget`, `ErrWriteScope`, `ErrForeign`, `ErrUnjudged`, `ErrUpdateBatchTargets`, `ErrUnsupported`, `ErrSerialization`, `ErrTransactionRolledBack`, `ErrSnapshotIsolation`, `ErrTableNotFound`, `ErrColumnNotFound`.
 
 These are the server's mistakes, never the request's: none is a `quarryerr.Error`, and none should reach a client as a 4xx. Two are the exception, the request's:
 
@@ -28,6 +28,8 @@ These are the server's mistakes, never the request's: none is a `quarryerr.Error
   - On PostgreSQL it is returned after one attempt unless the provider was given a retry policy (`quarrypgx.Retries`, `max_attempts` above 1), which runs it again the same way (`quarrypgx: 3 attempts: …`). A `40P01` there involves a writer that locks rows in its own order, as quarry's own lock theirs in key order ([`quarrypgx` retries](../reference/postgresql.md#retries)).
   - In the application's transaction it is returned at once; on CockroachDB the transaction is aborted and must be rolled back and run again from its start ([`quarrycrdb` transactions](../reference/cockroachdb.md#transactions-and-retries)).
   - A request that ends with it is answered 503 E2128 with `Retry-After` ([failures](http-binding.md#failures-no-route-answers)).
+
+- `ErrTransactionRolledBack`, for example `quarry: sqlite: commit: the database rolled the transaction back: quarry: devices: owner: constraint failed: …`: on SQLite, a statement in a transaction ended all of it as it failed, and every later request in it and its `Commit` report so. Nothing was kept; the cause names the statement ([SQLite errors](sqlite-errors.md#connection-and-lock-errors)).
 
 ### Statement and catalog failures
 
@@ -124,6 +126,7 @@ These are the server's mistakes, never the request's: none is a `quarryerr.Error
 | `ErrUpdateBatchTargets` | A batch whose locked rows did not match every key |
 | `ErrCommitUnknown` | A `COMMIT` whose outcome is unknown. An update's may have been applied, so read before retrying. A one-snapshot list's wrote nothing, so the list may be run again as it is |
 | `ErrSerialization` | A transaction the database aborted to keep transactions serializable. Nothing was kept, and the whole transaction may be run again |
+| `ErrTransactionRolledBack` | A transaction SQLite ended at a statement's failure. Nothing was kept, and every later request in it and its `Commit` fail with it |
 | `ErrProviderMismatch` | A transaction or relation target of another provider |
 | `ErrNoTransaction` | A locking get, `ForUpdate`, outside a transaction |
 | `ErrBindOptionMissing` and `ErrBindOptionUndeclared` | A `Bind` not given a dependency its definition needs, or given one it does not declare |
@@ -136,7 +139,7 @@ These are the server's mistakes, never the request's: none is a `quarryerr.Error
 | `exchange.ErrRegistered` | exchange's: a schema name registered twice |
 
 - Each is the engine's value, so `errors.Is` matches what the engine returns.
-- `ErrCommitUnknown`, `ErrSerialization` and `ErrSnapshotIsolation` are `internal/backend`'s, where the transports raise them.
+- `ErrCommitUnknown`, `ErrSerialization`, `ErrTransactionRolledBack` and `ErrSnapshotIsolation` are `internal/backend`'s, where the transports raise them.
 - The error types these come under (`quarryerr.StatementError`, `quarryerr.ConstraintError`, `quarryerr.DeclarationError`, `quarryerr.EnumMismatchError`, `quarryerr.CatalogPanicError`, `quarryerr.UnsupportedError`, `quarryerr.BodyReadError`) and the error catalog (`quarryerr.Code`, `quarryerr.Error`, `quarryerr.Codes`) are `quarryerr`'s.
 
 ### Patch errors and error codes

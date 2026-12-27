@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"fmt"
+	"reflect"
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
@@ -43,14 +44,14 @@ type DeletePlan struct {
 	// Soft is the update a soft delete runs: the deleted column and
 	// UpdatedAt stamped, the version counted. Nil for a hard delete.
 	Soft *UpdatePlan
-	// Lock, set for a hard delete of a filter target, or of several rows
-	// or of rows with pairs on a dialect with row locks, locks the target's
-	// rows, in key order on such a dialect, and returns their key columns
-	// in key order, at most MaxRows+1 rows of a filter target's: a caller
-	// that runs the plan refuses the delete when it reads more, before
-	// anything is deleted. Pairs and Owner are rendered for the keys it
-	// returned and reach no other row, as an update's statements reach
-	// the rows its first statement locked (UpdatePlan).
+	// Lock, set for a hard delete of a filter target or of rows with pairs,
+	// or of several rows on a dialect with row locks, reads the target's
+	// rows, locked in key order on such a dialect, and returns their key
+	// columns, at most MaxRows+1 rows of a filter target's: a caller that
+	// runs the plan refuses the delete when it reads more, before anything
+	// is deleted. It decides the delete's rows: Pairs and Owner are rendered
+	// for the keys it returned, reach no other row and test the delete's
+	// condition no more, which the removal of the pairs may have changed.
 	Lock *Statement
 	// MaxRows is the most rows a ByFilter target may hold (Limits), zero
 	// for a target of keys.
@@ -59,6 +60,15 @@ type DeletePlan struct {
 	compiled  *sqlplan.Delete
 	table     string
 	ownerKeys func([]Key) ([]core.Key, error)
+}
+
+// Reread reads the rows of locked as they stand, before Pairs.
+func (p *DeletePlan) Reread(locked []Key) (*Statement, error) {
+	if p.compiled == nil || p.compiled.Reread == nil {
+		return nil, nil
+	}
+	stmt, err := boundStatement(*p.compiled.Reread, locked, p.ownerKeys)
+	return stmt, err
 }
 
 // Pairs remove the pairs of the rows of locked, before Owner.
@@ -87,11 +97,17 @@ func (p *DeletePlan) Owner(locked []Key) (*Statement, error) {
 }
 
 // BuildDelete compiles a delete of target under scope s as Delete runs it.
+// It refuses RequireAll, which Delete judges on the rows its statements
+// select.
 func (a *Resource) BuildDelete(target Target, s Scope, opts ...DeleteOption) (*DeletePlan, error) {
 	r := a.Core
 	cfg := newDeleteConfig(opts)
 	composed, err := r.composeDelete(target, s, cfg)
 	if err != nil {
+		return nil, err
+	}
+	if cfg.requireAll {
+		err = fmt.Errorf("quarry: %s: quarryplan.Delete: RequireAll is judged on the rows the statements select, which no plan of statements holds: %w", r.Table, quarryerr.ErrUnsupported)
 		return nil, err
 	}
 	if composed.soft != nil {
@@ -117,6 +133,8 @@ type RowsDelete struct {
 	Deleted      RowSlice
 	Missing      []Key
 	RelationRows int64
+	// Reached is an update's (RowsUpdate.Reached).
+	Reached []bool
 }
 
 // Delete is quarry.Resource.Delete's result, its rows untyped.
@@ -130,38 +148,40 @@ func (r *Core) Delete(ctx context.Context, target Target, s Scope, opts []Delete
 	if err != nil {
 		return RowsDelete{}, err
 	}
-	var judge func(RowSlice) error
-	if cfg.requireAll && len(composed.keys.ids) > 0 {
-		judge = func(rows RowSlice) error {
-			judged := r.requireAll(composed.keys, rows)
-			return judged
-		}
-	}
+	pairs := r.newKeyPairs(composed.keys)
+	requireAll := cfg.requireAll && pairs != nil
 	// A soft delete judges the targets as they stand, before it writes; a
 	// hard delete judges the rows it deleted, before it commits.
 	var res RowsDelete
+	var match keyMatch
 	if composed.soft != nil {
-		sink := &updateSink{r: r, keys: len(composed.keys.ids)}
-		if judge != nil {
+		sink := &updateSink{r: r, keys: len(composed.keys.ids), pairs: pairs}
+		if requireAll {
 			composed.soft.Judged = true
-			sink.judge = judge
+			sink.judge = func(RowSlice) error {
+				judged := r.requireAll(composed.keys, sink.match)
+				return judged
+			}
 		}
 		err = r.exec.Update(ctx, *composed.soft, sink)
 		if err != nil {
 			return RowsDelete{}, err
 		}
-		res.Deleted = sink.result().Changed
+		res.Deleted, match = sink.changed, sink.match
 	} else {
-		sink := &deleteSink{r: r, judge: judge}
+		sink := &deleteSink{r: r, pairs: pairs, requireAll: requireAll}
 		err = r.exec.Delete(ctx, *composed.hard, sink)
 		if err != nil {
 			return RowsDelete{}, err
 		}
-		res.Deleted, res.RelationRows = sink.rows, sink.relations
+		res.Deleted, res.RelationRows, match = sink.rows, sink.relations, sink.match
 	}
-	res.Missing, err = r.missingKeys(target.keys, composed.keys, res.Deleted)
-	if err != nil {
-		return RowsDelete{}, err
+	if pairs == nil {
+		return res, nil
+	}
+	res.Reached = match.reached(composed.keys)
+	for _, i := range match.missing() {
+		res.Missing = append(res.Missing, target.keys[composed.keys.named[i]])
 	}
 	return res, nil
 }
@@ -197,7 +217,7 @@ func (r *Core) Restore(ctx context.Context, target Target, s Scope, opts []Updat
 	if err != nil {
 		return RowsUpdate{}, err
 	}
-	sink := &updateSink{r: r, keys: len(keys.ids), judge: r.judging(ctx, cfg, req.Options, onePatch(req.Patch))}
+	sink := &updateSink{r: r, keys: len(keys.ids), pairs: r.newKeyPairs(keys), judge: r.judging(ctx, cfg, req.Options, onePatch(req.Patch))}
 	err = r.exec.Update(ctx, req, sink)
 	if err != nil {
 		err = refusedBy(err)
@@ -344,52 +364,16 @@ func (r *Core) deletePairs() []*core.RelationSchema {
 	return pairs
 }
 
-// requireAll refuses a delete of keys whose rows, found under its lock,
-// lack one of them: ErrNotFound, naming the caller's index of the first.
-func (r *Core) requireAll(keys keyTarget, rows RowSlice) error {
-	found, err := r.rowIDs(rows)
-	if err != nil {
-		return err
+// requireAll refuses a delete of keys, matched with the rows found under its
+// lock, when one selected none: ErrNotFound, naming the caller's index of the
+// first.
+func (r *Core) requireAll(keys keyTarget, match keyMatch) error {
+	missing := match.missing()
+	if len(missing) == 0 {
+		return nil
 	}
-	for i, id := range keys.ids {
-		if !found[id] {
-			err = fmt.Errorf("quarry: %s: delete: target key %d names no row the scope reaches: %w", r.Table, keys.named[i], ErrNotFound)
-			return err
-		}
-	}
-	return nil
-}
-
-// missingKeys are the keys of given, a target's as the caller named them,
-// whose rows deleted lacks, each once (keys).
-func (r *Core) missingKeys(given []Key, keys keyTarget, deleted RowSlice) ([]Key, error) {
-	if len(keys.ids) == 0 {
-		return nil, nil
-	}
-	found, err := r.rowIDs(deleted)
-	if err != nil {
-		return nil, err
-	}
-	var missing []Key
-	for i, id := range keys.ids {
-		if !found[id] {
-			missing = append(missing, given[keys.named[i]])
-		}
-	}
-	return missing, nil
-}
-
-// rowIDs are the key identities of rows (rowKey).
-func (r *Core) rowIDs(rows RowSlice) (map[string]bool, error) {
-	ids := make(map[string]bool, rows.Len())
-	for i := range rows.Len() {
-		id, err := r.rowKey(rows.at(i))
-		if err != nil {
-			return nil, err
-		}
-		ids[id] = true
-	}
-	return ids, nil
+	err := fmt.Errorf("quarry: %s: delete: target key %d names no row the scope reaches: %w", r.Table, keys.named[missing[0]], ErrNotFound)
+	return err
 }
 
 // deleteSink keeps a hard delete's rows (backend.DeleteSink).
@@ -397,11 +381,18 @@ type deleteSink struct {
 	r *Core
 	// locked are the keys of the rows Lock locked, which the delete's
 	// pair removals and DELETE reach and no other.
-	locked    []core.Key
+	locked []core.Key
+	// stood are the rows as they stood before their pairs went (Reread), by
+	// their keys' identities (rowKey); nil when Deleted's rows are.
+	stood     map[string]reflect.Value
 	rows      RowSlice
 	relations int64
-	// judge refuses the deleted rows (Judge); nil judges nothing.
-	judge func(rows RowSlice) error
+	// pairs are the target's keys, nil for a filter's target, and match the
+	// rows they selected (Pair).
+	pairs *keyPairs
+	match keyMatch
+	// requireAll has Judge refuse a key that selected no row.
+	requireAll bool
 }
 
 func (s *deleteSink) Locked(rows backend.Rows) error {
@@ -412,20 +403,85 @@ func (s *deleteSink) Locked(rows backend.Rows) error {
 
 func (s *deleteSink) LockedKeys() ([]core.Key, error) { return s.locked, nil }
 
+func (s *deleteSink) Reread(rows backend.Rows) error {
+	items, err := s.r.scanRows(rows)
+	if err != nil {
+		return err
+	}
+	s.stood = make(map[string]reflect.Value, items.Len())
+	for i := range items.Len() {
+		row := items.at(i)
+		var id string
+		id, err = s.r.rowKey(row)
+		if err != nil {
+			return err
+		}
+		s.stood[id] = row
+	}
+	return nil
+}
+
 func (s *deleteSink) Deleted(rows backend.Rows) error {
 	items, err := s.r.scanRows(rows)
-	s.rows = items
+	if err != nil {
+		return err
+	}
+	if s.stood != nil {
+		err = s.asTheyStood(items)
+		if err != nil {
+			return err
+		}
+	}
+	scannedBefore := s.rows.Len()
+	if scannedBefore == 0 {
+		s.rows = items
+		return nil
+	}
+	s.rows.pushAll(items)
+	return nil
+}
+
+// asTheyStood sets each of rows, deleted, to the row Reread read under its
+// key.
+func (s *deleteSink) asTheyStood(rows RowSlice) error {
+	for i := range rows.Len() {
+		row := rows.at(i)
+		id, err := s.r.rowKey(row)
+		if err != nil {
+			return err
+		}
+		stood, ok := s.stood[id]
+		if !ok {
+			err = fmt.Errorf("quarry: %s: delete: a row deleted was not among the rows read before its pairs went", s.r.Table)
+			return err
+		}
+		row.Set(stood)
+	}
+	return nil
+}
+
+func (s *deleteSink) Pair(same backend.SameTexts) error {
+	if s.pairs == nil {
+		return nil
+	}
+	keys, err := s.r.storedKeys(s.rows)
+	if err != nil {
+		return err
+	}
+	s.match, err = s.pairs.pair(keys, same)
 	return err
 }
 
 func (s *deleteSink) Judge() error {
-	if s.judge == nil {
+	if !s.requireAll {
 		return nil
 	}
-	err := s.judge(s.rows)
+	err := s.r.requireAll(s.pairs.target, s.match)
 	return err
 }
 
 func (s *deleteSink) RelationRows(n int64) { s.relations += n }
 
-func (s *deleteSink) Reset() { s.locked, s.rows, s.relations = nil, RowSlice{}, 0 }
+func (s *deleteSink) Reset() {
+	s.locked, s.stood, s.rows, s.relations, s.match = nil, nil, RowSlice{}, 0, keyMatch{}
+}

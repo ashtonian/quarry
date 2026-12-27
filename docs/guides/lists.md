@@ -133,6 +133,16 @@ Without either option every total a request asks for is answered and counts ever
 
 Serve facets (`quarry.OperationFacets`) on a resource whose filtered population the database can afford to read, and index the filters that narrow it.
 
+## Long sort values
+
+A cursor holds the sort values of the row its page ends on, in at most 4 KiB. `List` and `ListPartial` page past a row whose values are longer, whatever its length: a text column, a decimal, or a document's member.
+
+- **What the cursor carries.** The row's key whole, and of each value over 128 bytes its start and a digest.
+- **What the next page reads.** The row, by its key and under the request's own scope, for the values the cursor left out: one more `get` in the [metrics](../operations/observability.md), for such a cursor alone.
+- **A row deleted or changed in between.** The page starts where the value's start does. It passes over no row, and may repeat rows whose values share those 128 bytes. A decimal's start places nothing, so a walk that lost one starts again from the first page.
+- **The key is what must fit.** A row whose key makes its cursor longer than 4 KiB is E2065, on any sort. A text key of up to 2,000 bytes fits beside three sort fields, the default most; hold a text key to that with `maxlen`.
+- **Pages built outside `List`.** A `quarryplan.List` plan, and a page of [your own statement](../reference/list-query.md#paging-your-own-statements), read no row back: a sort value too long is E2065 there, and a cursor that carries one short is E2082. Sort those by a bounded field.
+
 ## Non-finite numbers
 
 A float or decimal column may hold values no request carries:

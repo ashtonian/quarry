@@ -122,6 +122,7 @@ See [trust boundaries](../docs/operations/trust-boundaries.md).
 | `path_declare.go` | Path declaration: `paths` / `storage` tags, struct members, `PathDecl`, `WithPaths` |
 | `page.go` | Resource `Cursor` and `PageInfo` wire types; `Total`, what the `include_total` parameter asks for |
 | `keyset.go` | Keyset plan, cursors (`PageToken`, `CursorField`, `EncodeCursor`, `DecodeCursor`), `NewPage`, `Page[T]` (items, page info, `Relations`, `Truncated`, `Expanded`, `Facets`), `KeyValueOrder` (`NewKeyValueOrder`) and the `SortValue` it reads |
+| `cursor_short.go` | A sort value a cursor carries short (`ShortValue`), and the position it resumes from (`CursorPlan.Resume`) |
 | `group.go` | A list's grouping (`Grouping`) and its parser (`ParseGrouping`, `GroupingRequest`, `GroupTerm`, `GroupingBounds`, `CheckGroupingCost`), a timestamp's `TimeUnit` (`Unit*`), the groups it answers, and `SortCount`, the `group_sort` name that orders groups by their rows |
 | `aggregate.go` | The aggregate functions a field takes: `AggregateFunc` (`Aggregate*`), `AggregateFuncs`, `ValidateAggregateTag`, `CheckAggregatable`, `CheckGroupable` |
 | `facet.go` | Facet schema (`FacetSchema`, `FacetType`: `FacetTerms`, `FacetTypeRange`; `FacetRange`), `ValidateFacetTag`, the facet statement and result types (`FacetQuery`, `FacetResult`, `FacetBucket`), and for a backend counting in Go `FacetBuckets` (the buckets' order) |

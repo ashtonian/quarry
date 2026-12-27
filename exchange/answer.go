@@ -32,13 +32,14 @@ func answerHeader(req Request, write bool) (ResponseHeader, preferences) {
 // Found answers a read of one row or document, for a route of the
 // application's own (quarryopenapi's document route answers with it): 200
 // with row, a value whose JSON is the row (a quarry.Row, a masked row), and
-// its ETag when etag is not ""; 304 with no body when If-None-Match names
-// etag or is "*"; and 412 E2094 when If-Match names neither etag nor "*",
-// as RFC 9110 §13.2.2 evaluates them for a row that exists. A malformed
-// If-Match is E2067. The request's preferences are held as a get holds
-// them: every answer carries Vary: Prefer and Preference-Applied, and
-// under handling=strict a preference a read does not apply is 400 E2102,
-// refused before the preconditions are read.
+// its ETag when etag is not "", which must name everything row's JSON
+// carries, the related rows of a quarry.Row among it; 304 with no body when
+// If-None-Match names etag or is "*"; and 412 E2094 when If-Match names
+// neither etag nor "*", as RFC 9110 §13.2.2 evaluates them for a row that
+// exists. A malformed If-Match is E2067. The request's preferences are held
+// as a get holds them: every answer carries Vary: Prefer and
+// Preference-Applied, and under handling=strict a preference a read does
+// not apply is 400 E2102, refused before the preconditions are read.
 func Found(req Request, row any, etag string) Response {
 	h, p := answerHeader(req, false)
 	err := p.check()
@@ -152,7 +153,8 @@ func answerCreate(req Request, res engine.RowsCreate, location, etag string) Res
 // (client.PatchAnswer), the rows as the write left them and, for a batch,
 // the keys that matched none; and for one row its ETag, etag, when not "".
 // Under Prefer: return=minimal it is 204 with no body, the ETag still
-// sent.
+// sent, unless a key failed: a batch's failures are what the client has to
+// act on, so it is 200 with them and without the rows (batchFailures).
 func answerUpdate(req Request, res engine.RowsUpdate, failed []client.Failure, etag string) Response {
 	h, p := answerHeader(req, true)
 	rows := slices.Concat(res.Changed.Items(), res.Unchanged.Items())
@@ -160,7 +162,7 @@ func answerUpdate(req Request, res engine.RowsUpdate, failed []client.Failure, e
 		h.ETag = etag
 	}
 	if p.minimal {
-		minimal := Response{Status: statusNoContent, Header: h}
+		minimal := answerMinimal(h, failed)
 		return minimal
 	}
 	body := client.PatchAnswer[any]{Updated: rows, Failed: failed}
@@ -171,14 +173,33 @@ func answerUpdate(req Request, res engine.RowsUpdate, failed []client.Failure, e
 // answerDelete answers a delete: 200 with {"deleted": [...], "failed": [...]}
 // (client.DeleteAnswer), the rows as they were and, for a batch, the keys
 // that matched none. A deleted row has no ETag. Under Prefer:
-// return=minimal it is 204 with no body.
+// return=minimal it is 204 with no body, or 200 with a batch's failures
+// alone when a key failed, as answerUpdate's.
 func answerDelete(req Request, res engine.RowsDelete, failed []client.Failure) Response {
 	h, p := answerHeader(req, true)
 	if p.minimal {
-		minimal := Response{Status: statusNoContent, Header: h}
+		minimal := answerMinimal(h, failed)
 		return minimal
 	}
 	body := client.DeleteAnswer[any]{Deleted: res.Deleted.Items(), Failed: failed}
 	deleted := Response{Status: statusOK, Header: h, Body: body}
 	return deleted
+}
+
+// batchFailures is a batch's answer without its rows: the keys that
+// matched none. It has no updated or deleted member, since an empty one
+// would say the batch wrote nothing.
+type batchFailures struct {
+	Failed []client.Failure `json:"failed"`
+}
+
+// answerMinimal answers an update or a delete under Prefer:
+// return=minimal, h its header.
+func answerMinimal(h ResponseHeader, failed []client.Failure) Response {
+	if len(failed) == 0 {
+		written := Response{Status: statusNoContent, Header: h}
+		return written
+	}
+	partial := Response{Status: statusOK, Header: h, Body: batchFailures{Failed: failed}}
+	return partial
 }

@@ -54,7 +54,9 @@ func (p *Provider) Begin(ctx context.Context) (*Tx, error) {
 // quarrycrdb.DefaultMaxAttempts runs by default; quarrypgx.Retries, one run
 // unless the application allows more): fn must do nothing outside the
 // transaction that another run would repeat. A commit whose outcome is
-// unknown (ErrCommitUnknown) is never run again. Each run settles as
+// unknown (ErrCommitUnknown) is never run again. A transaction the database
+// ended at a statement's failure (ErrTransactionRolledBack) keeps nothing
+// and fails Transact with that error when fn returns it, or nil. Each run settles as
 // Begin's transaction does: once fn returns, the commit runs whatever ctx
 // does since. Each run's stages, those of the requests fn makes in tx
 // included, report its number (observe.Stage.Attempt). SQLite runs fn once:
@@ -79,12 +81,17 @@ func (p *Provider) Transact(ctx context.Context, fn func(ctx context.Context, tx
 // (quarrysql.Tx, quarrypgx.Tx, quarrycrdb.Tx), so that the application's
 // SQL and quarry's statements commit together. A write in it runs under a
 // savepoint, so a failed write leaves the transaction as it was and
-// usable. A Tx is used by one goroutine at a time, as the transaction
+// usable, unless its failure ended the whole transaction: on SQLite every
+// later request in it and its Commit then fail with
+// ErrTransactionRolledBack. A Tx is used by one goroutine at a time, as the transaction
 // under it is.
 type Tx engine.Tx
 
 // Commit commits the transaction. A failure is a *quarryerr.StatementError of
-// the commit, which wraps ErrCommitUnknown when the outcome is unknown. The
+// the commit, which wraps ErrCommitUnknown when the outcome is unknown and
+// ErrTransactionRolledBack when the database had ended the transaction, and
+// is a *quarryerr.ConstraintError when a constraint the database checks at
+// the COMMIT refuses it. The
 // COMMIT of a transaction the provider began runs past ctx's cancellation
 // (Provider.Begin); an application's transaction a provider package wrapped
 // commits under ctx.

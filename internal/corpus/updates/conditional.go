@@ -20,7 +20,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/client"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/exchange/exchangetest"
 	"github.com/ashtonian/quarry/exchange/rowtag"
@@ -28,6 +27,7 @@ import (
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/corpus/kit"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryhttp"
 )
 
@@ -418,10 +418,10 @@ func conditionalOnTheRoutes(t *testing.T, engine kit.Engine) {
 		written := res.Header.ETag
 		assert.NotEqual(t, masked, written, "the write moved the row's tag")
 		res = servePatch(t, digested, "g1", masked, `{"name":"stale"}`)
-		requireProblem(t, res, http.StatusPreconditionFailed, client.CodePreconditionFailed)
+		kit.RequireProblem(t, res, http.StatusPreconditionFailed, quarryerr.CodePreconditionFailed)
 		for _, noneMatch := range []string{written, "*"} {
 			res = servePatchUnder(t, digested, "g1", textproto.MIMEHeader{"If-None-Match": {noneMatch}}, `{"name":"stale"}`)
-			requireProblem(t, res, http.StatusPreconditionFailed, client.CodePreconditionFailed)
+			kit.RequireProblem(t, res, http.StatusPreconditionFailed, quarryerr.CodePreconditionFailed)
 		}
 
 		own := exchange.TagFunc[quarrytest.Gadget](func(g quarrytest.Gadget) (string, error) {
@@ -435,19 +435,19 @@ func conditionalOnTheRoutes(t *testing.T, engine kit.Engine) {
 		require.Equal(t, http.StatusOK, res.Status, "%#v", res.Body)
 		assert.Equal(t, `"`+hex.EncodeToString([]byte("owned"))+`"`, res.Header.ETag)
 		res = servePatch(t, owned, "g1", etag, `{"name":"stale"}`)
-		requireProblem(t, res, http.StatusPreconditionFailed, client.CodePreconditionFailed)
+		kit.RequireProblem(t, res, http.StatusPreconditionFailed, quarryerr.CodePreconditionFailed)
 
 		untagged := routesWith(t)
 		assert.Empty(t, get(t, untagged, nil).Header.ETag, "routes with no tagger send no ETag")
 		res = servePatch(t, untagged, "g1", etag, `{"name":"stale"}`)
-		requireProblem(t, res, http.StatusPreconditionFailed, client.CodePreconditionFailed)
+		kit.RequireProblem(t, res, http.StatusPreconditionFailed, quarryerr.CodePreconditionFailed)
 		assert.Equal(t, "owned", gadget(t, r, "g1").Name, "the refused write wrote nothing")
 		res = servePatch(t, untagged, "g1", "*", `{"name":"any"}`)
 		require.Equal(t, http.StatusOK, res.Status, "%#v", res.Body)
 		assert.Equal(t, "any", gadget(t, r, "g1").Name)
 
 		res = servePatch(t, digested, "zz", "*", `{"name":"none"}`)
-		requireProblem(t, res, http.StatusNotFound, client.CodeNotFound)
+		kit.RequireProblem(t, res, http.StatusNotFound, quarryerr.CodeNotFound)
 
 		restore := func(id string, header textproto.MIMEHeader) exchange.Response {
 			req := exchange.Request{Method: http.MethodPost, Params: []string{id}, Header: header}
@@ -456,13 +456,13 @@ func conditionalOnTheRoutes(t *testing.T, engine kit.Engine) {
 		}
 		tagged := textproto.MIMEHeader{"If-Match": {written}}
 		for _, id := range []string{"g1", "g3"} {
-			requireProblem(t, restore(id, tagged), http.StatusPreconditionFailed, client.CodePreconditionFailed)
+			kit.RequireProblem(t, restore(id, tagged), http.StatusPreconditionFailed, quarryerr.CodePreconditionFailed)
 		}
 		_, err = r.Get(t.Context(), nil, quarry.Key{"g3"}, quarry.Scope{Tenant: "t1"})
 		require.ErrorIs(t, err, quarry.ErrNotFound, "the refused restore restored nothing")
 		for _, id := range []string{"zz", "h1"} {
-			requireProblem(t, restore(id, tagged), http.StatusNotFound, client.CodeNotFound)
-			requireProblem(t, restore(id, textproto.MIMEHeader{"If-None-Match": {"*"}}), http.StatusNotFound, client.CodeNotFound)
+			kit.RequireProblem(t, restore(id, tagged), http.StatusNotFound, quarryerr.CodeNotFound)
+			kit.RequireProblem(t, restore(id, textproto.MIMEHeader{"If-None-Match": {"*"}}), http.StatusNotFound, quarryerr.CodeNotFound)
 		}
 	})
 }
@@ -577,15 +577,6 @@ func servePatchUnder(t *testing.T, routes []exchange.Route, id string, header te
 	}
 	res := kit.ServeRoute(t, routes, "{id}", req)
 	return res
-}
-
-// requireProblem requires res to be the problem of code, answered status.
-func requireProblem(t *testing.T, res exchange.Response, status int, code client.Code) {
-	t.Helper()
-	problem, ok := res.Body.(client.Error)
-	require.True(t, ok, "a problem answer: %#v", res.Body)
-	assert.Equal(t, status, res.Status)
-	assert.Equal(t, code, problem.Code)
 }
 
 // rowTagsDigestWhatTheScopeRelates: Digest reads the keys of a

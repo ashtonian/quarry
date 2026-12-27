@@ -37,7 +37,7 @@ A delete is held to the scope a list in the same scope reads: the tenant, live r
 
 ### Pairs and the rows that reference a row
 
-A hard delete removes the pairs of each `Writable` many-to-many first, in the same transaction, then the rows; `RelationRows` counts the pairs. The pairs of a many-to-many that is not `Writable` are the schema's: a pair table's foreign key decides.
+A hard delete removes the pairs of each `Writable` many-to-many first, in the same transaction, then the rows; `RelationRows` counts the pairs. The target may be chosen by those very pairs, by a filter over the relation or a `Scope.Policy` that admits rows by a membership: the rows are decided before the first pair goes, so the rows the target selected are deleted with their pairs and every other row keeps its own. The pairs of a many-to-many that is not `Writable` are the schema's: a pair table's foreign key decides.
 
 A has-many relation declares what a hard delete of its owner does to the related rows, its `OnDelete`:
 
@@ -51,8 +51,9 @@ quarry.Related(owners, "devices", quarry.HasMany(devices, "owner_id", quarry.OnD
 ```
 
 - The providers leave each rule to the schema, which the [catalog check](../operations/catalog-check.md) holds to it, the default as a declared rule.
-  - `Restrict`, `Cascade` and `SetNull` need a foreign key from the relation's columns to the owner's whose `ON DELETE` carries the rule out (`RESTRICT` or `NO ACTION`, `CASCADE`, `SET NULL`), on a connection that enforces it; `Orphan` needs none the connection enforces.
+  - `Restrict`, `Cascade` and `SetNull` need a foreign key from the relation's columns to the owner's whose `ON DELETE` carries the rule out (`RESTRICT` or `NO ACTION`, `CASCADE`, `SET NULL`), and which is enforced; `Orphan` needs none that is.
   - A has-many over a table with no such foreign key is therefore refused until it declares `OnDelete(quarry.Orphan)` or the migration adds the key, so a delete does the same on every provider.
+  - On PostgreSQL a foreign key is enforced unless it is declared `NOT ENFORCED`: the database then records it and never acts on it, so it carries out no rule. CockroachDB enforces every one.
   - `quarrysql.Open` has every SQLite connection enforce foreign keys (`PRAGMA foreign_keys`), which SQLite leaves off; a database the application opens for `quarrysql.New` sets `_pragma=foreign_keys(1)` itself.
   - A row a cascade reaches loses its `Writable` pairs through the pair table's foreign key.
   - The `quarryerr.ConstraintError` of a refused delete names the foreign key on PostgreSQL and CockroachDB, and nothing on SQLite.
@@ -66,10 +67,12 @@ quarry.Related(owners, "devices", quarry.HasMany(devices, "owner_id", quarry.OnD
 A delete runs in one transaction, or under a savepoint of the transaction the resource runs in (`Resource.In`), which a failed delete leaves usable. An error means nothing it wrote is kept, unless `errors.Is(err, quarry.ErrCommitUnknown)`.
 
 - A soft delete runs as an update ([update rows](updates.md)): under `RequireAll` it reads the target's rows under their lock first (`current`); otherwise it locks a filter's or several keys' rows in key order (`lock`). Then one `UPDATE … RETURNING` writes the rows that statement locked (`owner`).
-- A hard delete on PostgreSQL and CockroachDB locks the target's rows in key order first (`lock`, `SELECT <key columns> … ORDER BY … FOR UPDATE`) when it targets a filter, several keys or rows with pairs. So two deletes over overlapping rows lock them in one order and a filter is counted before anything is deleted.
-  - SQLite's write transaction already holds every other writer off, so there it reads only a filter's keys, to count them.
-  - Then, for the rows `lock` returned and no other ([locked targets](updates.md#locked-targets)), one `DELETE` per `Writable` many-to-many removes the rows' pairs (`relations`), and one `DELETE … RETURNING` removes the rows that hold no pair (`delete`).
-  - A row a write that does not lock it pairs in between, from the relation's other side without a foreign key, is left with its pairs.
+- A hard delete of a filter target or of rows with pairs reads the target's keys first (`lock`), and so does one of several keys on PostgreSQL and CockroachDB, where the statement locks the rows in key order (`SELECT <key columns> … ORDER BY … FOR UPDATE`). So two deletes over overlapping rows lock them in one order, and a filter is counted before anything is deleted. SQLite's write transaction already holds every other writer off, so there it locks nothing.
+  - `lock` decides the delete's rows. What follows reaches the rows it returned and no other ([locked targets](updates.md#locked-targets)), and does not test the filter or the policy again.
+  - A resource with computed columns then has the rows read whole (`reread`), so that `Deleted` holds a column computed over the pairs as it stood.
+  - One `DELETE` per `Writable` many-to-many removes the rows' pairs (`relations`), and one `DELETE … RETURNING` removes the rows that hold no pair (`delete`).
+  - A write that does not lock the row, from the relation's other side without a foreign key, may pair one of the rows in between. The delete then runs `relations` and `delete` again for the rows left.
+  - A row the database itself keeps, as a trigger or a row security policy may, fails a delete that removed pairs, and nothing is deleted. A delete that removed none names the row's key in `Missing`.
   - A row that comes to match the target after `lock` ran is not the delete's: the owner row stays the lock unit of its memberships ([locking reads](write-concurrency.md#locking-reads)).
   - No row from `lock` deletes nothing.
 
@@ -78,13 +81,15 @@ A delete runs in one transaction, or under a savepoint of the transaction the re
 `quarryplan.Delete(res.Table(), target, scope, opts...)` composes the delete as `Delete` does and returns its `*quarryplan.DeletePlan` for an application that runs the statements itself, in one transaction:
 
 - A soft delete is `Soft`, the `*quarryplan.UpdatePlan` it runs.
-- A hard delete is `Lock`, when set, which returns the key columns of the rows it locked, in key order; then `Pairs(locked)` in order and `Owner(locked)`, `locked` the keys `Lock` returned, or nil without `Lock`. Both reach those rows alone, and are nil when `Lock` returned no row: nothing is deleted. When `MaxRows` is set, the application refuses the delete (`ErrTooManyRows`) and rolls back when `Lock` returns more than `MaxRows` rows.
+- A hard delete is `Lock`, when set, which returns the key columns of the rows it locked; then `Reread(locked)` when it is not nil, `Pairs(locked)` in order and `Owner(locked)`, `locked` the keys `Lock` returned, or nil without `Lock`. They reach those rows alone, and are nil when `Lock` returned no row: nothing is deleted. A row of `locked` still there after `Owner` was paired by another transaction since: run `Pairs` and `Owner` again for it, or roll back. When `MaxRows` is set, the application refuses the delete (`ErrTooManyRows`) and rolls back when `Lock` returns more than `MaxRows` rows.
+
+`quarryplan.Delete` refuses `quarry.RequireAll()` (`quarry.ErrUnsupported`): whether a key selected no row is known only once the statements have run. Compare the rows they return with the keys you named, and roll back when one is missing.
 
 `Describe` lists the stages under `OperationDelete`. On CockroachDB `quarryplan.Delete` refuses a resource no catalog read has found yet (`ErrCatalogUnchecked`).
 
 ### Observing a delete
 
-A delete's stages run under `quarry.OperationDelete`: a soft delete's are its update's (`current` or `lock`, then `owner`), and a hard delete's `lock`, `relations` for each relation's pairs and `delete`, each with its `*quarryerr.StatementError` name ([observe stages](../operations/observability.md)).
+A delete's stages run under `quarry.OperationDelete`: a soft delete's are its update's (`current` or `lock`, then `owner`), and a hard delete's `lock`, `reread`, `relations` for each relation's pairs and `delete`, each with its `*quarryerr.StatementError` name ([observe stages](../operations/observability.md)).
 
 ## Restores
 

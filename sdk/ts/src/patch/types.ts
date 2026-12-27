@@ -250,5 +250,5 @@ export interface PatchResult<T> {
 export interface BatchItemError {
   id: string;
   code: string;
-  error: string;
+  message: string;
 }

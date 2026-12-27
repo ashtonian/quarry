@@ -46,6 +46,7 @@ A schema behind the code fails startup rather than every request ([the catalog c
 | A create's `OnConflict` target the resource does not declare | `ErrConflictTarget` ([resolving conflicts](../guides/creates.md#resolving-conflicts)) |
 | A create's `OnConflict` target that reaches past the tenant | E2103 ([resolving conflicts](../guides/creates.md#resolving-conflicts)) |
 | A create's `OnConflict` target holding a column the server fills | E2104 ([resolving conflicts](../guides/creates.md#resolving-conflicts)) |
+| A create's `OnConflict` target a `DEFERRABLE` constraint holds, or no constraint is over exactly | E2131 ([refused conflict targets](../guides/creates.md#refused-conflict-targets)) |
 | A hard delete a has-many's related rows restrict | `*quarryerr.ConstraintError` of kind `quarryerr.ConstraintReference` ([deletes](../guides/deletes.md#deletes)) |
 | A write naming a row a belongs-to's target lacks, or another tenant's | The same error, on every provider ([references](../guides/relations.md#references)) |
 | A hard delete of a row a belongs-to names | The same error, on every provider ([references](../guides/relations.md#references)) |
@@ -56,3 +57,4 @@ A schema behind the code fails startup rather than every request ([the catalog c
 |---|---|
 | A statement the database fails | `*quarryerr.StatementError` naming the table and the statement |
 | A `COMMIT` whose outcome is unknown | `ErrCommitUnknown`: an update's may have been applied; a one-snapshot list's wrote nothing |
+| A statement that ends its whole transaction, on SQLite | `ErrTransactionRolledBack`, from it, every later request in the transaction and its `Commit`: nothing was kept |

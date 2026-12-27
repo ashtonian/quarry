@@ -13,6 +13,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/corebase"
+	"github.com/ashtonian/quarry/internal/reqbody"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -137,7 +138,7 @@ func (p *Parser) Parse(body []byte) (*ParsedPatch, error) {
 		return nil, errNoSchema
 	}
 	if p.config.MaxInputSize > 0 && len(body) > p.config.MaxInputSize {
-		err := quarryerr.NewError(quarryerr.CodeInputTooLarge, fmt.Sprintf("input size %d exceeds maximum %d bytes", len(body), p.config.MaxInputSize))
+		err := reqbody.TooLarge("patch", p.config.MaxInputSize)
 		return nil, err
 	}
 
@@ -147,7 +148,7 @@ func (p *Parser) Parse(body []byte) (*ParsedPatch, error) {
 	var docs []map[string]any
 	decodeErr := p.decoder.Decode(body, &docs)
 	if decodeErr != nil {
-		err := quarryerr.NewError(quarryerr.CodeInvalidJSON, "invalid JSON Patch syntax", quarryerr.WithCause(decodeErr))
+		err := reqbody.Undecoded(p.decoder, body, "a JSON Patch is a JSON array of operations", decodeErr)
 		return nil, err
 	}
 	if docs == nil {

@@ -32,7 +32,7 @@ func (c *catalog) fields(m model, row string, targets map[string]model) ([]handl
 	if m.schema.Patch != nil {
 		for path, p := range m.schema.Patch.Paths {
 			name, top := patchMember(path)
-			if !top || (!p.Relation && !slices.Contains(p.AllowedOps, "array_append")) {
+			if !top || (!p.Relation && !appendable(p)) {
 				continue
 			}
 			writes[name] = p
@@ -84,9 +84,8 @@ func (c *catalog) fields(m model, row string, targets map[string]model) ([]handl
 			if p.Relation {
 				err = c.memberships(h.typ, name, p)
 			} else {
-				elementSchema := client.FilterFieldSchema{DataType: p.Elem, Wire: p.Wire, NumberKind: p.NumberKind}
 				var element string
-				element, err = c.operand(elementSchema, nil)
+				element, err = c.appended(p)
 				if err == nil {
 					source := fmt.Sprintf("client.Append(client.Pointer(%q), element)", name)
 					c.writeMethod(h.typ, source, method{"Append", "element " + element, "client.Operation"})
@@ -110,6 +109,37 @@ func (c *catalog) fields(m model, row string, targets map[string]model) ([]handl
 		handles = append(handles, h)
 	}
 	return handles, nil
+}
+
+// appendable reports whether a client can append to the path p: to an array,
+// or to a document, whose stored value may be a list. No other value takes
+// an element, whatever its operations grant.
+func appendable(p client.PatchPathSchema) bool {
+	if !slices.Contains(p.AllowedOps, "array_append") {
+		return false
+	}
+	list := p.DataType == "array" || documentType(p.DataType)
+	return list
+}
+
+// appended is the Go type of the element a client appends to p: an array's
+// own, and any JSON value for a document, whose schema declares none.
+func (c *catalog) appended(p client.PatchPathSchema) (string, error) {
+	if documentType(p.DataType) {
+		return "any", nil
+	}
+	schema := client.FilterFieldSchema{DataType: p.Elem, Wire: p.Wire, NumberKind: p.NumberKind}
+	element, err := c.operand(schema, nil)
+	return element, err
+}
+
+// documentType reports whether data names a value held as a JSON document.
+func documentType(data string) bool {
+	switch data {
+	case "object", "json", "any":
+		return true
+	}
+	return false
 }
 
 func (c *catalog) memberType(row reflect.Type, path string) (reflect.Type, error) {

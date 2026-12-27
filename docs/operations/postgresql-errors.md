@@ -61,6 +61,9 @@ Errors and symptoms of the PostgreSQL provider, each with its cause and what to 
   - `23505` a unique constraint or the key (`quarryerr.ConstraintUnique`, matching `quarry.ErrConflict`), named by the declared `quarry.Unique` whose name PostgreSQL reports, or as the key by the key's constraint the catalog check read.
   - `23503` a foreign key (`quarryerr.ConstraintReference`) and `23514` a check (`quarryerr.ConstraintCheck`), named as PostgreSQL names them.
   - `23502` a column that takes no `NULL` (`quarryerr.ConstraintNotNull`), its `Columns` the column PostgreSQL reports and its `Member` the member a body of the write gives that column's value by, which `exchange.Coded` answers E2124 ([a member without a value](../guides/creates.md#a-member-without-a-value)).
+  - A `DEFERRABLE` constraint PostgreSQL checks at the `COMMIT` is classified there as at a statement, under the commit's `*quarryerr.StatementError`: a stored key is `quarry.ErrConflict` and 409 E2093 either way.
+    - The error names the resource whose write it was, and the row for a create of one.
+    - A transaction the caller holds may have written several resources. Its `Commit` names the table and the constraint as PostgreSQL does.
 - Any failure inside a write (`Create`, `Replace`, `Update`, `UpdateBatch`, `Delete`, `Restore`), a cancellation included: the transaction (or savepoint) rolls back everything the write wrote, and a transaction the resource runs in stays usable.
 
 ### Unknown commits and serialization
@@ -70,7 +73,10 @@ Errors and symptoms of the PostgreSQL provider, each with its cause and what to 
   - A `FATAL` that ended the session.
   - An answer of `40003` (statement completion unknown).
 - A one-snapshot list's (`quarry.OneSnapshot`) `COMMIT`, which ends its last batch, is marked the same way, but the list wrote nothing: only its reads went unconfirmed, and running it again as it is is sound.
-- A `COMMIT` PostgreSQL refused with any other `ERROR` (a deferred constraint, a serialization failure, `57014` from a cancel request during its deferred triggers), or one pgx never sent, rolled back: an ordinary error.
+- A `COMMIT` PostgreSQL refused with any other `ERROR`, or one pgx never sent, rolled back and kept nothing:
+  - A deferred constraint's is its `*quarryerr.ConstraintError`, as at a statement.
+  - A serialization failure is `quarry.ErrSerialization`.
+  - `57014`, from a cancel request during its deferred triggers, is an ordinary error.
 - A serialization failure (`40001`, under `REPEATABLE READ` or `SERIALIZABLE`) or a deadlock (`40P01`), at a statement or at `COMMIT`, also matches `quarry.ErrSerialization`: nothing was kept, and running the whole transaction again may succeed.
   - By default the provider runs nothing again itself (`max_attempts` 1).
   - Given a retry policy (`Retries`, `max_attempts` above 1) it runs a write or a one-snapshot list in a transaction of its own, and a `Provider.Transact` function, again from its start, and the last attempt's failure is `quarrypgx: 3 attempts: quarry: devices: …`, which still matches `quarry.ErrSerialization` ([retries](../reference/postgresql.md#retries)).

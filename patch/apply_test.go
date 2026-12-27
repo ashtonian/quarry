@@ -33,6 +33,43 @@ func TestParse_RefusesRemovingAMemberTheTypeWrites(t *testing.T) {
 	}
 }
 
+// An append takes an array: RFC 6902's add at an object's "-" would write a
+// member of that name.
+func TestApplier_AnAppendToADocumentThatIsNoArrayFails(t *testing.T) {
+	type row struct {
+		ID  int64 `json:"id" db:"id"`
+		Doc any   `json:"doc" db:"doc" quarry:"patch" patch_ops:"replace,array_append"`
+	}
+	gen := core.NewSchemaGenerator()
+	schema, err := patch.GeneratePatchSchema[row](gen)
+	require.NoError(t, err)
+	parser := patch.NewParser(schema, nil)
+	applier, err := patch.NewApplier[row](gen, nil)
+	require.NoError(t, err)
+	for _, tt := range []struct {
+		name      string
+		doc, want any
+	}{
+		{"an object", map[string]any{"a": "x"}, nil},
+		{"a string", "x", nil},
+		{"an array", []any{"a"}, []any{"a", "b"}},
+		{"null", nil, []any{"b"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			parsed, err := parser.Parse([]byte(`[{"op":"array_append","path":"/doc","value":"b"}]`))
+			require.NoError(t, err)
+			applied, err := applier.Apply(parsed, row{ID: 1, Doc: tt.doc})
+			if tt.want == nil {
+				requireCode(t, err, quarryerr.CodePatchValueInvalid.String())
+				require.ErrorContains(t, err, "the value at /doc is not an array to append to")
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, applied.Doc)
+		})
+	}
+}
+
 // An add at the end of a native array a value holds as nil appends to an
 // empty one, as an array_append does and as a store's NULL array takes it.
 func TestApplier_AnAddAtANilArraysEndAppends(t *testing.T) {

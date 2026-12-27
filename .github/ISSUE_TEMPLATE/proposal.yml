@@ -1,0 +1,26 @@
+name: Proposal
+description: A capability to add, or a behaviour or API to change
+labels: [enhancement, needs review]
+body:
+  - type: markdown
+    attributes:
+      value: Work on a proposal starts once the maintainer accepts it.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What you are building, what quarry does today and what that costs you.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: The declaration, request or call you would write, and what it answers. Say what it would break.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: What you tried with quarry as it is, and why it falls short.

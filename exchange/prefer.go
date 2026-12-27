@@ -179,8 +179,9 @@ const (
 
 // preferences is what a request's Prefer fields ask of a route.
 type preferences struct {
-	// minimal asks a write for no body (return=minimal); representation
-	// for the rows (return=representation, the default).
+	// minimal asks a write for an answer without its rows
+	// (return=minimal); representation for the rows
+	// (return=representation, the default).
 	minimal, representation bool
 	// handling is the handling the request asked for, "" for none or for
 	// both, which RFC 7240 §4.4 reads as neither.

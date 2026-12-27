@@ -187,6 +187,30 @@ func TestFields_CodeAndTagsDeclareOneResource(t *testing.T) {
 	assert.Equal(t, tagged.catalog, plain.catalog)
 }
 
+// An option that names what replaces a type's defaults names something: with
+// no argument it would leave the defaults in place.
+func TestFields_RefusesAnEmptyList(t *testing.T) {
+	type row struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	var r row
+	for name, tt := range map[string]struct {
+		option quarryfield.Option
+		want   string
+	}{
+		"filter operators": {quarryfield.FilterOps(), "quarryfield.FilterOps: names at least one operator; without the option the field takes its type's defaults"},
+		"patch operations": {quarryfield.PatchOps(), "quarryfield.PatchOps: names at least one operation; without the option the field takes its type's defaults"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := quarry.Define[row]("rows", quarry.Fields(&r,
+				quarryfield.Of(&r.Name, quarryfield.Filter(), quarryfield.Patch(), tt.option),
+			))
+			assert.ErrorContains(t, err, tt.want)
+		})
+	}
+}
+
 // A field declared of another type than the row's would be read by no schema,
 // so Define refuses it.
 func TestFields_RefusesAnotherRowType(t *testing.T) {

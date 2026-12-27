@@ -25,6 +25,10 @@ type Row struct {
 	TagsValue string                    `json:"tags_value" bson:"tags_value" db:"tags_value" quarry:"filter"`
 	Stamped   Box[time.Time]            `json:"stamped" bson:"stamped" db:"stamped" quarry:"filter,patch" filter_ops:"eq"`
 	Archive   Box[Box[json.RawMessage]] `json:"archive" bson:"archive" db:"archive" quarry:"patch"`
+	Marks     []string                  `json:"marks" bson:"marks" db:"marks" quarry:"patch" patch_ops:"replace,array_append"`
+	Events    []map[string]any          `json:"events" bson:"events" db:"events" quarry:"patch" patch_ops:"replace,array_append"`
+	Raw       json.RawMessage           `json:"raw" bson:"raw" db:"raw" quarry:"patch" patch_ops:"array_append"`
+	Note      string                    `json:"note" bson:"note" db:"note" quarry:"patch" patch_ops:"replace,array_append"`
 	Inline    struct {
 		Detail *Spec `json:"detail,omitempty"`
 	} `json:"inline" bson:"inline" db:"inline" quarry:"filter,patch" filter_ops:"eq"`

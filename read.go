@@ -108,7 +108,9 @@ func (r *Resource[T]) GetPartial(ctx context.Context, req *GetRequest, key Key, 
 // keys (PageSize), each counted once, and, for a request that expands
 // relations, as many as each owner's share of the related rows a read
 // expands (MaxExpandRows) holds one row for; ErrTooManyRows beyond either,
-// before anything is read. A key named twice is one row's, found or
+// before anything is read. A key names the row whose key column holds it
+// equal, whatever its spelling ("abc" the row "ABC" of a case-insensitive
+// column), so a key named twice, or in two spellings, is one row's, found or
 // missing once; a key several rows have fails the get with ErrKeyRepeated.
 // No keys read nothing.
 func (r *Resource[T]) GetMany(ctx context.Context, req *GetRequest, keys []Key, s Scope, opts ...GetOption) (GetResult[T], error) {
@@ -353,6 +355,10 @@ func (t *Table) Exists(ctx context.Context, key Key, s Scope, opts ...ExistsOpti
 // of the relation's field mask. Nil when the page carries no rows for the
 // relation; a row of another type than U is an error.
 func ExpandedRows[U, T any](page *filter.Page[T], relation string) (map[string]Partial[U], error) {
+	if page == nil {
+		err := fmt.Errorf("quarry: expanded rows of %q: nil page", relation)
+		return nil, err
+	}
 	expandedRows, err := ExpandedRowsOf[U](page.Expanded, relation)
 	return expandedRows, err
 }

@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/ashtonian/quarry/security/advisories/new
+    about: Report a suspected vulnerability privately, never in a public issue.

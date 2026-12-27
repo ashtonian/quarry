@@ -62,10 +62,10 @@
     "$.failed[].code": [
       "string"
     ],
-    "$.failed[].error": [
+    "$.failed[].id": [
       "string"
     ],
-    "$.failed[].id": [
+    "$.failed[].message": [
       "string"
     ]
   },
@@ -575,10 +575,10 @@
     "$.failed[].code": [
       "string"
     ],
-    "$.failed[].error": [
+    "$.failed[].id": [
       "string"
     ],
-    "$.failed[].id": [
+    "$.failed[].message": [
       "string"
     ],
     "$.updated": [

@@ -201,6 +201,14 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			res := answer(filterErr(`{"name":"` + strings.Repeat("x", def.MaxInputSize) + `"}`))
 			return res
 		},
+		quarryerr.CodeBodyTooLarge: func() Response {
+			res := answer(jsonPatch(`[{"op":"replace","path":"/name","value":"` + strings.Repeat("x", def.MaxInputSize) + `"}]`))
+			return res
+		},
+		quarryerr.CodeBodyMalformed: func() Response {
+			res := answer(jsonPatch(`[{"op":"replace"`))
+			return res
+		},
 		quarryerr.CodeOpNotAllowed: func() Response {
 			res := answer(jsonPatch(`[{"op":"remove","path":"/name"}]`))
 			return res
@@ -384,6 +392,12 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 		// The codes below are raised once a store has read or written, which
 		// no store here runs; the corpus raises each on every provider
 		// (TestCorpus/SDKWire records them). Each is the error quarry returns.
+		quarryerr.CodeConflictTargetUnusable: func() Response {
+			refused := quarryerr.NewError(quarryerr.CodeConflictTargetUnusable, "the database resolves no conflict on target $key: the constraint items_id, which holds it, is deferrable",
+				quarryerr.WithDetail(quarryerr.DetailConstraint, "items_id"), quarryerr.WithParameter(ParamOnConflict))
+			res := answer(fmt.Errorf("quarry: items: %w", refused))
+			return res
+		},
 		quarryerr.CodeStoredValueDiffers: func() Response {
 			judged := quarryerr.NewError(quarryerr.CodeStoredValueDiffers, `member "owner" is not written by a replace, and its value is not the stored one`,
 				quarryerr.WithPath("/owner"), quarryerr.WithField("owner"))
@@ -507,6 +521,60 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 	assert.Len(t, cases, len(quarryerr.Codes()), "a case for a code the catalog does not define")
 }
 
+// Status's rule, class by class: every code of the catalog is in one, so a
+// code added to it is classed before it is answered.
+func TestStatus_HoldsEveryCodeToTheRule(t *testing.T) {
+	classed := map[quarryerr.Code]int{}
+	for _, class := range []struct {
+		name   string
+		status int
+		codes  []quarryerr.Code
+	}{
+		{"a body not received whole or not parsing in its media type", http.StatusBadRequest, []quarryerr.Code{
+			quarryerr.CodeBodyIncomplete, quarryerr.CodeBodyMalformed,
+		}},
+		{"a value that is no UUID, coordinate, distance or polygon, or a geo operator the database has none of", http.StatusBadRequest, []quarryerr.Code{
+			quarryerr.CodeInvalidUUID, quarryerr.CodeInvalidGeoCoords, quarryerr.CodeInvalidDistance, quarryerr.CodeInvalidGeoPolygon, quarryerr.CodeGeoNotSupported,
+		}},
+		{"a preference refused under handling=strict", http.StatusBadRequest, []quarryerr.Code{quarryerr.CodePreferenceRefused}},
+		{"nothing there by that name", http.StatusNotFound, []quarryerr.Code{quarryerr.CodeSchemaNotFound, quarryerr.CodeNotFound}},
+		{"a write the stored rows refuse", http.StatusConflict, []quarryerr.Code{
+			quarryerr.CodeStoredValueDiffers, quarryerr.CodeConflict, quarryerr.CodeReferenceViolated,
+		}},
+		{"a precondition that fails", http.StatusPreconditionFailed, []quarryerr.Code{quarryerr.CodePreconditionFailed}},
+		{"a body over its limit", http.StatusRequestEntityTooLarge, []quarryerr.Code{quarryerr.CodeBodyTooLarge}},
+		{"a body in a media type the route does not read", http.StatusUnsupportedMediaType, []quarryerr.Code{quarryerr.CodeUnsupportedMediaType}},
+		{"a required precondition missing", http.StatusPreconditionRequired, []quarryerr.Code{quarryerr.CodePreconditionRequired}},
+		{"a request that was read and is refused", http.StatusUnprocessableEntity, []quarryerr.Code{
+			quarryerr.CodeQueryTooExpensive, quarryerr.CodeInvalidArray, quarryerr.CodeInputTooLarge, quarryerr.CodeOpNotAllowed,
+			quarryerr.CodeCursorTooLarge, quarryerr.CodeTooManyOps, quarryerr.CodeInvalidListParam, quarryerr.CodeTestOpSQL,
+			quarryerr.CodeOpNotSQLCompilable, quarryerr.CodeUnknownField, quarryerr.CodeInvalidOperator, quarryerr.CodeValueTypeMismatch,
+			quarryerr.CodeDepthExceeded, quarryerr.CodeInvalidPatchOp, quarryerr.CodePatchFieldNotFound, quarryerr.CodePatchValueInvalid,
+			quarryerr.CodeSortFieldNotAllowed, quarryerr.CodeSortFieldLimit, quarryerr.CodeInvalidCursor, quarryerr.CodeInvalidRelation,
+			quarryerr.CodePatchPolicyForbidden, quarryerr.CodePatchPolicyValue, quarryerr.CodeInvalidJSON, quarryerr.CodeInvalidEnumValue,
+			quarryerr.CodeArrayTooLarge, quarryerr.CodeMaxConditions, quarryerr.CodeRequiredMember, quarryerr.CodeMemberNotWritable,
+			quarryerr.CodeTooManyCreateRows, quarryerr.CodeDuplicateBatchRows, quarryerr.CodeTooManyRows, quarryerr.CodeCheckViolated,
+			quarryerr.CodeConflictTargetUnscoped, quarryerr.CodeConflictTargetFilled, quarryerr.CodeConflictTargetUnusable,
+			quarryerr.CodeRelationVerbNotAllowed, quarryerr.CodeRelationValueInvalid, quarryerr.CodeRelationPatchTooLarge, quarryerr.CodeNotNullViolated,
+		}},
+		{"the server's failure", http.StatusInternalServerError, []quarryerr.Code{
+			quarryerr.CodeSchemaEncodingFailed, quarryerr.CodeSchemaViewFailed, quarryerr.CodeTenantUnbound, quarryerr.CodeCommitUnknown, quarryerr.CodeInternal,
+		}},
+		{"a client that stopped waiting", 499, []quarryerr.Code{quarryerr.CodeRequestCanceled}},
+		{"a transaction to send again", http.StatusServiceUnavailable, []quarryerr.Code{quarryerr.CodeTransactionAborted}},
+		{"a deadline that passed", http.StatusGatewayTimeout, []quarryerr.Code{quarryerr.CodeDeadlineExceeded}},
+	} {
+		for _, code := range class.codes {
+			assert.NotContains(t, classed, code, "%s: %s is in another class too", class.name, code)
+			classed[code] = class.status
+			assert.Equal(t, class.status, Status(code), "%s: %s", class.name, code)
+		}
+	}
+	for _, code := range quarryerr.Codes() {
+		assert.Contains(t, classed, code, "a code the rule does not class")
+	}
+}
+
 // The catalog is the grammars' codes and those of the verbs, schema
 // discovery, the protocol and the failures no request is to blame for,
 // and none lists a code outside it.
@@ -516,7 +584,7 @@ func TestCodes_TheGrammarsListTheCatalog(t *testing.T) {
 	discovery := []quarryerr.Code{quarryerr.CodeSchemaNotFound, quarryerr.CodeSchemaEncodingFailed, quarryerr.CodeSchemaViewFailed}
 	create := []quarryerr.Code{
 		quarryerr.CodeRequiredMember, quarryerr.CodeMemberNotWritable, quarryerr.CodeTooManyCreateRows, quarryerr.CodeDuplicateBatchRows,
-		quarryerr.CodeConflictTargetUnscoped, quarryerr.CodeConflictTargetFilled,
+		quarryerr.CodeConflictTargetUnscoped, quarryerr.CodeConflictTargetFilled, quarryerr.CodeConflictTargetUnusable,
 	}
 	replace := []quarryerr.Code{quarryerr.CodeStoredValueDiffers}
 	bodies := []quarryerr.Code{quarryerr.CodeUnsupportedMediaType}

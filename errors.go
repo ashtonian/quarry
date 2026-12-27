@@ -129,6 +129,18 @@ var ErrUpdateBatchTargets = engine.ErrUpdateBatchTargets
 // it; the commit's own error is under it.
 var ErrCommitUnknown = engine.ErrCommitUnknown
 
+// ErrTransactionRolledBack is a transaction (Tx) the database rolled back
+// whole and ended, at the failure of one of its statements: SQLite does so
+// for a trigger's RAISE(ROLLBACK), a write its context interrupts, and some
+// I/O and out-of-space errors. The statement's own failure is the cause.
+// Nothing the transaction wrote is kept, and every later request in it and
+// its Commit fail with this error before anything is sent, where SQLite
+// would keep each statement on its own; its Rollback returns nil. Begin
+// another transaction to try again. PostgreSQL and CockroachDB leave a
+// transaction whose statement failed open until it is rolled back, so their
+// providers never return it.
+var ErrTransactionRolledBack = engine.ErrTransactionRolledBack
+
 // ErrSerialization is a transaction the database aborted to keep concurrent
 // transactions serializable (SQLSTATE 40001), or one it chose to abort to
 // break a deadlock (40P01). An update, or a one-snapshot list

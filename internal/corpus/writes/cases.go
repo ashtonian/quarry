@@ -33,11 +33,14 @@ func Cases() []kit.Case {
 
 		{Name: "CatalogCheck_HoldsTheDeleteRules", Covers: []kit.Capability{kit.DeleteRules}, Run: catalogHoldsTheDeleteRules},
 		{Name: "BuildDeleteAndRestore_DescribeWhatRuns", Covers: []kit.Capability{kit.SQLBuilders, kit.Deletes, kit.HardDeletes, kit.Restores}, Run: buildDeleteAndRestoreDescribeWhatRuns},
+		{Name: "Delete_ByAMembership", Covers: []kit.Capability{kit.HardDeletes, kit.Memberships, kit.RawPolicies}, Run: deleteByAMembership},
 		{Name: "Delete_CarriesOutTheRules", Covers: []kit.Capability{kit.DeleteRules}, Run: deleteCarriesOutTheRules},
 		{Name: "Delete_HardRemovesThePairs", Covers: []kit.Capability{kit.HardDeletes, kit.SoftDeletes, kit.Tenants}, Run: deleteHardRemovesThePairs},
 		{Name: "Delete_HoldsItsBound", Covers: []kit.Capability{kit.Deletes, kit.HardDeletes, kit.WriteLimits}, Run: deleteHoldsItsBound},
+		{Name: "Delete_KeepsThePairsOfARowItKeeps", Covers: []kit.Capability{kit.HardDeletes}, Run: deleteKeepsThePairsOfARowItKeeps},
 		{Name: "Delete_SoftDeletes", Covers: []kit.Capability{kit.Deletes, kit.SoftDeletes, kit.Tenants}, Run: deleteSoftDeletes},
 		{Name: "Delete_StagesUnderItsOperation", Covers: []kit.Capability{kit.Deletes, kit.HardDeletes, kit.Restores}, Run: deleteStagesUnderItsOperation},
+		{Name: "Keys_NameTheRowTheDatabaseMatched", Covers: []kit.Capability{kit.Deletes, kit.HardDeletes, kit.SoftDeletes, kit.Batches}, Run: keysNameTheRowTheDatabaseMatched},
 		{Name: "Restore_BringsRowsBack", Covers: []kit.Capability{kit.Restores, kit.SoftDeletes, kit.WriteLimits}, Run: restoreBringsRowsBack},
 
 		{Name: "Writes_KeepADomainsWholeValue", Covers: []kit.Capability{kit.Creates, kit.MergePatch, kit.Batches, kit.Upserts}, Run: writesKeepADomainsWholeValue},

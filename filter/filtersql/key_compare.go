@@ -78,6 +78,28 @@ func (sqliteDialect) EquatedKey(c, _ core.KeyColumn, _ core.TypeInfo) (string, e
 	return c.Expr, nil
 }
 
+// ComparedParam is param: PostgreSQL types a value by the column it meets.
+func (postgresDialect) ComparedParam(_, _, param string) string { return param }
+
+// ComparedParam is param: SQLite compares any two values.
+func (sqliteDialect) ComparedParam(_, _, param string) string { return param }
+
+// comparedBinder is bind for one value compared with f's values, its
+// placeholder typed as f's column compares it (Dialect.ComparedParam): bind
+// itself for a field that holds no text, or that reads a path or an
+// expression, which compares no column.
+func comparedBinder(d Dialect, f *filter.FieldSchema, bind func(any) string) func(any) string {
+	ref, stored := storedColumn(f)
+	if !stored || !mayHoldText(f.DataType) {
+		return bind
+	}
+	compared := func(v any) string {
+		param := d.ComparedParam(ref.Table, ref.Column, bind(v))
+		return param
+	}
+	return compared
+}
+
 // equatedOperands are what key columns left and right, typed t, compare by
 // where a statement equates them: each read as the dialect reads it
 // against the other (Dialect.EquatedKey), as a filter compares t

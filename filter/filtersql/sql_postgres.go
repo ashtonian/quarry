@@ -142,7 +142,8 @@ func pgCondition(d postgresFamily, field *filter.FieldSchema, op filter.FilterOp
 		if err != nil {
 			return "", err
 		}
-		condition := expr + " LIKE " + bind("%"+filterbase.EscapeLike(s)+"%") + ` ESCAPE '\'`
+		compared := comparedBinder(d, field, bind)
+		condition := expr + " LIKE " + compared("%"+filterbase.EscapeLike(s)+"%") + d.likeEscape()
 		return condition, nil
 	case filter.OpLike, filter.OpILike:
 		s, err := filterkit.TextValue(op, value)
@@ -157,7 +158,8 @@ func pgCondition(d postgresFamily, field *filter.FieldSchema, op filter.FilterOp
 			condition := d.foldedLike(expr, s, bind)
 			return condition, nil
 		}
-		condition := expr + " LIKE " + bind(s) + ` ESCAPE '\'`
+		compared := comparedBinder(d, field, bind)
+		condition := expr + " LIKE " + compared(s) + d.likeEscape()
 		return condition, nil
 	}
 	if op == filter.OpIn || op == filter.OpNin {
@@ -189,7 +191,11 @@ func pgCondition(d postgresFamily, field *filter.FieldSchema, op filter.FilterOp
 				return "", err
 			}
 		}
-		sql, ok, err = comparison(expr, op, operand, bind)
+		compared := bind
+		if !isOrdering(op) { // an ordering reads the column as plain text
+			compared = comparedBinder(d, field, bind)
+		}
+		sql, ok, err = comparison(expr, op, operand, compared)
 	}
 	switch {
 	case !ok:
@@ -874,6 +880,9 @@ func (postgresDialect) foldedLike(expr, pattern string, bind func(any) string) s
 	foldedLike := expr + " ILIKE " + bind(pattern) + ` ESCAPE '\'`
 	return foldedLike
 }
+
+// likeEscape names the escape PostgreSQL's LIKE has by default.
+func (postgresDialect) likeEscape() string { return ` ESCAPE '\'` }
 
 // intervalText reads an interval as its canonical ISO 8601 text
 // (isoInterval). An infinite interval reads as "infinity" or "-infinity",

@@ -8,6 +8,7 @@ import (
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/dialect"
+	"github.com/ashtonian/quarry/internal/sqlwrite"
 )
 
 // SameTexts compiles the statement that says which of texts the database
@@ -27,8 +28,8 @@ func SameTexts(untyped filtersql.Dialect, catalog core.Catalog, res *backend.Res
 		stmt, sqliteErr := sqliteSameTexts(d, res.Table, name, texts)
 		return stmt, sqliteErr
 	case dialect.KindCockroach:
-		stmt := cockroachSameTexts(d, res.Table, name, texts)
-		return stmt, nil
+		stmt, cockroachErr := cockroachSameTexts(d, catalog, res.Table, name, texts)
+		return stmt, cockroachErr
 	}
 	stmt := postgresSameTexts(d, res.Table, name, texts)
 	return stmt, nil
@@ -79,13 +80,30 @@ func postgresSameTexts(d filtersql.Dialect, table, column string, texts []string
 
 // cockroachSameTexts reads each text as the column's value of a record of the
 // table: CockroachDB takes no untyped array, which the simple protocol sends,
-// for one of a CITEXT or a collated column.
-func cockroachSameTexts(d filtersql.Dialect, table, column string, texts []string) Statement {
-	record := "jsonb_populate_record(NULL::" + d.QuoteIdent(table) + ", jsonb_build_object(" + d.Placeholder(2) + "::STRING, t.v))"
-	sql := "SELECT k.n - 1, min(k.n) OVER (PARTITION BY k.v) - 1 FROM (SELECT t.n, (" + record + ")." + d.QuoteIdent(column) +
+// for one of a CITEXT or a collated column. A record holds each value to its
+// domain, so a domain's column reads the texts as the domain's base type,
+// which holds every collation one has: a text the domain refuses is a key that
+// names no row, not an error.
+func cockroachSameTexts(d filtersql.Dialect, catalog core.Catalog, table, column string, texts []string) (Statement, error) {
+	args := []any{textArray(texts)}
+	value := "(jsonb_populate_record(NULL::" + d.QuoteIdent(table) + ", jsonb_build_object(" + d.Placeholder(2) + "::STRING, t.v)))." + d.QuoteIdent(column)
+	declared, _ := catalog.Column(table, column)
+	if declared.Domain {
+		w, err := sqlwrite.Of(d)
+		if err != nil {
+			return Statement{}, err
+		}
+		value, err = w.AssignedParam(table, column, "t.v")
+		if err != nil {
+			return Statement{}, err
+		}
+	} else {
+		args = append(args, column)
+	}
+	sql := "SELECT k.n - 1, min(k.n) OVER (PARTITION BY k.v) - 1 FROM (SELECT t.n, " + value +
 		" FROM unnest(" + d.Placeholder(1) + "::STRING[]) WITH ORDINALITY AS t(v, n)) AS k(n, v)"
-	stmt := Statement{SQL: sql, Args: []any{textArray(texts), column}}
-	return stmt
+	stmt := Statement{SQL: sql, Args: args}
+	return stmt, nil
 }
 
 // textArray is texts as an array literal, every element quoted, which a

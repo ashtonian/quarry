@@ -64,6 +64,7 @@ func looseKeys(engine kit.Kind) []looseKey {
 	if engine == kit.Cockroach {
 		cockroach := []looseKey{
 			caseless("CITEXT", "CITEXT"),
+			caseless("a domain over CITEXT", "sp_name"),
 			caseless("a collation of no case", kit.CaseInsensitiveCockroach),
 		}
 		return cockroach
@@ -88,6 +89,9 @@ func openSpelled(t *testing.T, b kit.SQLBackend, k looseKey, opts ...quarry.Opti
 		dbtest.Exec(t, db, "CREATE EXTENSION IF NOT EXISTS citext SCHEMA public",
 			"CREATE COLLATION sp_no_case (provider = icu, locale = 'und-u-ks-level2', deterministic = false)",
 			"CREATE DOMAIN sp_name AS citext CHECK (VALUE <> 'zzz')")
+	}
+	if b.Engine == kit.Cockroach {
+		dbtest.Exec(t, db, "CREATE DOMAIN sp_name AS CITEXT CHECK (VALUE <> 'zzz')")
 	}
 	columns := []kit.SQLColumn{
 		kit.Column[string]("id").Holding(b.Engine, k.column), kit.Column[string]("tenant_id").Required(), kit.Column[string]("name").Required(), kit.Column[*time.Time]("deleted_at"),

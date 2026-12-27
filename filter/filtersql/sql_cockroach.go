@@ -51,24 +51,28 @@ type CockroachConfig struct {
 // one array literal (pgArray), into the statement as an untyped string
 // ('{bob,CAROL}'), which CockroachDB types as STRING, and
 // no array of a CITEXT column, nor a CITEXT[] column, compares with or
-// takes a STRING; in the other modes it types a parameter written to a
-// domain-typed column (SET code = $1) as the domain, and reads a domain
+// takes a STRING; in the other modes it types as the domain a parameter
+// written to a domain-typed column (SET code = $1), or compared with a
+// column of a domain over CITEXT (code = $1), and reads a domain
 // parameter in no format pgx sends. The dialect a catalog types
 // (WithCatalog) casts those parameters to the type the catalog declares:
 // an array compared with a CITEXT column's values, or a CITEXT[] column,
-// to CITEXT[] (castArray), and a value written whole to a domain-typed
-// column to the domain's base type, or one written to a CITEXT[] column to
-// CITEXT[] (AssignedParam). A document a patch builds over the stored one is
-// cast to a column of text (AssignedDocument), where it has the catalog. It
-// casts nothing else: an enum or a STRING column, or a domain's compared
-// with a value, types every parameter itself, and a cast to STRING would
-// refuse an enum's. The catalog tells
-// it a CITEXT[] column apart too, which CockroachDB appends to through no
-// function, in any mode (ArrayAppend). Without the catalog of a table it
+// to CITEXT[] (castArray), one value compared with a column of a domain
+// over CITEXT to CITEXT (ComparedParam), and a value written whole to a
+// domain-typed column to the domain's base type, or one written to a
+// CITEXT[] column to CITEXT[] (AssignedParam). A document a patch builds
+// over the stored one is cast to a column of text (AssignedDocument), where
+// it has the catalog. It casts nothing else: a value compared with an enum,
+// a STRING or a CITEXT column, or with one of a domain over any other type,
+// types itself, and a cast to STRING would refuse an enum's. The catalog
+// tells it a CITEXT[] column apart too, which CockroachDB appends to through
+// no function, in any mode (ArrayAppend). Without the catalog of a table it
 // can tell none of these apart, so each render that may need the cast
 // over a table its catalog lacks, or with no catalog at all, is an error
 // wrapping core.ErrCatalogUnchecked (columnType): an array of text
 // compared with a column's values, a value written whole and an append.
+// One value compared binds uncast there, which every column but one of a
+// domain over CITEXT takes; CockroachDB refuses that one.
 // The SQL providers compile no statement over such a table at all
 // (Typed). Every other render needs no column's type and works without a
 // catalog. A caller compiling for the dialect itself reads one with
@@ -252,6 +256,21 @@ func (d cockroachDialect) AssignedParam(table, column, param string) (string, er
 	return param, nil
 }
 
+// ComparedParam is param cast to CITEXT when the catalog declares column of
+// table a domain over it, which types the parameter as the domain
+// (cockroachDialect). A column of a table the catalog lacks, or of no
+// catalog, compares with param itself: CockroachDB refuses it where the
+// column is such a domain, and types it by any other.
+func (d cockroachDialect) ComparedParam(table, column, param string) string {
+	columns, _ := d.catalogTable(table)
+	declared := columns[column]
+	if declared.Domain && declared.Base == "citext" {
+		cast := param + "::CITEXT"
+		return cast
+	}
+	return param
+}
+
 // castable is base, a type named without its length
 // (core.CatalogColumn.Base), as a cast that keeps a value whole: SQL reads
 // CHARACTER and BIT with no length as a length of one, and cuts the value to
@@ -296,6 +315,10 @@ type postgresFamily interface {
 	// foldedLike renders `$ilike`: expr matches pattern, a LIKE pattern
 	// escaped by backslash, each character compared lower-cased.
 	foldedLike(expr, pattern string, bind func(any) string) string
+	// likeEscape follows a LIKE of a column as it is stored: the clause
+	// that makes backslash the pattern's escape, or nothing where the
+	// database takes no clause and backslash is its default.
+	likeEscape() string
 	// intervalText reads an interval column as its canonical ISO 8601 text.
 	intervalText(column string) string
 	// intervalArrayOrder renders o, an interval array column or a bound
@@ -403,6 +426,11 @@ func (cockroachDialect) foldedLike(expr, pattern string, bind func(any) string) 
 	foldedLike := "lower((" + expr + ")::STRING) LIKE " + bind(strings.ToLower(pattern)) + ` ESCAPE '\'`
 	return foldedLike
 }
+
+// likeEscape is empty: CockroachDB has no LIKE … ESCAPE of a CITEXT column or
+// a domain over one ("unknown signature: like_escape(citext, string,
+// string)"), and a LIKE without the clause escapes by backslash.
+func (cockroachDialect) likeEscape() string { return "" }
 
 // numberMember counts a number member's digits as pgNumberMember does,
 // over the text CockroachDB writes a JSONB number in: plain notation, or

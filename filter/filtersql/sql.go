@@ -207,6 +207,10 @@ type Dialect interface {
 	// of either column's table refuses it with core.ErrCatalogUnchecked.
 	EquatedKey(c, other core.KeyColumn, t core.TypeInfo) (string, error)
 
+	// ComparedParam is param, the placeholder of one value compared with
+	// column of table, as the database must be told it is typed to compare
+	// it as the column does: param itself wherever the database types it.
+	ComparedParam(table, column, param string) string
 	// StoredKeyValue is a key column of type t's canonical value
 	// (corevalue.NormalizeScalar) as the database holds it, so two values the
 	// database holds equal have one: a timestamp at the database's
@@ -754,7 +758,8 @@ func (sc relationScope) clause(d Dialect, table, column, alias string, typ core.
 		err = fmt.Errorf("relation table %s tenant: %w", table, err)
 		return "", err
 	}
-	clause := " AND " + qualified(d, alias, column) + " = " + bind(tenant)
+	param := d.ComparedParam(table, column, bind(tenant))
+	clause := " AND " + qualified(d, alias, column) + " = " + param
 	return clause, nil
 }
 

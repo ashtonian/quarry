@@ -480,21 +480,23 @@ func (s *statement) bind(v any) string {
 	return bind
 }
 
-// tenant binds tenant, the value every pair's tenant column holds, as the
-// dialect binds a column value of its Go type (filtersql.Dialect.MarshalValue):
-// on PostgreSQL its text, which the column's type reads.
-func (s *statement) tenant(tenant any) (string, error) {
+// comparedTenant binds tenant, the value a statement compares with the tenant
+// column of table, as the dialect binds a column value of its Go type
+// (filtersql.Dialect.MarshalValue) and compares one with the column
+// (filtersql.Dialect.ComparedParam): on PostgreSQL its text, which the
+// column's type reads.
+func (s *statement) comparedTenant(table, column string, tenant any) (string, error) {
 	if tenant == nil {
-		bind := s.bind(nil)
-		return bind, nil
+		param := s.d.ComparedParam(table, column, s.bind(nil))
+		return param, nil
 	}
 	value, err := s.d.MarshalValue(tenant, core.TypeOf(reflect.TypeOf(tenant)))
 	if err != nil {
 		err = fmt.Errorf("relation tenant: %w", err)
 		return "", err
 	}
-	bind := s.bind(value)
-	return bind, nil
+	param := s.d.ComparedParam(table, column, s.bind(value))
+	return param, nil
 }
 
 // in is the membership of columns of table, each qualified by alias and
@@ -586,7 +588,7 @@ func (r relationRenderer) delete(keep bool) (RenderedRelationStatement, error) {
 	}
 	sb.WriteString("DELETE FROM " + r.d.QuoteIdent(rel.JoinTable) + " AS " + pairs + " WHERE " + owners)
 	if r.hasTenant {
-		tenant, err := s.tenant(r.opts.TenantValue)
+		tenant, err := s.comparedTenant(rel.JoinTable, rel.TenantColumn, r.opts.TenantValue)
 		if err != nil {
 			return RenderedRelationStatement{}, err
 		}
@@ -709,7 +711,7 @@ func (r relationRenderer) insert() (RenderedRelationStatement, error) {
 	}
 	sb.WriteString(" WHERE " + owners)
 	if r.hasTenant && r.opts.Owner.Tenant != "" {
-		tenant, err := s.tenant(r.opts.TenantValue)
+		tenant, err := s.comparedTenant(r.opts.Owner.Table, r.opts.Owner.Tenant, r.opts.TenantValue)
 		if err != nil {
 			return RenderedRelationStatement{}, err
 		}
@@ -825,7 +827,7 @@ func (r relationRenderer) insertPairs(pairs []core.Key) (RenderedRelationStateme
 	conds = append(conds, ownerJoin...)
 	if r.hasTenant && r.opts.Owner.Tenant != "" {
 		var tenant string
-		tenant, err = s.tenant(r.opts.TenantValue)
+		tenant, err = s.comparedTenant(r.opts.Owner.Table, r.opts.Owner.Tenant, r.opts.TenantValue)
 		if err != nil {
 			return RenderedRelationStatement{}, err
 		}

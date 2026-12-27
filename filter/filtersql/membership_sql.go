@@ -171,6 +171,7 @@ func (b *SQLBuilder) lookupCondSQL(s *buildState, c *filter.LookupCond, lookupTa
 		if err != nil {
 			return "", err
 		}
+		filterbase.OfField(column).Stored = filterbase.Column{Table: lookupTable, Column: c.Column}
 		sql, err := b.dialect.Condition(column, filter.OpEq, values[0], bind)
 		if err != nil {
 			err = lookupRenderFailed(fmt.Sprintf("lookup column %q", c.Column), err)

@@ -30,6 +30,7 @@ On CockroachDB, for a sort no index orders as the walk does (a nullable, float o
 | `ListSort(param)` | string | schema default | `-price,name` |
 | `ListSortResult(sr)` | `*SortResult` | none | A parsed sort |
 | `ListCursor(c)` | string | none | Resume after a cursor |
+| `ListReadBack(columns...)` | `...string` | none | The key columns the caller reads a row back by, so that a cursor too long for its row's sort values carries them short ([reading a row back](#reading-a-row-back)) |
 | `ListLimit(n)` | int | `50` (`DefaultListLimit`) | Page size |
 | `ListMaxLimit(n)` | int | `1000` (`MaxListLimit`) | Upper bound on `ListLimit` |
 | `ListWithTotal(t)` | `Total` | `TotalNone` | `TotalExact` builds `CountSQL`; `TotalEstimated` builds `EstimateSQL` beside it where the dialect estimates. Another value is an error from `Build` |
@@ -108,6 +109,15 @@ A release reads cursors of its own generation only.
 - A value of a member an older release refuses changes no member and keeps the generation: that release answers such a token with E2082, and the client starts again just as it would, while every other cursor still resumes.
 - A NaN or infinite float key ([non-finite floats](../guides/lists.md#non-finite-numbers)), which a release that predates carrying them refuses to decode, is `invalid cursor data`.
 - An int or float path key's decimal text ([JSON paths](../guides/json-documents.md#json-paths)), which a release that predates it refuses for the key, is `invalid cursor value for field`.
+- A sort value carried short ([long sort values](../guides/lists.md#long-sort-values)), a list to a release that predates it, is `invalid cursor data`.
+
+## Reading a row back
+
+A cursor over 4 KiB is E2065, unless whoever runs the list can read a row by its key. `List` does; a backend that runs a `ComposedList` itself does it in three steps:
+
+1. Compose the list with `ListReadBack` and the key's columns. `ComposedList.Plan` then mints a cursor whose long values are short (`filter.ShortValue`), and `Compose` takes one.
+2. When `ComposedList.Cursor().Short()`, read the row of the token's key, under the scope the list is read in, and make its token with `CursorPlan.Token`.
+3. Compile `ComposedList.Resume(token)`, with nil for a row that is not there. Compiling a list whose cursor is still short is E2082.
 
 ## Cursor validation
 

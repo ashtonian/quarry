@@ -190,6 +190,7 @@ type listConfig struct {
 	startParam  int
 	scope       relationScope
 	related     relatedPolicies
+	readBack    []string
 }
 
 // ListFilter sets the JSON filter string.
@@ -220,6 +221,16 @@ func ListSortResult(sr *filter.SortResult) ListOption {
 func ListCursor(cursor string) ListOption {
 	listOption := func(c *listConfig) { c.cursor = cursor }
 	return listOption
+}
+
+// ListReadBack says whoever runs the list reads a row back by its key, whose
+// columns these are, to place a cursor too long for its row's sort values
+// (filter.CursorPlan.ReadBack). A list that takes such a cursor reads the
+// row its key names and resumes from it (ComposedList.Resume) before it is
+// compiled. Without it, a page whose edge needs one is E2065.
+func ListReadBack(columns ...string) ListOption {
+	readBack := func(c *listConfig) { c.readBack = columns }
+	return readBack
 }
 
 // ListOffset skips n rows of the list, in its sort's order, before the page.
@@ -385,6 +396,9 @@ type ComposedList struct {
 	related    relatedPolicies
 	now        time.Time
 	startParam int
+	// readBack are the key columns a cursor's row is read back by
+	// (ListReadBack).
+	readBack []string
 }
 
 // Filter is the request's filter with the policy merged in, as the page,
@@ -406,10 +420,32 @@ func (c *ComposedList) Keys() []filter.CursorKey {
 // Nil for a first page.
 func (c *ComposedList) Cursor() *filter.PageToken { return c.token }
 
+// Resume is c with its cursor's values whole (filter.CursorPlan.Resume),
+// where it carries some cut short (filter.PageToken.Short), as Compile needs
+// them. row is the token of the row the cursor's key names as it reads now
+// (Plan's Token), nil for none.
+func (c *ComposedList) Resume(row *filter.PageToken) (*ComposedList, error) {
+	if !c.token.Short() {
+		return c, nil
+	}
+	plan := c.Plan()
+	token := plan.Resume(c.token, row)
+	if token != nil {
+		err := filter.ValidateCursor(token, c.keys)
+		if err != nil {
+			return nil, err
+		}
+	}
+	positioned := *c
+	positioned.token = token
+	resumed := &positioned
+	return resumed, nil
+}
+
 // Plan is the keyset plan that turns the fetched rows into a page
 // (filter.NewPage).
 func (c *ComposedList) Plan() filter.CursorPlan {
-	plan := filter.CursorPlan{Keys: slices.Clone(c.keys), HasCursor: c.token != nil, Offset: c.offset}
+	plan := filter.CursorPlan{Keys: slices.Clone(c.keys), HasCursor: c.token != nil, Offset: c.offset, ReadBack: c.readBack}
 	if c.token != nil {
 		plan.Reverse = c.token.Reverse
 	}
@@ -585,6 +621,7 @@ func (lq *ListQuery) Compose(opts ...ListOption) (*ComposedList, error) {
 		query: lq, ast: ast, sort: sortResult, keys: keys, limit: cfg.limit, offset: cfg.offset,
 		search: cfg.searchQuery, total: cfg.total, countUpTo: cfg.countUpTo, facets: slices.Clone(cfg.facetFields),
 		grouping: cfg.grouping.Clone(), tenancy: cfg.scope, related: related, now: now, startParam: cfg.startParam,
+		readBack: cfg.readBack,
 	}
 	c.scope = RelationScope{Tenant: cfg.scope.tenant, RowTenant: cfg.scope.row.column, Unscoped: cfg.scope.unscoped, Related: related.byTable, Now: related.now}
 	if cfg.cursor != "" {
@@ -592,7 +629,8 @@ func (lq *ListQuery) Compose(opts ...ListOption) (*ComposedList, error) {
 		if err != nil {
 			return nil, err
 		}
-		err = filter.ValidateCursor(token, keys)
+		plan := filter.CursorPlan{Keys: keys, ReadBack: cfg.readBack}
+		err = plan.Validate(token)
 		if err != nil {
 			return nil, err
 		}
@@ -609,6 +647,10 @@ func (c *ComposedList) Compile(d Dialect) (*ListResult, error) {
 	lq := c.query
 	if d == nil {
 		err := fmt.Errorf("filter: list of %s: no dialect to compile for", lq.filterSchema.Name)
+		return nil, err
+	}
+	if c.token.Short() {
+		err := quarryerr.NewError(quarryerr.CodeInvalidCursor, "the cursor names a row whose sort values are read back from it, which a compiled list does not do")
 		return nil, err
 	}
 	// The search fields read computed columns as the filter does; the

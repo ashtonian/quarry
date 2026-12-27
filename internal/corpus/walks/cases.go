@@ -31,6 +31,7 @@ func Cases() []kit.Case {
 		{Name: "CanonicalOrder_SQLiteTimeColumns", Only: []kit.Kind{kit.SQLite}, Run: canonicalOrderSQLiteTimeColumns},
 
 		{Name: "SegmentedWalks", Only: []kit.Kind{kit.Postgres, kit.Cockroach}, Run: segmentedWalks},
+		{Name: "ListQuery_LongSortValues", Covers: []kit.Capability{kit.SortsAndPages}, Run: longSortValues},
 
 		{Name: "CodedWalks", Run: codedWalks},
 		{Name: "NonFiniteDecimal_SQLiteReadsThemAsNull", Only: []kit.Kind{kit.SQLite}, Run: nonFiniteDecimalSQLiteReadsThemAsNull},

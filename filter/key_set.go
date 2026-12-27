@@ -29,8 +29,8 @@ type KeySet struct {
 // and reading the stored column beneath it would test another
 // value than a constraint on the field alone does.
 func keyNode(norm *FilterParser, schema *ResourceSchema, c *PolicyConstraint) (*FilterNode, error) {
-	if c.Field != "" || c.Member != nil {
-		err := fmt.Errorf("%w: a key constraint names its columns in Fields alone, with no Field or Member", ErrPolicyInvalid)
+	if c.Field != "" {
+		err := fieldBesideKey(c)
 		return nil, err
 	}
 	if c.Operator != OpEq && c.Operator != OpIn {
@@ -57,31 +57,20 @@ func keyNode(norm *FilterParser, schema *ResourceSchema, c *PolicyConstraint) (*
 		toNode, err = constraintToNode(norm, schema, &single)
 		return toNode, err
 	}
-	fields := make([]*FieldSchema, len(c.Fields))
-	for i, name := range c.Fields {
-		if slices.Contains(c.Fields[:i], name) {
-			err = fmt.Errorf("%w: key constraint names %q twice", ErrPolicyInvalid, name)
-			return nil, err
-		}
-		field, ok, err := schema.PolicyField(name)
-		if err != nil {
-			err = policyFault(name, err)
-			return nil, err
-		}
-		if !ok {
-			err = fmt.Errorf("%w: field %q is not a field of %s", ErrPolicyInvalid, name, schema.Name)
-			return nil, err
-		}
+	fields, err := keyFields(schema, c.Fields)
+	if err != nil {
+		return nil, err
+	}
+	for i, field := range fields {
 		err = keySetField(field, c.Operator, schema.Computes(field.RowColumn()))
 		if err != nil {
-			err = policyFault(name, err)
+			err = policyFault(c.Fields[i], err)
 			return nil, err
 		}
-		if i > 0 && field.Table != fields[0].Table {
+		if field.Table != fields[0].Table {
 			err = fmt.Errorf("%w: key constraint spans tables %s and %s", ErrPolicyInvalid, fields[0].Table, field.Table)
 			return nil, err
 		}
-		fields[i] = field
 	}
 	normalized := make([]core.Key, len(keys))
 	for i, k := range keys {
@@ -118,6 +107,75 @@ func keyNode(norm *FilterParser, schema *ResourceSchema, c *PolicyConstraint) (*
 		return negated, nil
 	}
 	return node, nil
+}
+
+// keyMemberNode compiles a membership of a key (PolicyConstraint.Fields with
+// Member). One column compiles exactly as a membership of Field does. Each
+// column of several is one a membership of Field could test, so a computed
+// column reads through its expression, as it does there.
+func keyMemberNode(norm *FilterParser, schema *ResourceSchema, c *PolicyConstraint) (*FilterNode, error) {
+	if c.Field != "" {
+		err := fieldBesideKey(c)
+		return nil, err
+	}
+	if len(c.Fields) == 1 {
+		single := *c
+		single.Field, single.Fields = c.Fields[0], nil
+		node, err := constraintToNode(norm, schema, &single)
+		return node, err
+	}
+	err := c.Member.ValidateProjecting(len(c.Fields))
+	if err != nil {
+		err = policyFault(strings.Join(c.Fields, ", "), err)
+		return nil, err
+	}
+	fields, err := keyFields(schema, c.Fields)
+	if err != nil {
+		return nil, err
+	}
+	for i, field := range fields {
+		err = checkMemberField(field)
+		if err != nil {
+			err = policyFault(c.Fields[i], err)
+			return nil, err
+		}
+	}
+	node := &FilterNode{Op: OpKeyMember, KeyFields: fields, Member: c.Member}
+	if c.Negate {
+		negated := &FilterNode{Op: OpNot, Children: []*FilterNode{node}}
+		return negated, nil
+	}
+	return node, nil
+}
+
+// fieldBesideKey is the refusal of a constraint that names both Field and
+// Fields.
+func fieldBesideKey(c *PolicyConstraint) error {
+	err := fmt.Errorf("%w: a key constraint names its columns in Fields alone, and Field names %q", ErrPolicyInvalid, c.Field)
+	return err
+}
+
+// keyFields are the fields a constraint's Fields names, each once, in key
+// order.
+func keyFields(schema *ResourceSchema, names []string) ([]*FieldSchema, error) {
+	fields := make([]*FieldSchema, len(names))
+	for i, name := range names {
+		if slices.Contains(names[:i], name) {
+			err := fmt.Errorf("%w: key constraint names %q twice", ErrPolicyInvalid, name)
+			return nil, err
+		}
+		field, ok, err := schema.PolicyField(name)
+		if err != nil {
+			err = policyFault(name, err)
+			return nil, err
+		}
+		if !ok {
+			err = fmt.Errorf("%w: field %q is not a field of %s", ErrPolicyInvalid, name, schema.Name)
+			return nil, err
+		}
+		fields[i] = field
+	}
+	return fields, nil
 }
 
 // constraintKeys are a key constraint's keys, each as long as its Fields:

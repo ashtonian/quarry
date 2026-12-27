@@ -1015,7 +1015,7 @@ func (b *SQLBuilder) buildNode(s *buildState, node *filter.FilterNode) (string, 
 		return rawSQL, err
 	case filter.OpUnknown:
 		return unknownSQL, nil
-	case filter.OpMember:
+	case filter.OpMember, filter.OpKeyMember:
 		member, err := b.buildMember(s, node)
 		return member, err
 	case filter.OpKeyIn:

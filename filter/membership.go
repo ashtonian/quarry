@@ -23,14 +23,17 @@ type Lookup struct {
 	Project string
 	// ProjectKey, in place of Project, projects a key of several columns:
 	// each value the lookup answers is a core.Key of a value per column, in
-	// ProjectKey's order, a NULL column's value nil. A membership tests
-	// one field, so only WhereKeyMember tests such a lookup.
+	// ProjectKey's order, a NULL column's value nil. As many columns,
+	// together, test such a lookup: a PolicyConstraint's Fields, or
+	// WhereKeyMember's.
 	ProjectKey []string
-	// ProjectText reads each projected column as its text, so that a text
-	// column is tested against a UUID or integer key: PostgreSQL has no
-	// equality between the two. The projected columns hold strings, UUIDs or
-	// integers, whose text is their canonical form, and only a string column
-	// tests such a lookup.
+	// ProjectText reads a projected column as its text where a string column
+	// is tested against it, so that a text column is tested against a UUID
+	// or integer key: PostgreSQL has no equality between the two. Such a
+	// projected column holds strings, UUIDs or integers, whose text is their
+	// canonical form. A key's column of another type, a UUID tenant beside a
+	// text id, compares with its projected column as it does without
+	// ProjectText, and a lookup that no string column tests is refused.
 	ProjectText bool
 	// Where selects the lookup rows; nil selects every row.
 	Where *LookupCond
@@ -77,7 +80,8 @@ type LookupCond struct {
 	// compares the type, a decimal by value and a timestamp at its
 	// instant, whatever Go types hold them, and a member's column and the
 	// inner lookup's projection likewise. Unset, a comparison takes its
-	// type from its values' Go types and a member compares as stored.
+	// type from its values' Go types and a member compares as stored, as a
+	// string where the inner lookup projects text.
 	Types []core.TypeInfo
 
 	And []*LookupCond
@@ -429,15 +433,25 @@ func hasRelation(n *FilterNode) bool {
 	return containsFunc
 }
 
+// checkMemberField refuses a field no membership tests: one that holds no
+// scalar.
+func checkMemberField(field *FieldSchema) error {
+	if core.IsKeyType(field.DataType) {
+		return nil
+	}
+	err := filterbase.InvalidLookup(fmt.Sprintf("membership on %s field '%s'; a membership tests a scalar field",
+		field.DataType, field.ExternalName))
+	return err
+}
+
 // memberNode is the AST node of a membership constraint on field.
 func memberNode(field *FieldSchema, l *Lookup) (*FilterNode, error) {
 	err := l.ValidateProjecting(1)
 	if err != nil {
 		return nil, err
 	}
-	if !core.IsKeyType(field.DataType) {
-		err = filterbase.InvalidLookup(fmt.Sprintf("membership on %s field '%s'; a membership tests a scalar field",
-			field.DataType, field.ExternalName))
+	err = checkMemberField(field)
+	if err != nil {
 		return nil, err
 	}
 	node := &FilterNode{Field: field, Op: OpMember, Member: l}

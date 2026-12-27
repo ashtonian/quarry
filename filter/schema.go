@@ -14,7 +14,7 @@ import (
 // FilterOperator represents a comparison or logical operator. Its Op*
 // constants name each operator of the grammar, the logical ones included,
 // and the nodes only a policy or a builder makes (OpRawSQL, OpMember,
-// OpKeyIn, OpUnknown, OpIsNotTrue).
+// OpKeyMember, OpKeyIn, OpUnknown, OpIsNotTrue).
 type FilterOperator string
 
 const (
@@ -39,6 +39,10 @@ const (
 	// OpMember is a membership constraint (PolicyConstraint.Member): the
 	// field is among the values a Lookup projects. Only policies build it.
 	OpMember FilterOperator = "member"
+	// OpKeyMember is a membership constraint on a key of several columns
+	// (PolicyConstraint.Fields with Member): the columns, together, are
+	// among the keys a Lookup projects. Only policies build it.
+	OpKeyMember FilterOperator = "key_member"
 	// OpKeyIn is a key set (PolicyConstraint.Fields under OpIn): the row's
 	// key columns, together, equal one of the keys a KeySet lists. Only
 	// policies build it.
@@ -372,8 +376,13 @@ type FilterNode struct {
 	RawSQL  string
 	RawArgs []any
 
-	// Member is the set an OpMember node tests Field against.
+	// Member is the set an OpMember node tests Field against, and an
+	// OpKeyMember node its KeyFields.
 	Member *Lookup
+
+	// KeyFields are the key's columns an OpKeyMember node tests, in key
+	// order.
+	KeyFields []*FieldSchema
 
 	// Keys is the set an OpKeyIn node tests its key columns against.
 	Keys *KeySet

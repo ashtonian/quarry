@@ -47,9 +47,10 @@ func TestPolicyConstraints_LookupTables(t *testing.T) {
 		}}},
 		And: []*PolicyConstraints{{Not: true, Constraints: []*PolicyConstraint{
 			{Field: "id", Member: &Lookup{Table: "grants", Project: "person_id"}},
+			{Fields: []string{"tenant_id", "id"}, Member: &Lookup{Table: "shares", ProjectKey: []string{"owner_id", "resource_id"}}},
 		}}},
 	}
-	assert.Equal(t, []string{"authz.kinds", "grants", "owners", "teams"}, pc.LookupTables())
+	assert.Equal(t, []string{"authz.kinds", "grants", "owners", "shares", "teams"}, pc.LookupTables())
 	assert.Empty(t, (*PolicyConstraints)(nil).LookupTables())
 	assert.Empty(t, (&PolicyConstraints{Constraints: []*PolicyConstraint{{Field: "id", Operator: OpEq, Value: "a"}}}).LookupTables())
 }
@@ -101,6 +102,32 @@ func TestMembership_RefusesMalformedLookups(t *testing.T) {
 		Constraints: []*PolicyConstraint{{Field: "nope", Member: &Lookup{Table: "t", Project: "p"}}},
 	})
 	assert.ErrorIs(t, err, ErrPolicyInvalid)
+}
+
+// A membership of a key names each column once, by a scalar field, and its
+// lookup projects as many.
+func TestKeyMembership_RefusesWhatIsNoKey(t *testing.T) {
+	pairs := &Lookup{Table: "shares", ProjectKey: []string{"owner_id", "resource_id"}}
+	for name, tc := range map[string]struct {
+		c    PolicyConstraint
+		says string
+	}{
+		"a lookup of one column":    {PolicyConstraint{Fields: []string{"id", "count"}, Member: &Lookup{Table: "shares", Project: "resource_id"}}, `field "id, count": `},
+		"a lookup of three columns": {PolicyConstraint{Fields: []string{"id", "count"}, Member: &Lookup{Table: "shares", ProjectKey: []string{"a", "b", "c"}}}, `field "id, count": `},
+		"one column, a pair's":      {PolicyConstraint{Fields: []string{"id"}, Member: pairs}, `field "id": `},
+		"Field beside Fields":       {PolicyConstraint{Field: "id", Fields: []string{"id", "count"}, Member: pairs}, "names its columns in Fields alone"},
+		"a column twice":            {PolicyConstraint{Fields: []string{"id", "id"}, Member: pairs}, `names "id" twice`},
+		"an unknown column":         {PolicyConstraint{Fields: []string{"id", "nope"}, Member: pairs}, `field "nope" is not a field of docs`},
+		"a document column":         {PolicyConstraint{Fields: []string{"id", "doc"}, Member: pairs}, `field "doc": `},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := ApplyPolicyConstraints(memberSchema(), nil, &PolicyConstraints{Constraints: []*PolicyConstraint{&tc.c}})
+			require.ErrorIs(t, err, ErrPolicyInvalid)
+			require.ErrorContains(t, err, tc.says)
+			_, isCodedError := errors.AsType[*quarryerr.Error](err)
+			assert.False(t, isCodedError, "a constraint is the server's, never the request's")
+		})
+	}
 }
 
 // typedCond is c with its compared columns typed by types (LookupCond.Types).

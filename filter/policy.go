@@ -86,8 +86,11 @@ type PolicyConstraint struct {
 
 	// Member makes the constraint a membership: Field's value is one of the
 	// values the lookup projects, such as a closure's descendants, granted
-	// ids or a pair relation's resources. Operator, Value and RawSQL are
-	// unused. SQL
+	// ids or a pair relation's resources, or the columns Fields names,
+	// together, are one of the keys it projects (Lookup.ProjectKey, of as
+	// many columns), such as the shares of a tenant's resources. Each
+	// column compares with its projected one as Field does. Operator, Value
+	// and RawSQL are unused. SQL
 	// evaluates it as a subquery; filtermem.Evaluate holds it Unknown, as it
 	// does RawSQL.
 	Member *Lookup
@@ -100,6 +103,7 @@ type PolicyConstraint struct {
 	// per column. One column compiles as Field does; a key over several
 	// compares stored columns of a key type (core.IsKeyType), never a
 	// computed one (ResourceSchema.Computed), which is ErrPolicyInvalid.
+	// With Member, the columns are tested against its lookup instead.
 	Fields []string
 }
 
@@ -311,6 +315,10 @@ func constraintToNode(norm *FilterParser, schema *ResourceSchema, c *PolicyConst
 	if c.Operator == OpUnknown { // its own negation: NOT unknown is unknown
 		toNode := unknownNode()
 		return toNode, nil
+	}
+	if len(c.Fields) > 0 && c.Member != nil {
+		toNode, err := keyMemberNode(norm, schema, c)
+		return toNode, err
 	}
 	if len(c.Fields) > 0 {
 		toNode, err := keyNode(norm, schema, c)

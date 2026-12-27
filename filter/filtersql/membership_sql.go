@@ -13,56 +13,122 @@ import (
 	"github.com/ashtonian/quarry/internal/filterbase"
 )
 
-// buildMember compiles a membership node to an IN subquery. The field and
-// the projected column compare as a filter compares the field's type
-// (keyOperand): a decimal stored as "1.50" is a member where 1.5 is.
+// testedColumn is a column a membership tests against the one a lookup
+// projects for it, compared as its type t compares.
+type testedColumn struct {
+	column core.KeyColumn
+	t      core.TypeInfo
+}
+
+// buildMember compiles a membership node, of a field or of a key's columns,
+// to an IN subquery (memberIn).
 func (b *SQLBuilder) buildMember(s *buildState, node *filter.FilterNode) (string, error) {
-	matched := node.Field == nil || FieldExpr(b.dialect, node.Field) == "" || node.Member == nil
-	if matched {
+	fields := node.KeyFields
+	if node.Op == filter.OpMember {
+		fields = []*filter.FieldSchema{node.Field}
+	}
+	if node.Member == nil || len(fields) == 0 {
 		err := filterbase.InvalidLookup("membership node has no field expression or lookup")
 		return "", err
 	}
-	node = b.computed(node)
-	l := node.Member
-	err := l.ValidateProjecting(1)
+	tested := make([]testedColumn, len(fields))
+	for i, f := range fields {
+		held := ""
+		if f != nil {
+			held = FieldExpr(b.dialect, f)
+		}
+		if held == "" {
+			err := filterbase.InvalidLookup("membership node has no field expression or lookup")
+			return "", err
+		}
+		f = b.exprs.field(f)
+		ref, _ := storedColumn(f)
+		tested[i] = testedColumn{
+			column: core.KeyColumn{Table: ref.Table, Column: ref.Column, Expr: FieldExpr(b.dialect, f)},
+			t:      core.TypeInfo{Type: f.DataType, NumberKind: f.NumberKind, Enum: f.Enum},
+		}
+	}
+	member, err := b.memberIn(s, node.Member, tested)
+	return member, err
+}
+
+// memberIn renders a membership: the tested column, or the row of several,
+// IN the subquery of the columns l projects for them, in order. A column
+// and the one projected for it compare as a filter compares the column's
+// type (memberOperands): a decimal stored as "1.50" is a member where 1.5
+// is.
+func (b *SQLBuilder) memberIn(s *buildState, l *filter.Lookup, tested []testedColumn) (string, error) {
+	err := l.ValidateProjecting(len(tested))
 	if err != nil {
 		return "", err
 	}
-	t := core.TypeInfo{Type: node.Field.DataType, NumberKind: node.Field.NumberKind, Enum: node.Field.Enum}
-	ref, _ := storedColumn(node.Field)
-	left := core.KeyColumn{Table: ref.Table, Column: ref.Column, Expr: FieldExpr(b.dialect, node.Field)}
-	column := l.Projected()[0]
-	right := core.KeyColumn{Table: l.Table, Column: column, Expr: quoteTable(b.dialect, l.Table) + "." + b.dialect.QuoteIdent(column)}
-	operand, projected, err := memberOperands(b.dialect, l, left, right, t)
+	err = checkProjectText(l, tested)
 	if err != nil {
 		return "", err
 	}
-	sub, err := b.lookupSQL(s, l, func(_ int, _ string) string { return projected })
+	table := quoteTable(b.dialect, l.Table)
+	operands := make([]string, len(tested))
+	selected := make([]string, len(tested))
+	for i, column := range l.Projected() {
+		right := core.KeyColumn{Table: l.Table, Column: column, Expr: table + "." + b.dialect.QuoteIdent(column)}
+		operands[i], selected[i], err = memberOperands(b.dialect, l, tested[i], right)
+		if err != nil {
+			return "", err
+		}
+	}
+	sub, err := b.lookupSQL(s, l, selected)
 	if err != nil {
 		return "", err
 	}
-	member := operand + " IN " + sub
+	if len(operands) == 1 {
+		member := operands[0] + " IN " + sub
+		return member, nil
+	}
+	member := "(" + strings.Join(operands, ", ") + ") IN " + sub
 	return member, nil
 }
 
-// memberOperands are what the tested column left, typed t, and right, the
-// column l projects for it, compare by: the two as a statement equates them
-// (equatedOperands), or left with right's text (filter.Lookup.ProjectText).
-func memberOperands(d Dialect, l *filter.Lookup, left, right core.KeyColumn, t core.TypeInfo) (string, string, error) {
+// testsText reports whether a lookup's projected column is read as its text
+// where a column of type t is tested against it (filter.Lookup.ProjectText):
+// a string column, whose equality with a UUID or an integer PostgreSQL
+// lacks. A database enum's labels are no text to it.
+func testsText(t core.TypeInfo) bool {
+	text := t.Type == core.FieldTypeString && t.Enum == nil
+	return text
+}
+
+// checkProjectText refuses a lookup that projects text (Lookup.ProjectText)
+// for no string column.
+func checkProjectText(l *filter.Lookup, tested []testedColumn) error {
 	if !l.ProjectText {
-		operand, projected, err := equatedOperands(d, left, right, t)
+		return nil
+	}
+	described := make([]string, len(tested))
+	for i, c := range tested {
+		if testsText(c.t) {
+			return nil
+		}
+		described[i] = fmt.Sprintf("%s is %s", c.column.Column, c.t.Type)
+	}
+	err := filterbase.InvalidLookup(fmt.Sprintf("lookup on %s projects text, which only a string column tests; %s", l.Table, strings.Join(described, ", ")))
+	return err
+}
+
+// memberOperands are what the tested column and right, the column l projects
+// for it, compare by: the two as a statement equates them
+// (equatedOperands), or the tested column with right's text where l projects
+// text and the column holds it (testsText).
+func memberOperands(d Dialect, l *filter.Lookup, tested testedColumn, right core.KeyColumn) (string, string, error) {
+	if !l.ProjectText || !testsText(tested.t) {
+		operand, projected, err := equatedOperands(d, tested.column, right, tested.t)
 		return operand, projected, err
 	}
-	if t.Type != core.FieldTypeString || t.Enum != nil {
-		err := filterbase.InvalidLookup(fmt.Sprintf("lookup on %s projects text, which only a string column tests; %s is %s", l.Table, left.Column, t.Type))
-		return "", "", err
-	}
-	tested, err := d.EquatedKey(left, right, t)
+	operand, err := d.EquatedKey(tested.column, right, tested.t)
 	if err != nil {
 		return "", "", err
 	}
 	text := d.textKey(right.Expr)
-	return tested, text, nil
+	return operand, text, nil
 }
 
 // lookupRenderFailed is err, the dialect's failure to render a lookup's
@@ -81,15 +147,10 @@ func lookupRenderFailed(subject string, err error) error {
 
 // lookupSQL renders a lookup as the subquery `(SELECT project FROM table
 // WHERE …)`: its condition, then its filter on the table's own columns.
-// Every column is qualified by the table, which may name its schema; the
-// i-th projected column is read through project.
-func (b *SQLBuilder) lookupSQL(s *buildState, l *filter.Lookup, project func(i int, column string) string) (string, error) {
+// Every column is qualified by the table, which may name its schema;
+// selected is the SQL that reads each projected column.
+func (b *SQLBuilder) lookupSQL(s *buildState, l *filter.Lookup, selected []string) (string, error) {
 	table := quoteTable(b.dialect, l.Table)
-	projected := l.Projected()
-	selected := make([]string, len(projected))
-	for i, c := range projected {
-		selected[i] = project(i, table+"."+b.dialect.QuoteIdent(c))
-	}
 	var sb strings.Builder
 	sb.WriteString("(SELECT ")
 	sb.WriteString(strings.Join(selected, ", "))
@@ -203,44 +264,24 @@ func (b *SQLBuilder) lookupCondSQL(s *buildState, c *filter.LookupCond, lookupTa
 }
 
 // lookupMemberSQL renders a member condition: its column, or the row of its
-// Columns, IN the inner lookup's projection. Typed
+// Columns, IN the inner lookup's projection (memberIn). Typed
 // (filter.LookupCond.Types), each column and its projected column compare as
-// the type compares (keyOperand); untyped, as stored.
+// the type compares; untyped, as stored.
 func (b *SQLBuilder) lookupMemberSQL(s *buildState, c *filter.LookupCond, table string, q func(column string) string) (string, error) {
 	columns := c.Columns
 	if c.Op == filter.LookupOpMember {
 		columns = []string{c.Column}
 	}
-	projected := c.Lookup.Projected()
-	operands := make([]string, len(columns))
-	selected := make([]string, len(columns))
+	tested := make([]testedColumn, len(columns))
 	for i, column := range columns {
 		t := core.TypeInfo{Type: core.FieldTypeString}
 		if c.Types != nil {
 			t = c.Types[i]
 		}
-		left := core.KeyColumn{Table: table, Column: column, Expr: q(column)}
-		right := core.KeyColumn{Table: c.Lookup.Table, Column: projected[i],
-			Expr: quoteTable(b.dialect, c.Lookup.Table) + "." + b.dialect.QuoteIdent(projected[i])}
-		var err error
-		operands[i], selected[i], err = memberOperands(b.dialect, c.Lookup, left, right, t)
-		if err != nil {
-			return "", err
-		}
+		tested[i] = testedColumn{column: core.KeyColumn{Table: table, Column: column, Expr: q(column)}, t: t}
 	}
-	sub, err := b.lookupSQL(s, c.Lookup, func(i int, _ string) string {
-		projection := selected[i]
-		return projection
-	})
-	if err != nil {
-		return "", err
-	}
-	if len(operands) == 1 {
-		memberSQL := operands[0] + " IN " + sub
-		return memberSQL, nil
-	}
-	memberSQL := "(" + strings.Join(operands, ", ") + ") IN " + sub
-	return memberSQL, nil
+	member, err := b.memberIn(s, c.Lookup, tested)
+	return member, err
 }
 
 // lookupSet is a filter.WhereIn list as the set `$in` binds: its column,

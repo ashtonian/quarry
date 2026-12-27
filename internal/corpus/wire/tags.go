@@ -86,12 +86,12 @@ func (f failingTagger) Tag(row quarry.Row[revision]) (string, error) {
 	return row.Item.Name, nil
 }
 
-// untaggableWrites: a write whose row cannot be tagged once it is committed
-// answers what the write did, without an ETag, and the tagger's error goes
-// to the reporter: an error answer would have the client send again a write
-// that was made. Where the row is tagged in the write's transaction, under a
-// precondition or by a tagger that reads beyond the columns, the write is
-// undone and the answer is the failure's.
+// untaggableWrites: a one-row write whose row the tagger fails to name is
+// undone and answered as the failure it is, on every route that sends a
+// tag, with or without a precondition and whatever the tagger reads beside
+// the row. The row is tagged in the write's transaction, so no such route
+// stores a row a get cannot name, and the tagger's error goes to the
+// reporter.
 func untaggableWrites(t *testing.T, engine kit.Engine) {
 	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
 		const (
@@ -100,31 +100,35 @@ func untaggableWrites(t *testing.T, engine kit.Engine) {
 			whole    = `{"id":"v1","name":"untaggable"}`
 			inserted = `{"id":"v9","name":"untaggable"}`
 			merge    = revisionsPrefix + "?on_conflict=$key&resolution=merge"
+			// renamed names v1 as a writer outside the routes does, since no
+			// route stores the name.
+			renamed = "UPDATE " + revisionsTable + " SET name = 'untaggable' WHERE id = 'v1'"
 		)
-		written := []string{"three", "two", "untaggable"}
 		kept := []string{"one", "three", "two"}
+		byRead := []quarry.GetOption{quarry.Primary()}
 		for _, tt := range []struct {
 			name string
-			// before are writes sent first, for the state call finds.
-			before []wireCall
-			call   wireCall
-			reads  []quarry.GetOption
-			status int
+			// before are writes sent first, and outside a statement run on the
+			// database after them, for the state call finds.
+			before  []wireCall
+			outside string
+			call    wireCall
+			reads   []quarry.GetOption
 			// names are the live rows' names call leaves.
 			names []string
 		}{
-			{name: "create", call: wireCall{"POST", revisionsPrefix, "", inserted}, status: 201, names: []string{"one", "three", "two", "untaggable"}},
-			{name: "merge", call: wireCall{"POST", merge, "", whole}, status: 200, names: written},
-			{name: "replace", call: wireCall{"PUT", item, "", whole}, status: 200, names: written},
-			{name: "patch", call: wireCall{"PATCH", item, "", unnamed}, status: 200, names: written},
-			{name: "patch, minimal", call: wireCall{"PATCH", item, "Prefer: return=minimal", unnamed}, status: 204, names: written},
+			{name: "create", call: wireCall{"POST", revisionsPrefix, "", inserted}, names: kept},
+			{name: "merge", call: wireCall{"POST", merge, "", whole}, names: kept},
+			{name: "replace", call: wireCall{"PUT", item, "", whole}, names: kept},
+			{name: "patch", call: wireCall{"PATCH", item, "", unnamed}, names: kept},
+			{name: "patch, minimal", call: wireCall{"PATCH", item, "Prefer: return=minimal", unnamed}, names: kept},
 			{
-				name: "restore", before: []wireCall{{"PATCH", item, "", unnamed}, {"DELETE", item, "", ""}},
-				call: wireCall{"POST", item + "/restore", "", ""}, status: 200, names: written,
+				name: "restore", before: []wireCall{{"DELETE", item, "", ""}}, outside: renamed,
+				call: wireCall{"POST", item + "/restore", "", ""}, names: []string{"three", "two"},
 			},
-			{name: "patch under If-Match", call: wireCall{"PATCH", item, `If-Match: "one"`, unnamed}, status: 500, names: kept},
-			{name: "patch tagged by a read", call: wireCall{"PATCH", item, "", unnamed}, reads: []quarry.GetOption{quarry.Primary()}, status: 500, names: kept},
-			{name: "create tagged by a read", call: wireCall{"POST", revisionsPrefix, "", inserted}, reads: []quarry.GetOption{quarry.Primary()}, status: 500, names: kept},
+			{name: "patch under If-Match", call: wireCall{"PATCH", item, `If-Match: "one"`, unnamed}, names: kept},
+			{name: "patch tagged by a read", call: wireCall{"PATCH", item, "", unnamed}, reads: byRead, names: kept},
+			{name: "create tagged by a read", call: wireCall{"POST", revisionsPrefix, "", inserted}, reads: byRead, names: kept},
 		} {
 			t.Run(tt.name, func(t *testing.T) {
 				p, db := b.Open(t)
@@ -135,11 +139,17 @@ func untaggableWrites(t *testing.T, engine kit.Engine) {
 				require.NoError(t, err)
 				served := serveRoutes(t, revisionsPrefix, routes)
 				for _, call := range tt.before {
-					served.send(t, call)
+					sent := served.send(t, call)
+					require.Equal(t, 200, sent.Code, sent.Body.String())
+				}
+				if tt.outside != "" {
+					_, err = db.ExecContext(t.Context(), tt.outside)
+					require.NoError(t, err)
 				}
 				served.reported = nil
 				answer := served.send(t, tt.call)
-				assert.Equal(t, tt.status, answer.Code, answer.Body.String())
+				require.Equal(t, 500, answer.Code, answer.Body.String())
+				assert.Equal(t, client.CodeInternal, problemOf(t, answer).Code)
 				assert.Empty(t, answer.Header().Get("ETag"))
 				require.Len(t, served.reported, 1)
 				require.ErrorIs(t, served.reported[0], errUntaggable)

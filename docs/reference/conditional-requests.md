@@ -21,7 +21,7 @@ How the routes `exchange.Routes` builds name a row's state with an entity-tag, h
   - `PUT`, `PATCH` and `DELETE {collection}/{item}` need `If-Match`: the row's tag, or `*`.
   - `PATCH` and `DELETE {collection}?id[]=…` need `If-Match: *`. One tag names one row's state, so a batch under a tag is 412 E2094; to hold a row to its state, send it to the item route, which the 428's `details.route` names.
   - `POST {collection}` with `resolution=merge` writes the existing row, and needs `If-Match: *` the same way. A plain create and `resolution=skip` write no existing row and need no `If-Match`. The field is false for a create of a resource that serves no update, which merges into none.
-  - `POST {collection}/{item}/restore` needs none. No read reaches a soft-deleted row, so a client has no tag to send.
+  - `POST {collection}/{item}/restore` needs none. No response carries a soft-deleted row's tag (a get does not reach the row, and a list's tag names its page), so a client has no tag to send.
 - **Collections.** [QUERY](http-requests.md#http-query) validates the encoded page after applying the current scope.
   - A create, a batch, a restore and lists over GET or POST have no validator: `If-Match` holds for them only as `*`, and `If-None-Match: *` fails them (a GET of a list 304, anything else 412).
   - A restore those fields refuse is 404 E2101 when the scope reaches no row of the key, deleted or live, as the restore without them would be (RFC 9110 §13.2.1). The check reads the key alone (`quarry.Table.Exists` on the writer, under a scope with `IncludeDeleted`), and only for a refused restore.

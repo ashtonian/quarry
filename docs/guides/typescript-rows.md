@@ -92,7 +92,7 @@ const res = await devices.createMany(rows, { onConflict: { target: "devices_seri
 
 Under `{ headers: { Prefer: "return=minimal" } }` a batch's answer leaves its rows out: `updated` or `deleted` is empty whatever the batch wrote, and `failed` still lists the keys that matched no row ([preferences](../reference/conditional-requests.md#preferences)). A one-row write under it answers no row, so send it through `request`, below, with `response: "none"`.
 
-A restore takes no precondition: a deleted row is outside every read, so no tag a client holds names its state.
+A restore takes no precondition: no response carries a deleted row's tag, so no tag a client holds names its state.
 
 ### Conditional writes with ifMatch
 

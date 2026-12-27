@@ -41,7 +41,7 @@ A collection's path is below `quarryclient.Config.BaseURL`: `NewClient(api, "dev
 - `PatchMany`, `PatchManyOps` and `DeleteMany` take it too, and hold only under `IfMatch("*")`: one tag names one row's state, so a batch under a tag is refused 412.
 - A server that requires preconditions (`exchange.RequirePreconditions`) answers a write of an existing row without one 428 (`client.CodePreconditionRequired`). A create that merges is such a write: send it with `Collection.Do` and `If-Match: *` in `Call.Header`.
 - A row read from routes that tag no rows has no `ETag`, and `IfMatch("")` is `ErrNoETag` before anything is sent.
-- `Restore` takes none: a deleted row is outside every read, so no tag a client holds names its state.
+- `Restore` takes none: no response carries a deleted row's tag, so no tag a client holds names its state.
 
 ### Bodies, keys and schema names
 

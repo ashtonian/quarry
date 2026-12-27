@@ -910,7 +910,7 @@ export interface Resource<T, K extends ResourceKey = KeyValue, C = T> {
 
   /**
    * Restore the soft-deleted row `key` names (`POST {collection}/{value}/…/restore`).
-   * It takes no precondition: a deleted row is outside every read, so no
+   * It takes no precondition: no response carries a deleted row's tag, so no
    * tag a client holds names its state.
    */
   restore(this: void, key: K, reqOpts?: RequestOptions): Promise<PatchResult<T>>;

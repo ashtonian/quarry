@@ -67,7 +67,7 @@ type Route struct {
 	//     and the field is false where the resource serves no update, so
 	//     no merge.
 	//
-	// False for a restore, whose row no read reaches.
+	// False for a restore, whose row no response tags.
 	RequiresPrecondition bool
 	// Serve answers one request. A Response with no error is the answer,
 	// or the problem a refusal is answered with. An error with no Response
@@ -131,8 +131,9 @@ func WithTagger[T any](tagger Tagger[T]) Option {
 // state the row is in, so no client overwrites a change it has not seen
 // without saying so. A batch and a merge hold it only as "*", since one tag
 // names one row's state; their refusal names the item route, which takes a
-// tag. A restore needs none: no read reaches a soft-deleted row, so a client
-// has no tag to send. Route.RequiresPrecondition says which routes it holds.
+// tag. A restore needs none: no response carries a soft-deleted row's tag, so
+// a client has none to send. Route.RequiresPrecondition says which routes it
+// holds.
 // Routes refuses the option without a tagger.
 func RequirePreconditions() Option {
 	requirePreconditions := func(o *options) { o.require = true }
@@ -1114,7 +1115,7 @@ func (r *routes) restore(ctx context.Context, req Request, scope quarry.Scope) (
 	if err != nil {
 		return Response{}, err
 	}
-	// A deleted row is outside every read, so none of its tags is one a
+	// No response carries a deleted row's tag, so none of its tags is one a
 	// client read: only If-Match: * passes.
 	refused := collectionPrecondition(req)
 	if refused != nil {

@@ -113,7 +113,7 @@ func problemOf(t *testing.T, answer *httptest.ResponseRecorder) client.Error {
 // a batch patch or delete and a create that merges, which no one row's tag
 // names, hold it only as "*", and their refusal names the item route. A
 // create that writes no existing row runs without it, and so does a restore,
-// whose row is outside every read. Each route's RequiresPrecondition says
+// whose row no response tags. Each route's RequiresPrecondition says
 // which it is.
 func requiredPreconditions(t *testing.T, engine kit.Engine) {
 	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {

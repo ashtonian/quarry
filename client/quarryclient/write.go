@@ -320,8 +320,8 @@ func (c *Collection) deleteRows(ctx context.Context, ids []any, opts []WriteOpti
 
 // Restore brings back the soft-deleted row key names: a POST of the row's
 // path and /restore. The answer holds the row as restored, and its ETag. It
-// takes no precondition: a deleted row is outside every read, so no tag a
-// client holds names its state.
+// takes no precondition: no response carries a deleted row's tag, so no tag
+// a client holds names its state.
 func (c *Client[T, C, P]) Restore(ctx context.Context, key Key) (client.PatchAnswer[T], error) {
 	var answer client.PatchAnswer[T]
 	err := c.collection.restore(ctx, key, &answer, &answer.ETag)

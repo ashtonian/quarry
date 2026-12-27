@@ -660,7 +660,10 @@ async function discardResponse(res: Response, url: string, limit: number): Promi
   await res.body?.cancel().catch(() => undefined);
 }
 
-const MAX_TIMEOUT_MS = 2 ** 32 - 1;
+// The longest delay a timer holds, a signed 32-bit number of milliseconds:
+// AbortSignal.timeout takes up to 2^32 - 1, and a runtime fires one past this
+// bound at once.
+const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 
 const LIST_BODY_METHODS: ReadonlySet<string> = new Set(["POST", "QUERY"]);
 
@@ -706,7 +709,7 @@ export interface ClientConfig {
   /** Validate filters, sorts, and patches against the server schema before sending. */
   validateBeforeSend?: boolean;
   /** Per-request timeout in milliseconds: a positive integer up to
-   *  2^32 - 1. Defaults to 30000. The deadline is enforced with
+   *  2^31 - 1 (about 24.8 days). Defaults to 30000. The deadline is enforced with
    *  `AbortSignal.timeout()` and combined with any caller-provided signal,
    *  so whichever fires first wins. */
   timeout?: number;
@@ -1004,8 +1007,8 @@ export function createClient(cfg: ClientConfig): Client {
   const listBodyMethod = cfg.listBodyMethod ?? "POST";
   const schemaMaxAge = cfg.schemaMaxAge ?? DEFAULT_SCHEMA_MAX_AGE_MS;
   const maxResponseBytes = cfg.maxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES;
-  // AbortSignal.timeout throws on each request for a delay outside this
-  // range, and fires at once for 0: refuse both here, once.
+  // Outside this range AbortSignal.timeout throws on each request or fires
+  // at once: refuse it here, once.
   if (!(Number.isSafeInteger(timeoutMs) && timeoutMs > 0 && timeoutMs <= MAX_TIMEOUT_MS)) {
     throw new RangeError(`timeout must be a positive integer of milliseconds up to ${String(MAX_TIMEOUT_MS)}, got ${String(timeoutMs)}`);
   }

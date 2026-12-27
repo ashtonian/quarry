@@ -335,8 +335,10 @@ func (p *QueryParamParser) splitFieldOp(key string) (string, FilterOperator) {
 }
 
 // queryParamOperand converts a param's text values into the JSON-grammar
-// operator key and operand. Numbers stay textual (json.Number) so integers
-// reach normalization exactly; type validation is ParseMap's job.
+// operator key and operand. Each value is its text as sent, the space around
+// it included, whether alone, repeated or a member of a list. Numbers stay
+// textual (json.Number) so integers reach normalization exactly; type
+// validation is ParseMap's job.
 func queryParamOperand(field *FieldSchema, op FilterOperator, values []string) (string, any, error) {
 	switch {
 	case op == OpNull || op == OpNotNull:
@@ -355,7 +357,11 @@ func queryParamOperand(field *FieldSchema, op FilterOperator, values []string) (
 		s := "$" + string(op)
 		return s, items, err
 	}
-	v, err := queryParamValue(field, values[0])
+	valueType := field.DataType
+	if op == OpContains && field.DataType == core.FieldTypeArray {
+		valueType = field.Elem
+	}
+	v, err := queryParamValue(field, valueType, values[0])
 	s := "$" + string(op)
 	return s, v, err
 }
@@ -363,7 +369,7 @@ func queryParamOperand(field *FieldSchema, op FilterOperator, values []string) (
 func queryParamValues(field *FieldSchema, raws []string) ([]any, error) {
 	out := make([]any, len(raws))
 	for i, raw := range raws {
-		v, err := queryParamValue(field, strings.TrimSpace(raw))
+		v, err := queryParamValue(field, field.DataType, raw)
 		if err != nil {
 			return nil, err
 		}
@@ -372,8 +378,10 @@ func queryParamValues(field *FieldSchema, raws []string) ([]any, error) {
 	return out, nil
 }
 
-func queryParamValue(field *FieldSchema, raw string) (any, error) {
-	switch field.DataType {
+// queryParamValue is raw as the JSON form writes a value of valueType:
+// field's own type, or its elements' for an array's $contains.
+func queryParamValue(field *FieldSchema, valueType core.FieldType, raw string) (any, error) {
+	switch valueType {
 	case core.FieldTypeInt, core.FieldTypeFloat:
 		if field.Wire == core.WireString {
 			return raw, nil // the text is the wire form; FromWire reads it exactly

@@ -1584,6 +1584,107 @@
       "sqlSqlite": "\"conf_entities\".\"status\" NOT IN (SELECT +value AS v FROM json_each(?1))"
     },
     {
+      "name": "in_number",
+      "input": {
+        "count": {
+          "$in": [
+            1,
+            2
+          ]
+        }
+      },
+      "valid": true,
+      "canonicalAst": {
+        "field": "count",
+        "op": "in",
+        "value": [
+          1,
+          2
+        ]
+      },
+      "sqlPostgres": "\"conf_entities\".\"count\" = ANY($1)",
+      "sqlSqlite": "\"conf_entities\".\"count\" IN (SELECT +value AS v FROM json_each(?1))"
+    },
+    {
+      "name": "eq_string_spaces",
+      "input": {
+        "id": " a "
+      },
+      "valid": true,
+      "canonicalAst": {
+        "field": "id",
+        "op": "eq",
+        "value": " a "
+      },
+      "sqlPostgres": "\"conf_entities\".\"id\" = $1",
+      "sqlSqlite": "\"conf_entities\".\"id\" = ?1"
+    },
+    {
+      "name": "in_string_spaces",
+      "input": {
+        "id": {
+          "$in": [
+            " a",
+            "b "
+          ]
+        }
+      },
+      "valid": true,
+      "canonicalAst": {
+        "field": "id",
+        "op": "in",
+        "value": [
+          " a",
+          "b "
+        ]
+      },
+      "sqlPostgres": "\"conf_entities\".\"id\" = ANY($1)",
+      "sqlSqlite": "\"conf_entities\".\"id\" IN (SELECT +value AS v FROM json_each(?1))"
+    },
+    {
+      "name": "nin_string_spaces",
+      "input": {
+        "id": {
+          "$nin": [
+            " a",
+            "b "
+          ]
+        }
+      },
+      "valid": true,
+      "canonicalAst": {
+        "field": "id",
+        "op": "nin",
+        "value": [
+          " a",
+          "b "
+        ]
+      },
+      "sqlPostgres": "\"conf_entities\".\"id\" \u003c\u003e ALL($1)",
+      "sqlSqlite": "\"conf_entities\".\"id\" NOT IN (SELECT +value AS v FROM json_each(?1))"
+    },
+    {
+      "name": "err_enum_spaces",
+      "input": {
+        "status": " active"
+      },
+      "valid": false,
+      "errorCode": "E2087"
+    },
+    {
+      "name": "err_in_enum_spaces",
+      "input": {
+        "status": {
+          "$in": [
+            "active",
+            " offline"
+          ]
+        }
+      },
+      "valid": false,
+      "errorCode": "E2087"
+    },
+    {
       "name": "like",
       "input": {
         "name": {
@@ -2794,6 +2895,24 @@
       },
       "sqlPostgres": "\"conf_entities\".\"tags\" @\u003e $1",
       "sqlSqlite": "(CASE WHEN \"conf_entities\".\"tags\" IS NULL THEN NULL WHEN json_type(\"conf_entities\".\"tags\") = 'array' THEN ((SELECT count(DISTINCT (CASE WHEN elem1__.type = 'text' THEN elem1__.value END)) FROM json_each(CASE WHEN json_type(\"conf_entities\".\"tags\") = 'array' THEN \"conf_entities\".\"tags\" END) AS elem1__ WHERE (CASE WHEN elem1__.type = 'text' THEN elem1__.value END) IN (SELECT +value AS v FROM json_each(?1))) = (SELECT count(DISTINCT v) FROM (SELECT +value AS v FROM json_each(?1)) AS elem1__set)) ELSE 0 END)"
+    },
+    {
+      "name": "array_contains_scalar_number",
+      "input": {
+        "meta.sizes": {
+          "$contains": 5
+        }
+      },
+      "valid": true,
+      "canonicalAst": {
+        "field": "meta.sizes",
+        "op": "contains",
+        "value": [
+          5
+        ]
+      },
+      "sqlPostgres": "\"conf_entities\".\"meta\" @\u003e $1::jsonb",
+      "sqlSqlite": "(CASE WHEN EXISTS (SELECT 1 FROM json_each(CASE WHEN json_type(\"conf_entities\".\"meta\", '$.\"sizes\"') = 'array' THEN \"conf_entities\".\"meta\" END, '$.\"sizes\"') AS elem1__ WHERE (CASE WHEN (elem1__.type IN ('integer', 'real') AND ((length((elem1__.json -\u003e elem1__.fullkey)) \u003c= 1000 AND (elem1__.json -\u003e elem1__.fullkey) NOT GLOB '*[eE]*') OR parse_decimal((elem1__.json -\u003e elem1__.fullkey)) IS NOT NULL)) THEN elem1__.value END) IS NOT NULL) THEN ((SELECT count(DISTINCT (CASE WHEN (elem1__.type IN ('integer', 'real') AND ((length((elem1__.json -\u003e elem1__.fullkey)) \u003c= 1000 AND (elem1__.json -\u003e elem1__.fullkey) NOT GLOB '*[eE]*') OR parse_decimal((elem1__.json -\u003e elem1__.fullkey)) IS NOT NULL)) THEN elem1__.value END)) FROM json_each(CASE WHEN json_type(\"conf_entities\".\"meta\", '$.\"sizes\"') = 'array' THEN \"conf_entities\".\"meta\" END, '$.\"sizes\"') AS elem1__ WHERE (CASE WHEN (elem1__.type IN ('integer', 'real') AND ((length((elem1__.json -\u003e elem1__.fullkey)) \u003c= 1000 AND (elem1__.json -\u003e elem1__.fullkey) NOT GLOB '*[eE]*') OR parse_decimal((elem1__.json -\u003e elem1__.fullkey)) IS NOT NULL)) THEN elem1__.value END) IN (SELECT +value AS v FROM json_each(?1))) = (SELECT count(DISTINCT v) FROM (SELECT +value AS v FROM json_each(?1)) AS elem1__set)) END)"
     },
     {
       "name": "relation_some",

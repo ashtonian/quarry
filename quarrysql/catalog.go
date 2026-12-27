@@ -70,7 +70,7 @@ const predicateSQL = `SELECT name, sql FROM %s.sqlite_schema WHERE type = 'index
 
 // comparisonSQL reads how a column compares text, which no pragma says: a
 // text beside none of the column's own takes its collation, which SQLite gives
-// a compound SELECT's column from its first (sqlplan.SameTexts). It says
+// a compound SELECT's column from its first (sqlplan.CompareTexts). It says
 // whether the column holds "a" and "A" equal, as under NOCASE, and "a" and
 // "a ", as under RTRIM. %[1]d numbers the column, %[2]s is the column and
 // %[3]s its table, quoted. A statement asks of several, joined by UNION ALL.

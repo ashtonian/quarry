@@ -277,8 +277,8 @@ func (r *Core) Get(ctx context.Context, req *GetRequest, keys []Key, s Scope, op
 			return GetRead{}, err
 		}
 	}
-	same := reads.SameTexts(ctx, r.Desc, r.provider.typing(), OperationGet)
-	read.match, err = r.newKeyPairs(target).pair(stored, same)
+	compare := reads.CompareTexts(ctx, r.Desc, r.provider.typing(), OperationGet)
+	read.match, err = r.newKeyPairs(target).pair(stored, compare)
 	if err != nil {
 		return GetRead{}, err
 	}

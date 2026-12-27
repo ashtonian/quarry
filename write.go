@@ -56,7 +56,8 @@ func (r *Resource[T]) ServerReplace(row T) (*ReplaceRequest, error) {
 // relation memberships: that writes the row. Members the body named that the
 // replace does not write are compared with the stored row once the row is
 // locked, before anything is written: one that differs is E2092 and
-// nothing is written. A key the scope reaches no row of is ErrNotFound: a
+// nothing is written. A key column's may hold the value key gives it, which
+// may be another spelling of the stored one. A key the scope reaches no row of is ErrNotFound: a
 // replace never creates a row. A conditional replace runs in the caller's
 // own transaction after a get with ForUpdate (Provider.Transact).
 func (r *Resource[T]) Replace(ctx context.Context, req *ReplaceRequest, key Key, s Scope, opts ...UpdateOption) (UpdateResult[T], error) {

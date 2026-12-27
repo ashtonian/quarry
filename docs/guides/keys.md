@@ -93,7 +93,7 @@ A key names the row whose key columns hold it equal, by each column's own type a
 
 - `GetMany` finds it, in the place of the key that named it, and an update, a replace or a delete writes it. None reports it missing.
 - Two spellings of one key are one key: `GetMany` returns the row once, and a batch route writes it once and lists neither spelling under `failed`. `UpdateBatch`, whose every row has a patch of its own, refuses them with `ErrUpdateBatchTargets`.
-- The row carries its key as stored, `ABC`.
+- The row carries its key as stored, `ABC`. A replace's body may carry either: the key as stored, or as the replace is addressed.
 
 | Database | Key columns that compare more loosely than their text |
 |---|---|

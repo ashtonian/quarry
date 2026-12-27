@@ -20,11 +20,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/client"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/internal/corpus/kit"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/quarryerr"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // A create with quarry.OnConflict on a target that holds two texts equal: the
@@ -159,17 +161,25 @@ type memberRow struct {
 	name string
 }
 
-func (f spelledFixture) body(rows ...memberRow) string {
+// body is the JSON object of row.
+func (f spelledFixture) body(row memberRow) string {
+	id, handle := f.ids(row.text, row.at)
+	shelf := ""
+	if len(f.target.key) > 1 {
+		shelf = `"shelf":"s",`
+	}
+	body := fmt.Sprintf(`{%s"id":%q,"team":"a","handle":%q,"name":%q}`, shelf, id, handle, row.name)
+	return body
+}
+
+// batch is the JSON array of rows.
+func (f spelledFixture) batch(rows ...memberRow) string {
 	bodies := make([]string, len(rows))
 	for i, row := range rows {
-		id, handle := f.ids(row.text, row.at)
-		bodies[i] = fmt.Sprintf(`{"id":%q,"team":"a","handle":%q,"name":%q}`, id, handle, row.name)
-		if len(f.target.key) > 1 {
-			bodies[i] = strings.Replace(bodies[i], "{", `{"shelf":"s",`, 1)
-		}
+		bodies[i] = f.body(row)
 	}
-	body := "[" + strings.Join(bodies, ",") + "]"
-	return body
+	batch := "[" + strings.Join(bodies, ",") + "]"
+	return batch
 }
 
 // spelledOutcome is a create's result: the texts of each outcome's rows, and
@@ -181,7 +191,7 @@ type spelledOutcome struct {
 
 func (f spelledFixture) create(t *testing.T, resolution quarry.ConflictResolution, rows ...memberRow) (spelledOutcome, error) {
 	t.Helper()
-	batch := kit.Batch(t, f.members, f.body(rows...))
+	batch := kit.Batch(t, f.members, f.batch(rows...))
 	res, err := f.members.Create(t.Context(), batch, quarry.Scope{}, quarry.OnConflict(f.target.target, resolution))
 	if err != nil {
 		return spelledOutcome{}, err
@@ -313,7 +323,7 @@ func spelledCreateRoute(t *testing.T, f spelledFixture, k looseKey) {
 	require.NoError(t, err)
 	post := func(resolution string, rows ...memberRow) exchange.Response {
 		query := url.Values{exchange.ParamOnConflict: {f.target.target}, exchange.ParamResolution: {resolution}}
-		req := exchange.Request{Method: http.MethodPost, Query: query, Media: "application/json", Body: strings.NewReader(f.body(rows...))}
+		req := exchange.Request{Method: http.MethodPost, Query: query, Media: "application/json", Body: strings.NewReader(f.batch(rows...))}
 		answer := kit.ServeRoute(t, routes, "", req)
 		return answer
 	}
@@ -363,6 +373,127 @@ func spelledHidden(t *testing.T, b kit.SQLBackend, k looseKey) {
 	want := spelledOutcome{updated: k.stored[:1], existing: k.stored[1:2], indexes: quarry.CreateIndexes{Updated: []int{1}, Existing: []int{0}}}
 	assert.Equal(t, want, revived)
 	assert.Equal(t, []string{k.stored[0] + " back", k.stored[2] + " three", k.stored[1] + " two"}, f.stored(t))
+}
+
+// replaceTakesTheKeyItIsAddressedBy: a replace whose body carries the key of
+// its row, as it is stored or in the spelling the replace is addressed by,
+// writes the row, which keeps the key as stored. Any other key is E2092,
+// another spelling of the row's own included, and writes nothing.
+func replaceTakesTheKeyItIsAddressedBy(t *testing.T, engine kit.Engine) {
+	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
+		for _, k := range looseKeys(b.Engine) {
+			for _, target := range spelledTargets() {
+				if target.constraint != "" {
+					continue
+				}
+				t.Run(k.name+", "+target.name, func(t *testing.T) {
+					f := openSpelledMembers(t, b, target, k.column, k.stored)
+					for name, replace := range f.replaces(t) {
+						t.Run(name, func(t *testing.T) {
+							spelledReplace(t, f, k, replace)
+						})
+					}
+				})
+			}
+		}
+	})
+}
+
+// replaceMember replaces the member of key by body and returns its id as the
+// answer carries it.
+type replaceMember func(t *testing.T, key quarry.Key, body string) (string, error)
+
+// replaces are the ways to replace a member: Replace, its plan's statements,
+// and the item route.
+func (f spelledFixture) replaces(t *testing.T) map[string]replaceMember {
+	t.Helper()
+	only := func(res quarry.UpdateResult[spelledMember], err error) (string, error) {
+		if err != nil {
+			return "", err
+		}
+		require.Len(t, res.Changed, 1)
+		return res.Changed[0].ID, nil
+	}
+	scopeOf := func(context.Context, exchange.Request) (quarry.Scope, error) { return quarry.Scope{}, nil }
+	routes, err := exchange.Routes(f.members, scopeOf)
+	require.NoError(t, err)
+	at := slices.IndexFunc(routes, func(route exchange.Route) bool {
+		replaces := route.Method == http.MethodPut
+		return replaces
+	})
+	require.GreaterOrEqual(t, at, 0)
+	ways := map[string]replaceMember{
+		"Replace": func(t *testing.T, key quarry.Key, body string) (string, error) {
+			req, parseErr := f.members.Table().ParseReplace([]byte(body))
+			require.NoError(t, parseErr)
+			res, replaceErr := f.members.Replace(t.Context(), req, key, quarry.Scope{})
+			id, replaceErr := only(res, replaceErr)
+			return id, replaceErr
+		},
+		"its plan": func(t *testing.T, key quarry.Key, body string) (string, error) {
+			req, parseErr := f.members.Table().ParseReplace([]byte(body))
+			require.NoError(t, parseErr)
+			plan, planErr := quarryplan.Replace(t.Context(), f.members, req, key, quarry.Scope{})
+			require.NoError(t, planErr)
+			res, planErr := runReplacePlan(t.Context(), f.db, f.members, plan)
+			id, planErr := only(res, planErr)
+			return id, planErr
+		},
+		"the item route": func(t *testing.T, key quarry.Key, body string) (string, error) {
+			params := make([]string, len(key))
+			for i, value := range key {
+				params[i], _ = value.(string)
+			}
+			answer, serveErr := routes[at].Serve(t.Context(), exchange.Request{Method: http.MethodPut, Params: params, Media: "application/json", Body: strings.NewReader(body)})
+			require.NoError(t, serveErr)
+			problem, refused := answer.Body.(client.Error)
+			if refused {
+				refusal := &quarryerr.Error{Code: string(problem.Code), Message: problem.Message, Details: problem.Details}
+				return "", refusal
+			}
+			require.Equal(t, http.StatusOK, answer.Status, "%+v", answer.Body)
+			raw, marshalErr := json.Marshal(answer.Body)
+			require.NoError(t, marshalErr)
+			var replaced struct{ Updated []spelledMember }
+			require.NoError(t, json.Unmarshal(raw, &replaced))
+			require.Len(t, replaced.Updated, 1)
+			return replaced.Updated[0].ID, nil
+		},
+	}
+	return ways
+}
+
+func spelledReplace(t *testing.T, f spelledFixture, k looseKey, replace replaceMember) {
+	t.Helper()
+	f.fill(t)
+	keyOf := func(id string) quarry.Key {
+		if len(f.target.key) > 1 {
+			key := quarry.Key{"s", id}
+			return key
+		}
+		key := quarry.Key{id}
+		return key
+	}
+	for name, replaced := range map[string]struct{ addressed, body string }{
+		"in the spelling it is addressed by": {k.spelled[0], k.spelled[0]},
+		"as stored":                          {k.spelled[0], k.stored[0]},
+		"both as stored":                     {k.stored[0], k.stored[0]},
+	} {
+		id, err := replace(t, keyOf(replaced.addressed), f.body(memberRow{replaced.body, 0, name}))
+		require.NoError(t, err, name)
+		assert.Equal(t, k.stored[0], id, name)
+		assert.Contains(t, f.stored(t), k.stored[0]+" "+name)
+	}
+	before := f.stored(t)
+	for name, refused := range map[string]struct{ addressed, body string }{
+		"another row's":                     {k.spelled[0], k.stored[1]},
+		"no row's":                          {k.spelled[0], k.absent[0]},
+		"a spelling it is not addressed by": {k.stored[0], k.spelled[0]},
+	} {
+		_, err := replace(t, keyOf(refused.addressed), f.body(memberRow{refused.body, 0, "x"}))
+		kit.RequireParseCode(t, err, quarryerr.CodeStoredValueDiffers)
+		assert.Equal(t, before, f.stored(t), name)
+	}
 }
 
 // createOnConflictAsksNothingOfABytewiseTarget: a create on a target that
@@ -415,7 +546,7 @@ func createOnConflictInsertsInTheOrderTheTargetSorts(t *testing.T, engine kit.En
 				require.NoError(t, err)
 				in, err := f.members.In(tx)
 				require.NoError(t, err)
-				_, err = in.Create(ctx, kit.Batch(t, f.members, f.body(memberRow{"a", 7, "first"})), quarry.Scope{})
+				_, err = in.Create(ctx, kit.Batch(t, f.members, f.batch(memberRow{"a", 7, "first"})), quarry.Scope{})
 				require.NoError(t, err)
 
 				var got spelledOutcome
@@ -432,7 +563,7 @@ func createOnConflictInsertsInTheOrderTheTargetSorts(t *testing.T, engine kit.En
 					return blocked
 				}, 10*time.Second, 10*time.Millisecond, "the create waits on the transaction's a")
 
-				_, err = in.Create(ctx, kit.Batch(t, f.members, f.body(memberRow{"b", 8, "first"})), quarry.Scope{})
+				_, err = in.Create(ctx, kit.Batch(t, f.members, f.batch(memberRow{"b", 8, "first"})), quarry.Scope{})
 				require.NoError(t, err, "the waiting create holds no b")
 				require.NoError(t, tx.Commit(ctx))
 				wg.Wait()

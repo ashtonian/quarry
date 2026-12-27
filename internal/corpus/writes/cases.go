@@ -85,6 +85,7 @@ func Cases() []kit.Case {
 		{Name: "BuildReplace_DescribesWhatRuns", Covers: []kit.Capability{kit.SQLBuilders, kit.Replaces, kit.ReplaceHolds, kit.SkipUnchanged}, Run: buildReplaceDescribesWhatRuns},
 		{Name: "Replace_ByTheServer", Covers: []kit.Capability{kit.Replaces}, Run: replacedBy(byReplace, replaceByTheServer)},
 		{Name: "Replace_ByTheServersMembers", Covers: []kit.Capability{kit.Replaces, kit.ReplaceHolds}, Run: replacedBy(byReplace, replaceByTheServersMembers)},
+		{Name: "Replace_TakesTheKeyItIsAddressedBy", Covers: []kit.Capability{kit.Replaces, kit.ReplaceHolds, kit.SQLBuilders}, Run: replaceTakesTheKeyItIsAddressedBy},
 		{Name: "Replace_HoldsWhatItDoesNotWrite", Covers: []kit.Capability{kit.ReplaceHolds}, Run: replacedBy(byReplace, replaceHoldsWhatItDoesNotWrite)},
 		{Name: "Replace_HoldsANullItCannotClear", Covers: []kit.Capability{kit.ReplaceHolds}, Run: replacedBy(byReplace, replaceHoldsANullItCannotClear)},
 		{Name: "Replace_KeepsWhatNoResponseCarries", Covers: []kit.Capability{kit.Replaces}, Run: replacedBy(byReplace, replaceKeepsWhatNoResponseCarries)},

@@ -12,7 +12,6 @@ import (
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/internal/httpjson"
 	"github.com/ashtonian/quarry/internal/reqbody"
-	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // ErrNoPathValue is a request whose route holds no value for one of the
@@ -29,7 +28,7 @@ var ErrNoPathValue = errors.New("no path value")
 // (exchange.ParseQuery); its header fields; and, for a route that reads a
 // body, the body as JSON text with the media type it names, an empty body
 // included. A body in a codec's media type is read whole, to one byte past
-// the route's BodyLimit (E2063 past it), and carried to JSON text, E2086
+// the route's BodyLimit (E2136 past it), and carried to JSON text, E2137
 // when it does not decode; any other body is passed as it is, for the
 // route to read in the media type it names or to refuse (E2123). A codec's
 // body that could not be read to its end reaches the route as a body whose
@@ -86,7 +85,7 @@ func (b *Binding) Read(r *http.Request, route exchange.Route) (exchange.Request,
 	}
 	data, err := reqbody.Read(r.Body, route.BodyLimit)
 	if errors.Is(err, reqbody.ErrTooLarge) {
-		err = quarryerr.NewError(quarryerr.CodeInputTooLarge, fmt.Sprintf("the body exceeds maximum %d bytes", route.BodyLimit))
+		err = reqbody.TooLarge(carried.media, route.BodyLimit)
 		return exchange.Request{}, err
 	}
 	if err != nil {
@@ -144,8 +143,7 @@ func transcode(data []byte, c codec) ([]byte, error) {
 	var text json.RawMessage
 	err := c.Decode(data, &text)
 	if err != nil {
-		err = quarryerr.NewError(quarryerr.CodeInvalidJSON, fmt.Sprintf("the body is not one %s document", c.media),
-			quarryerr.WithCause(err))
+		err = reqbody.Malformed(fmt.Sprintf("the body is not one %s document", c.media), err)
 		return nil, err
 	}
 	return text, nil

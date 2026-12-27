@@ -90,7 +90,9 @@ const res = await devices.createMany(rows, { onConflict: { target: "devices_seri
 
 `deleteMany(ids)` names each row by one `id[]` value and refuses a tuple as `patchMany` does; each key that deleted no row is an item of `failed`, with its code (E2101).
 
-A restore takes no precondition: a deleted row is outside every read, so no tag a client holds names its state.
+Under `{ headers: { Prefer: "return=minimal" } }` a batch's answer leaves its rows out: `updated` or `deleted` is empty whatever the batch wrote, and `failed` still lists the keys that matched no row ([preferences](../reference/conditional-requests.md#preferences)). A one-row write under it answers no row, so send it through `request`, below, with `response: "none"`.
+
+A restore takes no precondition: no response carries a deleted row's tag, so no tag a client holds names its state.
 
 ### Conditional writes with ifMatch
 
@@ -98,6 +100,7 @@ A restore takes no precondition: a deleted row is outside every read, so no tag 
 
 - A tag the row no longer has is an `ApiError` of 412 (E2094) with nothing written, so read the row again, reapply the change and send the new tag.
 - On routes built with `exchange.RequirePreconditions` a write without one is 428 (E2095).
+- `ifMatch: "*"` writes a row whatever its state. It is the only `ifMatch` that holds for `patchMany` and `deleteMany`, whose rows no one tag names (a tag is 412), and so what those routes need of them. A create that merges needs it there too, as `If-Match` in the call's `headers`.
 - An empty tag, an empty array, or `ifMatch` together with an `If-Match` in the call's `headers` is `RangeError` before sending.
 - Each `etag` is absent from routes that tag no rows.
 

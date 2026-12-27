@@ -216,6 +216,14 @@ func TestClient_AnAnswerThatIsNotTheCallsIsAResponseError(t *testing.T) {
 		_, err := newClient[device, device, devicePatch](t, api, "devices").Patch(t.Context(), Key{"d1"}, devicePatch{Name: client.Set("x")})
 		return err
 	}
+	patchMany := func(api *API) error {
+		_, err := newClient[device, device, devicePatch](t, api, "devices").PatchMany(t.Context(), []any{"d1"}, devicePatch{Name: client.Set("x")})
+		return err
+	}
+	deleteMany := func(api *API) error {
+		_, err := newClient[device, device, devicePatch](t, api, "devices").DeleteMany(t.Context(), []any{"d1"})
+		return err
+	}
 	facets := func(api *API) error {
 		_, err := newClient[device, device, devicePatch](t, api, "devices").Facets(t.Context(), FacetParams[device]{Facets: []string{"name"}})
 		return err
@@ -235,6 +243,11 @@ func TestClient_AnAnswerThatIsNotTheCallsIsAResponseError(t *testing.T) {
 		{"a proxy's page", list, answer(http.StatusOK, "text/html", `<html>ok</html>`), `the body is not JSON (Content-Type "text/html")`},
 		{"an item of another type", list, answer(http.StatusOK, jsonMediaType, `{"items":[{"id":7}],"page_info":{"has_next_page":false}}`), "decoding the answer"},
 		{"an empty object for a patch", patch, answer(http.StatusOK, jsonMediaType, `{}`), "the patch answer has no updated array"},
+		{"a 204 for a patch of one row", patch, answer(http.StatusNoContent, "", ""), "the answer has no body"},
+		{"a patch of one row answered with failures", patch, answer(http.StatusOK, jsonMediaType, `{"failed":[{"id":"d1"}]}`), "the patch answer has no updated array"},
+		{"an empty object for a batch patch", patchMany, answer(http.StatusOK, jsonMediaType, `{}`), "neither an updated array nor failed keys"},
+		{"a batch patch whose updated is null", patchMany, answer(http.StatusOK, jsonMediaType, `{"updated":null,"failed":[{"id":"d1"}]}`), "neither an updated array nor failed keys"},
+		{"a batch delete with no failed key", deleteMany, answer(http.StatusOK, jsonMediaType, `{"failed":[]}`), "neither a deleted array nor failed keys"},
 		{"facets that are a list", facets, answer(http.StatusOK, jsonMediaType, `{"items":[],"page_info":{"has_next_page":false},"facets":[]}`), "the page has no facets object"},
 		{"no rows without facets", facets, answer(http.StatusOK, jsonMediaType, `{"items":[],"page_info":{"has_next_page":false}}`), "the page has no facets object"},
 		{"facets beside no page", facets, answer(http.StatusOK, jsonMediaType, `{"facets":{}}`), "the page has no items array"},
@@ -500,6 +513,10 @@ func TestClient_RefusesWhatItCannotSend(t *testing.T) {
 	checkErrorHas(t, err, "at least one row")
 	_, err = devices.DeleteMany(ctx, nil)
 	checkErrorHas(t, err, "at least one id")
+	_, err = devices.DeleteMany(ctx, []any{"d1"}, IfMatch(""))
+	checkErrorIs(t, err, ErrNoETag, "a batch delete's If-Match of no tag")
+	_, err = devices.PatchMany(ctx, []any{"d1"}, devicePatch{}, IfMatch(""))
+	checkErrorIs(t, err, ErrNoETag, "a batch patch's If-Match of no tag")
 	_, err = devices.DeleteMany(ctx, []any{[]string{"w1", "a"}})
 	checkErrorIs(t, err, client.ErrKeyValue, "a key of several columns in a delete's id[]")
 	check(t, 0, len(rec.sent()), "requests sent")
@@ -916,14 +933,18 @@ func TestClient_RowCallsSendTheirRequests(t *testing.T) {
 	deleted, err := devices.Delete(ctx, Key{"d1"})
 	must(t, err)
 	checkDeep(t, []device{pump}, deleted.Deleted)
-	_, err = devices.DeleteMany(ctx, []any{"d1", 7})
+	_, err = devices.DeleteMany(ctx, []any{"d1", 7}, IfMatch("*"))
 	must(t, err)
 	restored, err := devices.Restore(ctx, Key{"d1"})
 	must(t, err)
 	checkDeep(t, []device{pump}, restored.Updated)
+	_, err = devices.PatchMany(ctx, []any{"d1"}, devicePatch{Name: client.Set("pump")}, IfMatch("*"))
+	must(t, err)
+	_, err = devices.PatchManyOps(ctx, []any{"d1"}, []client.Operation{client.Remove("/note")}, IfMatch("*"))
+	must(t, err)
 
 	sent := rec.sent()
-	check(t, 9, len(sent))
+	check(t, 11, len(sent))
 	check(t, recorded{http.MethodGet, "/api/devices/d1", "fields=id%2Cname&include=tags", "", ""}, sent[0])
 	check(t, recorded{http.MethodPost, "/api/devices", "", jsonMediaType, `{"id":"d1","name":"pump"}`}, sent[1])
 	check(t, recorded{http.MethodPost, "/api/devices", "", jsonMediaType, `[{"id":"d1","name":"pump"},{"id":"d2","name":""}]`}, sent[2])
@@ -933,9 +954,11 @@ func TestClient_RowCallsSendTheirRequests(t *testing.T) {
 	check(t, recorded{http.MethodDelete, "/api/devices/d1", "", "", ""}, sent[6])
 	check(t, recorded{http.MethodDelete, "/api/devices", "id%5B%5D=d1&id%5B%5D=7", "", ""}, sent[7])
 	check(t, recorded{http.MethodPost, "/api/devices/d1/restore", "", "", ""}, sent[8])
+	check(t, recorded{http.MethodPatch, "/api/devices", "id%5B%5D=d1", jsonMediaType, `{"name":"pump"}`}, sent[9])
+	check(t, recorded{http.MethodPatch, "/api/devices", "id%5B%5D=d1", jsonPatchMediaType, `[{"op":"remove","path":"/note"}]`}, sent[10])
 	mu.Lock()
 	defer mu.Unlock()
-	checkDeep(t, [][]string{nil, nil, nil, {`"t1"`, `W/"t2"`}, {"*"}, {`"t3"`}, nil, nil, nil}, ifMatch)
+	checkDeep(t, [][]string{nil, nil, nil, {`"t1"`, `W/"t2"`}, {"*"}, {`"t3"`}, nil, {"*"}, nil, {"*"}, {"*"}}, ifMatch)
 }
 
 // Do sends the application's own routes through the same transport: below

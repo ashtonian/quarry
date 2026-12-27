@@ -38,9 +38,10 @@ A collection's path is below `quarryclient.Config.BaseURL`: `NewClient(api, "dev
 
 - The write is made only while the row holds that state, and is refused 412 (`client.CodePreconditionFailed`) with nothing written otherwise; `IfMatch("*")` asserts only that the row exists.
 - Given more than once it names several states, any of which the write holds to.
-- A server that requires preconditions (`exchange.RequirePreconditions`) answers a write without one 428 (`client.CodePreconditionRequired`).
+- `PatchMany`, `PatchManyOps` and `DeleteMany` take it too, and hold only under `IfMatch("*")`: one tag names one row's state, so a batch under a tag is refused 412.
+- A server that requires preconditions (`exchange.RequirePreconditions`) answers a write of an existing row without one 428 (`client.CodePreconditionRequired`). A create that merges is such a write: send it with `Collection.Do` and `If-Match: *` in `Call.Header`.
 - A row read from routes that tag no rows has no `ETag`, and `IfMatch("")` is `ErrNoETag` before anything is sent.
-- `Restore` takes none: a deleted row is outside every read, so no tag a client holds names its state.
+- `Restore` takes none: no response carries a deleted row's tag, so no tag a client holds names its state.
 
 ### Bodies, keys and schema names
 
@@ -49,6 +50,8 @@ A collection's path is below `quarryclient.Config.BaseURL`: `NewClient(api, "dev
 Every request carries `Accept: application/json, application/problem+json`: a 2xx answer is JSON, and a refused request's answer is quarry's error body or an RFC 9457 problem document. A merge patch travels as `application/json`, which quarry's patch route reads as a merge patch beside `application/merge-patch+json` (`Table.ParsePatchRequest`), as the TypeScript SDK sends it and quarry records it.
 
 A key value is one path segment, escaped on its own: `Key{"w1", "a/b"}` is `{collection}/w1/a%2Fb`. A batch's ids (`PatchMany`, `DeleteMany`) travel as `id[]` parameters in the URL whatever `quarryclient.Config.MaxURLLength` says, as the route has no body form for them, and each id is the value of a key of one column. A batch of no ids, or a `CreateMany` of no rows, is refused before anything is sent.
+
+Under a `Prefer: return=minimal` the `*http.Client`'s transport adds, a batch's answer leaves its rows out: `Updated` or `Deleted` is empty whatever the batch wrote, and `Failed` still holds the ids that reached no row ([preferences](conditional-requests.md#preferences)). A one-row write's 204 under it holds no row to return, so its call returns a `*ResponseError`: send that request with `Do`.
 
 The schema name is the path's last segment unless `WithSchemaName` names it, for a collection served under a path other than its registry name.
 
@@ -111,7 +114,7 @@ The writes' codes:
 - `CodeNotFound` (404, a key the scope reaches no row with).
 - `CodeConflict` (409, a key or a unique value another row holds; `Details["constraint"]` names a declared constraint).
 - `CodePreconditionFailed` (412).
-- `CodePreconditionRequired` (428).
+- `CodePreconditionRequired` (428, a write of an existing row without `IfMatch` where the server requires one).
 - `CodeRequiredMember` and `CodeMemberNotWritable` (a create or replace body the resource refuses).
 - `CodeStoredValueDiffers` (a replace changing a member it does not write).
 - `CodeTooManyCreateRows` and `CodeDuplicateBatchRows` (a batch create; `Index` names the row).

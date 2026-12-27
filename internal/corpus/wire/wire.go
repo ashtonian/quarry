@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -214,8 +215,8 @@ func checkQueryHTTP(t *testing.T, server http.Handler) {
 		{"mismatched type", "{}", "Content-Type", "text/plain", 415},
 		{"patch type", "{}", "Content-Type", "application/merge-patch+x-hexjson", 415},
 		{"unsupported coding", "{}", "Content-Encoding", "gzip", 415},
-		{"bad hex", "{}", "Content-Type", hex, 422},
-		{"duplicate field", `{"sort":"id","sort":"name"}`, "Content-Type", media, 422},
+		{"bad hex", "{}", "Content-Type", hex, 400},
+		{"duplicate field", `{"sort":"id","sort":"name"}`, "Content-Type", media, 400},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			h := http.Header{"Content-Type": {media}}
@@ -734,7 +735,8 @@ func buildSDKWire(t *testing.T, b kit.SQLBackend) ([]byte, []exchangetest.Exchan
 		"get_not_modified": http.StatusNotModified, "get_not_found": http.StatusNotFound,
 		"create": http.StatusCreated, "create_many": http.StatusCreated, "create_conflict": http.StatusConflict, "create_upsert_created": http.StatusCreated,
 		"create_optional_key": http.StatusCreated, "replace_stale": http.StatusPreconditionFailed,
-		"patch_minimal": http.StatusNoContent, "preference_refused": http.StatusBadRequest,
+		"patch_minimal": http.StatusNoContent, "patch_many_written": http.StatusNoContent, "delete_many_written": http.StatusNoContent,
+		"preference_refused": http.StatusBadRequest,
 	}
 	for name, call := range wire.Exchanges {
 		want, ok := wantStatus[name]
@@ -745,9 +747,9 @@ func buildSDKWire(t *testing.T, b kit.SQLBackend) ([]byte, []exchangetest.Exchan
 		require.Contains(t, call.Response.Header["Vary"], "Prefer", "%s: every answer varies by Prefer", name)
 	}
 	require.Equal(t, []string{
-		"create", "create_conflict", "create_many", "create_optional_key", "create_upsert", "create_upsert_created", "create_upsert_existing", "delete", "delete_composite_key", "delete_many", "error", "facets", "facets_post", "facets_query",
+		"create", "create_conflict", "create_many", "create_optional_key", "create_upsert", "create_upsert_created", "create_upsert_existing", "delete", "delete_composite_key", "delete_many", "delete_many_minimal", "delete_many_written", "error", "facets", "facets_post", "facets_query",
 		"get", "get_expanded", "get_masked", "get_not_found", "get_not_modified", "groups", "groups_post", "groups_query", "list_backward", "list_empty", "list_estimated", "list_expanded", "list_expanded_post", "list_expanded_query",
-		"list_masked", "list_masked_post", "list_masked_query", "list_next_post", "list_next_query", "list_post", "list_query", "list_total", "list_total_at_least", "list_view", "patch", "patch_composite_key", "patch_many", "patch_minimal",
+		"list_masked", "list_masked_post", "list_masked_query", "list_next_post", "list_next_query", "list_post", "list_query", "list_total", "list_total_at_least", "list_view", "patch", "patch_composite_key", "patch_many", "patch_many_minimal", "patch_many_written", "patch_minimal",
 		"preference_refused", "replace", "replace_stale", "restore_composite_key", "schema", "schema_not_found", "schema_not_modified", "schema_optional_key",
 		"schema_view", "schemas",
 	}, slices.Sorted(maps.Keys(wire.Exchanges)))
@@ -811,7 +813,8 @@ func recordWireWrites(rec *wireRecorder) {
 	require.Equal(t, etag, exchanges["get_masked"].Response.Header["ETag"], "a masked read carries the row's tag")
 	related := url.Values{filter.ParamInclude: {"tags"}, filter.ParamExpand: {"parts"}, filter.ExpandFieldsParam("parts"): {"state"}}
 	rec.record("get_expanded", exchangetest.Request{Method: http.MethodGet, Path: "/wire_items/b", Query: related})
-	require.Equal(t, etag, exchanges["get_expanded"].Response.Header["ETag"], "a read with its relations carries the row's tag")
+	withRelated := exchanges["get_expanded"].Response.Header["ETag"]
+	require.Regexp(t, "^"+strings.TrimSuffix(regexp.QuoteMeta(etag), `"`)+`;related=[\w-]{22}"$`, withRelated, "a read with its relations names them beside the row")
 	var expandedRow struct {
 		Relations map[string][]string            `json:"_relations"`
 		Truncated []string                       `json:"_truncated"`
@@ -879,6 +882,16 @@ func recordWireWrites(rec *wireRecorder) {
 		Method: http.MethodPatch, Path: "/wire_items/f", ContentType: "application/json", Body: json.RawMessage(`{"name":"delta"}`),
 		Header: map[string]string{"Prefer": "return=minimal"},
 	})
+	rec.record("patch_many_minimal", exchangetest.Request{
+		Method: http.MethodPatch, Path: "/wire_items", Query: url.Values{"id[]": {"f", "zz"}},
+		ContentType: "application/json", Body: json.RawMessage(`{"labels":{"env":"test"}}`),
+		Header: map[string]string{"Prefer": "return=minimal"},
+	})
+	rec.record("patch_many_written", exchangetest.Request{
+		Method: http.MethodPatch, Path: "/wire_items", Query: url.Values{"id[]": {"f", "g"}},
+		ContentType: "application/json", Body: json.RawMessage(`{"labels":{"env":"test"}}`),
+		Header: map[string]string{"Prefer": "return=minimal"},
+	})
 	rec.record("preference_refused", exchangetest.Request{
 		Method: http.MethodPatch, Path: "/wire_items/f", ContentType: "application/json", Body: json.RawMessage(`{"name":"echo"}`),
 		Header: map[string]string{"Prefer": "handling=strict, respond-async"},
@@ -886,6 +899,14 @@ func recordWireWrites(rec *wireRecorder) {
 
 	rec.record("delete", exchangetest.Request{Method: http.MethodDelete, Path: "/wire_items/f"})
 	rec.record("delete_many", exchangetest.Request{Method: http.MethodDelete, Path: "/wire_items", Query: url.Values{"id[]": {"g", "zz"}}})
+	rec.record("delete_many_minimal", exchangetest.Request{
+		Method: http.MethodDelete, Path: "/wire_items", Query: url.Values{"id[]": {"h", "zz"}},
+		Header: map[string]string{"Prefer": "return=minimal"},
+	})
+	rec.record("delete_many_written", exchangetest.Request{
+		Method: http.MethodDelete, Path: "/wire_items", Query: url.Values{"id[]": {"i"}},
+		Header: map[string]string{"Prefer": "return=minimal"},
+	})
 	rec.record("get_not_found", exchangetest.Request{Method: http.MethodGet, Path: "/wire_items/f"})
 
 	item := url.PathEscape("w2") + "/" + url.PathEscape("a/b")

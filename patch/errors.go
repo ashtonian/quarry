@@ -7,14 +7,15 @@ import (
 )
 
 // Codes returns the codes this package raises, each defined once, in
-// quarryerr. It shares two with filter,
-// since one limit bounds both: E2074 (quarryerr.CodeDepthExceeded) under
-// ParserConfig.MaxDepth, which bounds filter nesting and patch pointer
-// depth, and E2063 (quarryerr.CodeInputTooLarge) under MaxInputSize, which
-// bounds filter and patch bodies.
+// quarryerr. It shares two with filter: E2074 (quarryerr.CodeDepthExceeded)
+// under ParserConfig.MaxDepth, which bounds filter nesting and patch
+// pointer depth, and E2086 (quarryerr.CodeInvalidJSON), a document that is
+// JSON of another shape. MaxInputSize bounds both too, but a patch is a
+// request's body, so one over it is E2136 (quarryerr.CodeBodyTooLarge), and
+// one that is not JSON E2137 (quarryerr.CodeBodyMalformed).
 func Codes() []quarryerr.Code {
 	codes := []quarryerr.Code{
-		quarryerr.CodeOpNotAllowed, quarryerr.CodeDepthExceeded, quarryerr.CodeTooManyOps, quarryerr.CodeInputTooLarge,
+		quarryerr.CodeOpNotAllowed, quarryerr.CodeDepthExceeded, quarryerr.CodeTooManyOps, quarryerr.CodeBodyTooLarge, quarryerr.CodeBodyMalformed,
 		quarryerr.CodeInvalidPatchOp, quarryerr.CodePatchFieldNotFound, quarryerr.CodePatchValueInvalid,
 		quarryerr.CodePatchPolicyForbidden, quarryerr.CodePatchPolicyValue,
 		quarryerr.CodeInvalidJSON,

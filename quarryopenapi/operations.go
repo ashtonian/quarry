@@ -155,8 +155,11 @@ func (b *builder) get(op *Operation, r *resource, route exchange.Route) error {
 		return err
 	}
 	headers := tagHeaders(route.Tagged)
+	if route.Tagged {
+		headers[headerETag].Description = "The row's state and the related rows the answer carries, for If-None-Match. In a write's If-Match it names the row's state alone."
+	}
 	op.Responses[statusOK] = &Response{Description: "The row.", Headers: headers, Content: jsonContent(row)}
-	op.Responses[statusNotModified] = &Response{Description: "If-None-Match names the row's state: it is unchanged.", Headers: headers}
+	op.Responses[statusNotModified] = &Response{Description: "If-None-Match names the row's state and the related rows it would carry: they are unchanged.", Headers: headers}
 	return nil
 }
 
@@ -170,10 +173,15 @@ func (b *builder) create(op *Operation, r *resource, route exchange.Route) error
 	}
 	op.RequestBody = &RequestBody{Required: true, Content: jsonContent(body)}
 	op.Parameters = append(op.Parameters, b.conflictParameters(r)...)
+	if route.RequiresPrecondition {
+		match := anyStateHeader(false)
+		match.Description = "What resolution=merge needs, since it writes the row held already whatever its state (428 without it): only \"*\" holds."
+		op.Parameters = append(op.Parameters, match)
+	}
 	answer, err := b.ref(r.name+suffixCreated, func() (*Schema, error) {
 		extra := map[string]*Schema{memberIndexes: RefTo(componentCreateIndexes)}
 		rows := []string{memberCreated, memberUpdated, memberExisting}
-		created, err := b.answerSchema(r, suffixCreated, fmt.Sprintf("The rows of %s a create made, merged into and left.", r.table), rows, extra)
+		created, err := b.answerSchema(r, suffixCreated, fmt.Sprintf("The rows of %s a create made, merged into and left.", r.table), rows, rows[:1], extra)
 		return created, err
 	})
 	if err != nil {
@@ -233,7 +241,7 @@ func (b *builder) replace(op *Operation, r *resource, route exchange.Route) erro
 		return err
 	}
 	op.RequestBody = &RequestBody{Required: true, Content: jsonContent(body)}
-	err = b.updated(op, r, route.Tagged)
+	err = b.updated(op, r, false, route.Tagged)
 	return err
 }
 
@@ -248,7 +256,7 @@ func (b *builder) update(op *Operation, r *resource, kind routeKind, route excha
 	if kind == kindUpdateMany {
 		op.Summary = "Patch " + r.table + " by key"
 		op.Description = "One patch of every row the id[] keys name; a key that names none is a failed entry."
-		op.Parameters = append(op.Parameters, idsParameter())
+		op.Parameters = append(op.Parameters, batchParameters(route)...)
 	} else {
 		op.Parameters = append(op.Parameters, ifMatchHeader(route.RequiresPrecondition))
 	}
@@ -271,8 +279,9 @@ func (b *builder) update(op *Operation, r *resource, kind routeKind, route excha
 		mediaJSON:       {Schema: merge},
 		mediaJSONPatch:  {Schema: operations},
 	}}
-	tagged := route.Tagged && kind == kindUpdateOne
-	err = b.updated(op, r, tagged)
+	batch := kind == kindUpdateMany
+	tagged := route.Tagged && !batch
+	err = b.updated(op, r, batch, tagged)
 	return err
 }
 
@@ -280,23 +289,59 @@ func (b *builder) update(op *Operation, r *resource, kind routeKind, route excha
 func (b *builder) restore(op *Operation, r *resource, route exchange.Route) error {
 	op.Summary = "Restore one of " + r.table
 	op.Description = "Un-deletes a soft-deleted row."
-	err := b.updated(op, r, route.Tagged)
+	err := b.updated(op, r, false, route.Tagged)
 	return err
 }
 
-// updated describes the answers of a write that leaves its rows in place.
-func (b *builder) updated(op *Operation, r *resource, tagged bool) error {
-	answer, err := b.ref(r.name+suffixUpdated, func() (*Schema, error) {
+// updated describes the answers of a write that leaves its rows in place,
+// one row's or a batch's.
+func (b *builder) updated(op *Operation, r *resource, batch, tagged bool) error {
+	answer := rowsAnswer{suffix: suffixUpdated, member: memberUpdated, rows: "as the write left them", batch: batch, tagged: tagged}
+	if batch {
+		answer.suffix = suffixUpdatedBatch
+	}
+	err := b.rowsAnswer(op, r, answer)
+	return err
+}
+
+// rowsAnswer is what a patch, a replace, a restore or a delete answers.
+type rowsAnswer struct {
+	// suffix names the answer's component, and member its rows' member.
+	suffix, member string
+	// rows says what state the rows are in.
+	rows string
+	// batch is a batch's answer, which also holds the keys that matched no
+	// row; tagged is one that sends the row's ETag.
+	batch, tagged bool
+}
+
+// rowsAnswer describes op's 200 and its 204 under Prefer: return=minimal.
+// A batch whose keys failed answers 200 under the preference too, without
+// its rows, so a batch's component requires neither member.
+func (b *builder) rowsAnswer(op *Operation, r *resource, a rowsAnswer) error {
+	schema, err := b.ref(r.name+a.suffix, func() (*Schema, error) {
+		rows := []string{a.member}
+		if !a.batch {
+			description := fmt.Sprintf("The rows of %s %s.", r.table, a.rows)
+			one, err := b.answerSchema(r, a.suffix, description, rows, rows, nil)
+			return one, err
+		}
+		description := fmt.Sprintf("The rows of %s %s, and the keys that matched none. Under Prefer: return=minimal it holds the failed keys alone.", r.table, a.rows)
 		extra := map[string]*Schema{memberFailed: failures()}
-		updated, err := b.answerSchema(r, suffixUpdated, fmt.Sprintf("The rows of %s as the write left them, and the keys of a batch that matched none.", r.table), []string{memberUpdated}, extra)
-		return updated, err
+		many, err := b.answerSchema(r, a.suffix, description, rows, nil, extra)
+		return many, err
 	})
 	if err != nil {
 		return err
 	}
-	headers := writeHeaders(tagged)
-	op.Responses[statusOK] = &Response{Description: "The rows as the write left them.", Headers: headers, Content: jsonContent(answer)}
-	op.Responses[statusNoContent] = &Response{Description: "As 200, under Prefer: return=minimal.", Headers: headers}
+	written, minimal := "The rows "+a.rows+".", "As 200, under Prefer: return=minimal."
+	if a.batch {
+		written = "The rows " + a.rows + ", and the keys that matched none. Under Prefer: return=minimal, when a key matched none, the failed keys alone."
+		minimal = "Every key matched a row, under Prefer: return=minimal."
+	}
+	headers := writeHeaders(a.tagged)
+	op.Responses[statusOK] = &Response{Description: written, Headers: headers, Content: jsonContent(schema)}
+	op.Responses[statusNoContent] = &Response{Description: minimal, Headers: headers}
 	return nil
 }
 
@@ -307,22 +352,26 @@ func (b *builder) remove(op *Operation, r *resource, kind routeKind, route excha
 	if kind == kindDeleteMany {
 		op.Summary = "Delete " + r.table + " by key"
 		op.Description = "Deletes every row the id[] keys name; a key that names none is a failed entry."
-		op.Parameters = append(op.Parameters, idsParameter())
+		op.Parameters = append(op.Parameters, batchParameters(route)...)
 	} else {
 		op.Parameters = append(op.Parameters, ifMatchHeader(route.RequiresPrecondition))
 	}
-	answer, err := b.ref(r.name+suffixDeleted, func() (*Schema, error) {
-		extra := map[string]*Schema{memberFailed: failures()}
-		deleted, err := b.answerSchema(r, suffixDeleted, fmt.Sprintf("The rows of %s as they were, and the keys of a batch that matched none.", r.table), []string{memberDeleted}, extra)
-		return deleted, err
-	})
-	if err != nil {
-		return err
+	answer := rowsAnswer{suffix: suffixDeleted, member: memberDeleted, rows: "as they were", batch: kind == kindDeleteMany}
+	if answer.batch {
+		answer.suffix = suffixDeletedBatch
 	}
-	headers := writeHeaders(false)
-	op.Responses[statusOK] = &Response{Description: "The rows as they were.", Headers: headers, Content: jsonContent(answer)}
-	op.Responses[statusNoContent] = &Response{Description: "As 200, under Prefer: return=minimal.", Headers: headers}
-	return nil
+	err := b.rowsAnswer(op, r, answer)
+	return err
+}
+
+// batchParameters are a batch route's: its keys, and the If-Match it needs
+// where it requires a precondition.
+func batchParameters(route exchange.Route) []*Parameter {
+	params := []*Parameter{idsParameter()}
+	if route.RequiresPrecondition {
+		params = append(params, anyStateHeader(true))
+	}
+	return params
 }
 
 // describeSchemas adds the schema routes' operations.
@@ -549,7 +598,7 @@ func pathParameters(columns []string) []*Parameter {
 func preferHeader(write bool) *Parameter {
 	description := "handling=strict refuses a preference the route does not apply (E2102)."
 	if write {
-		description = "return=minimal answers without the rows (204, or 201 with no body); " + description
+		description = "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); " + description
 	}
 	param := &Parameter{Name: headerPrefer, In: "header", Description: description, Schema: &Schema{Type: Types{"string"}}}
 	return param
@@ -563,6 +612,18 @@ func ifMatchHeader(required bool) *Parameter {
 		Name: headerIfMatch, In: "header", Required: required,
 		Description: "Holds the request to the row's state an ETag names, or \"*\" for any (412 otherwise).",
 		Schema:      &Schema{Type: Types{"string"}},
+	}
+	return param
+}
+
+// anyStateHeader is If-Match on a write that names no one row's state, a
+// batch or a create, of routes that require a precondition: it holds only
+// as "*".
+func anyStateHeader(required bool) *Parameter {
+	param := &Parameter{
+		Name: headerIfMatch, In: "header", Required: required,
+		Description: "Writes the rows whatever their state: only \"*\" holds. An ETag names one row's state, which the item route holds a write to.",
+		Schema:      &Schema{Type: Types{"string"}, Enum: []any{"*"}},
 	}
 	return param
 }
@@ -597,7 +658,8 @@ func (b *builder) conflictParameters(r *resource) []*Parameter {
 		targets = append(targets, unique.Name)
 	}
 	resolutions := []any{exchange.ResolutionSkip}
-	if slices.Contains(r.doc.Operations, string(quarry.OperationUpdate)) {
+	merges := slices.Contains(r.doc.Operations, string(quarry.OperationUpdate))
+	if merges {
 		resolutions = append(resolutions, exchange.ResolutionMerge)
 	}
 	onConflict := &Parameter{

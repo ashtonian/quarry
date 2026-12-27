@@ -23,7 +23,7 @@ routes, err := exchange.Routes(res, scopeOf, exchange.WithTagger(byVersion))
 | | `Version` | `Digest` |
 |---|---|---|
 | Names a row by | Its version column (`quarry.VersionColumn`), in decimal | SHA-256, cut to 128 bits and written in unpadded base64url |
-| Needs | A version column | Nothing |
+| Needs | A version column, a field of any integer type, named or not | Nothing |
 | Reads beside the row | Nothing | Each `Writable` relation's keys (`quarry.IncludeKeys`), for every tag it gives |
 | A key deleted and created again | Starts again at 1, so a tag of the row the key held before matches the new row's | Told from its predecessor |
 
@@ -32,6 +32,8 @@ routes, err := exchange.Routes(res, scopeOf, exchange.WithTagger(byVersion))
   - Server fields are included unless `ExcludeServerFields`. Each column is hashed as the column holds it, so values it holds equal digest alike.
   - Two reads of one state name it alike on every provider.
   - The encoding the digest covers may change in any release, which changes every tag once: clients holding a tag read the row again.
+
+Neither names the related rows a get includes or expands. `exchange`'s get route adds a digest of those to the tag it sends ([answers](../../docs/reference/conditional-requests.md#conditional-requests)).
 
 ## Options
 
@@ -44,7 +46,7 @@ routes, err := exchange.Routes(res, scopeOf, exchange.WithTagger(byVersion))
 
 ## What a tagger refuses and reads
 
-- **`Version(res)`** refuses a resource without a version column.
+- **`Version(res)`** refuses a resource without a version column. `quarry.New` refuses a version column whose field is no integer or holds NULL.
 - **`Digest(res, opts...)`** refuses a `Writable` relation `quarry.IncludeKeys` cannot read: one that does not correlate on the owner's key. A relation clients may not include (`Includable`) is read all the same.
 - **`Reads`**, on `VersionTagger` and `DigestTagger`, is the get options a row is read with for `Tag`: none for `Version`, `quarry.IncludeKeys` of each `Writable` relation for `Digest`.
 - **`Tag`** is a row's tag: text an entity-tag holds, which exchange quotes. `Digest`'s is `exchange.ErrNoTag` for a row a relation's keys were cut from at the cap.

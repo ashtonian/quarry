@@ -2,7 +2,7 @@
 
 How quarry decodes request JSON and brings each value to one canonical form before comparing or storing it: the decoder, the normalization and comparison functions, and how numbers and documents keep their value in storage.
 
-Request documents (JSON filters, JSON Patch and merge patch bodies) decode with `core.StdlibJSON`: the standard library's JSON on `encoding/json/v2` with encoding/json's data model, refusing a member named twice, invalid UTF-8 and data after the document (E2086), and keeping every number's literal (`json.Number`).
+Request documents (JSON filters, JSON Patch and merge patch bodies) decode with `core.StdlibJSON`: the standard library's JSON on `encoding/json/v2` with encoding/json's data model, refusing a member named twice, invalid UTF-8 and data after the document (E2137 in a body, E2086 in a filter), and keeping every number's literal (`json.Number`).
 
 ## Another JSON library
 

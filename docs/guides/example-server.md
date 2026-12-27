@@ -48,7 +48,7 @@ sequenceDiagram
 
 - **What a request supplies:** An HTTP list request supplies its parameters in a GET's query string or an `application/json` body on QUERY or POST; the scope comes from the verified token alone.
 - **What it answers:** Database rows become a typed page and cursor metadata.
-- **What fails:** A request whose token is missing, invalid or expired is 401 `E4010` before anything is parsed. Query validation returns the native Parse error. A POST with list parameters in its query string is E2067, and one whose body is not `application/json` 415 E2123; a body over the resource's list body limit (80 KiB at the default limits) is E2063, read no further. Database execution and page construction errors reach the HTTP error boundary.
+- **What fails:** A request whose token is missing, invalid or expired is 401 `E4010` before anything is parsed. Query validation returns the native Parse error. A POST with list parameters in its query string is E2067, and one whose body is not `application/json` 415 E2123; a body over the resource's list body limit (80 KiB at the default limits) is 413 E2136, read no further. Database execution and page construction errors reach the HTTP error boundary.
 - **What it runs on:**
   - The request's context, carrying `--request-timeout`, flows to database execution.
   - The Resource compiles the request for its provider's dialect, runs the statements on the provider's database, and owns grammar and page construction.

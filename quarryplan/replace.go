@@ -28,12 +28,12 @@ func (p *ReplacePlan[T]) Judges() bool {
 
 // Judge refuses the replace when a member its body named that it does not
 // write differs from the stored value of targets, the row as it stands
-// under its lock: E2092, or E2064 for a null that would clear a value no
-// patch may clear, naming the first in member order, and nothing is to be
-// written. Call it with the rows Current returned, before Owner runs, or
-// for a plan without Current with the rows Owner returned, before
-// Relations; then roll back on its error. A plan that judges nothing
-// (Judges) passes every row.
+// under its lock, and is not the replace's own spelling of the key: E2092,
+// or E2064 for a null that would clear a value no patch may clear, naming
+// the first in member order, and nothing is to be written. Call it with the
+// rows Current returned, before Owner runs, or for a plan without Current
+// with the rows Owner returned, before Relations; then roll back on its
+// error. A plan that judges nothing (Judges) passes every row.
 func (p *ReplacePlan[T]) Judge(targets []T) error {
 	err := p.core.JudgeHeld(p.held, engine.RowsOf(targets))
 	return err
@@ -57,6 +57,10 @@ func Replace[T any](ctx context.Context, res *quarry.Resource[T], req *quarry.Re
 	if err != nil {
 		return nil, err
 	}
-	plan := &ReplacePlan[T]{UpdatePlan: updatePlan(update), core: c, held: engine.HeldMembers(inner)}
+	held, err := c.HeldMembers(inner, engine.Key(key))
+	if err != nil {
+		return nil, err
+	}
+	plan := &ReplacePlan[T]{UpdatePlan: updatePlan(update), core: c, held: held}
 	return plan, nil
 }

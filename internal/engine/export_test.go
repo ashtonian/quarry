@@ -97,14 +97,14 @@ func DecodeHeld(h *heldDocument) error {
 }
 
 // CheckTargets checks that rows, the keys of a batch's targets, are c's keys
-// want, in any order, when the database compares texts as same says.
-func CheckTargets(c *Core, want, rows []Key, same backend.SameTexts) error {
+// want, in any order, when the database compares texts as compare says.
+func CheckTargets(c *Core, want, rows []Key, compare backend.CompareTexts) error {
 	target, err := c.keyTarget(want, "update batch key")
 	if err != nil {
 		return err
 	}
 	sink := &batchSink{r: c, pairs: c.newKeyPairs(target)}
-	sink.match, err = sink.pairs.pair(rows, same)
+	sink.match, err = sink.pairs.pair(rows, compare)
 	if err != nil {
 		return err
 	}

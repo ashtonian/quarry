@@ -3,10 +3,7 @@ package engine
 import (
 	"slices"
 
-	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/backend"
-	"github.com/ashtonian/quarry/internal/dialect"
 )
 
 // keyPairs pairs the rows a request reached with the keys it names them by.
@@ -18,10 +15,9 @@ type keyPairs struct {
 	r      *Core
 	kc     keyColumns
 	target keyTarget
-	// folded is, by key column, the text that stands for each text the
-	// database was asked of: the first of those it holds equal. It is nil
-	// until it was asked, and for a column it was not asked of.
-	folded []map[string]string
+	// compared is how the database compares the texts of the keys and the
+	// rows, nil until it was asked.
+	compared *comparedTexts
 }
 
 func (r *Core) newKeyPairs(target keyTarget) *keyPairs {
@@ -71,19 +67,19 @@ func (m keyMatch) missing() []int {
 
 // pair gives each of the target's keys its row of rows, the keys of the rows
 // the request reached. When a key has no row under its own text and a key
-// column may hold two texts equal (loose), it asks same, once, which of the
-// texts are.
-func (p *keyPairs) pair(rows []Key, same backend.SameTexts) (keyMatch, error) {
+// column may hold two texts equal (Core.loose), it asks compare, once, which
+// of the texts are.
+func (p *keyPairs) pair(rows []Key, compare backend.CompareTexts) (keyMatch, error) {
 	m, err := p.match(rows)
 	if err != nil {
 		return keyMatch{}, err
 	}
 	missing := m.missing()
-	if p.folded != nil || len(missing) == 0 {
+	if p.compared != nil || len(missing) == 0 {
 		return m, nil
 	}
-	err = p.ask(rows, same)
-	if err != nil || p.folded == nil {
+	err = p.ask(rows, compare)
+	if err != nil || p.compared == nil {
 		return m, err
 	}
 	m, err = p.match(rows)
@@ -111,7 +107,7 @@ func (p *keyPairs) match(rows []Key) (keyMatch, error) {
 	for i, key := range keys {
 		m.row[i] = unmatched
 		id := p.target.ids[i]
-		if p.folded != nil {
+		if p.compared != nil {
 			var err error
 			id, err = p.id(key)
 			if err != nil {
@@ -148,95 +144,34 @@ func (p *keyPairs) match(rows []Key) (keyMatch, error) {
 	return m, nil
 }
 
-// id is key's identity (keyColumns.identity), each text the database was
-// asked of read as the one that stands for it.
+// id is key's identity, as the database compares the keys' texts once it was
+// asked, and by its own texts until then (keyColumns.identity).
 func (p *keyPairs) id(key Key) (string, error) {
-	if p.folded == nil {
+	if p.compared == nil {
 		id, err := p.kc.identity(key)
 		return id, err
 	}
-	normalized, err := p.kc.normalize(key)
+	texts, err := p.kc.texts(key)
 	if err != nil {
 		return "", err
 	}
-	folded := slices.Clone(normalized)
-	for i, texts := range p.folded {
-		if texts == nil {
-			continue
-		}
-		var text string
-		text, err = corevalue.CanonicalText(p.kc.types[i], normalized[i])
-		if err != nil {
-			return "", err
-		}
-		standing, asked := texts[text]
-		if asked {
-			folded[i] = standing
-		}
-	}
-	id, err := p.kc.normalizedIdentity(folded)
-	return id, err
+	id := p.compared.identity(texts)
+	return id, nil
 }
 
-// ask asks same which of the texts of the target's keys and of rows the
-// database holds equal, in each key column that may hold two equal.
-func (p *keyPairs) ask(rows []Key, same backend.SameTexts) error {
+// ask asks compare how the database compares the texts of the target's keys
+// and of rows.
+func (p *keyPairs) ask(rows []Key, compare backend.CompareTexts) error {
 	named := slices.Concat(p.target.Keys, rows)
-	for column := range p.r.PK {
-		if !p.r.loose(column) {
-			continue
-		}
-		var texts []string
-		stands := map[string]string{}
-		for _, key := range named {
-			normalized, err := p.kc.normalize(key)
-			if err != nil {
-				return err
-			}
-			text, err := corevalue.CanonicalText(p.kc.types[column], normalized[column])
-			if err != nil {
-				return err
-			}
-			_, seen := stands[text]
-			if !seen {
-				stands[text] = text
-				texts = append(texts, text)
-			}
-		}
-		if len(texts) == 1 {
-			continue
-		}
-		first, err := same(column, texts)
+	texts := make([][]string, len(named))
+	for i, key := range named {
+		var err error
+		texts[i], err = p.kc.texts(key)
 		if err != nil {
 			return err
 		}
-		for i, text := range texts {
-			stands[text] = texts[first[i]]
-		}
-		if p.folded == nil {
-			p.folded = make([]map[string]string, len(p.r.PK))
-		}
-		p.folded[column] = stands
 	}
-	return nil
-}
-
-// loose reports whether key column i may hold two different texts equal: a
-// text column the catalog does not say compares byte for byte
-// (core.CatalogColumn.Bytewise). A value of any other type is compared by
-// its canonical text (keyColumns.identity).
-func (r *Core) loose(i int) bool {
-	kc := r.keyColumns()
-	if kc.types[i].Type != core.FieldTypeString {
-		return false
-	}
-	name := kc.names[i]
-	kind := dialect.KindOf(r.dialect)
-	if kind == dialect.KindSQLite {
-		// SQLite's catalog is read by folded name (backend.CatalogRead.FoldName).
-		name = dialect.SQLite{}.FoldIdent(name)
-	}
-	column := r.catalogColumns()[name]
-	loose := !column.Bytewise
-	return loose
+	var err error
+	p.compared, err = p.r.compareTexts(p.kc.names, texts, compare)
+	return err
 }

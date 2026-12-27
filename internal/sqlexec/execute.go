@@ -235,7 +235,7 @@ func (e Executor) Update(ctx context.Context, req backend.UpdateRequest, sink ba
 			sink.Reset()
 		}
 		judge := func() error {
-			pairErr := sink.Pair(e.sameTexts(ctx, tx, op, req.Resource, req.Catalog))
+			pairErr := sink.Pair(e.compareTexts(ctx, tx, op, req.Resource, req.Catalog))
 			if pairErr != nil {
 				return pairErr
 			}
@@ -250,7 +250,7 @@ func (e Executor) Update(ctx context.Context, req backend.UpdateRequest, sink ba
 		if attemptErr != nil {
 			return attemptErr
 		}
-		attemptErr = sink.Pair(e.sameTexts(ctx, tx, op, req.Resource, req.Catalog))
+		attemptErr = sink.Pair(e.compareTexts(ctx, tx, op, req.Resource, req.Catalog))
 		if attemptErr != nil || !plan.HasRelations() {
 			return attemptErr
 		}
@@ -578,7 +578,7 @@ func (e Executor) UpdateBatch(ctx context.Context, req backend.UpdateBatchReques
 		if err != nil {
 			return err
 		}
-		err = sink.Pair(e.sameTexts(ctx, tx, op, req.Resource, req.Catalog))
+		err = sink.Pair(e.compareTexts(ctx, tx, op, req.Resource, req.Catalog))
 		if err != nil {
 			return err
 		}
@@ -663,6 +663,10 @@ func (e Executor) Insert(ctx context.Context, req backend.InsertRequest, sink ba
 			sink.Reset()
 		}
 		attemptErr := tx.Send(ctx, op, steps...)
+		if attemptErr != nil {
+			return attemptErr
+		}
+		attemptErr = sink.Pair(e.compareTexts(ctx, tx, op, req.Resource, req.Catalog))
 		if attemptErr != nil {
 			return attemptErr
 		}
@@ -785,7 +789,7 @@ func (e Executor) Delete(ctx context.Context, req backend.DeleteRequest, sink ba
 				return deleteErr
 			}
 		}
-		attemptErr := sink.Pair(e.sameTexts(ctx, tx, op, req.Resource, req.Catalog))
+		attemptErr := sink.Pair(e.compareTexts(ctx, tx, op, req.Resource, req.Catalog))
 		if attemptErr != nil {
 			return attemptErr
 		}
@@ -884,31 +888,32 @@ func lockedLeft(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.
 	return left, err
 }
 
-// SameTexts is how a read of res by key, a request of operation op whose
-// page is read, asks the database which spellings of its keys it holds equal.
-func (e Executor) SameTexts(ctx context.Context, res *backend.Resource, catalog core.Catalog, op observe.Operation) backend.SameTexts {
-	same := e.sameTexts(ctx, e.conn, e.request(res.Table, op), res, catalog)
-	return same
+// CompareTexts is how a request of operation op asks the database how a
+// column of res compares texts, between the statements the executor runs for
+// it.
+func (e Executor) CompareTexts(ctx context.Context, res *backend.Resource, catalog core.Catalog, op observe.Operation) backend.CompareTexts {
+	compare := e.compareTexts(ctx, e.conn, e.request(res.Table, op), res, catalog)
+	return compare
 }
 
-// sameTexts sends each question of op, a statement of its own
-// (sqlplan.SameTexts), through s.
-func (e Executor) sameTexts(ctx context.Context, s Sender, op backend.Request, res *backend.Resource, catalog core.Catalog) backend.SameTexts {
-	same := func(column int, texts []string) ([]int, error) {
-		stmt, err := sqlplan.SameTexts(e.dialect, catalog, res, column, texts)
+// compareTexts sends each question of op, a statement of its own
+// (sqlplan.CompareTexts), through s.
+func (e Executor) compareTexts(ctx context.Context, s Sender, op backend.Request, res *backend.Resource, catalog core.Catalog) backend.CompareTexts {
+	compare := func(column string, texts []string) ([]int, error) {
+		stmt, err := sqlplan.CompareTexts(e.dialect, catalog, res, column, texts)
 		if err != nil {
 			return nil, err
 		}
-		first := make([]int, len(texts))
+		ranks := make([]int, len(texts))
 		answered := 0
 		err = s.Send(ctx, op, rowsStep(observe.StageKeys, stmt, func(rows backend.Rows) error {
 			for rows.Next() {
-				var text, equal int
-				scanErr := rows.Scan(&text, &equal)
+				var text, rank int
+				scanErr := rows.Scan(&text, &rank)
 				if scanErr != nil {
 					return scanErr
 				}
-				first[text] = equal
+				ranks[text] = rank
 				answered++
 			}
 			rowsErr := rows.Err()
@@ -918,12 +923,12 @@ func (e Executor) sameTexts(ctx context.Context, s Sender, op backend.Request, r
 			return nil, err
 		}
 		if answered != len(texts) {
-			err = fmt.Errorf("quarry: %s: the database compared %d of %d key texts", res.Table, answered, len(texts))
+			err = fmt.Errorf("quarry: %s: the database compared %d of %d texts of column %s", res.Table, answered, len(texts), column)
 			return nil, err
 		}
-		return first, nil
+		return ranks, nil
 	}
-	return same
+	return compare
 }
 
 // rowsStep runs stmt, a statement over the resource's Columns, and hands

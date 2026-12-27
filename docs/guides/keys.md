@@ -93,7 +93,7 @@ A key names the row whose key columns hold it equal, by each column's own type a
 
 - `GetMany` finds it, in the place of the key that named it, and an update, a replace or a delete writes it. None reports it missing.
 - Two spellings of one key are one key: `GetMany` returns the row once, and a batch route writes it once and lists neither spelling under `failed`. `UpdateBatch`, whose every row has a patch of its own, refuses them with `ErrUpdateBatchTargets`.
-- The row carries its key as stored, `ABC`.
+- The row carries its key as stored, `ABC`. A replace's body may carry either: the key as stored, or as the replace is addressed.
 
 | Database | Key columns that compare more loosely than their text |
 |---|---|
@@ -101,12 +101,14 @@ A key names the row whose key columns hold it equal, by each column's own type a
 | CockroachDB | `CITEXT`, a collated `STRING` |
 | SQLite | `COLLATE NOCASE`; a column of numeric affinity, which reads `007` as `7` |
 
+Some columns also store a text in a form of their own: `char(5)` holds `ABC` as `ABC  `, a SQLite column of numeric affinity holds `011` as `11`, and a `uuid` column under a string field holds its text in lower case. A create returns such a row at its request's position, with its key as stored.
+
 The [catalog check](../operations/catalog-check.md#keys-not-held-unique) refuses a key whose comparison quarry cannot pair with its rows, naming the column:
 
 - A SQLite column under `RTRIM`, or under a collation the application registers. `BINARY`, `NOCASE` and `quarrysql.DecimalCollation` are the ones it takes.
 - A column whose only unique index compares more finely than the column does, so one key could select two rows: `UNIQUE (code COLLATE BINARY)` over a `NOCASE` column, or a PostgreSQL index of a deterministic collation, or of `text_ops`, over a nondeterministic or `citext` one.
 
-Go cannot reproduce a collation, so where a request names several keys and one has no row under its exact text, quarry asks the database which of the texts it holds equal (the stage `keys`): one statement for each such key column, which reads no row. A text column that compares byte for byte, as the catalog says, is never asked about.
+Go cannot reproduce a collation, so where a request names several keys and one has no row under its exact text, quarry asks the database which of the texts it holds equal (the stage `keys`): one statement for each such key column, which reads no row. A create of several rows asks the same where a row comes back under another text than its request gave, and one that [resolves conflicts](creates.md#resolving-conflicts) asks it of its target before it inserts. A text column that compares byte for byte, as the catalog says, is never asked about.
 
 ## Network keys
 

@@ -287,7 +287,7 @@ func (s *updateSink) RelationRows(n int64) { s.relations += n }
 
 // Pair pairs the target's keys with the rows the update reached: the rows
 // Targets read, until Split has given each to the changed or the unchanged.
-func (s *updateSink) Pair(same backend.SameTexts) error {
+func (s *updateSink) Pair(compare backend.CompareTexts) error {
 	if s.pairs == nil || s.match.row != nil {
 		return nil
 	}
@@ -299,7 +299,7 @@ func (s *updateSink) Pair(same backend.SameTexts) error {
 	if err != nil {
 		return err
 	}
-	s.match, err = s.pairs.pair(keys, same)
+	s.match, err = s.pairs.pair(keys, compare)
 	return err
 }
 
@@ -430,7 +430,7 @@ func (s *batchSink) Targets(keys []core.Key, rows backend.Rows) error {
 
 // Pair pairs the batch's keys with the targets of every part, since two
 // parts may name one row by two spellings of its key.
-func (s *batchSink) Pair(same backend.SameTexts) error {
+func (s *batchSink) Pair(compare backend.CompareTexts) error {
 	var targets RowSlice
 	for _, part := range s.parts {
 		targets.pushAll(part.targets)
@@ -439,7 +439,7 @@ func (s *batchSink) Pair(same backend.SameTexts) error {
 	if err != nil {
 		return err
 	}
-	s.match, err = s.pairs.pair(keys, same)
+	s.match, err = s.pairs.pair(keys, compare)
 	return err
 }
 

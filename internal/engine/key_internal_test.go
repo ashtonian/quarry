@@ -28,12 +28,16 @@ func TestKeyColumns_CheckTargetsComparesWholeKeys(t *testing.T) {
 	require.NoError(t, err)
 	core := engine.Of(r.Table()).Core
 	want := []quarry.Key{{"w2", "a"}, {"w1", "b"}}
-	bytewise := func(_ int, texts []string) ([]int, error) {
-		first := make([]int, len(texts))
-		for i := range first {
-			first[i] = i
+	bytewise := func(_ string, texts []string) ([]int, error) {
+		ranks := make([]int, len(texts))
+		for i, text := range texts {
+			for _, other := range texts {
+				if other < text {
+					ranks[i]++
+				}
+			}
 		}
-		return first, nil
+		return ranks, nil
 	}
 
 	require.NoError(t, engine.CheckTargets(core, want, []quarry.Key{{"w2", "a"}, {"w1", "b"}}, bytewise))

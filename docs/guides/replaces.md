@@ -24,6 +24,7 @@ if err != nil {
   - A relation's memberships become exactly the keys given, none for `null`, which a get answers for a relation field it does not fill.
 - A member a response carries that the replace does not write may be left out or carry the stored value. Those are the key, the tenant, a lifecycle column, a `create`, `server`, computed or read-only field, and a `patch` field whose `patch_ops` allow no `replace` (an append-only array's), which only its patches write.
   - `Replace` compares it with the row under the row's lock, before anything is written: as its column compares values, so a timestamp at the same instant in another offset, a UUID in either case or a document with its members in another order is the stored value.
+  - A key column's member may also carry the value the replace is addressed by. The database found the row by that spelling, `abc`, and the row keeps its key as stored, `ABC` ([how keys compare](keys.md#how-keys-compare)).
   - Another value is E2092, naming the member, and nothing is written.
   - A client can therefore read a row, change it and put it back without stripping members.
 - A member the resource stores no column of, a field the service fills, is E2091, as in a create: there is no stored value to hold it to. So is a member no response carries whose `patch_ops` allow no `replace`. A member no field has is E2076, as in a patch.

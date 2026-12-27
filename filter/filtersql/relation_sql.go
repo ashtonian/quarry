@@ -191,16 +191,20 @@ func rebaseNode(n *filter.FilterNode, table, alias string, computed columnExprs,
 		out.Field = f
 	}
 	if n.Keys != nil {
-		ks := *n.Keys
-		ks.Fields = make([]*filter.FieldSchema, len(n.Keys.Fields))
-		for i, kf := range n.Keys.Fields {
-			f, err := rebaseField(kf, table, alias, computed, moved)
-			if err != nil {
-				return nil, err
-			}
-			ks.Fields[i] = f
+		fields, err := rebaseFields(n.Keys.Fields, table, alias, computed, moved)
+		if err != nil {
+			return nil, err
 		}
+		ks := *n.Keys
+		ks.Fields = fields
 		out.Keys = &ks
+	}
+	if n.KeyFields != nil {
+		fields, err := rebaseFields(n.KeyFields, table, alias, computed, moved)
+		if err != nil {
+			return nil, err
+		}
+		out.KeyFields = fields
 	}
 	if n.Field != nil && n.Field.Relation != nil {
 		// A nested relation correlates to its owner, the builder's alias;
@@ -221,6 +225,18 @@ func rebaseNode(n *filter.FilterNode, table, alias string, computed columnExprs,
 	}
 	node := &out
 	return node, nil
+}
+
+func rebaseFields(fields []*filter.FieldSchema, table, alias string, computed columnExprs, moved map[*filter.FieldSchema]*filter.FieldSchema) ([]*filter.FieldSchema, error) {
+	out := make([]*filter.FieldSchema, len(fields))
+	for i, f := range fields {
+		rebased, err := rebaseField(f, table, alias, computed, moved)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = rebased
+	}
+	return out, nil
 }
 
 func rebaseField(f *filter.FieldSchema, table, alias string, computed columnExprs, moved map[*filter.FieldSchema]*filter.FieldSchema) (*filter.FieldSchema, error) {

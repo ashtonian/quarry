@@ -152,6 +152,10 @@ type Dialect interface {
 	// whose catalog declares no type, and an error wrapping
 	// core.ErrCatalogUnchecked where the dialect's catalog lacks table.
 	catalogColumn(table, column string) (core.CatalogColumn, error)
+	// boundKey binds the key a policy reads a document's member by
+	// (filterbase.Path.BindsKey) and is what the dialect's member reads take
+	// for it.
+	boundKey(key string, bind func(any) string) string
 
 	// elementRows is a FROM item yielding a row aliased alias per element
 	// of the array f holds — a JSON array document, an array path member or
@@ -207,6 +211,10 @@ type Dialect interface {
 	// of either column's table refuses it with core.ErrCatalogUnchecked.
 	EquatedKey(c, other core.KeyColumn, t core.TypeInfo) (string, error)
 
+	// ComparedParam is param, the placeholder of one value compared with
+	// column of table, as the database must be told it is typed to compare
+	// it as the column does: param itself wherever the database types it.
+	ComparedParam(table, column, param string) string
 	// StoredKeyValue is a key column of type t's canonical value
 	// (corevalue.NormalizeScalar) as the database holds it, so two values the
 	// database holds equal have one: a timestamp at the database's
@@ -754,7 +762,8 @@ func (sc relationScope) clause(d Dialect, table, column, alias string, typ core.
 		err = fmt.Errorf("relation table %s tenant: %w", table, err)
 		return "", err
 	}
-	clause := " AND " + qualified(d, alias, column) + " = " + bind(tenant)
+	param := d.ComparedParam(table, column, bind(tenant))
+	clause := " AND " + qualified(d, alias, column) + " = " + param
 	return clause, nil
 }
 
@@ -1010,7 +1019,7 @@ func (b *SQLBuilder) buildNode(s *buildState, node *filter.FilterNode) (string, 
 		return rawSQL, err
 	case filter.OpUnknown:
 		return unknownSQL, nil
-	case filter.OpMember:
+	case filter.OpMember, filter.OpKeyMember:
 		member, err := b.buildMember(s, node)
 		return member, err
 	case filter.OpKeyIn:
@@ -1159,6 +1168,7 @@ func (b *SQLBuilder) buildCondition(s *buildState, node *filter.FilterNode) (str
 		return condition, err
 	}
 	bind := s.binder(b.dialect)
+	node = b.keyBound(node, bind)
 	if !s.negated {
 		sql, ok, err := b.dialect.TwoValuedCondition(node.Field, node.Op, node.Value, bind)
 		if err != nil || ok {
@@ -1171,6 +1181,30 @@ func (b *SQLBuilder) buildCondition(s *buildState, node *filter.FilterNode) (str
 	}
 	condition, err := b.dialect.Condition(node.Field, node.Op, node.Value, bind)
 	return condition, err
+}
+
+// keyBound is n with the key its field's path reads a document by bound as a
+// parameter (filterbase.Path.BindsKey), the document read through its
+// column's expression when the column is computed; n itself for any other
+// field.
+func (b *SQLBuilder) keyBound(n *filter.FilterNode, bind func(any) string) *filter.FilterNode {
+	if n.Field.Path == nil {
+		return n
+	}
+	declared := filterbase.OfPath(n.Field.Path)
+	if !declared.BindsKey {
+		return n
+	}
+	out, field, path := *n, *n.Field, *n.Field.Path
+	computed, ok := b.exprs[path.Column]
+	if ok {
+		path.Expr = computed
+	}
+	filterbase.OfPath(&path).Key = b.dialect.boundKey(path.Segments[0], bind)
+	field.Path = &path
+	out.Field = &field
+	bound := &out
+	return bound
 }
 
 // computed is n reading its field through the computed column's expression

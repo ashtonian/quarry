@@ -92,6 +92,64 @@ func TestMembership_ProjectsText(t *testing.T) {
 	}
 }
 
+// A key's columns, together, are tested against the columns a lookup
+// projects for them, each pair compared by the tested column's type: where
+// the lookup projects text, a string column reads its projected one as text
+// and a UUID column does not. A key of one column is a membership of a field.
+func TestKeyMembership_ComparesColumnsTogether(t *testing.T) {
+	member := func(fields []string, l *filter.Lookup, negate bool) *filter.PolicyConstraint {
+		c := &filter.PolicyConstraint{Fields: fields, Member: l, Negate: negate}
+		return c
+	}
+	granted := filter.WhereEq("grantee_id", "g")
+	pairs := &filter.Lookup{Table: "shares", ProjectKey: []string{"owner_id", "resource_id"}, Where: granted}
+	text := &filter.Lookup{Table: "shares", ProjectKey: []string{"owner_id", "resource_id"}, ProjectText: true, Where: granted}
+	one := &filter.Lookup{Table: "shares", Project: "owner_id", Where: granted}
+	for name, tc := range map[string]struct {
+		c                *filter.PolicyConstraint
+		postgres, sqlite string
+	}{
+		"as stored": {
+			member([]string{"parent_id", "count"}, pairs, false),
+			`("docs"."parent_id", "docs"."count") IN (SELECT "shares"."owner_id", "shares"."resource_id" FROM "shares" WHERE "shares"."grantee_id" = $1)`,
+			`("docs"."parent_id", "docs"."count") IN (SELECT "shares"."owner_id", "shares"."resource_id" FROM "shares" WHERE "shares"."grantee_id" = ?1)`,
+		},
+		"a text id beside a UUID": {
+			member([]string{"parent_id", "id"}, text, false),
+			`("docs"."parent_id", "docs"."id") IN (SELECT "shares"."owner_id", "shares"."resource_id"::text FROM "shares" WHERE "shares"."grantee_id" = $1)`,
+			`("docs"."parent_id", "docs"."id") IN (SELECT "shares"."owner_id", CAST("shares"."resource_id" AS TEXT) FROM "shares" WHERE "shares"."grantee_id" = ?1)`,
+		},
+		"negated": {
+			member([]string{"parent_id", "id"}, text, true),
+			`NOT (("docs"."parent_id", "docs"."id") IN (SELECT "shares"."owner_id", "shares"."resource_id"::text FROM "shares" WHERE "shares"."grantee_id" = $1))`,
+			`NOT (("docs"."parent_id", "docs"."id") IN (SELECT "shares"."owner_id", CAST("shares"."resource_id" AS TEXT) FROM "shares" WHERE "shares"."grantee_id" = ?1))`,
+		},
+		"one column": {
+			member([]string{"parent_id"}, one, false),
+			`"docs"."parent_id" IN (SELECT "shares"."owner_id" FROM "shares" WHERE "shares"."grantee_id" = $1)`,
+			`"docs"."parent_id" IN (SELECT "shares"."owner_id" FROM "shares" WHERE "shares"."grantee_id" = ?1)`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ast, err := filter.ApplyPolicyConstraints(memberSchema(), nil, &filter.PolicyConstraints{Constraints: []*filter.PolicyConstraint{tc.c}})
+			require.NoError(t, err)
+			for d, want := range map[Dialect]string{Postgres(PostgresConfig{}): tc.postgres, SQLite(): tc.sqlite} {
+				res, err := NewSQLBuilder(memberSchema(), d).Build(ast)
+				require.NoError(t, err)
+				assert.Equal(t, want, res.Where)
+				assert.Equal(t, []any{"g"}, res.Args)
+			}
+		})
+	}
+
+	ast, err := filter.ApplyPolicyConstraints(memberSchema(), nil, &filter.PolicyConstraints{
+		Constraints: []*filter.PolicyConstraint{member([]string{"parent_id", "count"}, text, false)},
+	})
+	require.NoError(t, err)
+	_, err = NewSQLBuilder(memberSchema(), Postgres(PostgresConfig{})).Build(ast)
+	require.ErrorIs(t, err, filter.ErrPolicyInvalid, "no string column reads the text")
+}
+
 // A decimal lookup value compares its column by value, as a decimal
 // field's `$eq` and `$in` do: through DecimalOrder on both sides, so on
 // SQLite a stored "1.50" equals 1.5 and digits beyond float64's precision

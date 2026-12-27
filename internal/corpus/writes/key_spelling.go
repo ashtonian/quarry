@@ -74,6 +74,7 @@ func looseKeys(engine kit.Kind) []looseKey {
 	if engine == kit.Cockroach {
 		cockroach := []looseKey{
 			caseless("CITEXT", "CITEXT"),
+			caseless("a domain over CITEXT", "sp_name"),
 			caseless("a collation of no case", kit.CaseInsensitiveCockroach),
 		}
 		return cockroach
@@ -93,12 +94,14 @@ func looseKeys(engine kit.Kind) []looseKey {
 // createLooseTypes creates the types and collations looseKeys' columns name.
 func createLooseTypes(t *testing.T, b kit.SQLBackend, db *sql.DB) {
 	t.Helper()
-	if b.Engine != kit.Postgres {
-		return
+	switch b.Engine {
+	case kit.Postgres:
+		dbtest.Exec(t, db, "CREATE EXTENSION IF NOT EXISTS citext SCHEMA public",
+			"CREATE COLLATION sp_no_case (provider = icu, locale = 'und-u-ks-level2', deterministic = false)",
+			"CREATE DOMAIN sp_name AS citext CHECK (VALUE <> 'zzz')")
+	case kit.Cockroach:
+		dbtest.Exec(t, db, "CREATE DOMAIN sp_name AS CITEXT CHECK (VALUE <> 'zzz')")
 	}
-	dbtest.Exec(t, db, "CREATE EXTENSION IF NOT EXISTS citext SCHEMA public",
-		"CREATE COLLATION sp_no_case (provider = icu, locale = 'und-u-ks-level2', deterministic = false)",
-		"CREATE DOMAIN sp_name AS citext CHECK (VALUE <> 'zzz')")
 }
 
 // openSpelled is a fresh database of table sp_rows, whose key is of k's

@@ -35,7 +35,8 @@ A `filter.PolicyConstraints` is a group: its `Constraints` and `And` groups are 
 | `Field`, `Operator`, `Value` | The comparison the filter grammar writes, the value normalized as a request value is, after a Go value is read as the database holds it (`corevalue.StoredValue`) |
 | … with `UnknownIfInvalid` | The same, except that a value the field's type or the operator cannot take is SQL's unknown instead of an error |
 | `filter.UnknownConstraint()` | SQL's unknown (`filter.OpUnknown`, `NULL`): no row satisfies it, nor its negation. `BuildBaseConstraints` writes it for a tenant floor without a tenant |
-| `Member` | `Field` among the values a `Lookup` projects, a subquery in SQL (`Unknown` to [`filtermem.Evaluate`](filter-outside-sql.md)); every constraint sharing one lookup tests its own field |
+| `Field`, `Key`, `Operator`, `Value` | The number a JSON document field holds under a key no schema declares, compared with `$gt`, `$gte`, `$lt` or `$lte` ([below](#a-number-under-a-documents-key)) |
+| `Member` | `Field` among the values a `Lookup` projects, or the columns `Fields` names, together, among the keys it projects ([below](#a-key-among-a-lookups-keys)); a subquery in SQL (`Unknown` to [`filtermem.Evaluate`](filter-outside-sql.md)). Every constraint sharing one lookup tests its own field |
 | `RawSQL`, `RawArgs` | The fragment in parentheses, so `a OR b` stays one operand of the floor, the cursor, a search or a relation's correlation; its `$N` placeholders are renumbered |
 
 More on three of those constraints:
@@ -48,11 +49,46 @@ More on three of those constraints:
   - A `WhereIn` list binds as one [set](../reference/filter-grammar.md#sets) of its values' Go type (`core.TypeOf`): one scalar type per list, anything else `ErrPolicyInvalid`.
   - A value in `WhereEq` or `WhereIn` compares its column as a field of the value's type does. A decimal compares by value, `1.5` selecting a stored `1.50` through `parse_decimal_key` on SQLite (a `NUMERIC` column on PostgreSQL), a timestamp at its instant whether stored as a time or as its text, a UUID in either case, a date by its day.
   - A condition with `Types` compares its column (or a `WhereKeyMember` condition's columns) as those types compare, whatever Go types hold the values.
-  - The lookup a constraint tests projects one column (`Project`); `ProjectKey` projects a key of several columns, which only a `WhereKeyMember` condition tests.
-  - `ProjectText` reads each projected column as its text, so a text column is tested against a UUID or integer key, which PostgreSQL compares with no text. The tested columns are strings and stay as they are, so their index still serves; any other is `ErrPolicyInvalid`.
+  - The lookup that tests `Field` projects one column (`Project`). One that tests a constraint's `Fields`, or a `WhereKeyMember` condition's columns, projects as many (`ProjectKey`); another count is `ErrPolicyInvalid`.
+  - `ProjectText` reads a projected column as its text where a string column is tested against it, since PostgreSQL compares no text with a UUID or an integer. The tested column stays as it is, so its index still serves. A key's column of another type compares with its projected column as it does without `ProjectText`, and a lookup that no string column tests is `ErrPolicyInvalid`.
 - `RawSQL`, `RawArgs`: only SQL evaluates it. The memory evaluator reads it as Unknown, and a target read under an alias (a relation back to its own table, a policy-scoped relation's include or facet) refuses it. A set of keys another table holds is a `Member`, which every target takes.
 
 `Negate` negates one constraint.
+
+### A key among a lookup's keys
+
+`Fields` with `Member` admits a row whose columns, together, are one of the keys the lookup projects, in the order of `ProjectKey`. This one admits the resources shared with a grantee, whichever tenant owns them:
+
+```go
+shared := &filter.PolicyConstraint{
+	Fields: []string{"tenant_id", "id"},
+	Member: &filter.Lookup{
+		Table:       "shares",
+		ProjectKey:  []string{"owner_id", "resource_id"},
+		ProjectText: true, // id is text and resource_id a UUID; tenant_id is a UUID on both sides
+		Where:       filter.WhereEq("grantee_id", grantee),
+		Filter:      holdsRead, // a filter over the shares' own columns, such as {"permissions":{"$contains":["read"]}}
+	},
+}
+```
+
+Shares of `(a, x)` and `(b, y)` admit those two rows, and neither `(a, y)` nor `(b, x)`, which a membership of each column on its own would.
+
+### A number under a document's key
+
+`Key` compares the number a document holds under a key, for the labels or attributes a rule names at run time and no `paths` tag declares:
+
+```go
+ranked := &filter.PolicyConstraint{Field: "labels", Key: "rank", Operator: filter.OpGt, Value: 5}
+```
+
+- **What counts as a number:** a JSON number, or a string that is exactly one decimal number in plain notation, of at most 1,000 digits or characters. `7`, `1e3`, `"7"`, `"-1"` and `"5.50"` count; `"12abc"`, `"1e3"`, `"007"`, `"+7"`, `"7 "`, `"NaN"` and `""` do not.
+- **How it compares:** by value and exactly on every database, past 2^53 too.
+- **Anything else under the key, or no such key:** the row does not satisfy the constraint, and does satisfy its negation. A stored value is never an error. A row whose column is NULL satisfies neither.
+- **The key:** one member's name, whatever characters it holds, bound as a parameter. A dot or a `$` in it is part of the name.
+- **What is refused:** another operator, a field that is not a JSON document, and a key beside `Fields` or `Member`, each `ErrPolicyInvalid`. A `Value` that is no number is too, or SQL's unknown with `UnknownIfInvalid`.
+
+The key declares nothing: a request that filters on the same member is still refused with E2071.
 
 ## Patch policies
 

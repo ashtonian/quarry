@@ -154,7 +154,8 @@ func pairRemoval(d filtersql.Dialect, res *backend.Resource, rel *core.RelationS
 			return Bound{}, err
 		}
 		args = append(args, tenant)
-		tail += " AND " + pairs + "." + d.QuoteIdent(rel.TenantColumn) + " = " + d.Placeholder(len(args))
+		param := d.ComparedParam(rel.JoinTable, rel.TenantColumn, d.Placeholder(len(args)))
+		tail += " AND " + pairs + "." + d.QuoteIdent(rel.TenantColumn) + " = " + param
 	}
 	removal := lockedRows(d, res, tenant, head, tail, args)
 	return removal, nil
@@ -173,7 +174,8 @@ func pairsHeld(d filtersql.Dialect, res *backend.Resource, rel *core.RelationSch
 	var args []any
 	if rel.TenantColumn != "" {
 		args = append(args, tenant)
-		held += " AND " + pairs + "." + d.QuoteIdent(rel.TenantColumn) + " = " + d.Placeholder(offset+1)
+		param := d.ComparedParam(rel.JoinTable, rel.TenantColumn, d.Placeholder(offset+1))
+		held += " AND " + pairs + "." + d.QuoteIdent(rel.TenantColumn) + " = " + param
 	}
 	held += ")"
 	return held, args, nil

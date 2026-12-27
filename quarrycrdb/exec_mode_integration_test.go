@@ -25,14 +25,15 @@ import (
 )
 
 // person is a row of the columns whose parameters CockroachDB cannot type
-// itself in some execution mode: a CITEXT name, a code and a stamp of
-// domains, over STRING and TIMESTAMPTZ, and CITEXT[] tags; and of an enum
-// mood, which it types, and which a parameter typed as STRING could not be
+// itself in some execution mode: a CITEXT name, a code, a nick and a stamp of
+// domains, over STRING, CITEXT and TIMESTAMPTZ, and CITEXT[] tags; and of an
+// enum mood, which it types, and which a parameter typed as STRING could not be
 // written to.
 type person struct {
 	ID       string     `json:"id"        db:"id"        quarry:"filter,sort"`
-	Name     string     `json:"name"      db:"name"      quarry:"filter,sort,patch"`
+	Name     string     `json:"name"      db:"name"      quarry:"filter,sort,patch" filter_ops:"eq,ne,in,nin,like,ilike,contains"`
 	Code     string     `json:"code"      db:"code"      quarry:"filter,sort,patch"`
+	Nick     string     `json:"nick"      db:"nick"      quarry:"filter,sort,patch" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin,like,ilike,contains"`
 	Tags     []string   `json:"tags"      db:"tags"      quarry:"filter,patch"`
 	Mood     string     `json:"mood"      db:"mood"      quarry:"filter,sort,patch" storage:"enum" enum:"sad,ok,happy"`
 	MentorID *string    `json:"mentor_id" db:"mentor_id" quarry:"filter"`
@@ -68,14 +69,15 @@ func people(t *testing.T) *pgxpool.Config {
 	t.Cleanup(pool.Close)
 	for _, stmt := range []string{
 		`CREATE DOMAIN short_code AS STRING CHECK (length(VALUE) <= 8)`,
+		`CREATE DOMAIN nick_ci AS CITEXT CHECK (VALUE <> '')`,
 		`CREATE DOMAIN seen_stamp AS TIMESTAMPTZ`,
 		`CREATE TYPE mood AS ENUM ('sad', 'ok', 'happy')`,
 		`CREATE TABLE people (id STRING PRIMARY KEY, name CITEXT NOT NULL, code short_code NOT NULL,
-			tags CITEXT[] NOT NULL, mood mood NOT NULL, mentor_id STRING, seen_at seen_stamp)`,
+			nick nick_ci NOT NULL, tags CITEXT[] NOT NULL, mood mood NOT NULL, mentor_id STRING, seen_at seen_stamp)`,
 		`INSERT INTO people VALUES
-			('a', 'Bob', 'x1', '{Bob,x}'::CITEXT[], 'happy', NULL, NULL),
-			('b', 'Carol', 'x2', '{carol}'::CITEXT[], 'ok', 'a', NULL),
-			('c', 'dave', 'x3', '{}'::CITEXT[], 'sad', 'b', NULL)`,
+			('a', 'Bob', 'x1', 'Bee', '{Bob,x}'::CITEXT[], 'happy', NULL, NULL),
+			('b', 'Carol', 'x2', 'cat', '{carol}'::CITEXT[], 'ok', 'a', NULL),
+			('c', 'dave', 'x3', 'DOG', '{}'::CITEXT[], 'sad', 'b', NULL)`,
 		`CREATE TABLE handles (id CITEXT PRIMARY KEY, person_id STRING NOT NULL, note STRING NOT NULL DEFAULT '',
 			INDEX (person_id))`,
 		`INSERT INTO handles VALUES ('bob-h', 'a', ''), ('Carol-H', 'b', '')`,
@@ -339,11 +341,28 @@ func TestEveryExecMode_CitextAndDomainColumns(t *testing.T) {
 		{"citext $eq", url.Values{filter.ParamFilter: {`{"name":"BOB"}`}}, []string{"a"}},
 		{"citext $in", url.Values{filter.ParamFilter: {`{"name":{"$in":["bob","CAROL"]}}`}}, []string{"a", "b"}},
 		{"citext $nin", url.Values{filter.ParamFilter: {`{"name":{"$nin":["BOB"]}}`}}, []string{"b", "c"}},
+		{"citext $like", url.Values{filter.ParamFilter: {`{"name":{"$like":"bo_"}}`}}, []string{"a"}},
+		{"citext $contains", url.Values{filter.ParamFilter: {`{"name":{"$contains":"ARO"}}`}}, []string{"b"}},
+		{"citext $contains of a wildcard", url.Values{filter.ParamFilter: {`{"name":{"$contains":"%"}}`}}, nil},
 		{"citext seek", url.Values{filter.ParamSort: {"name"}, filter.ParamPageSize: {"1"}}, []string{"a", "b", "c"}},
 		{"citext array $contains", url.Values{filter.ParamFilter: {`{"tags":{"$contains":["BOB"]}}`}}, []string{"a"}},
 		{"citext array element $in", url.Values{filter.ParamFilter: {`{"tags":{"$some":{"$in":["BOB","CAROL"]}}}`}}, []string{"a", "b"}},
 		{"domain $eq", url.Values{filter.ParamFilter: {`{"code":"x1"}`}}, []string{"a"}},
 		{"domain $in", url.Values{filter.ParamFilter: {`{"code":{"$in":["x1","x2"]}}`}}, []string{"a", "b"}},
+		{"citext domain $eq", url.Values{filter.ParamFilter: {`{"nick":"CAT"}`}}, []string{"b"}},
+		{"citext domain $ne", url.Values{filter.ParamFilter: {`{"nick":{"$ne":"CAT"}}`}}, []string{"a", "c"}},
+		{"citext domain $in", url.Values{filter.ParamFilter: {`{"nick":{"$in":["BEE","CAT"]}}`}}, []string{"a", "b"}},
+		{"citext domain $gt", url.Values{filter.ParamFilter: {`{"nick":{"$gt":"DOG"}}`}}, []string{"b"}},
+		{"citext domain $gte", url.Values{filter.ParamFilter: {`{"nick":{"$gte":"DOG"}}`}}, []string{"b", "c"}},
+		{"citext domain $lt", url.Values{filter.ParamFilter: {`{"nick":{"$lt":"DOG"}}`}}, []string{"a"}},
+		{"citext domain $lte", url.Values{filter.ParamFilter: {`{"nick":{"$lte":"DOG"}}`}}, []string{"a", "c"}},
+		{"citext domain $nin", url.Values{filter.ParamFilter: {`{"nick":{"$nin":["BEE","CAT"]}}`}}, []string{"c"}},
+		{"citext domain $like", url.Values{filter.ParamFilter: {`{"nick":{"$like":"ca%"}}`}}, []string{"b"}},
+		{"citext domain $contains", url.Values{filter.ParamFilter: {`{"nick":{"$contains":"at"}}`}}, []string{"b"}},
+		{"citext domain $contains of a wildcard", url.Values{filter.ParamFilter: {`{"nick":{"$contains":"%"}}`}}, nil},
+		{"citext domain $ilike", url.Values{filter.ParamFilter: {`{"nick":{"$ilike":"ca%"}}`}}, []string{"b"}},
+		{"citext domain seek", url.Values{filter.ParamSort: {"nick"}, filter.ParamPageSize: {"1"}}, []string{"a", "c", "b"}},
+		{"citext domain $eq through an aliased relation", url.Values{filter.ParamFilter: {`{"mentor":{"$is":{"nick":"BEE"}}}`}}, []string{"b"}},
 		{"domain seek", url.Values{filter.ParamSort: {"-code"}, filter.ParamPageSize: {"1"}}, []string{"c", "b", "a"}},
 		{"enum $in", url.Values{filter.ParamFilter: {`{"mood":{"$in":["ok","sad"]}}`}}, []string{"b", "c"}},
 		{"enum seek", url.Values{filter.ParamSort: {"mood"}, filter.ParamPageSize: {"1"}}, []string{"c", "b", "a"}},
@@ -360,6 +379,8 @@ func TestEveryExecMode_CitextAndDomainColumns(t *testing.T) {
 		{"citext array update", `{"tags":["Bob","x"]}`, nil},
 		{"domain update", `{"code":"x1"}`, nil},
 		{"domain guarded update", `{"code":"x1"}`, []quarry.UpdateOption{quarry.SkipUnchanged()}},
+		{"citext domain update", `{"nick":"Bee"}`, nil},
+		{"citext domain guarded update", `{"nick":"Bee"}`, []quarry.UpdateOption{quarry.SkipUnchanged()}},
 		{"domain stamp", `{"name":"Bob"}`, []quarry.UpdateOption{quarry.Stamp("seen_at", seen)}},
 		{"enum update", `{"mood":"happy"}`, nil},
 	}
@@ -546,4 +567,85 @@ func TestPolicyLookup_OnATableNoResourceNames(t *testing.T) {
 		err = built.Check(crdbtest.Context(t), "absent_grants")
 		require.ErrorIs(t, err, quarry.ErrTableNotFound)
 	})
+}
+
+// orgItem and orgTag are paired rows of an org, whose tenant columns are a
+// domain over CITEXT.
+type orgItem struct {
+	ID    string `json:"id"     db:"id"     quarry:"filter,sort"`
+	OrgID string `json:"org_id" db:"org_id"`
+}
+
+type orgTag struct {
+	ID    string `json:"id"     db:"id"     quarry:"filter,sort"`
+	OrgID string `json:"org_id" db:"org_id"`
+}
+
+// A scope's tenant meets a tenant column of a domain over CITEXT, a
+// resource's, a related target's and a pair table's, in every pgx execution
+// mode, in a list, a relation filter, an include, a pair write and a delete
+// that removes its pairs. The tenant compares as the column does, so "ACME"
+// reads the rows of "acme".
+func TestEveryExecMode_TenantOfADomainOverCitext(t *testing.T) {
+	config := crdbtest.PoolConfig(t)
+	setup, err := pgxpool.NewWithConfig(crdbtest.Context(t), config.Copy())
+	require.NoError(t, err)
+	t.Cleanup(setup.Close)
+	for _, stmt := range []string{
+		`CREATE DOMAIN org_ci AS CITEXT CHECK (VALUE <> '')`,
+		`CREATE TABLE org_items (id STRING PRIMARY KEY, org_id org_ci NOT NULL)`,
+		`CREATE TABLE org_tags (id STRING PRIMARY KEY, org_id org_ci NOT NULL)`,
+		`CREATE TABLE org_item_tags (item_id STRING NOT NULL REFERENCES org_items (id), tag_id STRING NOT NULL REFERENCES org_tags (id),
+			org_id org_ci NOT NULL, PRIMARY KEY (item_id, tag_id, org_id), INDEX (tag_id))`,
+	} {
+		_, err = setup.Exec(crdbtest.Context(t), stmt)
+		require.NoError(t, err, stmt)
+	}
+	for mode, execMode := range execModes() {
+		t.Run(mode, func(t *testing.T) {
+			for _, stmt := range []string{
+				`DELETE FROM org_item_tags WHERE true`, `DELETE FROM org_items WHERE true`, `DELETE FROM org_tags WHERE true`,
+				`INSERT INTO org_items VALUES ('a', 'acme'), ('b', 'acme'), ('z', 'other')`,
+				`INSERT INTO org_tags VALUES ('red', 'acme'), ('blue', 'acme'), ('far', 'other')`,
+				`INSERT INTO org_item_tags VALUES ('a', 'red', 'acme'), ('z', 'far', 'other')`,
+			} {
+				_, err := setup.Exec(crdbtest.Context(t), stmt)
+				require.NoError(t, err, stmt)
+			}
+			modeConfig := config.Copy()
+			modeConfig.ConnConfig.DefaultQueryExecMode = execMode
+			pool, err := pgxpool.NewWithConfig(crdbtest.Context(t), modeConfig)
+			require.NoError(t, err)
+			t.Cleanup(pool.Close)
+			p, _ := crdbtest.ProviderOn(t, pool)
+			itemsDef := quarry.MustDefine[orgItem]("org_items", quarry.TenantColumn("org_id"))
+			tagsDef := quarry.MustDefine[orgTag]("org_tags", quarry.TenantColumn("org_id"))
+			junction := quarry.Junction{Table: "org_item_tags", Source: []string{"item_id"}, Target: []string{"tag_id"}, Tenant: "org_id"}
+			model := quarry.MustModel(quarry.Related(itemsDef, "tags", quarry.ManyToMany(tagsDef, junction,
+				quarry.Indexed(), quarry.Includable(), quarry.Writable())))
+			items := quarry.Of(quarrytest.BindModel(t, model, p), itemsDef)
+			scope := quarry.Scope{Tenant: "ACME"}
+			tagged := func(t *testing.T) map[string][]string {
+				t.Helper()
+				req, err := items.Table().ParseList(url.Values{filter.ParamFilter: {`{"tags":{"$some":{}}}`}, filter.ParamInclude: {"tags"}})
+				require.NoError(t, err)
+				page, err := items.List(crdbtest.Context(t), req, scope)
+				require.NoError(t, err)
+				tags := page.Relations["tags"]
+				return tags
+			}
+
+			assert.Equal(t, map[string][]string{"a": {"red"}}, tagged(t))
+			paired, err := items.Table().ParsePatch([]byte(`[{"op":"add","path":"/tags","value":["blue"]}]`))
+			require.NoError(t, err)
+			_, err = items.Update(crdbtest.Context(t), paired, quarry.ByID("b"), scope)
+			require.NoError(t, err)
+			assert.Equal(t, map[string][]string{"a": {"red"}, "b": {"blue"}}, tagged(t))
+			deleted, err := items.Delete(crdbtest.Context(t), quarry.ByID("a"), scope)
+			require.NoError(t, err)
+			assert.Len(t, deleted.Deleted, 1)
+			assert.Equal(t, int64(1), deleted.RelationRows)
+			assert.Equal(t, map[string][]string{"b": {"blue"}}, tagged(t))
+		})
+	}
 }

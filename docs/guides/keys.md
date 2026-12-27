@@ -98,7 +98,7 @@ A key names the row whose key columns hold it equal, by each column's own type a
 | Database | Key columns that compare more loosely than their text |
 |---|---|
 | PostgreSQL | `citext`, a nondeterministic ICU collation, `char(n)`, and a domain over one |
-| CockroachDB | `CITEXT`, a collated `STRING` |
+| CockroachDB | `CITEXT` and a domain over it, a collated `STRING` |
 | SQLite | `COLLATE NOCASE`; a column of numeric affinity, which reads `007` as `7` |
 
 Some columns also store a text in a form of their own: `char(5)` holds `ABC` as `ABC  `, a SQLite column of numeric affinity holds `011` as `11`, and a `uuid` column under a string field holds its text in lower case. A create returns such a row at its request's position, with its key as stored.

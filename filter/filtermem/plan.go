@@ -308,7 +308,7 @@ func (c *compiler) compile(n *filter.FilterNode, sc scope) error {
 			c.plan[i].kind = planIsNotTrue
 			err = c.compile(n.Children[0], sc)
 		}
-	case filter.OpUnknown, filter.OpRawSQL, filter.OpMember:
+	case filter.OpUnknown, filter.OpRawSQL, filter.OpMember, filter.OpKeyMember:
 		c.plan[i].kind, c.plan[i].present = planConstant, Unknown
 	case filter.OpKeyIn:
 		err = c.keySet(i, n)

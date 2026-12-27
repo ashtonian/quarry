@@ -803,6 +803,13 @@ func (d sqliteDialect) PathExpr(p *filter.JSONPath, t core.FieldType) string {
 	return pathExpr
 }
 
+// boundKey is the JSON path of the key, which json_type, json_extract and
+// -> all read.
+func (sqliteDialect) boundKey(key string, bind func(any) string) string {
+	param := bind(dialect.SQLiteJSONPath([]string{key}))
+	return param
+}
+
 // TwoValuedCondition has no second rendering on SQLite.
 func (sqliteDialect) TwoValuedCondition(*filter.FieldSchema, filter.FilterOperator, any, func(any) string) (string, bool, error) {
 	return "", false, nil

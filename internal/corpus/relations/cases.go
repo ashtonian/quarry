@@ -50,6 +50,7 @@ func Cases() []kit.Case {
 
 		{Name: "Membership_ColumnTypes", Only: []kit.Kind{kit.Postgres, kit.Cockroach}, Run: membershipColumnTypes},
 		{Name: "Membership_ProjectsText", Run: membershipProjectsText},
+		{Name: "Membership_OfAKey", Covers: []kit.Capability{kit.Memberships}, Run: membershipOfAKey},
 
 		{Name: "CompositeKeyRelations", Covers: []kit.Capability{kit.CompositeKeys, kit.RelationWrites}, Run: compositeKeyRelations},
 		{Name: "DeclaredRelations", Covers: []kit.Capability{kit.RelationFilters}, Run: declaredRelations},

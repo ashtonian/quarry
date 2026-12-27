@@ -8,6 +8,7 @@ import (
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/dialect"
+	"github.com/ashtonian/quarry/internal/sqlwrite"
 )
 
 // CompareTexts compiles the statement that says how the database compares
@@ -26,8 +27,8 @@ func CompareTexts(untyped filtersql.Dialect, catalog core.Catalog, res *backend.
 		stmt, sqliteErr := sqliteCompareTexts(d, res.Table, column, texts)
 		return stmt, sqliteErr
 	case dialect.KindCockroach:
-		stmt := cockroachCompareTexts(d, res.Table, column, texts)
-		return stmt, nil
+		stmt, cockroachErr := cockroachCompareTexts(d, catalog, res.Table, column, texts)
+		return stmt, cockroachErr
 	}
 	stmt := postgresCompareTexts(d, res.Table, column, texts)
 	return stmt, nil
@@ -79,13 +80,30 @@ func postgresCompareTexts(d filtersql.Dialect, table, column string, texts []str
 
 // cockroachCompareTexts reads each text as the column's value of a record of
 // the table: CockroachDB takes no untyped array, which the simple protocol
-// sends, for one of a CITEXT or a collated column.
-func cockroachCompareTexts(d filtersql.Dialect, table, column string, texts []string) Statement {
-	record := "jsonb_populate_record(NULL::" + d.QuoteIdent(table) + ", jsonb_build_object(" + d.Placeholder(2) + "::STRING, t.v))"
-	sql := "SELECT k.n - 1, dense_rank() OVER (ORDER BY k.v) FROM (SELECT t.n, (" + record + ")." + d.QuoteIdent(column) +
+// sends, for one of a CITEXT or a collated column. A record holds each value to
+// its domain, so a domain's column reads the texts as the domain's base type,
+// which holds every collation one has: a text the domain refuses is a key that
+// names no row, not an error.
+func cockroachCompareTexts(d filtersql.Dialect, catalog core.Catalog, table, column string, texts []string) (Statement, error) {
+	args := []any{textArray(texts)}
+	value := "(jsonb_populate_record(NULL::" + d.QuoteIdent(table) + ", jsonb_build_object(" + d.Placeholder(2) + "::STRING, t.v)))." + d.QuoteIdent(column)
+	declared, _ := catalog.Column(table, column)
+	if declared.Domain {
+		w, err := sqlwrite.Of(d)
+		if err != nil {
+			return Statement{}, err
+		}
+		value, err = w.AssignedParam(table, column, "t.v")
+		if err != nil {
+			return Statement{}, err
+		}
+	} else {
+		args = append(args, column)
+	}
+	sql := "SELECT k.n - 1, dense_rank() OVER (ORDER BY k.v) FROM (SELECT t.n, " + value +
 		" FROM unnest(" + d.Placeholder(1) + "::STRING[]) WITH ORDINALITY AS t(v, n)) AS k(n, v)"
-	stmt := Statement{SQL: sql, Args: []any{textArray(texts), column}}
-	return stmt
+	stmt := Statement{SQL: sql, Args: args}
+	return stmt, nil
 }
 
 // textArray is texts as an array literal, every element quoted, which a

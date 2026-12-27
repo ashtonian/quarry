@@ -57,31 +57,38 @@ const (
 	uuidRegex      = `^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`
 )
 
-// pgMember is the jsonb member of doc at segs, read one object member at a
-// time with ->, and pgMemberText its text, the last member read with ->>.
+// pgMember is the jsonb member of doc at p's segments, read one object member
+// at a time with ->, and pgMemberText its text, the last member read with ->>.
 // Both operators take a text key, which reads an object's member and is NULL
 // on an array or a scalar: no segment is read as an array subscript or a
 // NULL element, as a text[] path given to #> reads `0` or `null`, so
 // PostgreSQL reads the member the reference rule (jsondoc.MemberAt) reads.
-// Each key is a string literal (QuoteLiteral), whatever its segment holds.
-func pgMember(d dialect.Dialect, doc string, segs []string) string {
-	member := doc + pgKeys(d, segs, " -> ")
+// Each key is a string literal (QuoteLiteral), whatever its segment holds,
+// or the placeholder of a key the builder bound (filterbase.Path.BindsKey).
+func pgMember(d dialect.Dialect, doc string, p *filter.JSONPath) string {
+	member := doc + " -> " + strings.Join(pgKeys(d, p), " -> ")
 	return member
 }
 
-func pgMemberText(d dialect.Dialect, doc string, segs []string) string {
-	last := len(segs) - 1
-	memberText := doc + pgKeys(d, segs[:last], " -> ") + pgKeys(d, segs[last:], " ->> ")
+func pgMemberText(d dialect.Dialect, doc string, p *filter.JSONPath) string {
+	keys := pgKeys(d, p)
+	last := len(keys) - 1
+	parent := strings.Join(append([]string{doc}, keys[:last]...), " -> ")
+	memberText := parent + " ->> " + keys[last]
 	return memberText
 }
 
-func pgKeys(d dialect.Dialect, segs []string, op string) string {
-	var b strings.Builder
-	for _, s := range segs {
-		b.WriteString(op)
-		b.WriteString(d.QuoteLiteral(s))
+// pgKeys are the keys pgMember and pgMemberText read p's document by.
+func pgKeys(d dialect.Dialect, p *filter.JSONPath) []string {
+	record := filterbase.OfPath(p)
+	if record.BindsKey {
+		bound := []string{record.Key}
+		return bound
 	}
-	keys := b.String()
+	keys := make([]string, len(p.Segments))
+	for i, s := range p.Segments {
+		keys[i] = d.QuoteLiteral(s)
+	}
 	return keys
 }
 
@@ -210,6 +217,9 @@ func sqlitePathMember(d dialect.Dialect, p *filter.JSONPath) (kind, val, literal
 		return kind, val, literal
 	}
 	path := sqlitePathLiteral(d, p.Segments)
+	if state.BindsKey {
+		path = state.Key
+	}
 	kind = "json_type(" + doc + ", " + path + ")"
 	val = "json_extract(" + doc + ", " + path + ")"
 	literal = doc + " -> " + path

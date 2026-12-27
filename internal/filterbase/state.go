@@ -90,6 +90,12 @@ type Path struct {
 	// member, so a number element has no member bound.
 	ColumnElement bool
 	Alias         string
+	// BindsKey marks a path a policy names by a key of its own
+	// (filter.PolicyConstraint.Key), which may be any text: the builder binds
+	// the key as a parameter, and Key is what the dialect reads the member
+	// by, the placeholder. A path a schema declares is written into the SQL.
+	BindsKey bool
+	Key      string
 }
 
 // PathState carries a Path inside the path type that embeds it, as

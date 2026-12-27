@@ -152,6 +152,10 @@ type Dialect interface {
 	// whose catalog declares no type, and an error wrapping
 	// core.ErrCatalogUnchecked where the dialect's catalog lacks table.
 	catalogColumn(table, column string) (core.CatalogColumn, error)
+	// boundKey binds the key a policy reads a document's member by
+	// (filterbase.Path.BindsKey) and is what the dialect's member reads take
+	// for it.
+	boundKey(key string, bind func(any) string) string
 
 	// elementRows is a FROM item yielding a row aliased alias per element
 	// of the array f holds — a JSON array document, an array path member or
@@ -1164,6 +1168,7 @@ func (b *SQLBuilder) buildCondition(s *buildState, node *filter.FilterNode) (str
 		return condition, err
 	}
 	bind := s.binder(b.dialect)
+	node = b.keyBound(node, bind)
 	if !s.negated {
 		sql, ok, err := b.dialect.TwoValuedCondition(node.Field, node.Op, node.Value, bind)
 		if err != nil || ok {
@@ -1176,6 +1181,30 @@ func (b *SQLBuilder) buildCondition(s *buildState, node *filter.FilterNode) (str
 	}
 	condition, err := b.dialect.Condition(node.Field, node.Op, node.Value, bind)
 	return condition, err
+}
+
+// keyBound is n with the key its field's path reads a document by bound as a
+// parameter (filterbase.Path.BindsKey), the document read through its
+// column's expression when the column is computed; n itself for any other
+// field.
+func (b *SQLBuilder) keyBound(n *filter.FilterNode, bind func(any) string) *filter.FilterNode {
+	if n.Field.Path == nil {
+		return n
+	}
+	declared := filterbase.OfPath(n.Field.Path)
+	if !declared.BindsKey {
+		return n
+	}
+	out, field, path := *n, *n.Field, *n.Field.Path
+	computed, ok := b.exprs[path.Column]
+	if ok {
+		path.Expr = computed
+	}
+	filterbase.OfPath(&path).Key = b.dialect.boundKey(path.Segments[0], bind)
+	field.Path = &path
+	out.Field = &field
+	bound := &out
+	return bound
 }
 
 // computed is n reading its field through the computed column's expression

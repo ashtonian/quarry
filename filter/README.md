@@ -133,6 +133,7 @@ See [trust boundaries](../docs/operations/trust-boundaries.md).
 | `include.go` | What an include and an expansion give a page: `IncludeRows`, `SetInclude`, `SetExpanded` |
 | `policy.go` | Policy constraints |
 | `key_set.go` | Key constraints (`PolicyConstraint.Fields`): `KeySet`, `OpKeyIn`, and a key's membership (`OpKeyMember`) |
+| `key_number.go` | The number a document holds under a key (`PolicyConstraint.Key`) |
 | `policy_compose.go` | `RepositoryScope`, `BuildBaseConstraints`, `ComposeConstraints`, `PolicyConstraints.Merge`: a repository read's tree |
 | `policy_fields.go` | Policy field names: `ResourceSchema.PolicyField`, the generated `PolicyFields` index, `ErrAmbiguousPolicyField` and fields kept with their typing error |
 | `queryparam.go` | Flat query parameters: `QueryParamParser` (`QueryParamAccept`, `QueryParamFieldsOnly`), `IsListParam`, `FlatParamFields`, `FlatParam` (the parameter of a field and operator), `CheckAcceptedParam` and its `AcceptedParamError` |

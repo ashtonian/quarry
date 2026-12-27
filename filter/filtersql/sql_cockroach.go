@@ -374,7 +374,7 @@ func (d cockroachDialect) memberIn(p *filter.JSONPath, members []any, bind func(
 		return "", err
 	}
 	array := pgArray(values)
-	memberIn := pgMember(d, pathDocument(p, d), p.Segments) + " = ANY(" + bind(array) + "::JSONB[])"
+	memberIn := pgMember(d, pathDocument(p, d), p) + " = ANY(" + bind(array) + "::JSONB[])"
 	return memberIn, nil
 }
 
@@ -425,6 +425,11 @@ func (cockroachDialect) intervalText(column string) string {
 func (cockroachDialect) foldedLike(expr, pattern string, bind func(any) string) string {
 	foldedLike := "lower((" + expr + ")::STRING) LIKE " + bind(strings.ToLower(pattern)) + ` ESCAPE '\'`
 	return foldedLike
+}
+
+func (cockroachDialect) boundKey(key string, bind func(any) string) string {
+	boundKey := pgBoundKey(key, bind)
+	return boundKey
 }
 
 // likeEscape is empty: CockroachDB has no LIKE … ESCAPE of a CITEXT column or

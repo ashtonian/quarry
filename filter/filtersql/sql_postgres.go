@@ -881,6 +881,17 @@ func (postgresDialect) foldedLike(expr, pattern string, bind func(any) string) s
 	return foldedLike
 }
 
+// boundKey types the key: -> and ->> take an integer too.
+func (postgresDialect) boundKey(key string, bind func(any) string) string {
+	boundKey := pgBoundKey(key, bind)
+	return boundKey
+}
+
+func pgBoundKey(key string, bind func(any) string) string {
+	param := bind(key) + "::text"
+	return param
+}
+
 // likeEscape names the escape PostgreSQL's LIKE has by default.
 func (postgresDialect) likeEscape() string { return ` ESCAPE '\'` }
 
@@ -990,7 +1001,7 @@ func pgElementRows(d postgresFamily, f *filter.FieldSchema, alias string) string
 	var array string
 	switch {
 	case f.Path != nil:
-		array = pgMember(d, pgPathDocument(d, f.Path), f.Path.Segments)
+		array = pgMember(d, pgPathDocument(d, f.Path), f.Path)
 	case f.DataType == core.FieldTypeArray:
 		elementRows := "unnest(" + fieldSQL(f, d) + ") AS " + alias + "(v)"
 		return elementRows
@@ -1352,7 +1363,7 @@ func pgPathExpr(d postgresFamily, p *filter.JSONPath, t core.FieldType) string {
 		return pathExpr
 	}
 	doc := pgPathDocument(d, p)
-	pathExpr := pgTypedMember(d, t, "jsonb_typeof("+pgMember(d, doc, p.Segments)+")", "("+pgMemberText(d, doc, p.Segments)+")")
+	pathExpr := pgTypedMember(d, t, "jsonb_typeof("+pgMember(d, doc, p)+")", "("+pgMemberText(d, doc, p)+")")
 	return pathExpr
 }
 

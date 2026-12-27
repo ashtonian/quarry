@@ -22,6 +22,7 @@ func Cases() []kit.Case {
 		{Name: "ComposeConstraints", Run: composeConstraints},
 		{Name: "KeyConstraint_EmptySetAdmitsNoRow", Run: keyConstraintEmptySetAdmitsNoRow},
 		{Name: "KeyConstraint_SelectsWholeKeys", Run: keyConstraintSelectsWholeKeys},
+		{Name: "KeyNumberConstraint", Covers: []kit.Capability{kit.FieldPolicies}, Run: keyNumberConstraint},
 		{Name: "PolicyStoredValues", Run: policyStoredValues},
 
 		{Name: "Exists_AgreesWithGet", Covers: []kit.Capability{kit.Existence, kit.Tenants, kit.SoftDeletes, kit.FieldPolicies, kit.ProviderTx}, Run: existsAgreesWithGet},

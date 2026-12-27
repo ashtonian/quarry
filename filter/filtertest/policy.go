@@ -65,7 +65,7 @@ func rawCountOrBeta() *filter.PolicyConstraints {
 
 // PolicyCases are the policy semantics every backend shares: raw fragments
 // as one operand, a lookup shared by two fields, negated groups, SQL's
-// unknown and the NULL tests.
+// unknown, the NULL tests and the number a document holds under a key.
 func PolicyCases() []PolicyCase {
 	// labels selects beta and c: b's name and c's id.
 	labels := func() *filter.Lookup {
@@ -81,6 +81,13 @@ func PolicyCases() []PolicyCase {
 		return sharedBy
 	}
 	beta := constraint("name", filter.OpEq, "beta")
+	// held compares the number doc holds under key: n is 1 in a and g and 2
+	// in b, no other row's doc holds a number under either key, and d has no
+	// doc.
+	held := func(key string, op filter.FilterOperator, value any, negate bool) *filter.PolicyConstraints {
+		held := &filter.PolicyConstraints{Constraints: []*filter.PolicyConstraint{{Field: "doc", Key: key, Operator: op, Value: value, Negate: negate}}}
+		return held
+	}
 	policyCases := []PolicyCase{
 		{Name: "raw OR fragment ANDed with a request filter", Filter: `{"active":true}`, Policy: rawCountOrBeta(), Want: ids("ch"), SQLOnly: true},
 		{Name: "raw OR fragment under OR", Policy: &filter.PolicyConstraints{Or: []*filter.PolicyConstraints{
@@ -127,6 +134,15 @@ func PolicyCases() []PolicyCase {
 		{Name: "$exists false", Policy: constraint("name", filter.OpExists, false), Want: ids("d")},
 		{Name: "$null with a value that is no boolean", Policy: constraint("name", filter.OpNull, "yes"), Err: filter.ErrPolicyInvalid},
 		{Name: "$exists without a value", Policy: constraint("name", filter.OpExists, nil), Err: filter.ErrPolicyInvalid},
+
+		{Name: "a document's number", Policy: held("n", filter.OpGt, 1, false), Want: ids("b")},
+		{Name: "a document's number, negated", Policy: held("n", filter.OpGt, 1, true), Want: ids("acefgh")},
+		{Name: "a document's number by value", Policy: held("n", filter.OpGte, "1.00", false), Want: ids("abg")},
+		{Name: "a document's number beside a request filter", Filter: `{"active":true}`, Policy: held("n", filter.OpLte, 1, false), Want: ids("a")},
+		{Name: "a document's member that is no number", Policy: held("env", filter.OpLt, 5, false), Want: ids("")},
+		{Name: "a document's member that is no number, negated", Policy: held("env", filter.OpLt, 5, true), Want: ids("abcefgh")},
+		{Name: "a document's number compared with text", Policy: held("n", filter.OpGt, "many", false), Err: filter.ErrPolicyInvalid},
+		{Name: "a document's number under equality", Policy: held("n", filter.OpEq, 1, false), Err: filter.ErrPolicyInvalid},
 	}
 	return policyCases
 }

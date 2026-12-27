@@ -35,6 +35,7 @@ A `filter.PolicyConstraints` is a group: its `Constraints` and `And` groups are 
 | `Field`, `Operator`, `Value` | The comparison the filter grammar writes, the value normalized as a request value is, after a Go value is read as the database holds it (`corevalue.StoredValue`) |
 | … with `UnknownIfInvalid` | The same, except that a value the field's type or the operator cannot take is SQL's unknown instead of an error |
 | `filter.UnknownConstraint()` | SQL's unknown (`filter.OpUnknown`, `NULL`): no row satisfies it, nor its negation. `BuildBaseConstraints` writes it for a tenant floor without a tenant |
+| `Field`, `Key`, `Operator`, `Value` | The number a JSON document field holds under a key no schema declares, compared with `$gt`, `$gte`, `$lt` or `$lte` ([below](#a-number-under-a-documents-key)) |
 | `Member` | `Field` among the values a `Lookup` projects, or the columns `Fields` names, together, among the keys it projects ([below](#a-key-among-a-lookups-keys)); a subquery in SQL (`Unknown` to [`filtermem.Evaluate`](filter-outside-sql.md)). Every constraint sharing one lookup tests its own field |
 | `RawSQL`, `RawArgs` | The fragment in parentheses, so `a OR b` stays one operand of the floor, the cursor, a search or a relation's correlation; its `$N` placeholders are renumbered |
 
@@ -72,6 +73,22 @@ shared := &filter.PolicyConstraint{
 ```
 
 Shares of `(a, x)` and `(b, y)` admit those two rows, and neither `(a, y)` nor `(b, x)`, which a membership of each column on its own would.
+
+### A number under a document's key
+
+`Key` compares the number a document holds under a key, for the labels or attributes a rule names at run time and no `paths` tag declares:
+
+```go
+ranked := &filter.PolicyConstraint{Field: "labels", Key: "rank", Operator: filter.OpGt, Value: 5}
+```
+
+- **What counts as a number:** a JSON number, or a string that is exactly one decimal number in plain notation, of at most 1,000 digits or characters. `7`, `1e3`, `"7"`, `"-1"` and `"5.50"` count; `"12abc"`, `"1e3"`, `"007"`, `"+7"`, `"7 "`, `"NaN"` and `""` do not.
+- **How it compares:** by value and exactly on every database, past 2^53 too.
+- **Anything else under the key, or no such key:** the row does not satisfy the constraint, and does satisfy its negation. A stored value is never an error. A row whose column is NULL satisfies neither.
+- **The key:** one member's name, whatever characters it holds, bound as a parameter. A dot or a `$` in it is part of the name.
+- **What is refused:** another operator, a field that is not a JSON document, and a key beside `Fields` or `Member`, each `ErrPolicyInvalid`. A `Value` that is no number is too, or SQL's unknown with `UnknownIfInvalid`.
+
+The key declares nothing: a request that filters on the same member is still refused with E2071.
 
 ## Patch policies
 

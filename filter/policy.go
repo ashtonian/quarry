@@ -105,6 +105,18 @@ type PolicyConstraint struct {
 	// computed one (ResourceSchema.Computed), which is ErrPolicyInvalid.
 	// With Member, the columns are tested against its lookup instead.
 	Fields []string
+
+	// Key makes the constraint compare the number the document Field holds
+	// under this key, which no schema need declare: Operator is OpGt, OpGte,
+	// OpLt or OpLte, and Value what a decimal field takes. The number is a
+	// JSON number, or a string that is one decimal number in plain notation
+	// ("7", "-1", "5.50"; not "12abc", "1e3", " 7" or ""), of at most
+	// core.MaxDecimalDigits digits or characters, and compares by value,
+	// exactly. A document that holds anything else under the key, or nothing,
+	// does not satisfy the constraint and satisfies its negation; a NULL
+	// column satisfies neither. The key is one member's name, whatever
+	// characters it holds, and is bound as a parameter. Empty names no key.
+	Key string
 }
 
 // PolicyConstraints is a composable collection of constraints.
@@ -316,6 +328,10 @@ func constraintToNode(norm *FilterParser, schema *ResourceSchema, c *PolicyConst
 		toNode := unknownNode()
 		return toNode, nil
 	}
+	if c.Key != "" && (c.Member != nil || len(c.Fields) > 0) {
+		err := fmt.Errorf("%w: a constraint on the key %q of a document names it by Field alone, with no Fields or Member", ErrPolicyInvalid, c.Key)
+		return nil, err
+	}
 	if len(c.Fields) > 0 && c.Member != nil {
 		toNode, err := keyMemberNode(norm, schema, c)
 		return toNode, err
@@ -346,7 +362,15 @@ func constraintToNode(norm *FilterParser, schema *ResourceSchema, c *PolicyConst
 		}
 		return node, nil
 	}
-	op, value, err := policyValue(norm, field, c.Operator, c.Value)
+	compared := field
+	if c.Key != "" {
+		compared, err = keyNumberField(field, c)
+		if err != nil {
+			err = policyFault(c.Field, err)
+			return nil, err
+		}
+	}
+	op, value, err := policyValue(norm, compared, c.Operator, c.Value)
 	if err != nil && c.UnknownIfInvalid {
 		toNode := unknownNode()
 		return toNode, nil
@@ -355,7 +379,10 @@ func constraintToNode(norm *FilterParser, schema *ResourceSchema, c *PolicyConst
 		err = policyFault(c.Field, err)
 		return nil, err
 	}
-	node := &FilterNode{Field: field, Op: op, Value: value}
+	node := &FilterNode{Field: compared, Op: op, Value: value}
+	if c.Key != "" {
+		node = heldNumber(field, node)
+	}
 	if c.Negate {
 		toNode := &FilterNode{Op: OpNot, Children: []*FilterNode{node}}
 		return toNode, nil

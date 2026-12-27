@@ -315,22 +315,99 @@ func TestModelOwnPackageSelection(t *testing.T) {
 	}
 }
 
-func catalogImporter(t *testing.T, fset *token.FileSet) types.Importer {
+// moduleDir is a directory of the quarry module the go command can run in: a
+// writable consumer directory when the tests run from a module archive.
+func moduleDir(t *testing.T) string {
 	t.Helper()
-	cmd := exec.CommandContext(t.Context(), "go", "list", "-deps", "-export", "-f", "{{.ImportPath}}={{.Export}}", clientPath)
-	// Use a writable consumer directory when the tests run from a module archive.
 	workspace := os.Getenv("GOWORK")
-	if workspace == "off" {
-		cmd.Dir = t.TempDir()
-		mod, readErr := os.ReadFile("../go.mod")
-		if readErr != nil {
-			t.Fatal(readErr)
-		}
-		err := os.WriteFile(filepath.Join(cmd.Dir, "go.mod"), mod, 0600)
+	if workspace != "off" {
+		root, err := filepath.Abs("..")
 		if err != nil {
 			t.Fatal(err)
 		}
+		return root
 	}
+	dir := t.TempDir()
+	mod, err := os.ReadFile("../go.mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = os.WriteFile(filepath.Join(dir, "go.mod"), mod, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// A generated SDK writes a list of bytes' values as the server reads a list.
+func TestGeneratedCatalog_ListsOfAByteType(t *testing.T) {
+	const modulePath = "github.com/ashtonian/quarry/"
+	schema := []byte(`{"version":2,"resource":"levels","filter":{"fields":{` +
+		`"level":{"name":"level","data_type":"int","number_kind":"uint8","operators":["eq","in","nin"]},` +
+		`"levels":{"name":"levels","data_type":"array","elem":"int","number_kind":"uint8","operators":["contains"]}}}}`)
+	written := t.TempDir()
+	rows := map[string]string{"levels": modulePath + "bytelists/model.Row"}
+	err := WriteSchema(written, schema, rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources := map[string]string{
+		"model/model.go": "package model\n\ntype Row struct{}\n",
+		"main.go": `package main
+
+import (
+	"encoding/json"
+	"fmt"
+
+	"` + modulePath + `bytelists/levelsq"
+)
+
+func main() {
+	data, err := json.Marshal([]any{levelsq.Level.Eq(1), levelsq.Level.In(1, 2), levelsq.Level.In(), levelsq.Level.Nin(3), levelsq.Levels.Contains(1, 2)})
+	fmt.Print(string(data), err)
+}
+`,
+	}
+	module := moduleDir(t)
+	program := filepath.Join(module, "bytelists")
+	files := map[string]string{filepath.Join(program, "levelsq", "catalog_gen.go"): filepath.Join(written, "levelsq", "catalog_gen.go")}
+	for name, source := range sources {
+		path := filepath.Join(written, filepath.Base(name))
+		err = os.WriteFile(path, []byte(source), 0600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[filepath.Join(program, name)] = path
+	}
+	overlay, err := json.Marshal(map[string]any{"Replace": files})
+	if err != nil {
+		t.Fatal(err)
+	}
+	overlayPath := filepath.Join(written, "overlay.json")
+	err = os.WriteFile(overlayPath, overlay, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), "go", "run", "-overlay", overlayPath, "./bytelists")
+	cmd.Dir = module
+	// The go command's own messages are not the program's output.
+	var messages strings.Builder
+	cmd.Stderr = &messages
+	output, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("running the generated catalog: %v: %s", err, messages.String())
+	}
+	const want = `[{"level":{"$eq":1}},{"level":{"$in":[1,2]}},{"level":{"$in":[]}},{"level":{"$nin":[3]}},{"levels":{"$contains":[1,2]}}]<nil>`
+	got := string(output)
+	if got != want {
+		t.Errorf("got %s\nwant %s", got, want)
+	}
+}
+
+func catalogImporter(t *testing.T, fset *token.FileSet) types.Importer {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "go", "list", "-deps", "-export", "-f", "{{.ImportPath}}={{.Export}}", clientPath)
+	cmd.Dir = moduleDir(t)
 	exports, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("reading Go export data: %v: %s", err, exports)
@@ -364,6 +441,7 @@ func use(row %[4]sRow) {
 	%[5]sInline.Eq(row.Inline)
 	%[5]sTags.Some(%[5]sTags.Element().Eq("a"))
 	%[5]sTagsValue.Eq("a")
+	_ = []client.Operation{%[5]sMarks.Append("a"), %[5]sEvents.Append(map[string]any{"kind": "start"}), %[5]sRaw.Append(1)}
 }`
 	for _, tt := range []struct {
 		name, pkg, subdir, modelImport, qualifier, handles string

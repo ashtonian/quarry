@@ -274,10 +274,11 @@ func Compare(field string, op FilterOp, operand any) Filter {
 }
 
 // CompareList is Compare for an operator whose operand is a list of
-// values: OpIn, OpNin, and OpContains of an array. values is a slice, and
-// one of no values, nil included, is the empty list.
+// values: OpIn, OpNin, and OpContains of an array. values is a slice, a
+// []uint8 one of numbers, and one of no values, nil included, is the empty
+// list.
 func CompareList(field string, op FilterOp, values any) Filter {
-	condition := Compare(field, op, values)
+	condition := Compare(field, op, elementsOf(values))
 	if condition.err == nil && string(condition.n.operand) == "null" {
 		condition.n.operand = json.RawMessage("[]")
 	}

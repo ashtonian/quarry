@@ -279,6 +279,8 @@ It is then the array's `array_append` of its value, whatever operations the arra
 - It starts a missing or null array empty, where RFC 6902 would fail an add to null, in SQL, in a [composed update](../reference/patch-sql.md#composed-updates) and in `ApplyValidatedPatch` alike.
 - An element no provider stores, an integer above int64 for a `[]uint64`, is E2077 naming the `add` ([integer storage](../reference/providers.md#integer-storage)).
 
+An append to a document field (`any`, a `json.RawMessage`) that holds something other than an array is E2077 in `ApplyValidatedPatch`; SQL appends to no document (E2070).
+
 Other array writes:
 
 - Any other write of a native array's element — an `add` at an index (`/tags/0`, `/tags/3`), a `replace` or `remove` of one — is E2070 in SQL and applies through `ApplyValidatedPatch`.

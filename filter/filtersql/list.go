@@ -26,19 +26,19 @@ type ListQuery struct {
 	dialect      Dialect
 	filterConfig *core.ParserConfig
 	// keys are the schema's PrimaryKey columns, in key order: every keyset
-	// ends with each one its sort does not name.
+	// ends with each one its sort does not order by.
 	keys []filter.CursorKey
 }
 
 // NewListQuery creates a ListQuery builder for filterSchema's rows. The
 // schema declares its key (PrimaryKey), whose columns are unique together
 // among the rows, which ends every keyset so pages neither skip nor repeat
-// rows. Each key column must name a typed column through sortSchema, the
-// schema's Fields or its SystemFields; a schema without a key, or with a key
-// column that is repeated, computed, untyped, an interval
-// (core.ErrIntervalKey), of a type dialect does not order as the other
-// dialects do (CheckKeys, ErrUnsupportedDialect) or no field, is an
-// error.
+// rows. Each key column must be the typed column a field of sortSchema, the
+// schema's Fields or its SystemFields reads, whatever that field's JSON name;
+// a schema without a key, or with a key column that is repeated, computed,
+// untyped, an interval (core.ErrIntervalKey), of a type dialect does not
+// order as the other dialects do (CheckKeys, ErrUnsupportedDialect) or no
+// field's, is an error.
 func NewListQuery(filterSchema *filter.ResourceSchema, sortSchema *filter.SortSchema, dialect Dialect) (*ListQuery, error) {
 	if filterSchema == nil {
 		err := errors.New("filter: a list query needs a filter schema")
@@ -94,12 +94,12 @@ func listKeys(fs *filter.ResourceSchema, ss *filter.SortSchema) ([]filter.Cursor
 		return nil, err
 	}
 	keys := make([]filter.CursorKey, len(fs.PrimaryKey))
-	for i, name := range fs.PrimaryKey {
-		if slices.Contains(fs.PrimaryKey[:i], name) {
-			err := fmt.Errorf("key column %q is listed twice", name)
+	for i, column := range fs.PrimaryKey {
+		if slices.Contains(fs.PrimaryKey[:i], column) {
+			err := fmt.Errorf("key column %q is listed twice", column)
 			return nil, err
 		}
-		key, err := listKey(fs, ss, name)
+		key, err := listKey(fs, ss, column)
 		if err != nil {
 			return nil, err
 		}
@@ -108,46 +108,64 @@ func listKeys(fs *filter.ResourceSchema, ss *filter.SortSchema) ([]filter.Cursor
 	return keys, nil
 }
 
-// listKey resolves one key column to its typed cursor key: a sort field,
-// else a request or system field of that name.
-func listKey(fs *filter.ResourceSchema, ss *filter.SortSchema, name string) (filter.CursorKey, error) {
-	if name == "" {
+// listKey resolves one key column to its typed cursor key: the sort field
+// that reads the column, else the request or system field that does.
+func listKey(fs *filter.ResourceSchema, ss *filter.SortSchema, column string) (filter.CursorKey, error) {
+	if column == "" {
 		err := errors.New("the schema declares an empty key column (ResourceSchema.PrimaryKey)")
 		return filter.CursorKey{}, err
 	}
-	key := filter.CursorKey{Name: name}
-	var sf *filter.SortFieldSchema
-	if ss != nil {
-		sf = ss.Fields[name]
-	}
-	ff := fs.Fields[name]
-	if ff == nil {
-		ff = fs.SystemFields[name]
+	key := filter.CursorKey{Name: column, Column: column}
+	sf := sortFieldByColumn(ss, column)
+	ff, declared := fs.FieldByColumn(column)
+	if !declared {
+		ff = fs.SystemFields[column]
 	}
 	switch {
 	case sf != nil:
-		key.Table, key.Column, key.Expr, key.DataType = sf.Table, sf.RowColumn(), sf.Expr, sf.DataType
+		key.Table, key.Expr, key.DataType = sf.Table, sf.Expr, sf.DataType
 		key.NumberKind, key.Enum, key.Nullable = sf.NumberKind, sf.Enum, sf.Nullable
 	case ff != nil:
-		key.Table, key.Column, key.Expr, key.DataType = ff.Table, ff.RowColumn(), ff.Expr, ff.DataType
+		key.Table, key.Expr, key.DataType = ff.Table, ff.Expr, ff.DataType
 		key.NumberKind, key.Enum = ff.NumberKind, ff.Enum
 	default:
-		err := fmt.Errorf("key %q is no sort, filter or system field", name)
+		err := fmt.Errorf("key column %q is no sort, filter or system field's", column)
 		return filter.CursorKey{}, err
 	}
 	if key.DataType == "" {
-		err := fmt.Errorf("key %q declares no type", name)
+		err := fmt.Errorf("key %q declares no type", column)
 		return filter.CursorKey{}, err
 	}
 	if key.DataType == core.FieldTypeInterval {
-		err := fmt.Errorf("key %q is interval: %w", name, core.ErrIntervalKey)
+		err := fmt.Errorf("key %q is interval: %w", column, core.ErrIntervalKey)
 		return filter.CursorKey{}, err
 	}
-	if key.Column == "" || fs.Computes(key.Column) {
-		err := fmt.Errorf("key %q is computed; a keyset reads its key from a column", name)
+	if fs.Computes(column) {
+		err := fmt.Errorf("key %q is computed; a keyset reads its key from a column", column)
 		return filter.CursorKey{}, err
 	}
 	return key, nil
+}
+
+// sortFieldByColumn is the sort field of ss that reads column itself, no
+// path into it, as filter.ResourceSchema.FieldByColumn finds a request field;
+// nil for none.
+func sortFieldByColumn(ss *filter.SortSchema, column string) *filter.SortFieldSchema {
+	if ss == nil {
+		return nil
+	}
+	var found *filter.SortFieldSchema
+	foundName := ""
+	for name, f := range ss.Fields {
+		reads := f.Path == nil && f.RowColumn() == column
+		if !reads {
+			continue
+		}
+		if found == nil || name < foundName {
+			found, foundName = f, name
+		}
+	}
+	return found
 }
 
 // WithFilterConfig sets custom filter parsing config.
@@ -190,6 +208,7 @@ type listConfig struct {
 	startParam  int
 	scope       relationScope
 	related     relatedPolicies
+	readBack    []string
 }
 
 // ListFilter sets the JSON filter string.
@@ -220,6 +239,16 @@ func ListSortResult(sr *filter.SortResult) ListOption {
 func ListCursor(cursor string) ListOption {
 	listOption := func(c *listConfig) { c.cursor = cursor }
 	return listOption
+}
+
+// ListReadBack says whoever runs the list reads a row back by its key, whose
+// columns these are, to place a cursor too long for its row's sort values
+// (filter.CursorPlan.ReadBack). A list that takes such a cursor reads the
+// row its key names and resumes from it (ComposedList.Resume) before it is
+// compiled. Without it, a page whose edge needs one is E2065.
+func ListReadBack(columns ...string) ListOption {
+	readBack := func(c *listConfig) { c.readBack = columns }
+	return readBack
 }
 
 // ListOffset skips n rows of the list, in its sort's order, before the page.
@@ -385,6 +414,9 @@ type ComposedList struct {
 	related    relatedPolicies
 	now        time.Time
 	startParam int
+	// readBack are the key columns a cursor's row is read back by
+	// (ListReadBack).
+	readBack []string
 }
 
 // Filter is the request's filter with the policy merged in, as the page,
@@ -395,7 +427,7 @@ func (c *ComposedList) Filter() *filter.FilterAST { return c.ast }
 func (c *ComposedList) Sort() *filter.SortResult { return c.sort }
 
 // Keys is the effective keyset: the sort's fields, then the key columns it
-// does not name.
+// does not order by.
 func (c *ComposedList) Keys() []filter.CursorKey {
 	keys := slices.Clone(c.keys)
 	return keys
@@ -406,10 +438,32 @@ func (c *ComposedList) Keys() []filter.CursorKey {
 // Nil for a first page.
 func (c *ComposedList) Cursor() *filter.PageToken { return c.token }
 
+// Resume is c with its cursor's values whole (filter.CursorPlan.Resume),
+// where it carries some cut short (filter.PageToken.Short), as Compile needs
+// them. row is the token of the row the cursor's key names as it reads now
+// (Plan's Token), nil for none.
+func (c *ComposedList) Resume(row *filter.PageToken) (*ComposedList, error) {
+	if !c.token.Short() {
+		return c, nil
+	}
+	plan := c.Plan()
+	token := plan.Resume(c.token, row)
+	if token != nil {
+		err := filter.ValidateCursor(token, c.keys)
+		if err != nil {
+			return nil, err
+		}
+	}
+	positioned := *c
+	positioned.token = token
+	resumed := &positioned
+	return resumed, nil
+}
+
 // Plan is the keyset plan that turns the fetched rows into a page
 // (filter.NewPage).
 func (c *ComposedList) Plan() filter.CursorPlan {
-	plan := filter.CursorPlan{Keys: slices.Clone(c.keys), HasCursor: c.token != nil, Offset: c.offset}
+	plan := filter.CursorPlan{Keys: slices.Clone(c.keys), HasCursor: c.token != nil, Offset: c.offset, ReadBack: c.readBack}
 	if c.token != nil {
 		plan.Reverse = c.token.Reverse
 	}
@@ -585,6 +639,7 @@ func (lq *ListQuery) Compose(opts ...ListOption) (*ComposedList, error) {
 		query: lq, ast: ast, sort: sortResult, keys: keys, limit: cfg.limit, offset: cfg.offset,
 		search: cfg.searchQuery, total: cfg.total, countUpTo: cfg.countUpTo, facets: slices.Clone(cfg.facetFields),
 		grouping: cfg.grouping.Clone(), tenancy: cfg.scope, related: related, now: now, startParam: cfg.startParam,
+		readBack: cfg.readBack,
 	}
 	c.scope = RelationScope{Tenant: cfg.scope.tenant, RowTenant: cfg.scope.row.column, Unscoped: cfg.scope.unscoped, Related: related.byTable, Now: related.now}
 	if cfg.cursor != "" {
@@ -592,7 +647,8 @@ func (lq *ListQuery) Compose(opts ...ListOption) (*ComposedList, error) {
 		if err != nil {
 			return nil, err
 		}
-		err = filter.ValidateCursor(token, keys)
+		plan := filter.CursorPlan{Keys: keys, ReadBack: cfg.readBack}
+		err = plan.Validate(token)
 		if err != nil {
 			return nil, err
 		}
@@ -609,6 +665,10 @@ func (c *ComposedList) Compile(d Dialect) (*ListResult, error) {
 	lq := c.query
 	if d == nil {
 		err := fmt.Errorf("filter: list of %s: no dialect to compile for", lq.filterSchema.Name)
+		return nil, err
+	}
+	if c.token.Short() {
+		err := quarryerr.NewError(quarryerr.CodeInvalidCursor, "the cursor names a row whose sort values are read back from it, which a compiled list does not do")
 		return nil, err
 	}
 	// The search fields read computed columns as the filter does; the
@@ -774,7 +834,7 @@ func (c *ComposedList) Compile(d Dialect) (*ListResult, error) {
 }
 
 // cursorKeys derives the effective keyset: the parsed sort fields followed
-// by the key columns it does not name.
+// by the key columns it does not order by.
 func (lq *ListQuery) cursorKeys(sort *filter.SortResult) ([]filter.CursorKey, error) {
 	keys := filter.Keyset(sort, lq.keys...)
 	for _, k := range keys {

@@ -29,7 +29,7 @@ type quotedItem struct {
 	Key   int64   `json:"key"          db:"key"   quarry:"filter,sort"`
 	ID    int64   `json:"id,string"    db:"id"    quarry:"filter,sort,patch" patch_ops:"replace,test,copy"`
 	Big   uint64  `json:"big,string"   db:"big"   quarry:"filter,patch"`
-	Ratio float64 `json:"ratio,string" db:"ratio" quarry:"filter,patch"`
+	Ratio float64 `json:"ratio,string" db:"ratio" quarry:"filter,patch" patch_ops:"replace,test"`
 	On    bool    `json:"on,string"    db:"on"    quarry:"filter,patch"`
 	Opt   *int64  `json:"opt,string"   db:"opt"   quarry:"filter,patch" filter_ops:"eq,in,nin,null" patch_ops:"add,replace,remove,copy"`
 	Count int64   `json:"count"        db:"count" quarry:"filter,patch" patch_ops:"replace,copy" max:"100"`
@@ -172,6 +172,11 @@ func TestWireStringApply(t *testing.T) {
 
 	// A test compares canonical text: "5.0" is the 5 the field holds.
 	_, err = r.ApplyPatch([]byte(`[{"op":"test","path":"/id","value":"5.0"}]`), target)
+	require.NoError(t, err)
+
+	million := target
+	million.Ratio = 1e6
+	_, err = r.ApplyPatch([]byte(`[{"op":"test","path":"/ratio","value":"1e6"}]`), million)
 	require.NoError(t, err)
 
 	merge, err := r.Table().ParseMergePatch([]byte(`{"id":"-9223372036854775808","opt":"6"}`))

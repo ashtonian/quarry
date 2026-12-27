@@ -474,6 +474,21 @@ const pageShape: Shape = (doc) => {
 const patchShape: Shape = (doc) =>
   isRecord(doc) && Array.isArray(doc["updated"]) ? undefined : "the patch answer has no updated array";
 
+// batchShape is the shape of a batch's answer: a rows array, or, from a
+// batch under Prefer: return=minimal, no such member and the keys that
+// failed. A body with neither is no batch's answer, since one that wrote
+// every key under the preference is a 204.
+const batchShape = (rows: "updated" | "deleted", lacks: string): Shape => (doc) => {
+  if (!isRecord(doc)) return lacks;
+  if (doc[rows] !== undefined) return Array.isArray(doc[rows]) ? undefined : lacks;
+  const failed = doc["failed"];
+  return Array.isArray(failed) && failed.length > 0 ? undefined : lacks;
+};
+
+const patchManyShape = batchShape("updated", "the patch answer has neither an updated array nor failed keys");
+
+const deleteManyShape = batchShape("deleted", "the delete answer has neither a deleted array nor failed keys");
+
 const createShape: Shape = (doc) =>
   isRecord(doc) && Array.isArray(doc["created"]) ? undefined : "the create answer has no created array";
 
@@ -563,7 +578,7 @@ function readRow<T>(doc: Record<string, unknown>, headers: Headers): Row<T> {
   return tagged(row, headers);
 }
 
-// preconditioned is reqOpts as a write of one row sends them: with the
+// preconditioned is reqOpts as a write of rows by key sends them: with the
 // If-Match field ifMatch names, each tag as the server sent it, never
 // parsed or quoted again. It throws before anything is sent for a tag
 // that names no state, or a precondition named twice.
@@ -660,7 +675,10 @@ async function discardResponse(res: Response, url: string, limit: number): Promi
   await res.body?.cancel().catch(() => undefined);
 }
 
-const MAX_TIMEOUT_MS = 2 ** 32 - 1;
+// The longest delay a timer holds, a signed 32-bit number of milliseconds:
+// AbortSignal.timeout takes up to 2^32 - 1, and a runtime fires one past this
+// bound at once.
+const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 
 const LIST_BODY_METHODS: ReadonlySet<string> = new Set(["POST", "QUERY"]);
 
@@ -706,7 +724,7 @@ export interface ClientConfig {
   /** Validate filters, sorts, and patches against the server schema before sending. */
   validateBeforeSend?: boolean;
   /** Per-request timeout in milliseconds: a positive integer up to
-   *  2^32 - 1. Defaults to 30000. The deadline is enforced with
+   *  2^31 - 1 (about 24.8 days). Defaults to 30000. The deadline is enforced with
    *  `AbortSignal.timeout()` and combined with any caller-provided signal,
    *  so whichever fires first wins. */
   timeout?: number;
@@ -866,8 +884,14 @@ export interface Resource<T, K extends ResourceKey = KeyValue, C = T> {
    * several columns; patch such rows one by one with {@link Resource.patch}.
    * The ids always travel in the URL: {@link ClientConfig.maxURLLength} does
    * not apply, and the server contract has no body form for them.
+   *
+   * An id that matches no row is in the answer's `failed`. Under a
+   * `Prefer: return=minimal` in `reqOpts.headers` the server leaves the rows
+   * out: `updated` is empty whatever the patch wrote, and `failed` still
+   * holds the ids that matched no row. `reqOpts.ifMatch` holds only as
+   * `"*"`, the rows whatever their state.
    */
-  patchMany(this: void, ids: readonly Extract<K, KeyValue>[], input: PatchInput<T>, reqOpts?: RequestOptions): Promise<PatchResult<T>>;
+  patchMany(this: void, ids: readonly Extract<K, KeyValue>[], input: PatchInput<T>, reqOpts?: WriteRequestOptions): Promise<PatchResult<T>>;
 
   /**
    * Delete the row `key` names (`DELETE {collection}/{value}/…`), the key
@@ -880,13 +904,16 @@ export interface Resource<T, K extends ResourceKey = KeyValue, C = T> {
   /**
    * Delete several rows (`DELETE ?id[]=…`), each named by the one value of a
    * key of one column, refused as {@link Resource.patchMany} refuses its
-   * ids. An id that matches no row is in the answer's `failed`.
+   * ids. An id that matches no row is in the answer's `failed`, which
+   * `Prefer: return=minimal` keeps while it leaves `deleted` empty, as it
+   * does {@link Resource.patchMany}'s `updated`. `reqOpts.ifMatch` is as
+   * {@link Resource.patchMany} takes it.
    */
-  deleteMany(this: void, ids: readonly Extract<K, KeyValue>[], reqOpts?: RequestOptions): Promise<DeleteResult<T>>;
+  deleteMany(this: void, ids: readonly Extract<K, KeyValue>[], reqOpts?: WriteRequestOptions): Promise<DeleteResult<T>>;
 
   /**
    * Restore the soft-deleted row `key` names (`POST {collection}/{value}/…/restore`).
-   * It takes no precondition: a deleted row is outside every read, so no
+   * It takes no precondition: no response carries a deleted row's tag, so no
    * tag a client holds names its state.
    */
   restore(this: void, key: K, reqOpts?: RequestOptions): Promise<PatchResult<T>>;
@@ -1004,8 +1031,8 @@ export function createClient(cfg: ClientConfig): Client {
   const listBodyMethod = cfg.listBodyMethod ?? "POST";
   const schemaMaxAge = cfg.schemaMaxAge ?? DEFAULT_SCHEMA_MAX_AGE_MS;
   const maxResponseBytes = cfg.maxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES;
-  // AbortSignal.timeout throws on each request for a delay outside this
-  // range, and fires at once for 0: refuse both here, once.
+  // Outside this range AbortSignal.timeout throws on each request or fires
+  // at once: refuse it here, once.
   if (!(Number.isSafeInteger(timeoutMs) && timeoutMs > 0 && timeoutMs <= MAX_TIMEOUT_MS)) {
     throw new RangeError(`timeout must be a positive integer of milliseconds up to ${String(MAX_TIMEOUT_MS)}, got ${String(timeoutMs)}`);
   }
@@ -1073,6 +1100,18 @@ export function createClient(cfg: ClientConfig): Client {
     const res = await send(method, url, body, reqOpts);
     const doc = await parseResponse<R>(res, url, maxResponseBytes, shape);
     return { body: doc, headers: res.headers };
+  }
+
+  // fetchBatch is fetchJSON for a write of the rows id[] parameters name,
+  // whose 204, the answer under Prefer: return=minimal, says it wrote every
+  // one. It reads as an answer with no members.
+  async function fetchBatch<R>(method: string, url: string, body: JSONText | undefined, reqOpts: RequestOptions | undefined, shape: Shape): Promise<Partial<R>> {
+    const res = await send(method, url, body, reqOpts);
+    if (res.status === 204) {
+      await discardResponse(res, url, maxResponseBytes);
+      return {};
+    }
+    return parseResponse<Partial<R>>(res, url, maxResponseBytes, shape);
   }
 
   // sendRequest is the request methods' call. Its query and body are encoded
@@ -1525,8 +1564,9 @@ export function createClient(cfg: ClientConfig): Client {
         return tagged(answer.body, answer.headers);
       }
 
-      async function patchMany(ids: readonly Extract<K, KeyValue>[], input: PatchInput<T>, reqOpts?: RequestOptions): Promise<PatchResult<T>> {
+      async function patchMany(ids: readonly Extract<K, KeyValue>[], input: PatchInput<T>, reqOpts?: WriteRequestOptions): Promise<PatchResult<T>> {
         const targets = batchQuery("patchMany", ids);
+        const sent = preconditioned(reqOpts);
         const body = encode(input, "patch");
         if (validate) {
           await validated(async (reads) => {
@@ -1535,7 +1575,8 @@ export function createClient(cfg: ClientConfig): Client {
             v.validatePatch(body.value as Record<string, unknown>);
           }, reqOpts?.signal);
         }
-        return fetchJSON<PatchResult<T>>("PATCH", `${collectionURL}${targets}`, body.text, reqOpts, patchShape);
+        const answer = await fetchBatch<PatchResult<T>>("PATCH", `${collectionURL}${targets}`, body.text, sent, patchManyShape);
+        return { updated: [], ...answer };
       }
 
       async function deleteRow(key: K, reqOpts?: WriteRequestOptions): Promise<DeleteResult<T>> {
@@ -1546,14 +1587,16 @@ export function createClient(cfg: ClientConfig): Client {
         return fetchJSON<DeleteResult<T>>("DELETE", `${collectionURL}/${item}`, undefined, sent, deleteShape);
       }
 
-      async function deleteMany(ids: readonly Extract<K, KeyValue>[], reqOpts?: RequestOptions): Promise<DeleteResult<T>> {
+      async function deleteMany(ids: readonly Extract<K, KeyValue>[], reqOpts?: WriteRequestOptions): Promise<DeleteResult<T>> {
         const targets = batchQuery("deleteMany", ids);
+        const sent = preconditioned(reqOpts);
         if (validate) {
           await validated(async (reads) => {
             checkBatchKey("deleteMany", name, validatorFor(await fetchSchema(name, reqOpts, reads)).keyColumns());
           }, reqOpts?.signal);
         }
-        return fetchJSON<DeleteResult<T>>("DELETE", `${collectionURL}${targets}`, undefined, reqOpts, deleteShape);
+        const answer = await fetchBatch<DeleteResult<T>>("DELETE", `${collectionURL}${targets}`, undefined, sent, deleteManyShape);
+        return { deleted: [], ...answer };
       }
 
       async function restore(key: K, reqOpts?: RequestOptions): Promise<PatchResult<T>> {

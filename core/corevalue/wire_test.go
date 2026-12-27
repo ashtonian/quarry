@@ -3,6 +3,8 @@
 package corevalue_test
 
 import (
+	"encoding/json"
+	"fmt"
 	"math"
 	"reflect"
 	"testing"
@@ -61,6 +63,21 @@ func TestToWire(t *testing.T) {
 	assert.Nil(t, got)
 	_, err = core.ToWire(core.WireString, "x")
 	assert.Error(t, err)
+}
+
+// A quoted float's text is encoding/json's, exponents included, so a
+// document's stored text and a JSON Patch test of it compare equal.
+func TestToWire_FloatsAsEncodingJSON(t *testing.T) {
+	type quoted struct {
+		V float64 `json:"v,string"`
+	}
+	for _, v := range []float64{0, 1, -2.5, 1e6, 123456789.5, 1e20, 1e21, 2.5e-7, 1e-6, math.MaxFloat64, math.SmallestNonzeroFloat64} {
+		document, err := json.Marshal(quoted{V: v})
+		require.NoError(t, err)
+		got, err := core.ToWire(core.WireString, v)
+		require.NoError(t, err)
+		assert.Equal(t, string(document), fmt.Sprintf(`{"v":%q}`, got))
+	}
 }
 
 func wireType(v any) core.FieldType {

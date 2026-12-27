@@ -210,7 +210,7 @@ func TestClient_PatchesProducts(t *testing.T) {
 		require.Len(t, many.Updated, 1)
 		assert.Equal(t, "home", many.Updated[0].Category)
 		require.Len(t, many.Failed, 1)
-		assert.Equal(t, client.Failure{ID: "nope", Code: string(client.CodeNotFound), Error: "the scope reaches no row with key nope"}, many.Failed[0])
+		assert.Equal(t, client.Failure{ID: "nope", Code: string(client.CodeNotFound), Message: "the scope reaches no row with key nope"}, many.Failed[0])
 
 		_, err = products.Patch(ctx, quarryclient.Key{"nope"}, productPatch{Price: client.Set(1.0)})
 		refused, ok := errors.AsType[*client.Error](err)

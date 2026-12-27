@@ -418,8 +418,9 @@ func (l *ListSchema) check(resource string) error {
 }
 
 // UnmarshalJSON decodes a schema document, refusing a version other than
-// SchemaVersion with a *SchemaVersionError, and list bounds no quarry
-// server sends (ListSchema).
+// SchemaVersion with a *SchemaVersionError, and what no quarry server sends:
+// list bounds (ListSchema) that are not positive and a negative count of an
+// array's elements (ValueSchema.ExactItems).
 func (s *Schema) UnmarshalJSON(data []byte) error {
 	type document Schema
 	var doc document
@@ -437,8 +438,69 @@ func (s *Schema) UnmarshalJSON(data []byte) error {
 			return err
 		}
 	}
-	*s = Schema(doc)
+	read := Schema(doc)
+	count, negative := read.negativeCount()
+	if negative {
+		err = fmt.Errorf("client: the schema document of %q holds an array to exact_items %d; a quarry server's count is never negative", doc.Resource, count)
+		return err
+	}
+	*s = read
 	return nil
+}
+
+// negativeCount is a negative element count a write section of s holds an
+// array to (ValueSchema.ExactItems), and whether there is one.
+func (s *Schema) negativeCount() (int, bool) {
+	if s.Patch != nil {
+		for _, path := range s.Patch.Paths {
+			count, negative := path.negativeCount()
+			if negative {
+				return count, true
+			}
+		}
+	}
+	bodies := []map[string]BodyFieldSchema{}
+	if s.Create != nil {
+		bodies = append(bodies, s.Create.Fields)
+	}
+	if s.Replace != nil {
+		bodies = append(bodies, s.Replace.Fields)
+	}
+	for _, fields := range bodies {
+		count, negative := negativeMemberCount(fields)
+		if negative {
+			return count, true
+		}
+	}
+	return 0, false
+}
+
+// negativeCount is Schema.negativeCount of v and the values below it.
+func (v *ValueSchema) negativeCount() (int, bool) {
+	if v.ExactItems != nil && *v.ExactItems < 0 {
+		return *v.ExactItems, true
+	}
+	for _, below := range []*ValueSchema{v.Element, v.Values} {
+		if below == nil {
+			continue
+		}
+		count, negative := below.negativeCount()
+		if negative {
+			return count, true
+		}
+	}
+	count, negative := negativeMemberCount(v.Members)
+	return count, negative
+}
+
+func negativeMemberCount(members map[string]BodyFieldSchema) (int, bool) {
+	for _, member := range members {
+		count, negative := member.negativeCount()
+		if negative {
+			return count, true
+		}
+	}
+	return 0, false
 }
 
 // SchemaList is the schema list route's answer: the document of every

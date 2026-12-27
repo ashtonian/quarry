@@ -30,6 +30,7 @@ On CockroachDB, for a sort no index orders as the walk does (a nullable, float o
 | `ListSort(param)` | string | schema default | `-price,name` |
 | `ListSortResult(sr)` | `*SortResult` | none | A parsed sort |
 | `ListCursor(c)` | string | none | Resume after a cursor |
+| `ListReadBack(columns...)` | `...string` | none | The key columns the caller reads a row back by, so that a cursor too long for its row's sort values carries them short ([reading a row back](#reading-a-row-back)) |
 | `ListLimit(n)` | int | `50` (`DefaultListLimit`) | Page size |
 | `ListMaxLimit(n)` | int | `1000` (`MaxListLimit`) | Upper bound on `ListLimit` |
 | `ListWithTotal(t)` | `Total` | `TotalNone` | `TotalExact` builds `CountSQL`; `TotalEstimated` builds `EstimateSQL` beside it where the dialect estimates. Another value is an error from `Build` |
@@ -75,7 +76,7 @@ A flat parameter that is neither a list parameter (`filter.Param*`), an accepted
 
 A `quarry.Resource` declares its primary key once with `quarry.PrimaryKey` (default `id`): one column or several, unique together ([keys](../guides/keys.md)).
 
-- Every list, including `quarryplan.ListQuery`, appends the key columns the sort does not name, in key order and in the sort's primary direction (`filter.Keyset(sort, keys...)`), so a uniform-direction walk keeps the row-value seek.
+- Every list, including `quarryplan.ListQuery`, appends the key columns the sort does not order by, in key order and in the sort's primary direction (`filter.Keyset(sort, keys...)`), so a uniform-direction walk keeps the row-value seek.
 - A hand-built filter schema declares `ResourceSchema.PrimaryKey` before constructing a `ListQuery`, naming typed columns of the sort schema, its `Fields` or its `SystemFields`.
 - `NewListQuery` returns an error for a schema without one, for a key column that is listed twice, is no field, declares no type or is computed, and for a nil schema, since a keyset that does not end on unique typed columns skips or repeats rows.
 - A cursor minted under another key fails `ValidateCursor` (E2082).
@@ -108,6 +109,15 @@ A release reads cursors of its own generation only.
 - A value of a member an older release refuses changes no member and keeps the generation: that release answers such a token with E2082, and the client starts again just as it would, while every other cursor still resumes.
 - A NaN or infinite float key ([non-finite floats](../guides/lists.md#non-finite-numbers)), which a release that predates carrying them refuses to decode, is `invalid cursor data`.
 - An int or float path key's decimal text ([JSON paths](../guides/json-documents.md#json-paths)), which a release that predates it refuses for the key, is `invalid cursor value for field`.
+- A sort value carried short ([long sort values](../guides/lists.md#long-sort-values)), a list to a release that predates it, is `invalid cursor data`.
+
+## Reading a row back
+
+A cursor over 4 KiB is E2065, unless whoever runs the list can read a row by its key. `List` does; a backend that runs a `ComposedList` itself does it in three steps:
+
+1. Compose the list with `ListReadBack` and the key's columns. `ComposedList.Plan` then mints a cursor whose long values are short (`filter.ShortValue`), and `Compose` takes one.
+2. When `ComposedList.Cursor().Short()`, read the row of the token's key, under the scope the list is read in, and make its token with `CursorPlan.Token`.
+3. Compile `ComposedList.Resume(token)`, with nil for a row that is not there. Compiling a list whose cursor is still short is E2082.
 
 ## Cursor validation
 

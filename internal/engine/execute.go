@@ -311,6 +311,10 @@ func (r *Core) ListRows(ctx context.Context, req *ListRequest, s Scope, opts []L
 		mask = NewFieldMask(req.fields, req.members)
 		list.Columns = r.maskColumns(req.fields, list.List.Plan())
 	}
+	list.List, err = r.resume(ctx, reads, list.List, s)
+	if err != nil {
+		return RowsPage{}, nil, err
+	}
 	page, err := r.list(ctx, reads, list, req.expansions())
 	if err != nil {
 		return RowsPage{}, nil, err
@@ -355,6 +359,10 @@ func (a *Resource) Facets(ctx context.Context, req *ListRequest, s Scope, opts .
 		return nil, err
 	}
 	reads := r.listOptions(&list, opts)
+	list.List, err = r.resume(ctx, reads, list.List, s)
+	if err != nil {
+		return nil, err
+	}
 	results, err := reads.Facets(ctx, list)
 	if err != nil {
 		return nil, err

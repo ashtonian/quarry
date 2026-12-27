@@ -82,7 +82,7 @@ type ResourceSchema struct {
 	Name string
 	// PrimaryKey are the key's columns, in key order: together they are
 	// unique among the rows, and every list's keyset ends with each one its
-	// sort does not name. Resource construction declares them; they are
+	// sort does not order by. Resource construction declares them; they are
 	// never request input.
 	PrimaryKey []string
 	// TenantColumn is the column holding the rows' tenant, empty for none.
@@ -149,6 +149,29 @@ func (s *ResourceSchema) FacetField(name string) (*FieldSchema, error) {
 	message := fmt.Sprintf("facet field '%s' does not exist or is not facetable", name) + s.withheldReason(name)
 	err := quarryerr.NewError(quarryerr.CodeUnknownField, message, quarryerr.WithField(name))
 	return nil, err
+}
+
+// FieldByColumn is the request field (Fields) that reads column of the
+// schema's own rows, whatever its JSON name; a relation, whose values are
+// another table's, and a path into a document column read none. A name in
+// PrimaryKey or a relation's key is a column, which another field may have
+// for its JSON name, so it is looked up here or in SystemFields, never in
+// Fields by name. Of two fields over one column, which only a schema built by
+// hand has, it is the one whose name sorts first.
+func (s *ResourceSchema) FieldByColumn(column string) (*FieldSchema, bool) {
+	var found *FieldSchema
+	foundName := ""
+	for name, f := range s.Fields {
+		reads := column != "" && f.Path == nil && f.RowColumn() == column
+		if !reads {
+			continue
+		}
+		if found == nil || name < foundName {
+			found, foundName = f, name
+		}
+	}
+	ok := found != nil
+	return found, ok
 }
 
 // namesKeyColumn reports that a request may name column as part of the key.

@@ -2,6 +2,7 @@ package exchange
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/ashtonian/quarry/client"
@@ -26,6 +27,15 @@ func preconditionFailed() *quarryerr.Error {
 // on routes that require one.
 func preconditionRequired() *quarryerr.Error {
 	err := quarryerr.NewError(quarryerr.CodePreconditionRequired, "this write needs If-Match naming the row's ETag", quarryerr.WithDetail("header", "If-Match"))
+	return err
+}
+
+// anyStateRequired is the E2095 of write, one that names no one row's state,
+// without If-Match on routes that require one: route is the item route that
+// takes a row's ETag.
+func anyStateRequired(write, route string) *quarryerr.Error {
+	message := fmt.Sprintf("%s needs If-Match: * to write its rows whatever their state; to write a row only in the state you read, send it to %s with its ETag in If-Match", write, route)
+	err := quarryerr.NewError(quarryerr.CodePreconditionRequired, message, quarryerr.WithDetail("header", "If-Match"), quarryerr.WithDetail("route", route))
 	return err
 }
 

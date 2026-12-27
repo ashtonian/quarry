@@ -11,7 +11,7 @@ import (
 	"github.com/ashtonian/quarry/client"
 )
 
-// WriteOption sets a precondition of a write of one row.
+// WriteOption sets a precondition of a write.
 type WriteOption func(*writeOptions)
 
 type writeOptions struct {
@@ -31,6 +31,10 @@ var ErrNoETag = errors.New("resource: IfMatch names no entity-tag")
 // without one 428 (client.CodePreconditionRequired). Given more than once,
 // the write holds while the row is in any of the states named. "" fails
 // the call with ErrNoETag before anything is sent.
+//
+// A write of several rows (PatchMany, PatchManyOps, DeleteMany) has no one
+// state an ETag could name: it holds only under "*", which a server that
+// requires preconditions needs of it, and is refused 412 under an ETag.
 func IfMatch(etag string) WriteOption {
 	ifMatch := func(o *writeOptions) { o.ifMatch = append(o.ifMatch, etag) }
 	return ifMatch
@@ -292,10 +296,11 @@ func (c *Collection) deleteRow(ctx context.Context, key Key, opts []WriteOption,
 // DeleteMany deletes the rows ids name: a DELETE of the collection with an
 // id[] parameter per id, written as PatchMany writes them. The answer's
 // Deleted holds the rows deleted and its Failed the ids the server reports
-// reached no row.
-func (c *Client[T, C, P]) DeleteMany(ctx context.Context, ids []any) (client.DeleteAnswer[T], error) {
+// reached no row. Prefer: return=minimal leaves the rows out of it as it
+// does of PatchMany's. opts are as PatchMany takes them.
+func (c *Client[T, C, P]) DeleteMany(ctx context.Context, ids []any, opts ...WriteOption) (client.DeleteAnswer[T], error) {
 	var answer client.DeleteAnswer[T]
-	err := c.collection.deleteRows(ctx, ids, &answer)
+	err := c.collection.deleteRows(ctx, ids, opts, &answer)
 	if err != nil {
 		return client.DeleteAnswer[T]{}, err
 	}
@@ -303,21 +308,20 @@ func (c *Client[T, C, P]) DeleteMany(ctx context.Context, ids []any) (client.Del
 }
 
 // deleteRows is Client.DeleteMany into answer, as deleteRow is Delete.
-func (c *Collection) deleteRows(ctx context.Context, ids []any, answer any) error {
-	q, err := idsQuery(ids)
+func (c *Collection) deleteRows(ctx context.Context, ids []any, opts []WriteOption, answer any) error {
+	r, err := c.rowsRequest(http.MethodDelete, ids, opts)
 	if err != nil {
 		err = fmt.Errorf("resource: deleting rows of %s: %w", c.path, err)
 		return err
 	}
-	r := request{method: http.MethodDelete, url: withQuery(c.url, q)}
-	_, err = c.api.call(ctx, r, answer, deleteShape)
+	_, err = c.api.call(ctx, r, answer, deleteManyShape)
 	return err
 }
 
 // Restore brings back the soft-deleted row key names: a POST of the row's
 // path and /restore. The answer holds the row as restored, and its ETag. It
-// takes no precondition: a deleted row is outside every read, so no tag a
-// client holds names its state.
+// takes no precondition: no response carries a deleted row's tag, so no tag
+// a client holds names its state.
 func (c *Client[T, C, P]) Restore(ctx context.Context, key Key) (client.PatchAnswer[T], error) {
 	var answer client.PatchAnswer[T]
 	err := c.collection.restore(ctx, key, &answer, &answer.ETag)
@@ -350,5 +354,20 @@ func (c *Collection) rowRequest(method string, key Key, below string, opts []Wri
 		return request{}, err
 	}
 	r := request{method: method, url: joinURL(c.url, item, below), header: header}
+	return r, nil
+}
+
+// rowsRequest is a request of method to the rows ids name, under the
+// preconditions opts set.
+func (c *Collection) rowsRequest(method string, ids []any, opts []WriteOption) (request, error) {
+	q, err := idsQuery(ids)
+	if err != nil {
+		return request{}, err
+	}
+	header, err := preconditions(opts)
+	if err != nil {
+		return request{}, err
+	}
+	r := request{method: method, url: withQuery(c.url, q), header: header, batch: true}
 	return r, nil
 }

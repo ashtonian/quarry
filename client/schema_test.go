@@ -247,6 +247,30 @@ func TestSchema_RefusesListBoundsNoServerSends(t *testing.T) {
 	}
 }
 
+// No server holds an array to a negative count, and a check would slice by
+// it, so a document that names one is refused where it is read, at any depth.
+func TestSchema_RefusesANegativeElementCount(t *testing.T) {
+	const count = `{"data_type":"json","exact_items":-1}`
+	for name, section := range map[string]string{
+		"a patch path":            `"patch":{"paths":{"/grid":{"allowed_ops":["replace"],"data_type":"json","exact_items":-1}}}`,
+		"a member":                `"patch":{"paths":{"/grid":{"allowed_ops":["replace"],"data_type":"json","members":{"pair":` + count + `}}}}`,
+		"an element":              `"patch":{"paths":{"/grid":{"allowed_ops":["replace"],"data_type":"json","element":` + count + `}}}`,
+		"a map's value":           `"patch":{"paths":{"/grid":{"allowed_ops":["replace"],"data_type":"json","values":` + count + `}}}`,
+		"a create body's member":  `"create":{"fields":{"grid":` + count + `}}`,
+		"a replace body's member": `"replace":{"fields":{"grid":` + count + `}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			var decoded Schema
+			err := json.Unmarshal([]byte(`{"version":2,"resource":"grids",`+section+`}`), &decoded)
+			const want = `client: the schema document of "grids" holds an array to exact_items -1; a quarry server's count is never negative`
+			unexpected := err == nil || err.Error() != want
+			if unexpected {
+				t.Fatalf("got %v, want %s", err, want)
+			}
+		})
+	}
+}
+
 func TestSchema_RefusesAnotherVersion(t *testing.T) {
 	schema := func(doc []byte) error {
 		var s Schema

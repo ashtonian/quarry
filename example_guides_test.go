@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/client"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/filter/filtersql"
@@ -186,6 +187,51 @@ func ExampleScope_governed() {
 // SkipUnchanged with a stamp and a counter: the change predicate compares
 // only the columns the patch assigns, so a note whose title and rank are
 // already these is neither stamped nor counted.
+type Pump struct {
+	ID   string `json:"id"   db:"id"   quarry:"filter,sort"`
+	Name string `json:"name" db:"name" quarry:"filter"`
+}
+
+// The route the typed queries guide gives server code for a filter past a
+// client request's cost.
+func ExampleTable_ParseFilterWithCost() {
+	pumps := quarry.MustNew[Pump](onPostgres, "pumps")
+	name := client.NewText[Pump]("name")
+	names := client.Or(name.Eq("a"), name.Eq("b"), name.Eq("c"), name.Eq("d"), name.Eq("e"))
+	_, err := pumps.Query().Where(names).Request()
+	fmt.Println(err)
+
+	wide, err := json.Marshal(names)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	parsed, err := pumps.Table().ParseFilterWithCost(string(wide), 200)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	request, err := pumps.Query().Take(20).Request()
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	request, err = request.WithFilter(parsed)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	plan, err := quarryplan.List(pumps.Table(), request, quarry.Scope{})
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Println(strings.Count(plan.Page.SQL, " OR ") + 1)
+	// Output:
+	// [E2061] query cost 100 exceeds maximum 50
+	// 5
+}
+
 func ExampleSkipUnchanged_stamped() {
 	notes := noteResource(onPostgres)
 	parsed, err := notes.Table().ParseMergePatch([]byte(`{"title":"Agenda","rank":2}`))

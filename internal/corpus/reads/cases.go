@@ -105,6 +105,7 @@ func Cases() []kit.Case {
 		{Name: "TypedQuery_Pages", Run: typedQueryPages},
 		{Name: "TypedQuery_Relations", Run: typedQueryRelations},
 		{Name: "TypedQuery_Matching", Run: typedQueryMatching},
+		{Name: "TypedQuery_FacetKeys", Run: typedQueryFacetKeys},
 	}
 	return cases
 }

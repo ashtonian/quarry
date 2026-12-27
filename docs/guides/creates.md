@@ -123,7 +123,9 @@ A key or a unique value the table already holds is a `*quarryerr.ConstraintError
 
 ## A member without a value
 
-A create omits the column of a member its body leaves out, so the database's default fills it. Where the column takes no NULL and the schema declares no default, the database refuses the row; so it does a body or a patch that sets such a member to `null`, and a replace that resets one. Every provider reports the refusal alike:
+A create stores NULL in the column of a member its body leaves out, unless the resource declares a value for it ([how a row is composed](#how-a-row-is-composed)). The insert names the column, so a `DEFAULT` the database declares fills it only under `DatabaseDefault`.
+
+Where the column takes no NULL, the database refuses the row; so it does a body or a patch that sets such a member to `null`, and a replace that resets one. Every provider reports the refusal alike:
 
 - The write fails with a `*quarryerr.ConstraintError` of kind `quarryerr.ConstraintNotNull`, under the `*quarryerr.StatementError` of the `insert` or `owner` stage. `Columns` holds the column the database reports, `Index` the batch row where the provider can tell, and nothing of the write is kept.
 - `Member` is the JSON name of the member a body of the write gives that column's value by: a member a create's body may carry, or one the patch or the replace body wrote. `exchange.Coded` answers it E2124 (`quarryerr.CodeNotNullViolated`), 422, naming the member in `details.field` and `path`.

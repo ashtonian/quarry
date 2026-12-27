@@ -137,7 +137,8 @@ const (
 	// request of several rows cannot tell by their exact texts which is
 	// whose: a key it names that no row it read holds, since the row may be
 	// stored under another spelling, or a row a create inserted that came
-	// back under another text than given.
+	// back under another text than given. A create that resolves conflicts
+	// (quarry.OnConflict) asks it of its rows' values of the target first.
 	StageKeys StageName = "keys"
 	// StageAcquire is the wait for a pool's connection on PostgreSQL,
 	// which every request outside a transaction takes for each batch it

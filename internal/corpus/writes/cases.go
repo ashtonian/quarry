@@ -75,6 +75,10 @@ func Cases() []kit.Case {
 		{Name: "Create_OnConflictRefusesBeforeAnyStatement", Covers: []kit.Capability{kit.Upserts, kit.GeneratedKeys, kit.CreateBatches}, Run: createOnConflictRefusesBeforeAnyStatement},
 		{Name: "Create_OnConflictResolvesRaces", Covers: []kit.Capability{kit.Upserts}, Run: createOnConflictResolvesRaces},
 		{Name: "Create_OnConflictInsertsInTheTargetsOrder", Only: []kit.Kind{kit.Postgres}, Covers: []kit.Capability{kit.Upserts}, Run: createOnConflictInsertsInTheTargetsOrder},
+		{Name: "Create_OnConflictComparesAsTheTargetDoes", Covers: []kit.Capability{kit.Upserts, kit.UniqueConstraints, kit.LiveUniqueConstraints, kit.ReplaceHolds}, Run: createOnConflictComparesAsTheTargetDoes},
+		{Name: "Create_OnConflictAsksNothingOfABytewiseTarget", Covers: []kit.Capability{kit.Upserts}, Run: createOnConflictAsksNothingOfABytewiseTarget},
+		{Name: "Create_OnConflictInsertsInTheOrderTheTargetSorts", Only: []kit.Kind{kit.Postgres}, Covers: []kit.Capability{kit.Upserts}, Run: createOnConflictInsertsInTheOrderTheTargetSorts},
+		{Name: "Create_OnConflictRefusesATargetItsIndexTellsApart", Only: []kit.Kind{kit.SQLite, kit.Postgres}, Covers: []kit.Capability{kit.Upserts}, Run: createOnConflictRefusesATargetItsIndexTellsApart},
 		{Name: "Create_OnConflictTakesAsManyStatements", Covers: []kit.Capability{kit.Upserts, kit.Batches}, Run: createOnConflictTakesAsManyStatements},
 		{Name: "Create_OnConflictWritesThePairs", Covers: []kit.Capability{kit.Upserts, kit.DatabaseFills, kit.CreateRelations, kit.RelationWrites}, Run: createOnConflictWritesThePairs},
 

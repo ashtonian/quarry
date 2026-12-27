@@ -163,8 +163,10 @@ type CreateResult[T any] struct {
 // Refused before any statement: more rows than MaxRows (Limits) is E2096,
 // which also matches ErrTooManyRows; two rows with one key, or with the
 // values of one declared Unique (NULLs distinct), are E2097, its details
-// naming both rows. A key or a unique value the table already holds is a
-// *quarryerr.ConstraintError matching ErrConflict.
+// naming both rows. A key or a unique value the table already holds, or
+// another of the rows does in a spelling its column holds equal ("abc" and
+// "ABC" under a case-insensitive one), is a *quarryerr.ConstraintError
+// matching ErrConflict.
 //
 // Under a policy (s.Policy), the rows are read back once their pairs are
 // written, in the create's transaction, under the floor and the policy a
@@ -494,7 +496,9 @@ func SkipExisting() ConflictResolution {
 // existing row, each written whole as a replace writes it: a typed
 // document as its type writes it, an untyped one as sent, a relation's
 // memberships as exactly the keys given. Members the row does not name keep
-// their stored values. The write runs under the update's rules, its stamps
+// their stored values. A column of the target the update does not write, the
+// key's among them, keeps its stored text where the row spells it otherwise;
+// one it does write takes the row's. The write runs under the update's rules, its stamps
 // and its policy (UpdateBatch with SkipUnchanged). The row is reported in
 // CreateResult.Updated when the write changes it, and in
 // CreateResult.Existing when it does not. To merge into a stored document,
@@ -530,13 +534,16 @@ func Revive() MergeOption {
 // OnConflict makes a create resolve a row that conflicts on target, the
 // name of a unique constraint the resource declares (Unique) or
 // KeyConflict, as resolution says, rather than fail. A row conflicts when
-// a row of the table holds its values of the target's columns; a row
-// holding NULL in one of them conflicts with none, as NULLs are distinct.
-// A conflict on any other constraint fails the create as ever. A target the
-// database resolves no conflict on, one a PostgreSQL DEFERRABLE constraint
-// holds or a key no constraint is over exactly the columns of, is refused
-// before any statement (quarryerr.CodeConflictTargetUnusable). Create
-// describes the statements.
+// a row of the table holds its values of the target's columns, as the
+// database compares them ("abc" and "ABC" under a case-insensitive column); a
+// row holding NULL in one of them conflicts with none, as NULLs are distinct.
+// Two rows of one create with one value of the target are
+// quarryerr.CodeDuplicateBatchRows. A conflict on any other constraint fails
+// the create as ever. A target the database resolves no conflict on is refused
+// before any statement (quarryerr.CodeConflictTargetUnusable): one a PostgreSQL
+// DEFERRABLE constraint holds, a key no constraint is over exactly the columns
+// of, or one held only by an index that tells apart values its column holds
+// equal. Create describes the statements.
 func OnConflict(target string, resolution ConflictResolution) CreateOption {
 	option := engine.OnConflict(target, resolution)
 	return option

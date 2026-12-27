@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"fmt"
 	"reflect"
 	"strconv"
@@ -86,6 +87,23 @@ func (c *comparedTexts) identity(row []string) string {
 	}
 	identity := id.String()
 	return identity
+}
+
+// compare orders two rows column by column, as the database sorts the texts it
+// was asked of, and any other byte for byte.
+func (c *comparedTexts) compare(a, b []string) int {
+	for i := range a {
+		order := strings.Compare(a[i], b[i])
+		rankA, askedA := c.rank(i, a[i])
+		rankB, askedB := c.rank(i, b[i])
+		if askedA && askedB {
+			order = cmp.Compare(rankA, rankB)
+		}
+		if order != 0 {
+			return order
+		}
+	}
+	return 0
 }
 
 // tellRows tells whose each of rows is, rows of one insert or read whose texts

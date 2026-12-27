@@ -117,7 +117,7 @@ A batch is refused whole, before anything is written:
 
 - More rows than `MaxRows` (`WriteLimits`, or the call's `WithLimits`) is E2096, which matches `ErrTooManyRows`. A server that gathers rows parsed apart is held to it here.
 - Relation members that name more junction rows than `MaxPairs`, counted over every row and relation, are E2098, which matches `ErrTooManyRows`: `index` is the row whose members pass it, `details.field` the relation among them that does, `details.count` the pairs the batch names and `details.limit` the bound ([write limits](write-rules.md#write-limits)).
-- Two rows with one key, or with the values of one declared `Unique`, are E2097. Its `Index` is the later row, `details.rows` names both, and a unique value's adds `details.constraint`. NULLs never duplicate, as in the databases.
+- Two rows with one key, or with the values of one declared `Unique`, are E2097. Its `Index` is the later row, `details.rows` names both, and a unique value's adds `details.constraint`. NULLs never duplicate, as in the databases. Two spellings of one value, `abc` and `ABC` under a [case-insensitive column](keys.md#how-keys-compare), are the database's to refuse: `ErrConflict`, or E2097 where the create [resolves conflicts](#resolving-conflicts) on it.
 
 A key or a unique value the table already holds is a `*quarryerr.ConstraintError` matching `quarry.ErrConflict`, under the `*quarryerr.StatementError` of the `insert` stage; its `Index` is the batch row where the provider can tell ([unique constraints](write-rules.md#unique-constraints)).
 
@@ -166,7 +166,7 @@ The read-back is one statement, the keys bound as one parameter as a get's are. 
 `quarry.OnConflict(target, resolution)` makes a create resolve a row that conflicts on `target` rather than fail: an upsert.
 
 - `target` names a declared `Unique` or `LiveUnique` ([unique constraints](write-rules.md#unique-constraints)), or is `quarry.KeyConflict` (`"$key"`) for the key; a `LiveUnique` target conflicts with live rows alone.
-- A row conflicts when a row of the table holds its values of the target's columns; a row holding NULL in one of them conflicts with none, as NULLs are distinct.
+- A row conflicts when a row of the table holds its values of the target's columns, as the database compares them: under a case-insensitive column `abc` conflicts with a row holding `ABC` ([how keys compare](keys.md#how-keys-compare)). A row holding NULL in one of them conflicts with none, as NULLs are distinct.
 - A conflict on any other constraint fails the create as it would without the option.
 
 ### Skip and merge resolutions
@@ -179,7 +179,8 @@ The read-back is one statement, the keys bound as one parameter as a get's are. 
   - A body upsert and a `ServerCreate` upsert of the same row store the same values.
   - To merge into a stored document, update the row with a merge patch (`ParseMergePatch`, [update rows](updates.md)).
   - The write runs under the update's rules: the patch schema (the server patch schema for `ServerCreate`), the request's patch options, `UpdatedAt`'s stamp and `SkipUnchanged`.
-  - A member the patch does not write that a response carries, such as the key or a `quarry:"create"` field, is held to the stored value, as a replace holds one (E2092). Any other member, a computed column's or one a body may not name, is E2091.
+  - A member of the target, by which the database has matched the two rows, is not compared again. One the patch does not write, such as the key, stays as the row stores it, `ABC`; one it does is written as the row spells it, `abc`, unless `MergeMembers` leaves it out.
+  - Another member the patch does not write that a response carries, such as a `quarry:"create"` field, is held to the stored value, as a replace holds one (E2092). Any other member, a computed column's or one a body may not name, is E2091.
   - Every row's merge is composed before any statement, so such a member refuses the create whether or not its row conflicts.
   - A row the merge changes is reported in `Updated` as the merge left it, and one it leaves unchanged in `Existing`.
   - `quarry.MergeMembers(names...)` limits the merge to those members, by their JSON names: a member it leaves out is the create's alone, neither written into the existing row nor compared with it. A name no field has is refused.
@@ -204,19 +205,23 @@ Refused before any statement, beside a plain create's refusals:
 - A target the database resolves no conflict on is E2131, naming `on_conflict` in `details.parameter`. The catalog check's read tells, so a provider opened with `SkipCatalogCheck` leaves these to the database, which fails the statement:
   - A `DEFERRABLE` PostgreSQL constraint over the target's columns, which `details.constraint` names. PostgreSQL refuses it even beside a constraint that is not deferrable.
   - A key [held unique](keys.md#a-key-the-schema-holds-unique) by a constraint over fewer columns: `PRIMARY KEY (id)` under a key of `tenant_id` and `id`.
-- Two rows with one value of the target are E2097, as two of the key or of any declared `Unique` are.
+  - An index that compares a column more finely than the column does, which `details.constraint` names: `UNIQUE (email COLLATE BINARY)` over a `NOCASE` column may hold both `abc` and `ABC`, and a row to create would conflict with the two.
+- Two rows with one value of the target are E2097, as two of the key or of any declared `Unique` are. Two spellings of one value are too, `abc` and `ABC` under a case-insensitive column: the database tells them, before anything is inserted.
+
+An index that compares a column more loosely than the column does, `UNIQUE (email COLLATE NOCASE)` over a `BINARY` one, resolves a conflict only on the value as stored. Under another spelling the insert conflicts with a row the read by the column does not find, and the create is `ErrConflict` (409 E2093). Declare the collation on the column instead.
 
 ### How an upsert runs
 
 A create with `OnConflict` runs in one transaction, or under a savepoint of `Resource.In`'s, and a transaction that fails to serialize runs again from the start where the provider runs its own transactions again (CockroachDB):
 
-1. **Insert.** The rows, ordered by their values of the target, in the chunks a plain create sends, as `INSERT … ON CONFLICT (<target columns>) DO NOTHING RETURNING`. The rows it returns are created, with their pairs and the policy's read-back as a plain create's. Two creates of overlapping rows insert them in one order, so one waits for the other rather than each for the other: inserted in opposite orders, PostgreSQL detects a deadlock (40P01).
-2. **Read.** One read of the existing rows holding the skipped rows' values, under the floor an update in the same scope selects its targets by: the tenant, live rows (every row under `Revive`) and the policy. It locks them (`FOR UPDATE`), in key order.
+1. **Keys.** For several rows on a target with a column that may hold two texts equal, the question which of the rows' values are, and in what order the column sorts them. A column that compares byte for byte, as the catalog says, is never asked about.
+2. **Insert.** The rows, ordered by their values of the target, in the chunks a plain create sends, as `INSERT … ON CONFLICT (<target columns>) DO NOTHING RETURNING`. The rows it returns are created, with their pairs and the policy's read-back as a plain create's. Two creates of overlapping rows insert them in one order, however each spells the values, so one waits for the other rather than each for the other: inserted in opposite orders, PostgreSQL detects a deadlock (40P01).
+3. **Read.** One read of the existing rows holding the skipped rows' values, under the floor an update in the same scope selects its targets by: the tenant, live rows (every row under `Revive`) and the policy. It locks them (`FOR UPDATE`), in key order.
    - A skipped row whose existing row it does not find, one deleted since or that the scope does not reach (soft-deleted, or hidden by the policy), is inserted once more.
    - A row that conflicts again is the `*quarryerr.ConstraintError` matching `ErrConflict` (409 E2093) a plain create's conflict would be, so the create tells nothing of a row its scope does not reach.
-3. **Merge.** Under `MergeExisting`: the restore of the revived rows, then one update batch of every row's members, with `SkipUnchanged`. A merge that changes a relation's pairs or carries a precondition runs as an update of its own row, since an update batch writes neither, and reports the row in `Updated` when it wrote the row: a column, or a membership ([membership writes](updates.md#membership-writes)).
+4. **Merge.** Under `MergeExisting`: the restore of the revived rows, then one update batch of every row's members, with `SkipUnchanged`. A merge that changes a relation's pairs or carries a precondition runs as an update of its own row, since an update batch writes neither, and reports the row in `Updated` when it wrote the row: a column, or a membership ([membership writes](updates.md#membership-writes)).
 
-Concurrent creates of the same values each resolve rather than fail: one creates the row, the others merge into it or skip it, on every provider and at PostgreSQL's and CockroachDB's `READ COMMITTED`. A resource's `quarryplan.Create` refuses `OnConflict` (`ErrUnsupported`): which rows the merge writes depends on what the insert returned. Its stages are a plain create's `insert`, the read under `quarry.OperationGet` (`page`) and the update batch's ([observe stages](../operations/observability.md)).
+Concurrent creates of the same values each resolve rather than fail: one creates the row, the others merge into it or skip it, on every provider and at PostgreSQL's and CockroachDB's `READ COMMITTED`. A resource's `quarryplan.Create` refuses `OnConflict` (`ErrUnsupported`): which rows the merge writes depends on what the insert returned. Its stages are `keys` where the target asks it, a plain create's `insert`, the read under `quarry.OperationGet` (`page`) and the update batch's ([observe stages](../operations/observability.md)).
 
 Over HTTP the create route takes the target and the resolution as `?on_conflict=<name|$key>&resolution=merge|skip` ([exchange routes](../reference/http-routes.md)): `merge` needs the resource to serve updates (`quarry.Operations`), and `Revive` and `MergeMembers` are the Go API's alone. The answer is `{"created": [...], "updated": [...], "existing": [...], "indexes": {"created": [...], "updated": [...], "existing": [...]}}`, 201 when every row was created and 200 otherwise, and for one row its `ETag`, with its `Location` only when the row was created.
 

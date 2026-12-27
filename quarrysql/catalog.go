@@ -159,15 +159,19 @@ func (c catalog) ReadCatalog(ctx context.Context, op backend.Request, tables []s
 	return read, nil
 }
 
-// readComparisons reads how the columns of scanned's unique indexes over every
-// row compare text (comparisonSQL), the stage observe.StageConstraints of op:
-// a statement for each maxComparisons columns, sent together, and none when
-// there are none. A
-// column the index tells apart texts of that the column holds equal is Finer in
+// readComparisons reads how the columns of scanned's unique indexes compare
+// text (comparisonSQL), the stage observe.StageConstraints of op: a statement
+// for each maxComparisons columns, sent together, and none when there are none.
+// A column the index tells apart texts of that the column holds equal is Finer in
 // it, and one that compares as quarry pairs no key is Unpaired. In read, a text
 // column that compares as its BINARY index does is Bytewise.
 func (c catalog) readComparisons(ctx context.Context, op backend.Request, scanned scannedTables, read backend.CatalogRead) error {
-	indexes := scanned.whole
+	var indexes []*pendingIndex
+	for _, found := range [][]pendingIndex{scanned.whole, scanned.partials} {
+		for i := range found {
+			indexes = append(indexes, &found[i])
+		}
+	}
 	type columnOf struct{ table, column string }
 	compares := map[columnOf]*comparison{}
 	var asked []*comparison
@@ -201,8 +205,7 @@ func (c catalog) readComparisons(ctx context.Context, op backend.Request, scanne
 	if err != nil {
 		return err
 	}
-	for i := range indexes {
-		index := &indexes[i]
+	for _, index := range indexes {
 		for at, column := range index.index.Columns {
 			compared := compares[columnOf{table: index.quoted(), column: column}]
 			collation := index.collations[at]
@@ -227,6 +230,7 @@ func (c catalog) readComparisons(ctx context.Context, op backend.Request, scanne
 const (
 	collateBinary = "BINARY"
 	collateNoCase = "NOCASE"
+	collateRTrim  = "RTRIM"
 )
 
 // pairsKeys reports whether quarry pairs a key with its row in a key column of
@@ -270,6 +274,8 @@ func (c *comparison) finer(collation string) bool {
 		return finer
 	case collateNoCase:
 		return c.noTrailingSpace
+	case collateRTrim:
+		return c.noCase
 	}
 	return false
 }

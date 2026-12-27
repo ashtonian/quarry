@@ -39,16 +39,21 @@ type spelledRow struct {
 
 // looseKey is a key column type that holds two texts equal. The rows are
 // spelled stored, in order, and each is also named by the text at its index
-// in spelled; absent names no row, twice in two spellings.
+// in spelled, which the column would store as rewritten; absent names no row,
+// twice in two spellings, and fresh names none either, a text the column
+// stores as freshStored.
 type looseKey struct {
-	name, column    string
-	stored, spelled []string
-	absent          []string
+	name, column       string
+	stored, spelled    []string
+	rewritten          []string
+	absent             []string
+	fresh, freshStored string
 }
 
 func caseless(name, column string) looseKey {
 	k := looseKey{name: name, column: column,
-		stored: []string{"ABC", "DEF", "GHI"}, spelled: []string{"abc", "Def", "ghi"}, absent: []string{"zzz", "ZZZ"}}
+		stored: []string{"ABC", "DEF", "GHI"}, spelled: []string{"abc", "Def", "ghi"}, rewritten: []string{"abc", "Def", "ghi"},
+		absent: []string{"zzz", "ZZZ"}, fresh: "jkl", freshStored: "jkl"}
 	return k
 }
 
@@ -59,8 +64,10 @@ func looseKeys(engine kit.Kind) []looseKey {
 			caseless("NOCASE", "TEXT COLLATE NOCASE"),
 			// A column of numeric affinity reads a text that spells a number
 			// as the number.
-			{name: "INTEGER", column: "INTEGER", stored: []string{"7", "8", "9"}, spelled: []string{"007", "8.0", "9e0"}, absent: []string{"10", "010"}},
-			{name: "numeric affinity and NOCASE", column: "UUID COLLATE NOCASE", stored: []string{"ABC", "8", "GHI"}, spelled: []string{"abc", "08", "ghi"}, absent: []string{"zzz", "ZZZ"}},
+			{name: "INTEGER", column: "INTEGER", stored: []string{"7", "8", "9"}, spelled: []string{"007", "8.0", "9e0"}, rewritten: []string{"7", "8", "9"},
+				absent: []string{"10", "010"}, fresh: "011", freshStored: "11"},
+			{name: "numeric affinity and NOCASE", column: "UUID COLLATE NOCASE", stored: []string{"ABC", "8", "GHI"}, spelled: []string{"abc", "08", "ghi"}, rewritten: []string{"abc", "8", "ghi"},
+				absent: []string{"zzz", "ZZZ"}, fresh: "jkl", freshStored: "jkl"},
 		}
 		return sqlite
 	}
@@ -77,9 +84,21 @@ func looseKeys(engine kit.Kind) []looseKey {
 		// The check refuses the text "zzz", which the domain cannot hold and
 		// a request may still name.
 		caseless("a domain over citext", "sp_name"),
-		{name: "char(n)", column: "character(5)", stored: []string{"ABC  ", "DEF  ", "GHI  "}, spelled: []string{"ABC", "DEF ", "GHI"}, absent: []string{"zzz", "zzz "}},
+		{name: "char(n)", column: "character(5)", stored: []string{"ABC  ", "DEF  ", "GHI  "}, spelled: []string{"ABC", "DEF ", "GHI"}, rewritten: []string{"ABC  ", "DEF  ", "GHI  "},
+			absent: []string{"zzz", "zzz "}, fresh: "jkl", freshStored: "jkl  "},
 	}
 	return postgres
+}
+
+// createLooseTypes creates the types and collations looseKeys' columns name.
+func createLooseTypes(t *testing.T, b kit.SQLBackend, db *sql.DB) {
+	t.Helper()
+	if b.Engine != kit.Postgres {
+		return
+	}
+	dbtest.Exec(t, db, "CREATE EXTENSION IF NOT EXISTS citext SCHEMA public",
+		"CREATE COLLATION sp_no_case (provider = icu, locale = 'und-u-ks-level2', deterministic = false)",
+		"CREATE DOMAIN sp_name AS citext CHECK (VALUE <> 'zzz')")
 }
 
 // openSpelled is a fresh database of table sp_rows, whose key is of k's
@@ -87,11 +106,7 @@ func looseKeys(engine kit.Kind) []looseKey {
 func openSpelled(t *testing.T, b kit.SQLBackend, k looseKey, opts ...quarry.Option) (*quarry.Resource[spelledRow], *sql.DB) {
 	t.Helper()
 	p, db := b.Open(t)
-	if b.Engine == kit.Postgres {
-		dbtest.Exec(t, db, "CREATE EXTENSION IF NOT EXISTS citext SCHEMA public",
-			"CREATE COLLATION sp_no_case (provider = icu, locale = 'und-u-ks-level2', deterministic = false)",
-			"CREATE DOMAIN sp_name AS citext CHECK (VALUE <> 'zzz')")
-	}
+	createLooseTypes(t, b, db)
 	columns := []kit.SQLColumn{
 		kit.Column[string]("id").Holding(b.Engine, k.column), kit.Column[string]("tenant_id").Required(), kit.Column[string]("name").Required(), kit.Column[*time.Time]("deleted_at"),
 	}

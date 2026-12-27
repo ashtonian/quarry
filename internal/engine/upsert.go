@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -144,11 +145,13 @@ func (r *Core) checkConflictTarget(t conflictTarget, rows []*CreateRequest) erro
 
 // checkConflictArbiters refuses a target the database resolves no conflict on
 // (E2131), as the catalog reads found the table's unique constraints: one a
-// deferrable constraint holds, whatever else holds it, and a key the database
-// holds by a constraint over fewer columns. A table whose constraints no read
-// found is left to the database. It follows the scope's own refusals: a
-// resource declared UnverifiedKey has no constraint to find either, and is
-// refused as one that only reads.
+// deferrable constraint holds, whatever else holds it, a key the database
+// holds by a constraint over fewer columns, and one held only by indexes that
+// tell apart two values its column holds equal (backend.UniqueIndex.Finer),
+// under which one create row could have two existing rows. A table whose
+// constraints no read found is left to the database. It follows the scope's
+// own refusals: a resource declared UnverifiedKey has no constraint to find
+// either, and is refused as one that only reads.
 func (r *Core) checkConflictArbiters(t conflictTarget) error {
 	held, found := r.provider.uniqueHeld(r.Table)
 	if !found {
@@ -167,12 +170,21 @@ func (r *Core) checkConflictArbiters(t conflictTarget) error {
 		return err
 	}
 	at := slices.IndexFunc(arbiters, func(index backend.UniqueIndex) bool { return index.Deferrable })
-	if at < 0 {
-		return nil
+	if at >= 0 {
+		err := quarryerr.NewError(quarryerr.CodeConflictTargetUnusable,
+			fmt.Sprintf("the database resolves no conflict on target %s: the constraint %s, which holds it, is deferrable", t.name, arbiters[at].Name),
+			quarryerr.WithDetail(quarryerr.DetailConstraint, arbiters[at].Name), quarryerr.WithParameter(paramOnConflict))
+		return err
 	}
+	for _, index := range arbiters {
+		if len(index.Finer) == 0 {
+			return nil
+		}
+	}
+	finer := arbiters[0]
 	err := quarryerr.NewError(quarryerr.CodeConflictTargetUnusable,
-		fmt.Sprintf("the database resolves no conflict on target %s: the constraint %s, which holds it, is deferrable", t.name, arbiters[at].Name),
-		quarryerr.WithDetail(quarryerr.DetailConstraint, arbiters[at].Name), quarryerr.WithParameter(paramOnConflict))
+		fmt.Sprintf("the database resolves no conflict on target %s as its columns compare: the index %s, which holds it, tells apart values that column %s holds equal", t.name, finer.Name, strings.Join(finer.Finer, ", ")),
+		quarryerr.WithDetail(quarryerr.DetailConstraint, finer.Name), quarryerr.WithParameter(paramOnConflict))
 	return err
 }
 
@@ -295,7 +307,7 @@ func (r *Core) composeUpsert(target conflictTarget, rows []*CreateRequest, writt
 	}
 	u.merges = make([]rowMerge, len(rows))
 	for i, row := range rows {
-		u.merges[i], err = r.composeMerge(row, resolution)
+		u.merges[i], err = r.composeMerge(row, target, resolution)
 		if err != nil {
 			err = batchRowError(err, i)
 			return nil, err
@@ -364,9 +376,10 @@ func (r *Core) checkMergeMembers(resolution ConflictResolution) error {
 // request the server made, and held to the request's own parse options; a
 // null of a nullable field whose operations allow no remove, and a member
 // the patch does not write that a response carries, the key and a
-// `quarry:"create"` field among them, are held to the stored values; any
+// `quarry:"create"` field among them, are held to the stored values, but for
+// one of target's columns, by which the database has matched the two rows; any
 // other member is E2091.
-func (r *Core) composeMerge(row *CreateRequest, resolution ConflictResolution) (rowMerge, error) {
+func (r *Core) composeMerge(row *CreateRequest, target conflictTarget, resolution ConflictResolution) (rowMerge, error) {
 	schema := r.PatchSchema
 	if row.serverMade {
 		schema = r.ServerPatchSchema
@@ -388,6 +401,7 @@ func (r *Core) composeMerge(row *CreateRequest, resolution ConflictResolution) (
 			held = append(held, HeldMember{name: name, column: column, clears: true})
 		case writable:
 			writes = append(writes, patch.RawPatchOp{Op: replaceOp, Path: pointer, Value: value, HasValue: true})
+		case responds && slices.Contains(target.columns, column):
 		case responds && column != "":
 			held = append(held, HeldMember{name: name, column: column, value: value})
 		default:
@@ -442,6 +456,11 @@ type upsertRun struct {
 	scope    Scope
 	outcomes []upsertOutcome
 	rows     RowSlice
+	// texts are each row's texts of the target's columns, nil for a row that
+	// conflicts with none, and compared how the database compares them
+	// (compareTargets). texts is nil for a target that compares byte for byte.
+	texts    [][]string
+	compared *comparedTexts
 	// found are the existing rows of the rows that conflicted, by position.
 	found     map[int]reflect.Value
 	relations int64
@@ -476,7 +495,8 @@ func (r *Core) upsert(ctx context.Context, composed composedCreate, s Scope) (Ro
 	return result, nil
 }
 
-// execute inserts every row, skipping those that conflict on the target,
+// execute asks how the target compares the rows' values, where that is not byte
+// for byte, then inserts every row, skipping those that conflict on the target,
 // reads the existing rows of those that did under the scope, locked in key
 // order, and resolves them. A row that conflicted but whose existing row the
 // read does not find, deleted meanwhile or hidden by the scope, is inserted
@@ -484,12 +504,17 @@ func (r *Core) upsert(ctx context.Context, composed composedCreate, s Scope) (Ro
 // *quarryerr.ConstraintError matching quarryerr.ErrConflict, as a plain
 // create's conflict is.
 func (u *upsertRun) execute(ctx context.Context, exec sqlexec.Executor) error {
+	err := u.compareTargets(exec.CompareTexts(ctx, u.r.Desc, u.r.provider.typing(), OperationCreate))
+	if err != nil {
+		return err
+	}
 	pending := u.insertOrder()
 	for range 2 {
 		if len(pending) == 0 {
 			break
 		}
-		conflicted, err := u.insert(ctx, exec, pending)
+		var conflicted []int
+		conflicted, err = u.insert(ctx, exec, pending)
 		if err != nil {
 			return err
 		}
@@ -499,7 +524,7 @@ func (u *upsertRun) execute(ctx context.Context, exec sqlexec.Executor) error {
 		}
 	}
 	if len(pending) > 0 {
-		err := u.conflict(pending[0])
+		err = u.conflict(pending[0])
 		return err
 	}
 	if len(u.found) == 0 {
@@ -512,16 +537,65 @@ func (u *upsertRun) execute(ctx context.Context, exec sqlexec.Executor) error {
 		}
 		return nil
 	}
-	err := u.merge(ctx, exec)
+	err = u.merge(ctx, exec)
 	return err
 }
 
-// insertOrder is the rows' positions in the order of their identities on
-// the target. Inserting a row whose target values another uncommitted
-// transaction inserted waits for that transaction, so two creates that
-// insert rows of the same values in opposite orders would each wait on
-// the other; inserting in one order, as every create on the target does,
-// makes one wait for the other instead.
+// compareTargets asks compare which of the rows' values of the target the
+// database holds equal, for a target with a column that may hold two texts
+// equal (loose), and refuses two rows of one value: E2097, as composeCreate
+// refuses two of one text. Inserted, the second would conflict with the first.
+func (u *upsertRun) compareTargets(compare backend.CompareTexts) error {
+	upsert := u.composed.upsert
+	target := upsert.target
+	loose := slices.ContainsFunc(target.columns, u.r.loose)
+	if !loose {
+		return nil
+	}
+	u.texts = make([][]string, len(upsert.values))
+	var held []int
+	for at, values := range upsert.values {
+		if values == nil {
+			continue
+		}
+		texts, err := u.r.targetTexts(target, values)
+		if err != nil {
+			return err
+		}
+		u.texts[at] = texts
+		held = append(held, at)
+	}
+	compared, err := u.r.compareTexts(target.columns, pick(u.texts, held), compare)
+	if err != nil || compared == nil {
+		return err
+	}
+	u.compared = compared
+	first := make(map[string]int, len(held))
+	for _, at := range held {
+		id := compared.identity(u.texts[at])
+		earlier, twice := first[id]
+		if !twice {
+			first[id] = at
+			continue
+		}
+		constraint := ""
+		if target.unique != nil {
+			constraint = target.unique.name
+		}
+		err = duplicateRows(earlier, at, constraint)
+		return err
+	}
+	return nil
+}
+
+// insertOrder is the rows' positions in the order of their values of the
+// target, those that conflict with none first: as the database sorts the values
+// where it may hold two texts equal, and by identity otherwise. Inserting a row
+// whose target values another uncommitted transaction inserted waits for that
+// transaction, so two creates that insert rows of the same values in opposite
+// orders would each wait on the other; inserting in one order, as every create
+// on the target does, however it spells the values, makes one wait for the
+// other instead.
 func (u *upsertRun) insertOrder() []int {
 	identities := u.composed.upsert.identities
 	order := make([]int, len(identities))
@@ -529,7 +603,15 @@ func (u *upsertRun) insertOrder() []int {
 		order[i] = i
 	}
 	slices.SortStableFunc(order, func(a, b int) int {
-		compared := strings.Compare(identities[a], identities[b])
+		if u.texts == nil {
+			byIdentity := strings.Compare(identities[a], identities[b])
+			return byIdentity
+		}
+		if u.texts[a] == nil || u.texts[b] == nil {
+			heldLast := cmp.Compare(len(u.texts[a]), len(u.texts[b]))
+			return heldLast
+		}
+		compared := u.compared.compare(u.texts[a], u.texts[b])
 		return compared
 	})
 	return order
@@ -582,8 +664,10 @@ func reindex(err error, positions []int) {
 
 // lockExisting reads, locking them, the existing rows of the rows at
 // positions, which conflicted, by their values of the target, under the
-// create's scope (composeConflictRead), and keeps each in found. It
-// returns the positions of the rows whose existing row it did not read.
+// create's scope (composeConflictRead), and keeps each in found: the row of a
+// position whose values it holds, or that the database holds equal to them
+// (tellRows). It returns the positions of the rows whose existing row it did
+// not read.
 func (u *upsertRun) lockExisting(ctx context.Context, exec sqlexec.Executor, positions []int) ([]int, error) {
 	if len(positions) == 0 {
 		return nil, nil
@@ -608,6 +692,7 @@ func (u *upsertRun) lockExisting(ctx context.Context, exec sqlexec.Executor, pos
 		if err != nil {
 			return nil, err
 		}
+		var strays []reflect.Value
 		for i := range page.Rows.Len() {
 			item := page.Rows.at(i)
 			var id string
@@ -617,17 +702,55 @@ func (u *upsertRun) lockExisting(ctx context.Context, exec sqlexec.Executor, pos
 			}
 			at, matched := byIdentity[id]
 			if !matched {
-				err = fmt.Errorf("quarry: %s: the read of the conflicting rows returned a row no create row conflicts with", u.r.Table)
-				return nil, err
+				strays = append(strays, item)
+				continue
 			}
 			u.found[at] = item
 		}
+		err = u.findStrays(ctx, exec, positions, strays)
+		if err != nil {
+			return nil, err
+		}
 	}
+	missing := u.unfound(positions)
+	return missing, nil
+}
+
+// unfound are the ones of positions whose existing row no read found.
+func (u *upsertRun) unfound(positions []int) []int {
 	missing := slices.DeleteFunc(slices.Clone(positions), func(at int) bool {
 		_, found := u.found[at]
 		return found
 	})
-	return missing, nil
+	return missing
+}
+
+// findStrays keeps in found strays, the rows lockExisting read for positions
+// that hold none of their values as written.
+func (u *upsertRun) findStrays(ctx context.Context, exec sqlexec.Executor, positions []int, strays []reflect.Value) error {
+	if len(strays) == 0 {
+		return nil
+	}
+	upsert := u.composed.upsert
+	open := slices.DeleteFunc(u.unfound(positions), func(at int) bool {
+		conflictsWithNone := upsert.values[at] == nil
+		return conflictsWithNone
+	})
+	compare := exec.CompareTexts(ctx, u.r.Desc, u.r.provider.typing(), OperationCreate)
+	told, err := u.r.tellRows(upsert.target, upsert.values, open, strays, compare)
+	if err != nil {
+		return err
+	}
+	for i, row := range strays {
+		at := told[i]
+		_, twice := u.found[at]
+		if twice {
+			err = fmt.Errorf("quarry: %s: the read of the conflicting rows returned two that create row %d conflicts with", u.r.Table, at)
+			return err
+		}
+		u.found[at] = row
+	}
+	return nil
 }
 
 // conflict is the error of create row at, which conflicted on the target but

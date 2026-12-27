@@ -58,7 +58,7 @@ Each code has one status, by this rule:
 | E2094 | 412 | `If-Match` names no tag the row has, or `If-None-Match: *` names a row that exists; nothing is written ([conditional requests](conditional-requests.md)) |
 | E2095 | 428 | A write of an existing row without `If-Match` on routes built with `exchange.RequirePreconditions`: a replace, patch or delete, a batch among them, or a create with `resolution=merge`. `details.header` is `If-Match`, and a batch's or a merge's `details.route` the item route, which takes a row's `ETag` |
 | E2096 | 422 | A create batch of more rows than its `MaxRows` (`WriteLimits`); also matches `quarry.ErrTooManyRows` |
-| E2097 | 422 | Two rows of a create batch share a key, or the values of a declared `Unique` (NULLs distinct); `details.rows` names both |
+| E2097 | 422 | Two rows of a create batch share a key, or the values of a declared `Unique` (NULLs distinct), or spell one value of the conflict target two ways; `details.rows` names both |
 | E2098 | 422 | An update, delete or restore that reaches more rows than its `MaxRows` (`WriteLimits`), or a create or update whose relation membership changes name more junction rows than its `MaxPairs` (`details.count` and `details.limit`, and `details.field` naming the relation whose changes pass it; a create's `index` names the row past it), refused before anything is written; also matches `quarry.ErrTooManyRows` |
 | E2099 | 409 | A reference refuses the write, the schema's foreign key's: a delete a has-many's `Restrict` or a belongs-to refuses, or a row naming a related row that does not exist or is another tenant's ([references](../guides/relations.md#references)); the constraint is not named |
 | E2100 | 422 | A check constraint refuses the row; the constraint is not named |
@@ -85,7 +85,7 @@ Each code has one status, by this rule:
 | E2128 | 503 | A transaction the database aborted to keep transactions serializable or to break a deadlock (`quarry.ErrSerialization`). Nothing was kept, and `Retry-After` says when to send the request again |
 | E2129 | 500 | A `COMMIT` whose outcome is unknown (`quarry.ErrCommitUnknown`): what the request wrote may have been applied, so read before sending a write again |
 | E2130 | 500 | Any other failure of the server that no request is to blame for |
-| E2131 | 422 | A create's `on_conflict` target the database resolves no conflict on: a `DEFERRABLE` constraint holds it, which `details.constraint` names, or the key is held unique by a constraint over fewer columns. `details.parameter` is `on_conflict` ([refused conflict targets](../guides/creates.md#refused-conflict-targets)) |
+| E2131 | 422 | A create's `on_conflict` target the database resolves no conflict on: a `DEFERRABLE` constraint holds it, which `details.constraint` names, an index holds it that compares a column more finely than the column does, or the key is held unique by a constraint over fewer columns. `details.parameter` is `on_conflict` ([refused conflict targets](../guides/creates.md#refused-conflict-targets)) |
 | E2136 | 413 | A request body over its limit: a create, replace or patch over `MaxInputSize` (1 MiB when that is unlimited), or a list body over `MaxListBodySize` |
 | E2137 | 400 | A request body that does not parse in its media type: text that is not JSON, a member named twice, invalid UTF-8, data after the document, or nothing at all; or a body its codec does not decode |
 

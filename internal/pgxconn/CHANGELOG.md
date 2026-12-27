@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.42.0](https://github.com/ashtonian/quarry/compare/internal/pgxconn/v0.41.0...internal/pgxconn/v0.42.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* quarry targets PostgreSQL 19 alone. PostgreSQL 17 and 18 are no longer tested or documented, and 14 to 16 cannot open the provider, which compiles string order under pg_c_utf8 alone. Removed with the "C" collation: quarrypgx.Collation, quarrypgx.Config.Collation and its collation setting, filtersql.PostgresCollation, filtersql.CollationPgCUTF8, filtersql.CollationC, filtersql.PostgresConfig.Collation and the example server's db.postgres.collation, QUARRY_SERVER_DB_POSTGRES_COLLATION in its environment. An index that orders a sorted text column under "C" for quarry is declared under pg_c_utf8 instead.
+
+### Features
+
+* target PostgreSQL 19 alone ([#105](https://github.com/ashtonian/quarry/issues/105)) ([e8f0901](https://github.com/ashtonian/quarry/commit/e8f09012d2e1c4727aac7a0541f469d610cd3f84))
+
+
+### Bug Fixes
+
+* pair rows with their keys as the database compares them, and hold the catalog check to what a constraint does ([#118](https://github.com/ashtonian/quarry/issues/118)) ([6eda017](https://github.com/ashtonian/quarry/commit/6eda01788ab451341b22739bdec707bd38e2c7d3)), refs [#109](https://github.com/ashtonian/quarry/issues/109) [#107](https://github.com/ashtonian/quarry/issues/107) [#93](https://github.com/ashtonian/quarry/issues/93)
+
 ## [0.41.0](https://github.com/ashtonian/quarry/compare/internal/pgxconn/v0.40.0...internal/pgxconn/v0.41.0) (2026-12-25)
 
 

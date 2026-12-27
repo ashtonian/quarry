@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.42.0](https://github.com/ashtonian/quarry/compare/client/quarryclient/v0.41.0...client/quarryclient/v0.42.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* **exchange:** a batch patch's or delete's failed entries carry their text in message instead of error. In Go, client.Failure.Error is client.Failure.Message; in TypeScript, BatchItemError.error is BatchItemError.message.
+* **exchange:** on routes built with exchange.RequirePreconditions, PATCH and DELETE of a collection by id[] and a POST with resolution=merge answer 428 E2095 without If-Match. Send If-Match: * to write the rows whatever their state, or write each row on its item route with its ETag.
+
+### Bug Fixes
+
+* **exchange:** hold writes, entity-tags and refusals to the HTTP contract ([#114](https://github.com/ashtonian/quarry/issues/114)) ([a2165a3](https://github.com/ashtonian/quarry/commit/a2165a3785832009f5a440245909c857c6d0366d)), refs [#97](https://github.com/ashtonian/quarry/issues/97) [#99](https://github.com/ashtonian/quarry/issues/99) [#94](https://github.com/ashtonian/quarry/issues/94)
+* pair rows with their keys as the database compares them, and hold the catalog check to what a constraint does ([#118](https://github.com/ashtonian/quarry/issues/118)) ([6eda017](https://github.com/ashtonian/quarry/commit/6eda01788ab451341b22739bdec707bd38e2c7d3)), refs [#109](https://github.com/ashtonian/quarry/issues/109)
+
 ## [0.41.0](https://github.com/ashtonian/quarry/compare/client/quarryclient/v0.40.0...client/quarryclient/v0.41.0) (2026-12-25)
 
 

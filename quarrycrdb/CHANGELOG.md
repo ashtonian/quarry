@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.42.0](https://github.com/ashtonian/quarry/compare/quarrycrdb/v0.41.0...quarrycrdb/v0.42.0) (2026-12-27)
+
+
+### Bug Fixes
+
+* **filter:** key memberships and document numbers in policies, and domains over CITEXT on CockroachDB ([#128](https://github.com/ashtonian/quarry/issues/128)) ([bd99930](https://github.com/ashtonian/quarry/commit/bd9993061c7bf70292d50c759695108a0c94edfa)), refs [#122](https://github.com/ashtonian/quarry/issues/122)
+* pair rows with their keys as the database compares them, and hold the catalog check to what a constraint does ([#118](https://github.com/ashtonian/quarry/issues/118)) ([6eda017](https://github.com/ashtonian/quarry/commit/6eda01788ab451341b22739bdec707bd38e2c7d3)), refs [#103](https://github.com/ashtonian/quarry/issues/103) [#109](https://github.com/ashtonian/quarry/issues/109) [#93](https://github.com/ashtonian/quarry/issues/93)
+
 ## [0.41.0](https://github.com/ashtonian/quarry/compare/quarrycrdb/v0.40.0...quarrycrdb/v0.41.0) (2026-12-25)
 
 

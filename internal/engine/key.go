@@ -168,6 +168,24 @@ func (kc keyColumns) normalizedIdentity(normalized Key) (string, error) {
 	return text, nil
 }
 
+// texts are the canonical texts of key's columns, in their order
+// (corevalue.CanonicalText), which its identity is made of.
+func (kc keyColumns) texts(key Key) ([]string, error) {
+	normalized, err := kc.normalize(key)
+	if err != nil {
+		return nil, err
+	}
+	texts := make([]string, len(normalized))
+	for i, value := range normalized {
+		texts[i], err = corevalue.CanonicalText(kc.types[i], value)
+		if err != nil {
+			err = fmt.Errorf("%w: key column %s: %w", ErrKeyInvalid, kc.names[i], err)
+			return nil, err
+		}
+	}
+	return texts, nil
+}
+
 // compare orders two keys column by column as a statement ordered by
 // filtersql.KeyOrder reads them, each column in its type's one order
 // (corevalue.CompareCanonical): strings by code point, numbers and decimals by

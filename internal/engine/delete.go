@@ -460,7 +460,7 @@ func (s *deleteSink) asTheyStood(rows RowSlice) error {
 	return nil
 }
 
-func (s *deleteSink) Pair(same backend.SameTexts) error {
+func (s *deleteSink) Pair(compare backend.CompareTexts) error {
 	if s.pairs == nil {
 		return nil
 	}
@@ -468,7 +468,7 @@ func (s *deleteSink) Pair(same backend.SameTexts) error {
 	if err != nil {
 		return err
 	}
-	s.match, err = s.pairs.pair(keys, same)
+	s.match, err = s.pairs.pair(keys, compare)
 	return err
 }
 

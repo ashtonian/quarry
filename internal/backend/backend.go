@@ -777,6 +777,11 @@ type InsertSink interface {
 	// the database fills the keys, by its values of the conflict's columns.
 	// Each call is the next part.
 	Inserted(first int, rows Rows) error
+	// Pair learns through compare whose each row is that Inserted scanned
+	// under a text no request gives: a column may store a text in another
+	// form (a char(5) one holds "ABC" as "ABC  "). The executor calls it once
+	// every part has run, before Keys.
+	Pair(compare CompareTexts) error
 	// Keys are the keys of the rows Inserted scanned, in the request's
 	// order, each as its row holds it, normalized to the key columns'
 	// types: the owners of the insert's pairs. A row the insert skipped
@@ -855,9 +860,9 @@ type DeleteSink interface {
 	// Deleted scans rows the delete removed, of the resource's Columns, in
 	// any order. Each scan adds to the rows scanned before it.
 	Deleted(Rows) error
-	// Pair learns through same which of the target's keys selected each row
+	// Pair learns through compare which of the target's keys selected each row
 	// Deleted scanned. The executor calls it before Judge.
-	Pair(same SameTexts) error
+	Pair(compare CompareTexts) error
 	// Judge refuses the rows Deleted scanned, before the delete commits:
 	// an error it returns fails the delete, which deletes nothing, as it
 	// returns it.
@@ -915,13 +920,13 @@ type QuerySink interface {
 	Rows(Rows) error
 }
 
-// SameTexts asks the database which of texts it holds equal as values of the
-// resource's key column at index column (Resource.Key): for each text, the
-// index of the first of texts equal to it, its own where none before it is.
-// A column's collation and type decide it, which Go cannot reproduce, and no
-// row does, so the answer holds whatever else writes the table. It runs on
-// the request's connection, in its transaction when it holds one.
-type SameTexts func(column int, texts []string) ([]int, error)
+// CompareTexts asks the database how the resource's column named column
+// compares texts: each one's rank among them, equal for two the column holds
+// equal, in the order the column sorts them. The column's collation and type
+// decide it, which Go cannot reproduce, and no row does, so the answer holds
+// whatever else writes the table. It runs on the request's connection, in its
+// transaction when it holds one.
+type CompareTexts func(column string, texts []string) ([]int, error)
 
 // UpdateSink keeps an update's rows. Each scan replaces the rows the same
 // method scanned before it.
@@ -945,10 +950,10 @@ type UpdateSink interface {
 	Keys() (changed, unchanged []core.Key, err error)
 	// RelationRows counts junction rows the relation changes touched.
 	RelationRows(int64)
-	// Pair learns through same which of the target's keys selected each row
+	// Pair learns through compare which of the target's keys selected each row
 	// the sink scanned. The executor calls it before Judge and once Split
 	// has run; a sink that has asked does not ask again.
-	Pair(same SameTexts) error
+	Pair(compare CompareTexts) error
 	// Judge refuses the target rows of a request that asks
 	// (UpdateRequest.Judged) before the update writes them: the rows
 	// Targets read, or, for an update whose owner statement writes no
@@ -978,9 +983,9 @@ type BatchSink interface {
 	// the rows' filters select, as they stand before the batch writes. Each
 	// call is the next part, numbered from zero.
 	Targets(keys []core.Key, rows Rows) error
-	// Pair learns through same which of the batch's keys selected each row
+	// Pair learns through compare which of the batch's keys selected each row
 	// Targets scanned. The executor calls it before Check.
-	Pair(same SameTexts) error
+	Pair(compare CompareTexts) error
 	// Check refuses the targets when the parts' rows are not exactly their
 	// keys, before the batch writes (quarry.ErrUpdateBatchTargets).
 	Check() error

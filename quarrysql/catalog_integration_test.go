@@ -103,6 +103,7 @@ func TestCheck_KeyComparison(t *testing.T) {
 		{name: "the application's collation", column: "code TEXT COLLATE ITEM_CODES PRIMARY KEY", refused: "code COLLATE ITEM_CODES"},
 		{name: "a BINARY index of a NOCASE column", column: "code TEXT COLLATE NOCASE NOT NULL", index: "(code COLLATE BINARY)", refused: "compares code by a collation of its own"},
 		{name: "a NOCASE index of an RTRIM column", column: "code TEXT COLLATE RTRIM NOT NULL", index: "(code COLLATE NOCASE)", refused: "compares code by a collation of its own"},
+		{name: "an RTRIM index of a NOCASE column", column: "code TEXT COLLATE NOCASE NOT NULL", index: "(code COLLATE RTRIM)", refused: "compares code by a collation of its own"},
 		{name: "a second index that holds it", column: "code TEXT COLLATE NOCASE PRIMARY KEY", index: "(code COLLATE BINARY)"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -61,10 +61,29 @@ func (req *ReplaceRequest) Members() (json.RawMessage, error) {
 	return written, err
 }
 
-// HeldMembers are the members req's body names that the replace does not
-// write, each of which must hold the stored value.
-func HeldMembers(req *ReplaceRequest) []HeldMember {
-	return req.held
+// HeldMembers are the members req's body names that a replace of the row of key
+// does not write, each of which must hold the stored value, or, one of a key
+// column, the value key gives it: the database found the row by that one, which
+// may be another spelling of the stored ("abc" for "ABC").
+func (r *Core) HeldMembers(req *ReplaceRequest, key Key) ([]HeldMember, error) {
+	normalized, err := r.keyColumns().requested(key)
+	if err != nil {
+		err = fmt.Errorf("quarry: %s: replace: %w", r.Table, err)
+		return nil, err
+	}
+	held := slices.Clone(req.held)
+	for i := range held {
+		at := slices.Index(r.PK, held[i].column)
+		if at < 0 {
+			continue
+		}
+		held[i].addressed, err = json.Marshal(normalized[at])
+		if err != nil {
+			err = fmt.Errorf("quarry: %s: replace: key column %s: %w", r.Table, held[i].column, err)
+			return nil, err
+		}
+	}
+	return held, nil
 }
 
 // resetMember is a member of the patch schema a client's replace left out:
@@ -80,12 +99,14 @@ type resetMember struct {
 // (patch.PathSchema.RefusesClear), held to the stored NULL rather than
 // written: a body carrying back the null a get answered writes nothing,
 // and one that would clear a stored value is refused as a patch's clear
-// is (E2064).
+// is (E2064). addressed is the JSON of the value the replaced row's key has in
+// column, nil for a member of no key column (HeldMembers).
 type HeldMember struct {
-	name   string
-	column string
-	value  any
-	clears bool
+	name      string
+	column    string
+	value     any
+	clears    bool
+	addressed []byte
 }
 
 // ParseReplace validates body, one JSON object, as a row's replacement.
@@ -292,10 +313,14 @@ func (r *Core) Replace(ctx context.Context, req *ReplaceRequest, key Key, s Scop
 	if err != nil {
 		return RowsUpdate{}, err
 	}
+	held, err := r.HeldMembers(req, key)
+	if err != nil {
+		return RowsUpdate{}, err
+	}
 	sink := &updateSink{r: r, keys: 1}
 	judge := r.judging(ctx, cfg, update.Options, onePatch(update.Patch))
 	sink.judge = func(targets RowSlice) error {
-		heldErr := r.JudgeHeld(req.held, targets)
+		heldErr := r.JudgeHeld(held, targets)
 		if heldErr != nil || judge == nil {
 			return heldErr
 		}
@@ -419,8 +444,9 @@ func (r *Core) resetValue(ctx context.Context, ps *patch.PathSchema) (any, error
 
 // JudgeHeld refuses targets, a replace's row as it stands under its lock,
 // when a member held, one the body named that the replace does not write,
-// differs from the stored value (sameStoredValue): E2092, naming the first
-// in member order.
+// differs from the stored value (sameStoredValue), and from the one the replace
+// is addressed by (HeldMember.addressed): E2092, naming the first in member
+// order.
 func (r *Core) JudgeHeld(held []HeldMember, targets RowSlice) error {
 	for i := range targets.Len() {
 		err := r.judgeRow(held, targets.at(i))
@@ -452,6 +478,13 @@ func (r *Core) judgeRow(held []HeldMember, row reflect.Value) error {
 		if err != nil {
 			err = fmt.Errorf("quarry: %s: member %s: %w", r.Table, m.name, err)
 			return err
+		}
+		if !same && m.addressed != nil {
+			same, err = sameStoredValue(r.columnTypeInfo(m.column), m.addressed, sentJSON)
+			if err != nil {
+				err = fmt.Errorf("quarry: %s: member %s: the key's value: %w", r.Table, m.name, err)
+				return err
+			}
 		}
 		if same {
 			continue

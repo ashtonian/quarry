@@ -11,39 +11,39 @@ import (
 	"github.com/ashtonian/quarry/internal/sqlwrite"
 )
 
-// SameTexts compiles the statement that says which of texts the database
-// holds equal as values of res's key column at index column: a row for each
-// text, its index and that of the first text equal to it. The texts are
-// grouped as the column compares them, by its type and its collation, and no
-// row of the table is read (backend.SameTexts).
-func SameTexts(untyped filtersql.Dialect, catalog core.Catalog, res *backend.Resource, column int, texts []string) (Statement, error) {
+// CompareTexts compiles the statement that says how the database compares
+// texts as values of res's column named column: a row for each text, its index
+// and its rank among them, equal for two the column holds equal and in the
+// order it sorts them. The column's type and collation compare the texts, and
+// no row of the table is read (backend.CompareTexts).
+func CompareTexts(untyped filtersql.Dialect, catalog core.Catalog, res *backend.Resource, column string, texts []string) (Statement, error) {
 	d, err := Typed(untyped, catalog, res)
 	if err != nil {
 		return Statement{}, err
 	}
-	name := res.Key[column]
 	kind := dialect.KindOf(d)
 	switch kind {
 	case dialect.KindSQLite:
-		stmt, sqliteErr := sqliteSameTexts(d, res.Table, name, texts)
+		stmt, sqliteErr := sqliteCompareTexts(d, res.Table, column, texts)
 		return stmt, sqliteErr
 	case dialect.KindCockroach:
-		stmt, cockroachErr := cockroachSameTexts(d, catalog, res.Table, name, texts)
+		stmt, cockroachErr := cockroachCompareTexts(d, catalog, res.Table, column, texts)
 		return stmt, cockroachErr
 	}
-	stmt := postgresSameTexts(d, res.Table, name, texts)
+	stmt := postgresCompareTexts(d, res.Table, column, texts)
 	return stmt, nil
 }
 
-// sqliteSameTexts reads the texts as rows after none of the column's own, so
+// sqliteCompareTexts reads the texts as rows after none of the column's own, so
 // they take its collation, which SQLite gives a compound SELECT's column from
 // its first. The column's affinity does not reach them so: a column of
 // numeric affinity compares a text that spells a number as that number, and
-// such texts are grouped by it. A text compared with its own CAST tells one,
-// since the CAST has numeric affinity too and applies it. A declared type
-// gives a column numeric affinity unless it names a text or a blob, or it is
-// ANY in a STRICT table (https://sqlite.org/datatype3.html#determination_of_column_affinity).
-func sqliteSameTexts(d filtersql.Dialect, table, column string, texts []string) (Statement, error) {
+// such texts are ranked by it, below every other as SQLite sorts numbers. A
+// text compared with its own CAST tells one, since the CAST has numeric
+// affinity too and applies it. A declared type gives a column numeric affinity
+// unless it names a text or a blob, or it is ANY in a STRICT table
+// (https://sqlite.org/datatype3.html#determination_of_column_affinity).
+func sqliteCompareTexts(d filtersql.Dialect, table, column string, texts []string) (Statement, error) {
 	list, err := json.Marshal(texts)
 	if err != nil {
 		return Statement{}, err
@@ -60,31 +60,31 @@ texts(n, v) AS MATERIALIZED (
 valued(n, v, number) AS MATERIALIZED (
 	SELECT n, v, CASE WHEN (SELECT numeric FROM declared) AND v = CAST(v AS NUMERIC) THEN CAST(v AS NUMERIC) END FROM texts
 )
-SELECT n, min(n) OVER (PARTITION BY v) FROM valued WHERE number IS NULL
-UNION ALL SELECT n, min(n) OVER (PARTITION BY number) FROM valued WHERE number IS NOT NULL`
+SELECT n, dense_rank() OVER (ORDER BY v) FROM valued WHERE number IS NULL
+UNION ALL SELECT n, -dense_rank() OVER (ORDER BY number DESC) FROM valued WHERE number IS NOT NULL`
 	stmt := Statement{SQL: sql, Args: []any{string(list), table, column}}
 	return stmt, nil
 }
 
-// postgresSameTexts types the texts as an array of the column's values, from
+// postgresCompareTexts types the texts as an array of the column's values, from
 // a NULL of the column, whose type and collation an unnested text then has.
 // The type is a domain's base, the type NULLIF compares by and yields, since a
 // text the domain refuses is a key that names no row, not an error.
-func postgresSameTexts(d filtersql.Dialect, table, column string, texts []string) Statement {
+func postgresCompareTexts(d filtersql.Dialect, table, column string, texts []string) Statement {
 	value := "(NULL::" + d.QuoteIdent(table) + ")." + d.QuoteIdent(column)
-	sql := "SELECT k.n - 1, min(k.n) OVER (PARTITION BY k.v) - 1 FROM unnest(COALESCE(" + d.Placeholder(1) +
+	sql := "SELECT k.n - 1, dense_rank() OVER (ORDER BY k.v) FROM unnest(COALESCE(" + d.Placeholder(1) +
 		", ARRAY[NULLIF(" + value + ", NULL)])) WITH ORDINALITY AS k(v, n)"
 	stmt := Statement{SQL: sql, Args: []any{textArray(texts)}}
 	return stmt
 }
 
-// cockroachSameTexts reads each text as the column's value of a record of the
-// table: CockroachDB takes no untyped array, which the simple protocol sends,
-// for one of a CITEXT or a collated column. A record holds each value to its
-// domain, so a domain's column reads the texts as the domain's base type,
+// cockroachCompareTexts reads each text as the column's value of a record of
+// the table: CockroachDB takes no untyped array, which the simple protocol
+// sends, for one of a CITEXT or a collated column. A record holds each value to
+// its domain, so a domain's column reads the texts as the domain's base type,
 // which holds every collation one has: a text the domain refuses is a key that
 // names no row, not an error.
-func cockroachSameTexts(d filtersql.Dialect, catalog core.Catalog, table, column string, texts []string) (Statement, error) {
+func cockroachCompareTexts(d filtersql.Dialect, catalog core.Catalog, table, column string, texts []string) (Statement, error) {
 	args := []any{textArray(texts)}
 	value := "(jsonb_populate_record(NULL::" + d.QuoteIdent(table) + ", jsonb_build_object(" + d.Placeholder(2) + "::STRING, t.v)))." + d.QuoteIdent(column)
 	declared, _ := catalog.Column(table, column)
@@ -100,7 +100,7 @@ func cockroachSameTexts(d filtersql.Dialect, catalog core.Catalog, table, column
 	} else {
 		args = append(args, column)
 	}
-	sql := "SELECT k.n - 1, min(k.n) OVER (PARTITION BY k.v) - 1 FROM (SELECT t.n, " + value +
+	sql := "SELECT k.n - 1, dense_rank() OVER (ORDER BY k.v) FROM (SELECT t.n, " + value +
 		" FROM unnest(" + d.Placeholder(1) + "::STRING[]) WITH ORDINALITY AS t(v, n)) AS k(n, v)"
 	stmt := Statement{SQL: sql, Args: args}
 	return stmt, nil

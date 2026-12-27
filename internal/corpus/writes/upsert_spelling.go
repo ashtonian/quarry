@@ -412,7 +412,8 @@ func (f spelledFixture) replaces(t *testing.T) map[string]replaceMember {
 			return "", err
 		}
 		require.Len(t, res.Changed, 1)
-		return res.Changed[0].ID, nil
+		id := res.Changed[0].ID
+		return id, nil
 	}
 	scopeOf := func(context.Context, exchange.Request) (quarry.Scope, error) { return quarry.Scope{}, nil }
 	routes, err := exchange.Routes(f.members, scopeOf)
@@ -448,7 +449,7 @@ func (f spelledFixture) replaces(t *testing.T) map[string]replaceMember {
 			require.NoError(t, serveErr)
 			problem, refused := answer.Body.(client.Error)
 			if refused {
-				refusal := &quarryerr.Error{Code: string(problem.Code), Message: problem.Message, Details: problem.Details}
+				refusal := quarryerr.NewError(quarryerr.Code(problem.Code), problem.Message)
 				return "", refusal
 			}
 			require.Equal(t, http.StatusOK, answer.Status, "%+v", answer.Body)
@@ -457,7 +458,8 @@ func (f spelledFixture) replaces(t *testing.T) map[string]replaceMember {
 			var replaced struct{ Updated []spelledMember }
 			require.NoError(t, json.Unmarshal(raw, &replaced))
 			require.Len(t, replaced.Updated, 1)
-			return replaced.Updated[0].ID, nil
+			id := replaced.Updated[0].ID
+			return id, nil
 		},
 	}
 	return ways

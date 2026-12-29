@@ -482,8 +482,8 @@ func TestPolicyLookup_OnATableNoResourceNames(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
 	for _, stmt := range []string{
-		`CREATE TABLE grants (person_id STRING NOT NULL, role STRING NOT NULL, handle CITEXT NOT NULL)`,
-		`INSERT INTO grants VALUES ('a', 'admin', 'Bob'), ('b', 'ops', 'carol'), ('c', 'viewer', 'dave')`,
+		`CREATE TABLE grants (person_id STRING NOT NULL, role STRING NOT NULL, handle CITEXT NOT NULL, rights STRING[] NOT NULL)`,
+		`INSERT INTO grants VALUES ('a', 'admin', 'Bob', '{read}'), ('b', 'ops', 'carol', '{update}'), ('c', 'viewer', 'dave', '{read}')`,
 	} {
 		_, err = pool.Exec(crdbtest.Context(t), stmt)
 		require.NoError(t, err, stmt)
@@ -532,6 +532,26 @@ func TestPolicyLookup_OnATableNoResourceNames(t *testing.T) {
 		ids, err := list(t, granted(schema+".grants", filter.WhereIn("handle", "BOB", "Carol")))
 		require.NoError(t, err)
 		assert.Equal(t, []string{"a", "b"}, ids, "the set is typed by the table's catalog")
+
+		for _, named := range []string{schema + ".grants", "grants"} {
+			grants := &filter.ResourceSchema{Name: schema + ".grants", Fields: map[string]*filter.FieldSchema{
+				"handle": {
+					ExternalName: "handle", Table: named, Column: "handle", DataType: core.FieldTypeString,
+					AllowedOperators: []filter.FilterOperator{filter.OpIn},
+				},
+				"rights": {
+					ExternalName: "rights", Table: named, Column: "rights", DataType: core.FieldTypeArray, Elem: core.FieldTypeString,
+					AllowedOperators: []filter.FilterOperator{filter.OpSome},
+				},
+			}}
+			ast, err := filter.NewFilterParser(grants, nil).Parse(`{"handle":{"$in":["BOB","Carol"]},"rights":{"$some":{"$in":["read"]}}}`)
+			require.NoError(t, err)
+			readable := granted(schema+".grants", nil)
+			readable.Policy.Constraints[0].Member.Filter = filter.NewParsedFilterFor(grants, ast)
+			ids, err = list(t, readable)
+			require.NoError(t, err, "a filter whose fields name the table %s", named)
+			assert.Equal(t, []string{"a"}, ids, "the filter's sets are typed by the table's catalog")
+		}
 	})
 
 	t.Run("a table the database lacks", func(t *testing.T) {

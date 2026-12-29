@@ -166,9 +166,13 @@ func (b *SQLBuilder) lookupSQL(s *buildState, l *filter.Lookup, selected []strin
 	}
 	filterAST := l.Filter.AST()
 	if filterAST != nil && filterAST.Root != nil {
+		root, err := lookupFilter(filterAST.Root, l.Table)
+		if err != nil {
+			return "", err
+		}
 		fb := &SQLBuilder{schema: &filter.ResourceSchema{Name: l.Table}, dialect: b.dialect, scope: b.scope, related: b.related}
 		cond, err := s.selecting(func() (string, error) {
-			node, err := fb.buildNode(s, filterAST.Root)
+			node, err := fb.buildNode(s, root)
 			return node, err
 		})
 		if err != nil {
@@ -183,6 +187,50 @@ func (b *SQLBuilder) lookupSQL(s *buildState, l *filter.Lookup, selected []strin
 	sb.WriteByte(')')
 	sql := sb.String()
 	return sql, nil
+}
+
+// lookupFilter is n, a filter on the rows of table, as the lookup's subquery
+// reads them. A table named with its schema is called by its own name alone
+// there, which a field naming the table either way takes, and the field
+// compares as the catalog declares its column of table. A field that reads
+// anything else, and raw SQL, stay as they are.
+func lookupFilter(n *filter.FilterNode, table string) (*filter.FilterNode, error) {
+	_, name, qualified := strings.CutLast(table, ".")
+	if !qualified {
+		return n, nil
+	}
+	moved, err := moveNode(n, fieldMove{
+		field: func(f *filter.FieldSchema) (*filter.FieldSchema, error) {
+			field := lookupField(f, table, name)
+			return field, nil
+		},
+		rawSQL: func() error { return nil },
+		moved:  map[*filter.FieldSchema]*filter.FieldSchema{},
+	})
+	return moved, err
+}
+
+// lookupField is f reading table, a name with its schema, by name, the
+// table's alone.
+func lookupField(f *filter.FieldSchema, table, name string) *filter.FieldSchema {
+	ofTable := func(named string) bool {
+		own := named == table || named == name
+		return own
+	}
+	c := *f
+	if f.Path != nil && ofTable(f.Path.Table) {
+		path := *f.Path
+		path.Table = name
+		c.Path = &path
+	}
+	if ofTable(f.Table) {
+		c.Table = name
+		if f.Path == nil && f.Expr == "" {
+			filterbase.OfField(&c).Stored = filterbase.Column{Table: table, Column: f.Column}
+		}
+	}
+	field := &c
+	return field
 }
 
 // lookupCondSQL renders c on the columns of the lookup table, which may

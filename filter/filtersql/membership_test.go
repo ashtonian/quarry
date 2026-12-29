@@ -57,6 +57,39 @@ func TestMembership_CompilesToAnInSubquery(t *testing.T) {
 	}
 }
 
+// A lookup's filter reads the lookup's own table, which a subquery on a table
+// named with its schema calls by the table's name alone. Its fields name the
+// table either way, a column, a document's path and a list's elements alike.
+func TestMembership_FiltersATableNamedWithItsSchema(t *testing.T) {
+	for _, named := range []string{"authz.grants", "grants"} {
+		schema := &filter.ResourceSchema{Name: "authz.grants", Fields: map[string]*filter.FieldSchema{
+			"role": {ExternalName: "role", Table: named, Column: "role", DataType: core.FieldTypeString, AllowedOperators: []filter.FilterOperator{filter.OpEq}},
+			"site": {
+				ExternalName: "site", DataType: core.FieldTypeString, AllowedOperators: []filter.FilterOperator{filter.OpEq},
+				Path: &filter.JSONPath{Table: named, Column: "attrs", Segments: []string{"site"}, Storage: filter.StorageJSONB},
+			},
+			"rights": {
+				ExternalName: "rights", Table: named, Column: "rights", DataType: core.FieldTypeArray, Elem: core.FieldTypeString,
+				AllowedOperators: []filter.FilterOperator{filter.OpSome},
+			},
+		}}
+		ast, err := filter.NewFilterParser(schema, nil).Parse(`{"role":"admin","site":"north","rights":{"$some":{"$in":["read","*"]}}}`)
+		require.NoError(t, err)
+		l := &filter.Lookup{Table: "authz.grants", Project: "resource_id", Filter: filter.NewParsedFilterFor(schema, ast)}
+		for name, d := range map[string]Dialect{"postgres": Postgres(PostgresConfig{}), "sqlite": SQLite()} {
+			t.Run(named+" on "+name, func(t *testing.T) {
+				res, err := NewSQLBuilder(memberSchema(), d).Build(memberAST(t, "id", l, false))
+				require.NoError(t, err)
+				assert.Contains(t, res.Where, `FROM "authz"."grants" WHERE `)
+				assert.NotContains(t, res.Where, `"authz.grants"`)
+				for _, column := range []string{"role", "attrs", "rights"} {
+					assert.Contains(t, res.Where, `"grants"."`+column+`"`)
+				}
+			})
+		}
+	}
+}
+
 // A lookup that projects text reads its columns as text, the tested column
 // as it is, so an index on it still serves; only a string column tests one.
 func TestMembership_ProjectsText(t *testing.T) {

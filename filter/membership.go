@@ -39,7 +39,8 @@ type Lookup struct {
 	Where *LookupCond
 	// Filter further selects the lookup rows by a filter over the lookup
 	// table's own schema, one that holds no relation predicate. SQL renders
-	// it in the subquery's WHERE.
+	// it in the subquery's WHERE. Where Table names its schema, a field's
+	// Table is the same name or the table's alone.
 	Filter *ParsedFilter
 }
 

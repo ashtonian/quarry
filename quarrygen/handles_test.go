@@ -508,7 +508,11 @@ func TestCatalogPublication_ReportsALateFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = publishCatalogs(files)
-	if err == nil || !strings.Contains(err.Error(), "after replacing 1 of 2 catalogs") || !strings.Contains(err.Error(), files[1].dest) {
+	if err == nil {
+		t.Fatal("published a missing staged catalog")
+	}
+	message := err.Error()
+	if !strings.Contains(message, "after replacing 1 of 2 catalogs") || !strings.Contains(message, files[1].dest) {
 		t.Fatalf("missing publication context: %v", err)
 	}
 	_, err = os.Stat(files[0].dest)

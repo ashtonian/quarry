@@ -16,8 +16,8 @@ A collection's path is below `quarryclient.Config.BaseURL`: `NewClient(api, "dev
 | `Client.PagesInto[U]` | As `Pages` | `iter.Seq2[client.Page[U], error]` |
 | `Client.Facets` | `List` of `{facets, filter, search, include_deleted}` with `NoRows` (`page_size=0`), sent as `List` sends it | `client.FacetsAnswer` |
 | `Client.Get` | `GET {collection}/{client.ItemPath(key…)}?{GetParams.Values}` | `client.Row[T]`, its `ETag` from the answer's |
-| `Client.Create` | `POST {collection}`, the create body as `application/json` | `client.CreateAnswer[T]`, its `ETag` and `Location` from the answer's |
-| `Client.CreateMany` | `POST {collection}`, the bodies as a JSON array | `client.CreateAnswer[T]`, the rows in the request's order |
+| `Client.Create` | `POST {collection}`, one JSON object, checked before sending | `client.CreateAnswer[T]`, its `ETag` and `Location` from the answer's |
+| `Client.CreateMany` | `POST {collection}`, the bodies as a JSON array | `client.CreateAnswer[T]`, the rows in the request's order, with the single-row headers when one row is sent |
 | `Client.Create` or `CreateMany` with `OnConflict(target, Merge\|Skip)` | `POST {collection}?on_conflict={target}&resolution=merge\|skip` | `client.CreateAnswer[T]` with `Updated`, `Existing` and `Indexes`; one row's `ETag`, and its `Location` only when created |
 | `Client.Replace` | `PUT {collection}/{client.ItemPath(key…)}`, the row as `application/json` | `client.PatchAnswer[T]`, its `ETag` |
 | `Client.Patch` | `PATCH {collection}/{client.ItemPath(key…)}`, the merge patch as `application/json` | `client.PatchAnswer[T]`, its `ETag` |

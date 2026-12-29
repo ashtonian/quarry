@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -57,6 +58,38 @@ func TestCheck_LiveUnique(t *testing.T) {
 			require.NoError(t, err)
 		})
 	}
+}
+
+// SQLite prepares again, for each table of the schema, a view that names a
+// missing one whenever it lists the tables. The check still names what is
+// missing within its timeout, over a schema of many tables.
+func TestCheck_AViewOfAMissingTable(t *testing.T) {
+	const tables = 250
+	type item struct {
+		ID string `json:"id" db:"id"`
+	}
+	db := quarrysql.MemoryDB(t)
+	check := func() error {
+		p, err := quarrysql.New(t.Context(), db)
+		require.NoError(t, err)
+		for i := range tables {
+			quarry.MustNew[item](p, fmt.Sprintf("items_%d", i))
+		}
+		err = p.Check(t.Context())
+		return err
+	}
+	reads := make([]string, 0, tables)
+	for i := range tables {
+		dbtest.Exec(t, db, fmt.Sprintf("CREATE TABLE items_%d (id TEXT PRIMARY KEY)", i))
+		reads = append(reads, fmt.Sprintf("SELECT id FROM items_%d", i))
+	}
+	dbtest.Exec(t, db, "CREATE VIEW all_items AS "+strings.Join(reads, " UNION ALL "))
+	require.NoError(t, check())
+
+	dbtest.Exec(t, db, "DROP TABLE items_249")
+	err := check()
+	require.ErrorIs(t, err, quarry.ErrTableNotFound)
+	require.ErrorContains(t, err, "items_249")
 }
 
 // collatedConnector connects to a fresh database in memory by a driver of its

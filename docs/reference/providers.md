@@ -101,7 +101,7 @@ counts, err := devices.Table().Facets(ctx, facets, scope, quarry.Primary())  // 
 - **PostgreSQL** opens a pool on a read replica, or a pooler that routes to one (`reader.dsn` and its own pool limits, or `quarrypgx.Reader`). A replica applies commits after they return, so a read there may miss the caller's own write: read it with `quarry.Primary()` ([read replicas](postgresql.md#read-replicas)).
 - **CockroachDB** opens a pool on another cluster that serves this one's data for reads, or a gateway (`reader.dsn`, or `quarrycrdb.Reader`), its one-snapshot lists retried as the writer's are ([reader](cockroachdb.md#reader)). Reads of the cluster itself that may be a little stale need no reader: a follower read is served by the nearest replica.
 
-Every stage run on the reader reports `observe.Stage.Reader`, its `acquire` included ([observe stages](../operations/observability.md)). `New` checks the reader as it checks the database, its server or SQLite version, and refuses a nil reader and the writer's own handle before any statement; SQLite's also refuses a pool of another file. `Database.Ping` covers both handles, and `Database.Close` closes both.
+Every stage run on the reader reports `observe.Stage.Reader`, its `acquire` included ([observe stages](../operations/observability.md)). `New` checks the reader as it checks the database, its server or SQLite version, and refuses a nil reader and the writer's own handle before any statement; SQLite's also refuses a pool of another file. `Database.Ping` covers the writer and the active reader. An explicit reader overrides the configured one. `Database.Close` closes only the pools opened by the provider. The application closes any reader it supplied.
 
 ## Integer storage
 

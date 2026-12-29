@@ -227,6 +227,8 @@ class NextGo(unittest.TestCase):
 
     def test_go_next_runs_ci_on_the_candidate_only_while_there_is_one(self):
         self.assertEqual(gate(NEXT, "candidate"), f"github.actor_id == '{OWNER}'")
+        self.assertIn("      version: ${{ steps.newest.outputs.version }}\n", job(NEXT, "candidate"))
+        self.assertIn("      - id: newest\n        uses: ashtonian/go-ci-actions/next-go@", job(NEXT, "candidate"))
         self.assertEqual(needs(NEXT, "ci"), ["candidate"])
         ci = job(NEXT, "ci")
         self.assertIn("    uses: ./.github/workflows/ci.yml\n", ci)

@@ -103,8 +103,13 @@ func (s *postgresStore) begin(ctx context.Context) (txn, error) {
 	queries := pgdb.New(tx)
 	audit := func(ctx context.Context, tenant string, entry AuditEntry) error {
 		params := pgdb.InsertAuditParams{TenantID: tenant, DeviceID: entry.DeviceID, Action: entry.Action, Actor: entry.Actor, At: entry.At}
-		err := queries.InsertAudit(ctx, params)
-		return err
+		insertErr := queries.InsertAudit(ctx, params)
+		if insertErr != nil {
+			return insertErr
+		}
+		prune := pgdb.PruneAuditParams{TenantID: tenant, DeviceID: entry.DeviceID}
+		pruneErr := queries.PruneAudit(ctx, prune)
+		return pruneErr
 	}
 	shared := txn{quarry: quarrypgx.Tx(tx), audit: audit}
 	return shared, nil
@@ -134,8 +139,15 @@ func (s *postgresStore) activity(ctx context.Context, tenant string) ([]Activity
 	return activity, nil
 }
 
-func (s *postgresStore) unchangedDevices(ctx context.Context, tenant string) ([]Device, error) {
-	rows, err := s.queries.UnchangedDevices(ctx, tenant)
+func (s *postgresStore) unchangedDevices(ctx context.Context, tenant string, after *string) ([]Device, error) {
+	var rows []pgdb.Device
+	var err error
+	if after == nil {
+		rows, err = s.queries.UnchangedDevices(ctx, tenant)
+	} else {
+		params := pgdb.UnchangedDevicesAfterParams{TenantID: tenant, ID: *after}
+		rows, err = s.queries.UnchangedDevicesAfter(ctx, params)
+	}
 	if err != nil {
 		return nil, err
 	}

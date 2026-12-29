@@ -52,8 +52,13 @@ func (s *sqliteStore) begin(ctx context.Context) (txn, error) {
 	audit := func(ctx context.Context, tenant string, entry AuditEntry) error {
 		at := corevalue.FormatTimestamp(entry.At)
 		params := litedb.InsertAuditParams{TenantID: tenant, DeviceID: entry.DeviceID, Action: entry.Action, Actor: entry.Actor, At: at}
-		err := queries.InsertAudit(ctx, params)
-		return err
+		insertErr := queries.InsertAudit(ctx, params)
+		if insertErr != nil {
+			return insertErr
+		}
+		prune := litedb.PruneAuditParams{TenantID: tenant, DeviceID: entry.DeviceID}
+		pruneErr := queries.PruneAudit(ctx, prune)
+		return pruneErr
 	}
 	shared := txn{quarry: quarrysql.Tx(tx), audit: audit}
 	return shared, nil
@@ -93,16 +98,23 @@ func (s *sqliteStore) activity(ctx context.Context, tenant string) ([]Activity, 
 	return activity, nil
 }
 
-func (s *sqliteStore) unchangedDevices(ctx context.Context, tenant string) ([]Device, error) {
-	rows, err := s.queries.UnchangedDevices(ctx, tenant)
+func (s *sqliteStore) unchangedDevices(ctx context.Context, tenant string, after *string) ([]Device, error) {
+	var rows []litedb.Device
+	var err error
+	if after == nil {
+		rows, err = s.queries.UnchangedDevices(ctx, tenant)
+	} else {
+		params := litedb.UnchangedDevicesAfterParams{TenantID: tenant, ID: *after}
+		rows, err = s.queries.UnchangedDevicesAfter(ctx, params)
+	}
 	if err != nil {
 		return nil, err
 	}
 	devices := make([]Device, len(rows))
 	for i, row := range rows {
-		device, err := deviceFromSQLite(row)
-		if err != nil {
-			return nil, err
+		device, decodeErr := deviceFromSQLite(row)
+		if decodeErr != nil {
+			return nil, decodeErr
 		}
 		devices[i] = device
 	}

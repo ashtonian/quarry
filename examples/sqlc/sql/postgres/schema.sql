@@ -13,6 +13,8 @@ CREATE TABLE devices (
 
 CREATE INDEX devices_tenant_created ON devices (tenant_id, created_at);
 
+CREATE INDEX devices_tenant_version ON devices (tenant_id, version, id);
+
 CREATE TABLE device_audit (
     id        bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     tenant_id text        NOT NULL,
@@ -23,3 +25,5 @@ CREATE TABLE device_audit (
 );
 
 CREATE INDEX device_audit_device ON device_audit (tenant_id, device_id, id);
+
+CREATE INDEX device_audit_tenant ON device_audit (tenant_id, id);

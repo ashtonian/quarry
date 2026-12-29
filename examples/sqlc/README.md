@@ -42,7 +42,7 @@ device, err := devices.Register(ctx, scope, "ops@acme", fleet.Device{ID: "d1", N
 - **The choices explained:** the [sqlc guide](../../docs/guides/sqlc.md): who owns which query, the shared transaction, the two ways of typing a resource, timestamps on each database, and keeping the generated code current.
 - **Operator by operator:** the [grammar mapping](../../docs/reference/grammar-mapping.md), each quarry operator beside the SQL a fixed query writes for it.
 - **The providers it runs on:** [`quarrypgx`](../../quarrypgx/README.md) and [`quarrysql`](../../quarrysql/README.md).
-- **A whole service:** [`examples/server`](../server/README.md), the same resources over HTTP.
+- **A whole service:** [`examples/server`](../server/README.md), an HTTP service for products and suppliers.
 - **Everything else:** the [documentation index](../../docs/README.md).
 
 ## What it shows
@@ -84,10 +84,10 @@ The `fleet` package is what an application's own package looks like when it comb
 
 `Fleet.List` reads a client's query through quarry alone. The reports run sqlc's fixed queries alone, each naming the scope's tenant in its `WHERE` clause.
 
-- `Fleet.List(ctx, scope, query)`: a page of devices, read from the query string as quarry reads it: `filter`, flat filters such as `kind=sensor` or `name_ilike`, `sort`, `cursor`, `page_size`, `facets` and the field mask.
-- `Fleet.AuditTrail(ctx, scope, id)`: a device's entries, oldest first (`fleet.AuditEntry`).
-- `Fleet.Activity(ctx, scope)`: each actor's number of changes and latest change, the most active first (`fleet.Activity`).
-- `Fleet.UnchangedDevices(ctx, scope)`: the devices no one has updated since they were registered. It is a join over the audit trail, which the resource does not model, so sqlc owns it. Its rows are mapped from sqlc's model to `fleet.Device`.
+- `Fleet.List(ctx, scope, query)` parses the client's filters, sort, cursor, page size, facets and field mask, then returns whole devices. To send a masked response use `Fleet.ListPartial(ctx, scope, query)` and encode the page directly. With `fields=name&sort=id`, the query can read the ID for ordering but each item encodes as `{"name":"Boiler"}`.
+- `Fleet.AuditTrail(ctx, scope, id)` returns the device's retained entries, oldest first.
+- `Fleet.Activity(ctx, scope)` counts each actor's changes in the [recent activity window](#what-bounds-each-fixed-query) and reports their latest timestamp, most active first.
+- `Fleet.UnchangedDevices(ctx, scope)` returns the first 100 devices still at their registration version, in key order. Pass the last ID to `Fleet.UnchangedDevicesAfter(ctx, scope, id)` to continue, even if the ID is an empty string. A shorter page ends the walk.
 
 ### The one-struct form
 
@@ -95,7 +95,11 @@ The `fleet` package is what an application's own package looks like when it comb
 
 ### What bounds each fixed query
 
-Each fixed query is bounded by an index: `device_audit_device` on `(tenant_id, device_id, id)` serves the audit trail and the unchanged-devices join, and `devices_tenant_created` on `(tenant_id, created_at)` the tenant's devices. `ActivityByActor` reads all of a tenant's audit entries. An application keeping a long trail adds a retention policy for `device_audit` (deleting entries older than its period) and bounds the report by time.
+Each audit insertion runs `PruneAudit` in the device write transaction, keeping the newest 100 entries per tenant and device by audit ID. Writes to the same device serialize on its row on PostgreSQL and on the writer on SQLite. The `device_audit_device` index serves both pruning and the trail. When adopting the example on existing data, run the same pruning query for each tenant and device before enabling writes.
+
+`ActivityByActor` aggregates the latest 100 retained entries per tenant using `device_audit_tenant`. Deleting older entries shortens the trail and can change the activity counts. For a shorter retention period, delete by tenant and cutoff timestamp in bounded batches.
+
+Registration sets `devices.version` to 1. A write advances it. An empty merge patch leaves it alone. `UnchangedDevices` reads version 1 through `devices_tenant_version` and therefore keeps its lifetime meaning even after all audit entries are deleted. Any writer outside the example must also advance the version on change.
 
 ## Configuration
 
@@ -150,7 +154,7 @@ The example has no logs, metrics or health checks of its own: it returns errors,
 | `go.mod`, `go.sum` | The example's own module: pgx, the SQLite driver and testify, with quarry, `quarrypgx` and `quarrysql` replaced by this working tree |
 | `sqlc.yaml` | sqlc's configuration: the PostgreSQL (pgx v5) and SQLite (`database/sql`) packages of the fixed queries, the `timestamptz` → `time.Time` override, and the one-struct package whose model carries quarry's tags |
 | `sql/postgres/schema.sql` | The PostgreSQL tables: `devices`, which quarry serves, and `device_audit`, whose `CHECK` constraints refuse an empty actor and an unknown action, with their indexes. sqlc generates from it, and the tests create their tables from it |
-| `sql/postgres/queries.sql` | The fixed queries sqlc owns, each naming the tenant: `InsertAudit`, `AuditTrail`, `ActivityByActor` and `UnchangedDevices` |
+| `sql/postgres/queries.sql` | The fixed queries sqlc owns, each naming the tenant: `InsertAudit`, `PruneAudit`, `AuditTrail`, `ActivityByActor`, `UnchangedDevices` and `UnchangedDevicesAfter` |
 | `sql/sqlite/schema.sql` | The same tables in SQLite's types: booleans as `INTEGER`, timestamps as quarry's canonical text |
 | `sql/sqlite/queries.sql` | The same fixed queries in SQLite's dialect |
 | `sql/onestruct/queries.sql` | `GetDevice`, the one-struct form's read of a device into sqlc's model |

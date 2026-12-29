@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"slices"
 	"time"
 
 	"github.com/ashtonian/quarry"
@@ -29,7 +30,7 @@ type store interface {
 	begin(ctx context.Context) (txn, error)
 	auditTrail(ctx context.Context, tenant, deviceID string) ([]AuditEntry, error)
 	activity(ctx context.Context, tenant string) ([]Activity, error)
-	unchangedDevices(ctx context.Context, tenant string) ([]Device, error)
+	unchangedDevices(ctx context.Context, tenant string, after *string) ([]Device, error)
 }
 
 // txn is one open transaction: quarry's handle on it, which a resource
@@ -119,9 +120,8 @@ func (f *Fleet) Update(ctx context.Context, scope quarry.Scope, actor, id, conte
 	return updated, nil
 }
 
-// List is a page of the devices under scope that query asks for: its
-// filter, flat filters, sort, cursor, page size, facets and field mask
-// (filter.Param*), each read and refused as quarry reads them.
+// List returns whole devices. It validates fields but leaves projection to
+// the caller. Use ListPartial to encode a masked page.
 func (f *Fleet) List(ctx context.Context, scope quarry.Scope, query url.Values) (*filter.Page[Device], error) {
 	req, err := f.devices.Table().ParseList(query)
 	if err != nil {
@@ -136,8 +136,22 @@ func (f *Fleet) List(ctx context.Context, scope quarry.Scope, query url.Values) 
 	return page, nil
 }
 
-// AuditTrail is every change to the device with key id under scope, oldest
-// first.
+// ListPartial returns a page whose items encode only the requested fields.
+func (f *Fleet) ListPartial(ctx context.Context, scope quarry.Scope, query url.Values) (*filter.Page[quarry.Partial[Device]], error) {
+	req, err := f.devices.Table().ParseList(query)
+	if err != nil {
+		err = fmt.Errorf("listing devices: %w", err)
+		return nil, err
+	}
+	page, err := f.devices.ListPartial(ctx, req, scope)
+	if err != nil {
+		err = fmt.Errorf("listing devices: %w", err)
+		return nil, err
+	}
+	return page, nil
+}
+
+// AuditTrail returns the last 100 retained entries of the device, oldest first.
 func (f *Fleet) AuditTrail(ctx context.Context, scope quarry.Scope, id string) ([]AuditEntry, error) {
 	tenant, err := tenantOf(scope)
 	if err != nil {
@@ -148,11 +162,12 @@ func (f *Fleet) AuditTrail(ctx context.Context, scope quarry.Scope, id string) (
 		err = fmt.Errorf("reading device %s's audit trail: %w", id, err)
 		return nil, err
 	}
+	slices.Reverse(entries)
 	return entries, nil
 }
 
-// Activity is each actor's changes to the devices under scope, the most
-// active first.
+// Activity counts each actor's changes among the tenant's 100 most recent
+// retained entries, most active first.
 func (f *Fleet) Activity(ctx context.Context, scope quarry.Scope) ([]Activity, error) {
 	tenant, err := tenantOf(scope)
 	if err != nil {
@@ -166,15 +181,27 @@ func (f *Fleet) Activity(ctx context.Context, scope quarry.Scope) ([]Activity, e
 	return activity, nil
 }
 
-// UnchangedDevices are the devices under scope that no one has updated
-// since they were registered, by key: a fixed query sqlc owns, since the
-// resource does not model the audit trail, whose rows it maps to Device.
+// UnchangedDevices returns the first 100 devices still at their registration
+// version, in key order. Continue with UnchangedDevicesAfter.
 func (f *Fleet) UnchangedDevices(ctx context.Context, scope quarry.Scope) ([]Device, error) {
+	devices, err := f.unchangedDevices(ctx, scope, nil)
+	return devices, err
+}
+
+// UnchangedDevicesAfter returns up to 100 never-updated devices with keys
+// greater than after. Use the last returned ID to read the next page.
+func (f *Fleet) UnchangedDevicesAfter(ctx context.Context, scope quarry.Scope, after string) ([]Device, error) {
+	devices, err := f.unchangedDevices(ctx, scope, &after)
+	return devices, err
+}
+
+// An empty string is a valid device ID. Only nil starts the walk.
+func (f *Fleet) unchangedDevices(ctx context.Context, scope quarry.Scope, after *string) ([]Device, error) {
 	tenant, err := tenantOf(scope)
 	if err != nil {
 		return nil, err
 	}
-	devices, err := f.store.unchangedDevices(ctx, tenant)
+	devices, err := f.store.unchangedDevices(ctx, tenant, after)
 	if err != nil {
 		err = fmt.Errorf("reading unchanged devices: %w", err)
 		return nil, err

@@ -8,7 +8,7 @@ The [sqlc example](../../examples/sqlc/README.md) is this page as a runnable mod
 
 ## Who owns which query
 
-- **sqlc owns what the application fixes:** reports, joins a resource does not model, maintenance, and the application's own writes beside quarry's. In the example these are each actor's activity, the devices no one has changed since registering them (through the audit trail), and the audit entry itself. sqlc checks each query against the schema when it generates, and the compiler checks the callers.
+- **sqlc owns what the application fixes:** reports, joins a resource does not model, maintenance, and the application's own writes beside quarry's. In the example these are each actor's recent activity, devices still at their registration version, and the audit entry and its [retention limit](../../examples/sqlc/README.md#what-bounds-each-fixed-query). sqlc checks each query against the schema when it generates, and the compiler checks the callers.
 - **quarry owns what a client shapes:** lists with the client's filters, sorts, cursors, facets and field masks, and creates, patches, replaces and deletes held to the scope. Where sqlc would need a query per combination, quarry needs one resource.
 - **Each layer enforces only its own scope.** quarry holds every statement to the scope's tenant, live rows and policy. A sqlc query holds only what its SQL says. Name the tenant in its `WHERE` clause, add `deleted_at IS NULL` where the resource has a `quarry.DeletedColumn`, and refuse a scope without a tenant before calling it, as quarry does (`quarry.ErrTenantRequired`). Every fixed query in the example takes the tenant as its first parameter.
 

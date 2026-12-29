@@ -12,8 +12,11 @@ import (
 
 const activityByActor = `-- name: ActivityByActor :many
 SELECT actor, count(*) AS changes, max(at)::timestamptz AS last_change
-FROM device_audit
-WHERE tenant_id = $1
+FROM (
+    SELECT actor, at FROM device_audit
+    WHERE tenant_id = $1
+    ORDER BY id DESC LIMIT 100
+) AS recent
 GROUP BY actor
 ORDER BY changes DESC, actor
 `
@@ -48,7 +51,7 @@ const auditTrail = `-- name: AuditTrail :many
 SELECT id, action, actor, at
 FROM device_audit
 WHERE tenant_id = $1 AND device_id = $2
-ORDER BY id
+ORDER BY id DESC LIMIT 100
 `
 
 type AuditTrailParams struct {
@@ -116,19 +119,77 @@ func (q *Queries) InsertAudit(ctx context.Context, arg InsertAuditParams) error 
 	return err
 }
 
+const pruneAudit = `-- name: PruneAudit :exec
+DELETE FROM device_audit
+WHERE device_audit.tenant_id = $1 AND device_audit.device_id = $2
+  AND device_audit.id <= (
+      SELECT older.id FROM device_audit AS older
+      WHERE older.tenant_id = $1 AND older.device_id = $2
+      ORDER BY older.id DESC LIMIT 1 OFFSET 100
+  )
+`
+
+type PruneAuditParams struct {
+	TenantID string
+	DeviceID string
+}
+
+func (q *Queries) PruneAudit(ctx context.Context, arg PruneAuditParams) error {
+	_, err := q.db.Exec(ctx, pruneAudit, arg.TenantID, arg.DeviceID)
+	return err
+}
+
 const unchangedDevices = `-- name: UnchangedDevices :many
 SELECT d.id, d.tenant_id, d.name, d.kind, d.firmware, d.online, d.created_at, d.version
 FROM devices d
-WHERE d.tenant_id = $1
-  AND NOT EXISTS (
-      SELECT 1 FROM device_audit a
-      WHERE a.tenant_id = d.tenant_id AND a.device_id = d.id AND a.action = 'updated'
-  )
-ORDER BY d.id
+WHERE d.tenant_id = $1 AND d.version = 1
+ORDER BY d.id LIMIT 100
 `
 
 func (q *Queries) UnchangedDevices(ctx context.Context, tenantID string) ([]Device, error) {
 	rows, err := q.db.Query(ctx, unchangedDevices, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Device
+	for rows.Next() {
+		var i Device
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.Name,
+			&i.Kind,
+			&i.Firmware,
+			&i.Online,
+			&i.CreatedAt,
+			&i.Version,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const unchangedDevicesAfter = `-- name: UnchangedDevicesAfter :many
+SELECT d.id, d.tenant_id, d.name, d.kind, d.firmware, d.online, d.created_at, d.version
+FROM devices d
+WHERE d.tenant_id = $1
+  AND d.version = 1 AND d.id > $2
+ORDER BY d.id LIMIT 100
+`
+
+type UnchangedDevicesAfterParams struct {
+	TenantID string
+	ID       string
+}
+
+func (q *Queries) UnchangedDevicesAfter(ctx context.Context, arg UnchangedDevicesAfterParams) ([]Device, error) {
+	rows, err := q.db.Query(ctx, unchangedDevicesAfter, arg.TenantID, arg.ID)
 	if err != nil {
 		return nil, err
 	}

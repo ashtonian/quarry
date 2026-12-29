@@ -492,3 +492,29 @@ func TestOpenAPI_ValidationRefusesWhatTheDocumentDoesNot(t *testing.T) {
 		})
 	}
 }
+
+func TestOpenAPI_WriteAnswers(t *testing.T) {
+	v, fixture := wireValidator(t)
+	data, err := os.ReadFile("../../testdata/answer_shapes.json")
+	require.NoError(t, err)
+	var cases []struct {
+		Name     string
+		Exchange string
+		Body     json.RawMessage
+		Valid    bool
+	}
+	require.NoError(t, json.Unmarshal(data, &cases))
+	require.NotEmpty(t, cases)
+	for _, tt := range cases {
+		t.Run(tt.Name, func(t *testing.T) {
+			call, found := fixture.Exchanges[tt.Exchange]
+			require.True(t, found)
+			call.Response.Body = tt.Body
+			req := requestOf(t, call.Request)
+			res := responseOf(req, call.Response)
+			defer func() { assert.NoError(t, res.Body.Close()) }()
+			valid, problems := v.ValidateHttpResponse(req, res)
+			assert.Equal(t, tt.Valid, valid, describeValidation(problems))
+		})
+	}
+}

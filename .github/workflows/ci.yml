@@ -202,6 +202,7 @@ jobs:
               "testdata/replace_conformance.json": ["./client", "./internal/apitest/wire", "./quarryopenapi"],
               "testdata/sdk_wire.json": ["./client", "./client/quarryclient", "./internal/apitest/wire", "./quarrypgx", "./quarrysql"],
               "testdata/sdk_wire_openapi.json": ["./quarryopenapi"],
+              "testdata/answer_shapes.json": ["./client/quarryclient"],
               "testdata/error_codes.json": ["./client", "./internal/apitest/wire"],
               "testdata/error_bodies.json": ["./client"],
               "testdata/retired_error_codes.json": ["./internal/apitest/wire"],

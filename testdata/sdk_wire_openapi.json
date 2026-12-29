@@ -4177,30 +4177,21 @@
         "type": "object",
         "properties": {
           "created": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "type": "integer",
               "minimum": 0
             }
           },
           "existing": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "type": "integer",
               "minimum": 0
             }
           },
           "updated": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "type": "integer",
               "minimum": 0
@@ -5373,7 +5364,24 @@
             }
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "deleted"
+            ]
+          },
+          {
+            "properties": {
+              "failed": {
+                "minItems": 1
+              }
+            },
+            "required": [
+              "failed"
+            ]
+          }
+        ]
       },
       "WireItemFilter": {
         "description": "A filter of wire_items: each member a field's condition, or $and, $or and $not combining filters. A view of the resource may declare fields this document does not.",
@@ -6028,7 +6036,24 @@
             }
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "updated"
+            ]
+          },
+          {
+            "properties": {
+              "failed": {
+                "minItems": 1
+              }
+            },
+            "required": [
+              "failed"
+            ]
+          }
+        ]
       },
       "WireNote": {
         "description": "A row of wire_notes as an answer writes it. Every member is optional: a field mask leaves members out.",
@@ -6137,7 +6162,24 @@
             }
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "deleted"
+            ]
+          },
+          {
+            "properties": {
+              "failed": {
+                "minItems": 1
+              }
+            },
+            "required": [
+              "failed"
+            ]
+          }
+        ]
       },
       "WireNoteFilter": {
         "description": "A filter of wire_notes: each member a field's condition, or $and, $or and $not combining filters.",
@@ -6417,7 +6459,24 @@
             }
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "updated"
+            ]
+          },
+          {
+            "properties": {
+              "failed": {
+                "minItems": 1
+              }
+            },
+            "required": [
+              "failed"
+            ]
+          }
+        ]
       },
       "WireParts": {
         "description": "A row of wire_parts as an answer writes it. Every member is optional: a field mask leaves members out.",

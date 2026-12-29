@@ -1,0 +1,21 @@
+[
+  {"name":"updated empty object","exchange":"patch_many","body":{},"valid":false},
+  {"name":"updated empty failures","exchange":"patch_many","body":{"failed":[]},"valid":false},
+  {"name":"updated null rows","exchange":"patch_many","body":{"updated":null},"valid":false},
+  {"name":"updated no matches","exchange":"patch_many","body":{"updated":[]},"valid":true},
+  {"name":"updated empty failures with rows","exchange":"patch_many","body":{"updated":[],"failed":[]},"valid":true},
+  {"name":"updated failures alone","exchange":"patch_many","body":{"failed":[{"id":"zz","code":"E2101","message":"the scope reaches no row with key zz"}]},"valid":true},
+  {"name":"updated failures and rows","exchange":"patch_many","body":{"updated":[],"failed":[{"id":"zz","code":"E2101","message":"the scope reaches no row with key zz"}]},"valid":true},
+  {"name":"deleted empty object","exchange":"delete_many","body":{},"valid":false},
+  {"name":"deleted empty failures","exchange":"delete_many","body":{"failed":[]},"valid":false},
+  {"name":"deleted null rows","exchange":"delete_many","body":{"deleted":null},"valid":false},
+  {"name":"deleted no matches","exchange":"delete_many","body":{"deleted":[]},"valid":true},
+  {"name":"deleted empty failures with rows","exchange":"delete_many","body":{"deleted":[],"failed":[]},"valid":true},
+  {"name":"deleted failures alone","exchange":"delete_many","body":{"failed":[{"id":"zz","code":"E2101","message":"the scope reaches no row with key zz"}]},"valid":true},
+  {"name":"deleted failures and rows","exchange":"delete_many","body":{"deleted":[],"failed":[{"id":"zz","code":"E2101","message":"the scope reaches no row with key zz"}]},"valid":true},
+  {"name":"ordinary create","exchange":"create","body":{"created":[]},"valid":true},
+  {"name":"null created indexes","exchange":"create_upsert","body":{"created":[],"updated":[],"existing":[],"indexes":{"created":null,"updated":[],"existing":[]}},"valid":false},
+  {"name":"null updated indexes","exchange":"create_upsert","body":{"created":[],"updated":[],"existing":[],"indexes":{"created":[],"updated":null,"existing":[]}},"valid":false},
+  {"name":"null existing indexes","exchange":"create_upsert","body":{"created":[],"updated":[],"existing":[],"indexes":{"created":[],"updated":[],"existing":null}},"valid":false},
+  {"name":"empty index arrays","exchange":"create_upsert","body":{"created":[],"updated":[],"existing":[],"indexes":{"created":[],"updated":[],"existing":[]}},"valid":true}
+]

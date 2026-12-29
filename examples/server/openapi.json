@@ -2581,30 +2581,21 @@
               "minimum": 0,
               "type": "integer"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "existing": {
             "items": {
               "minimum": 0,
               "type": "integer"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "updated": {
             "items": {
               "minimum": 0,
               "type": "integer"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           }
         },
         "required": [
@@ -2980,6 +2971,23 @@
       },
       "ProductDeletedBatch": {
         "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "deleted"
+            ]
+          },
+          {
+            "properties": {
+              "failed": {
+                "minItems": 1
+              }
+            },
+            "required": [
+              "failed"
+            ]
+          }
+        ],
         "description": "The rows of products as they were, and the keys that matched none. Under Prefer: return=minimal it holds the failed keys alone.",
         "properties": {
           "deleted": {
@@ -3771,6 +3779,23 @@
       },
       "ProductUpdatedBatch": {
         "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "updated"
+            ]
+          },
+          {
+            "properties": {
+              "failed": {
+                "minItems": 1
+              }
+            },
+            "required": [
+              "failed"
+            ]
+          }
+        ],
         "description": "The rows of products as the write left them, and the keys that matched none. Under Prefer: return=minimal it holds the failed keys alone.",
         "properties": {
           "failed": {

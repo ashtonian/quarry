@@ -189,7 +189,7 @@ func (b *builder) addShared() error {
 		},
 		AdditionalProperties: Boolean(false),
 	}
-	positions := &Schema{Type: Types{"array", "null"}, Items: &Schema{Type: Types{"integer"}, Minimum: number("0")}}
+	positions := &Schema{Type: Types{"array"}, Items: &Schema{Type: Types{"integer"}, Minimum: number("0")}}
 	indexes := &Schema{
 		Type:                 Types{"object"},
 		Description:          "The position in the create's body of each row the create made, merged into or left.",
@@ -525,6 +525,17 @@ func (b *builder) answerSchema(r *resource, suffix, description string, rows, re
 		Required:             required,
 		Properties:           properties,
 		AdditionalProperties: Boolean(false),
+	}
+	if extra[memberFailed] != nil {
+		// A minimal batch with no failures is a bodyless 204. A full
+		// answer may carry both the rows and the failed keys.
+		one := 1
+		answer.AnyOf = []*Schema{
+			{Required: rows},
+			{Required: []string{memberFailed}, Properties: map[string]*Schema{
+				memberFailed: {MinItems: &one},
+			}},
+		}
 	}
 	named, err := b.component(r.name+suffix, answer)
 	return named, err

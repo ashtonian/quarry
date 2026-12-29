@@ -317,7 +317,7 @@ type rowsAnswer struct {
 
 // rowsAnswer describes op's 200 and its 204 under Prefer: return=minimal.
 // A batch whose keys failed answers 200 under the preference too, without
-// its rows, so a batch's component requires neither member.
+// its rows. A 200 must carry the rows or at least one failed key.
 func (b *builder) rowsAnswer(op *Operation, r *resource, a rowsAnswer) error {
 	schema, err := b.ref(r.name+a.suffix, func() (*Schema, error) {
 		rows := []string{a.member}

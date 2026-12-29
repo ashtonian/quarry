@@ -670,3 +670,32 @@ func rowExchanges(t *testing.T, api *API, wire sdkWire) {
 	answers("create_optional_key", keyed)
 	checkDeep(t, []wireNote{{ID: "named", Text: "named by the client"}, {ID: "note-1", Text: "keyed by the server"}}, keyed.Created)
 }
+
+func TestWire_WriteAnswers(t *testing.T) {
+	data := readCorpus(t, "../../testdata/answer_shapes.json")
+	var cases []struct {
+		Name     string
+		Exchange string
+		Body     json.RawMessage
+		Valid    bool
+	}
+	err := json.Unmarshal(data, &cases)
+	must(t, err)
+	shapes := map[string]shape{
+		"patch_many":    patchManyShape,
+		"delete_many":   deleteManyShape,
+		"create":        createShape,
+		"create_upsert": upsertShape,
+	}
+	for _, tt := range cases {
+		t.Run(tt.Name, func(t *testing.T) {
+			underTest, ok := shapes[tt.Exchange]
+			if !ok {
+				t.Fatalf("unknown exchange %q", tt.Exchange)
+			}
+			lacks, problem := underTest(tt.Body)
+			valid := lacks == "" && problem == nil
+			check(t, tt.Valid, valid)
+		})
+	}
+}

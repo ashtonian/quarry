@@ -56,7 +56,7 @@ Move a check's target when a page moves. Do not allow a finding to make a page p
 
 This repository is public. Docs, comments, tests, fixtures and tooling describe code outside it generically ("a downstream consumer", "any server built on quarry") and cite only this repository's files and public modules. An "Imported by" line lists this repository's packages.
 
-CI's change-scope job runs go-ci-actions' [`private-references`](https://github.com/ashtonian/go-ci-actions#private-references). It fails on any tracked text line or path matching a pattern in the `PRIVATE_REFERENCE_PATTERNS` Actions secret:
+CI's change-scope job runs go-ci-actions' [`private-references`](https://github.com/ashtonian/go-ci-actions/blob/main/docs/private-references.md). It fails on any tracked text line or path matching a pattern in the `PRIVATE_REFERENCE_PATTERNS` Actions secret:
 
 - **The patterns** are one POSIX extended regular expression per line, matched case-insensitively, `#` lines ignored.
 - **They stay in the secret** because they name what they guard. The check reports only `path:line`, or `tracked path #N` for a path.
@@ -65,8 +65,7 @@ CI's change-scope job runs go-ci-actions' [`private-references`](https://github.
 Run it locally with a file of the same patterns, kept outside the repository:
 
 ```bash
-make release-tools
-python3 ~/.cache/go-ci-actions/lib/private_references.py ~/path/to/private-patterns
+python3 "$(make -s release-tools)/lib/private_references.py" ~/path/to/private-patterns
 ```
 
 To change the patterns, replace the secret (`gh secret set PRIVATE_REFERENCE_PATTERNS -R ashtonian/quarry < patterns`).

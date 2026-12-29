@@ -70,11 +70,15 @@ GOLANGCI_LINT_EVERY := GOTOOLCHAIN=go1.27.4 $(LINT_TOOLCHAIN) run --new-from-mer
 RACE := -race
 MODULE_PATH := github.com/ashtonian/quarry
 GITHUB_REPO := $(MODULE_PATH:github.com/%=%)
-# The release tools run from a checkout of go-ci-actions at the commit the
-# release workflow pins, kept in a cache every repository that uses them shares.
+# The release tools and the workflow tests' modules run from an install of
+# go-ci-actions at the commit the release workflow pins. Its installer places
+# a commit once, in a directory of its own, and prints that directory
+# (go-ci-actions' docs/local-tools.md).
 GO_CI_ACTIONS_SHA = $(shell sed -n 's|.*ashtonian/go-ci-actions/release-please@\([0-9a-f]\{40\}\).*|\1|p' .github/workflows/release-please.yml | head -n 1)
-RELEASE_TOOLS ?= $(HOME)/.cache/go-ci-actions
-RELEASE_PLEASE := $(RELEASE_TOOLS)/release-please
+INSTALL_TOOLS = curl -fsSL https://raw.githubusercontent.com/ashtonian/go-ci-actions/$(GO_CI_ACTIONS_SHA)/install.cjs | node - $(GO_CI_ACTIONS_SHA)
+# Leaves the install's directory in the recipe's $$tools. An installer that
+# could not be fetched prints nothing, which the test refuses.
+WITH_TOOLS = tools=$$($(INSTALL_TOOLS)) && test -n "$$tools" &&
 # The packages the test targets cover: "all", or the import paths a change
 # scope reaches.
 PACKAGES ?= all
@@ -118,7 +122,7 @@ LINT_TAGS := unit,integration
 TOOL_PROGRAMS := $(wildcard tools/*.go)
 RELEASE_CHECKS := quarry-release-check quarry-client-release-check quarryclient-release-check
 
-.PHONY: ci lint lint-workflows fix vulncheck test test-ci release-check release-tools release-config-check release-pr-check release-merge test-quarry-unit test-quarry-race test-quarry-race-all test-quarry-integration test-quarry-cockroach test-quarry-cross-server quarry-postgres-up quarry-postgres-down quarry-cockroach-up quarry-cockroach-down test-quarry-client quarry-release-check quarry-client-release-check quarryclient-release-check test-quarry-sdk quarry-sdk-release-check quarry-sdk-registry-check quarry-example-check quarry-server-example-check quarry-sqlc-example-check quarry-sqlc-generate quarry-sqlc-generate-check quarry-openapi-client-check quarry-catalog-check docs-check api-check compile-memory
+.PHONY: ci lint lint-workflows fix vulncheck test test-ci release-check go-ci-actions-pin release-tools release-config-checkrelease-pr-check release-merge test-quarry-unit test-quarry-race test-quarry-race-all test-quarry-integration test-quarry-cockroach test-quarry-cross-server quarry-postgres-up quarry-postgres-down quarry-cockroach-up quarry-cockroach-down test-quarry-client quarry-release-check quarry-client-release-check quarryclient-release-check test-quarry-sdk quarry-sdk-release-check quarry-sdk-registry-check quarry-example-check quarry-server-example-check quarry-sqlc-example-check quarry-sqlc-generate quarry-sqlc-generate-check quarry-openapi-client-check quarry-catalog-check docs-check api-check compile-memory
 
 ## test: every module from the working tree (go.work), race detector on, and
 ## the TypeScript SDK. The unit targets take UNIT_TEST_COUNT; -count=1 where a
@@ -128,9 +132,11 @@ RELEASE_CHECKS := quarry-release-check quarry-client-release-check quarryclient-
 test: test-quarry-race-all test-quarry-integration test-quarry-client test-quarry-sdk
 
 ## test-ci: the CI configuration's self-tests: the change scope, the workflows'
-## gates and the tools the workflows run.
-test-ci:
-	python3 -B -m unittest discover -s tools -p 'test_ci_*.py'
+## gates and the tools the workflows run. They read the workflows and evaluate
+## their job gates with go-ci-actions' modules, from the install release-tools
+## prints.
+test-ci: go-ci-actions-pin
+	@$(WITH_TOOLS) PYTHONPATH="$$tools/lib" python3 -B -m unittest discover -s tools -p 'test_ci_*.py'
 
 ## test-quarry-unit: quarry unit tests, without the race detector.
 test-quarry-unit:
@@ -378,20 +384,19 @@ vulncheck:
 	$(GOVULNCHECK) $(MODULE_PATH)/...
 	set -e; for m in $(QUARRY_EXAMPLE) $(QUARRY_SQLC_EXAMPLE); do echo "vulncheck: $$m"; (cd $$m && GOWORK=off $(GOVULNCHECK) ./...); done
 
-## release-tools: the release tools at the commit the release workflow pins, in
-## RELEASE_TOOLS. The targets below run it.
-release-tools:
+go-ci-actions-pin:
 	@test -n "$(GO_CI_ACTIONS_SHA)" || { echo 'no ashtonian/go-ci-actions/release-please pin in .github/workflows/release-please.yml' >&2; exit 2; }
-	@test -d $(RELEASE_TOOLS)/.git || git init -q $(RELEASE_TOOLS)
-	@test "$$(git -C $(RELEASE_TOOLS) rev-parse -q --verify HEAD)" = "$(GO_CI_ACTIONS_SHA)" || { \
-	  git -C $(RELEASE_TOOLS) fetch -q --depth 1 https://github.com/ashtonian/go-ci-actions $(GO_CI_ACTIONS_SHA) && \
-	  git -C $(RELEASE_TOOLS) checkout -q --detach FETCH_HEAD; }
-	@cd $(RELEASE_PLEASE) && npm ci --ignore-scripts --no-audit --no-fund --silent
+
+## release-tools: go-ci-actions at the commit the release workflow pins,
+## installed once per commit; prints the install's directory. The targets
+## below and test-ci run from it.
+release-tools: go-ci-actions-pin
+	@$(WITH_TOOLS) echo "$$tools"
 
 ## release-config-check: the release-please configuration against what a release
 ## needs of it: the tags, the linked group, and every version a release moves.
-release-config-check: release-tools
-	node $(RELEASE_PLEASE)/check-config.mjs
+release-config-check: go-ci-actions-pin
+	@$(WITH_TOOLS) node "$$tools/release-please/check-config.mjs"
 
 ## api-check: each published module's API, with the types of internal packages
 ## it exports, against its last release, read from that release's tag
@@ -416,8 +421,8 @@ compile-memory:
 ## commits made by GitHub for release-please's account, releases something, and
 ## its go.work.sum holds the go.mod checksums that release requires. It changes
 ## nothing. It reads GitHub's API with GITHUB_TOKEN, else gh auth token's.
-release-pr-check: release-tools
-	GITHUB_TOKEN="$${GITHUB_TOKEN:-$$(gh auth token)}" node $(RELEASE_PLEASE)/check-release-sums.mjs --pull-request --repo $(GITHUB_REPO)
+release-pr-check: go-ci-actions-pin
+	@$(WITH_TOOLS) GITHUB_TOKEN="$${GITHUB_TOKEN:-$$(gh auth token)}" node "$$tools/release-please/check-release-sums.mjs" --pull-request --repo $(GITHUB_REPO)
 
 ## release-merge: merge the open release PR: release-pr-check's check, then a
 ## signed merge commit of the head it passed onto the main it read, pushed to
@@ -426,8 +431,8 @@ release-pr-check: release-tools
 ## the check refuses, nothing CI has not passed on, and nothing once main or
 ## the release PR has moved. RELEASE_MERGE_DRY_RUN=1 prints the commit and push
 ## commands instead of running them.
-release-merge: release-tools
-	GITHUB_TOKEN="$${GITHUB_TOKEN:-$$(gh auth token)}" node $(RELEASE_PLEASE)/release-merge.mjs --repo $(GITHUB_REPO) $(if $(RELEASE_MERGE_DRY_RUN),--dry-run)
+release-merge: go-ci-actions-pin
+	@$(WITH_TOOLS) GITHUB_TOKEN="$${GITHUB_TOKEN:-$$(gh auth token)}" node "$$tools/release-please/release-merge.mjs" --repo $(GITHUB_REPO) $(if $(RELEASE_MERGE_DRY_RUN),--dry-run)
 
 ## ci: what CI runs, but test-quarry-cockroach and test-quarry-cross-server.
 ## test's integration tests skip a database server whose DSN variable is

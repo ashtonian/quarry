@@ -11,7 +11,7 @@ quarry's seven modules and the TypeScript SDK release together at one version.
 - **[release-please](https://github.com/googleapis/release-please) cuts the releases** from [Conventional Commits](https://www.conventionalcommits.org) on main. `feat` raises the minor version and `fix` the patch. A breaking change (`feat(quarrypgx)!: …`) raises the minor version while the modules are at `v0`.
 - **One release pull request** raises every version the release moves. Merging it tags the modules, writes their changelogs, publishes a GitHub release per module and, through the [SDK's publication](sdk-publication.md), the npm package.
 
-The workflows run release-please through go-ci-actions' `release-please` action. Its [guide](https://github.com/ashtonian/go-ci-actions/blob/main/docs/release-please.md) is the reference for how it reads history, every check it makes and every error it prints. The stock `release-please-action` cannot load its plugins and refuses this configuration.
+The workflows run release-please through go-ci-actions' `release-please` action. Its [guide](https://github.com/ashtonian/go-ci-actions/blob/main/docs/release-please/README.md) is the reference for how it reads history, every check it makes and every error it prints. The stock `release-please-action` cannot load its plugins and refuses this configuration.
 
 ## Compatibility
 
@@ -83,10 +83,10 @@ Each such line carries an `x-release-please-version` marker, or sits between `x-
 
 ### Previewing and correcting a release
 
-To see the release pull request the current main would produce, after `make release-tools`:
+To see the release pull request the current main would produce:
 
 ```bash
-GITHUB_TOKEN="$(gh auth token)" node ~/.cache/go-ci-actions/release-please/run.mjs --repo ashtonian/quarry --dry-run
+GITHUB_TOKEN="$(gh auth token)" node "$(make -s release-tools)/release-please/run.mjs" --repo ashtonian/quarry --dry-run
 ```
 
 - **Editing a release PR's description:** preserve the standalone `---` lines around the component `<details>` blocks. release-please reads the versions to publish from them after the merge.
@@ -130,7 +130,7 @@ The target needs:
 - **`CI has not passed on <commit>, staged on release-merge/<number>, after 3600 s: …`**: the run is queued or still running. Run the target again to keep waiting. `no run of ci.yml on <commit> says anything yet` well after the push means the push started no run: check the Actions policy allows `push` and that `ci.yml`'s `push` trigger names `release-merge/**`.
 - **`<commit>, staged on release-merge/<number>, is not the merge to release any more: …`**: `main` or the release branch moved while CI ran, and the target deleted the staging branch. Wait for `release-pr` to rebuild the release PR on main's head, then run the target again.
 
-go-ci-actions' guide covers [the staged merge](https://github.com/ashtonian/go-ci-actions/blob/main/docs/release-please.md#ci-on-the-staged-merge), [every other refusal](https://github.com/ashtonian/go-ci-actions/blob/main/docs/release-please.md#release-pr-check-and-merge) and a release PR GitHub [leaves unmerged](https://github.com/ashtonian/go-ci-actions/blob/main/docs/release-please.md#release-pr-left-unmerged).
+go-ci-actions' guide covers [the staged merge](https://github.com/ashtonian/go-ci-actions/blob/main/docs/release-please/releasing.md#ci-on-the-staged-merge), [every other refusal](https://github.com/ashtonian/go-ci-actions/blob/main/docs/release-please/operations.md#release-pr-check-and-merge) and a release PR GitHub [leaves unmerged](https://github.com/ashtonian/go-ci-actions/blob/main/docs/release-please/operations.md#release-pr-left-unmerged).
 
 ### Running release-please as another account
 

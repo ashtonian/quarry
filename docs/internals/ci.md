@@ -109,7 +109,7 @@ The nightly runs every suite and release check at full scope, every unit test re
 
 ## Go's next release
 
-`go-next.yml` runs `ci.yml` once a day on the newest release candidate of Go's next release, while go.dev lists one (`tools/ci_go_next.py`). From a release until the next one's first candidate it runs nothing.
+`go-next.yml` runs `ci.yml` once a day on the newest release candidate of Go's next release, while go.dev lists one (go-ci-actions' [`next-go`](https://github.com/ashtonian/go-ci-actions/blob/main/docs/next-go.md)). From a release until the next one's first candidate it runs nothing.
 
 Every Go job runs on the candidate in place of the release the job names. Four jobs are left out:
 

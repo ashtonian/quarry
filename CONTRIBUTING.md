@@ -9,9 +9,10 @@ You need:
 - **Go 1.27** or later.
 - **Docker**, for the PostgreSQL, PgBouncer and CockroachDB servers the integration targets run against ([the SQL test matrix](docs/internals/sql-matrix.md)).
 - **Python 3**, for `make lint` (the lint toolchain's launcher) and `make test-ci`.
+- **Node.js 24 or later with npm, and `curl`**, for `make test-ci` and the release targets: they run go-ci-actions' tools, which its installer places once per pinned commit ([local tools](https://github.com/ashtonian/go-ci-actions/blob/main/docs/local-tools.md)).
 - **Node.js 22.13 or later and pnpm 12**, for the TypeScript SDK's targets. Node.js 22.13 is the SDK's `engines` floor, and the pnpm release is the one `sdk/ts/package.json` pins in `packageManager`. `make test-quarry-sdk` starts with `tools/check-pnpm.mjs`, which refuses any other pnpm on `PATH` and names the command that installs the pinned one (`npm install --global pnpm@X.Y.Z`).
 - **A C compiler** on every host but macOS, for the targets that test under the race detector (`make test`, the integration, client and example targets): Go's race detector needs one there.
-- **npm and the GitHub CLI**, for the release targets. Sign the CLI in with `gh auth login`, or set a `GITHUB_TOKEN`.
+- **The GitHub CLI**, for `make release-pr-check` and `make release-merge`. Sign it in with `gh auth login`, or set a `GITHUB_TOKEN`.
 
 ### The workspace
 
@@ -77,10 +78,10 @@ release-please drops a commit its parser cannot read, and with it the commit's t
 1. **The subject is a conventional header:** `type: description`, with an optional `(scope)` and `!`. No body line starts with a word running straight into `(` with a second `(` or a line break before its `)`, such as `parse_decimal(CAST('10.50' AS BLOB))`: it reads as a footer and can fail the parser.
 2. **A commit carries at most one `BREAKING CHANGE` footer or paragraph**, since release-please keeps only the last. State every break in one.
 
-The `release notes` workflow checks both on every pull request, and again when its description changes, naming each commit whose type, notes or references would be lost. Run the check before pushing, after `make release-tools`:
+The `release notes` workflow checks both on every pull request, and again when its description changes, naming each commit whose type, notes or references would be lost. Run the check before pushing:
 
 ```bash
-node ~/.cache/go-ci-actions/release-please/check-commits.mjs --base origin/main
+node "$(make -s release-tools)/release-please/check-commits.mjs" --base origin/main
 ```
 
 Once the commits cannot be reworded, the fix is a `BEGIN_COMMIT_OVERRIDE … END_COMMIT_OVERRIDE` block in the pull request's description. It replaces each of the pull request's commits and follows the same rules.

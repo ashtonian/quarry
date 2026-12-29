@@ -491,3 +491,28 @@ func use(row %[4]sRow) {
 		})
 	}
 }
+
+func TestCatalogPublication_ReportsALateFailure(t *testing.T) {
+	dir := t.TempDir()
+	var files []catalogFile
+	for _, name := range []string{"one", "two"} {
+		dest := filepath.Join(dir, name, "catalog_gen.go")
+		file, err := stageCatalog(dest, []byte(header+"package "+name+"\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, file)
+	}
+	err := os.Remove(files[1].temp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = publishCatalogs(files)
+	if err == nil || !strings.Contains(err.Error(), "after replacing 1 of 2 catalogs") || !strings.Contains(err.Error(), files[1].dest) {
+		t.Fatalf("missing publication context: %v", err)
+	}
+	_, err = os.Stat(files[0].dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+}

@@ -67,9 +67,9 @@ A catalog therefore compiles once, in its own package, and costs a program none 
 
 Run generation during development or CI, and check generated files into the consuming package.
 
-- **Nothing is half-written.** A schema decoding or formatting error is returned before any catalog is replaced, and output is replaced atomically per file.
+- **Publication.** The generator renders and stages all changed catalogs before replacing any. A schema, rendering or staging error leaves every destination unchanged. It then renames each staged file atomically, in path order. If publication fails, the error names the destination and how many files were replaced. Correct the failure and rerun the same command to finish the set.
 - **Only generated files are overwritten.** A catalog must carry the generator header to be replaced.
-- **Exit status.** The command exits 0 once every catalog is written, 1 when the schema file cannot be read or a catalog cannot be generated (the reason on stderr, no catalog replaced), and 2 with its usage on stderr for a command line it refuses.
+- **Exit status.** The command exits 0 once every catalog is written, 1 when the schema file cannot be read or a catalog cannot be generated (the reason on stderr), and 2 with its usage on stderr for a command line it refuses.
 - **Security.** Generation performs no network access and executes no schema content.
 
 ## Troubleshooting

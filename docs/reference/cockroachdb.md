@@ -132,7 +132,7 @@ The corpus (`internal/corpus`) runs every case on CockroachDB as on PostgreSQL (
 
 | Area | CockroachDB | How quarry renders or refuses it, and why it is not a defect |
 |---|---|---|
-| String order | No `pg_c_utf8` collation; a `STRING` orders by its UTF-8 bytes, so by code point | Sorts, keyset seeks and string ranges read the column as a plain `STRING` (`filtersql.Cockroach`'s `CodePointOrder`), the code-point order every provider walks |
+| String order | No `pg_c_utf8` collation; a `STRING` orders by its UTF-8 bytes, so by code point | Sorts, keyset seeks and string ranges walk by code point, as every provider's do: over the column itself where the catalog declares a `STRING`, a `VARCHAR` or a domain over one, of any length and of the default collation, and over the column cast to a plain `STRING` otherwise (`filtersql.Cockroach`'s `CodePointOrder`) |
 | `$ilike` and substring search | `ILIKE` folds case as Unicode does (`ſ` matches `s`), and no trigram index serves it (`index … is inverted and cannot be used for this query`) | Both sides are lower-cased as `filtermem.MatchLike` folds them, `lower(("products"."name")::STRING) LIKE $1 ESCAPE '\'`, so it matches what the other providers match ([search folds](capabilities.md#search-folds)); a trigram index on the lowered column serves it ([search](#search)) |
 | `$like` and `$contains` on text | No `LIKE … ESCAPE` of a `CITEXT` column or a domain over one (`unknown signature: like_escape(citext, string, string)`) | The clause is left out: `LIKE` escapes by backslash without it, as the clause says on PostgreSQL. A `CITEXT` column matches in any case on both |
 | Case-insensitive columns | No nondeterministic collation | Declare `STRING COLLATE "und-u-ks-level2"`, the ICU strength PostgreSQL's nondeterministic `ci` collation is created with: an update's change predicate compares it case-insensitively, as on PostgreSQL ([change predicate cases](../../internal/corpus/updates/patch.go)) |
@@ -161,7 +161,7 @@ The corpus (`internal/corpus`) runs every case on CockroachDB as on PostgreSQL (
 
 ### Rendering rules by area
 
-- String order: a column of a linguistic collation (`STRING COLLATE de`) is read by code point too, so its index does not serve the sort: give a sorted column no collation ([`KeysetWalk_LinguisticCollationWalksByCodePoint`](../../internal/corpus/walks/keyset.go)).
+- String order: a column of a linguistic collation (`STRING COLLATE de`), a `CITEXT` and a `CHAR(n)` column are read by code point too, so their index serves neither the sort nor a range. Declare a sorted column `STRING` or `VARCHAR`, with no collation ([`KeysetWalk_LinguisticCollationWalksByCodePoint`](../../internal/corpus/walks/keyset.go)).
 - Case-insensitive relation keys: `ABC` and `Abc` in a `CITEXT` junction spend one place on `abc`, as on PostgreSQL. A `STRING` junction still joins a `CITEXT` target byte for byte, and a junction with an explicit case-insensitive collation counts spellings as PostgreSQL's nondeterministic collation does.
 - Query execution modes, on CockroachDB:
   - Under the simple protocol no `CITEXT` column compares `= ANY` an untyped array literal, nor a `CITEXT[]` column `@>` one, nor does a `CITEXT[]` column take one (`22023`, `42804`).
@@ -196,7 +196,7 @@ The corpus (`internal/corpus`) runs every case on CockroachDB as on PostgreSQL (
   - The segments are a nullable key's values (`IS NOT NULL`) apart from its NULLs, and a float's or decimal's numbers (`>= '-Infinity'`) apart from its NaNs. There is one segment per combination of the keys' classes, each the first page of its rows in index order, seeking past the cursor within it.
   - The page is the first of those rows in the walk's order: `ListResult.Fragment` selects them as `(key) IN ((SELECT key … LIMIT n) UNION ALL …)` under the list's `WHERE … ORDER BY … LIMIT n`. So `EXPLAIN` shows a `top-k` of at most a page per segment over limited index spans, and a lookup join by the primary key.
   - A sort past nine segments (three nullable float keys), or with an expression key, sorts the rows its filter selects on every page (`EXPLAIN` shows a `top-k` over a scan), and its seek bounds no index span.
-  - A sort of non-nullable columns of other types (a string read as plain `STRING`) is served by an index on its columns and the key, and its seek is an index span.
+  - A sort of non-nullable columns of other types (a string's as [String order](#differences-from-postgresql) says) is served by an index on its columns and the key, and its seek is an index span.
 
 ### Capped relation reads
 

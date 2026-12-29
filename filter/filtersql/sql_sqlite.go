@@ -160,7 +160,8 @@ func (d sqliteDialect) Condition(field *filter.FieldSchema, op filter.FilterOper
 		return condition, err
 	}
 	if isOrdering(op) && orderedAsText(field) {
-		expr = d.CodePointOrder(expr)
+		column, _ := storedColumn(field)
+		expr = d.codePointColumn(column, expr)
 	}
 	if field.DataType == core.FieldTypeDecimal {
 		sql, ok, err := decimalComparison(d, field, op, value, bind)
@@ -596,9 +597,16 @@ func (d sqliteDialect) decimalOrder(o DecimalOperand) string {
 // value's bare columns, and BINARY on the operand still overrides a column
 // declared NOCASE or RTRIM, an explicit collation outranking a column's.
 // The index must be BINARY-collated to serve the seek.
-func (d sqliteDialect) codePointPair(column, operand string) (string, string) {
+func (d sqliteDialect) codePointPair(_ filter.ColumnRef, expr, operand string) (string, string) {
 	codePointOrder := d.CodePointOrder(operand)
-	return column, codePointOrder
+	return expr, codePointOrder
+}
+
+// codePointColumn is CodePointOrder: SQLite's planner serves a BINARY
+// column's index under the collation it is declared with.
+func (d sqliteDialect) codePointColumn(_ filter.ColumnRef, expr string) string {
+	codePointOrder := d.CodePointOrder(expr)
+	return codePointOrder
 }
 
 // CodePointOrder applies BINARY collation, overriding a column declared

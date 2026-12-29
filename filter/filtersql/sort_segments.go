@@ -240,7 +240,7 @@ func (s *sortSplit) seek(seg []int, reverse bool, b *seekBounds) (predicate stri
 		}
 		expr, bound := valueOrder(d, k), b.bounds[i]
 		if codePointKey(k) {
-			expr, bound = d.codePointPair(keyValue(d, k), bound)
+			expr, bound = d.codePointPair(keyColumn(k), keyValue(d, k), bound)
 		}
 		exprs, bounds, directions = append(exprs, expr), append(bounds, bound), append(directions, direction)
 	}

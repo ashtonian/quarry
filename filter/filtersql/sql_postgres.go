@@ -171,7 +171,8 @@ func pgCondition(d postgresFamily, field *filter.FieldSchema, op filter.FilterOp
 		return condition, err
 	}
 	if isOrdering(op) && orderedAsText(field) {
-		expr = d.CodePointOrder(expr)
+		column, _ := storedColumn(field)
+		expr = d.codePointColumn(column, expr)
 	}
 	compare := expr
 	var sql string
@@ -959,16 +960,18 @@ func (d postgresDialect) decimalOrder(o DecimalOperand) string {
 	return decimalOrder
 }
 
-// codePointPair collates the column, which an index in the same collation
-// serves.
-func (d postgresDialect) codePointPair(column, operand string) (string, string) {
-	codePointPair, pointPair := pgCodePointPair(d, column, operand)
-	return codePointPair, pointPair
+// codePointColumn is CodePointOrder: the catalog says of a column that its
+// collation is deterministic, not that it orders by code point.
+func (d postgresDialect) codePointColumn(_ filter.ColumnRef, expr string) string {
+	codePointOrder := d.CodePointOrder(expr)
+	return codePointOrder
 }
 
-func pgCodePointPair(d postgresFamily, column, operand string) (string, string) {
-	codePointOrder := d.CodePointOrder(column)
-	return codePointOrder, operand
+// codePointPair collates the column, which an index in the same collation
+// serves.
+func (d postgresDialect) codePointPair(column filter.ColumnRef, expr, operand string) (string, string) {
+	codePointColumn := d.codePointColumn(column, expr)
+	return codePointColumn, operand
 }
 
 // CodePointOrder applies pg_c_utf8, which orders strings by code point: the

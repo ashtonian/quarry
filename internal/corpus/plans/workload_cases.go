@@ -93,7 +93,7 @@ func wlCases() []wlCase {
 				kit.Postgres: {"page": {indexes: []string{"wl_products_name"}, rows: 30}},
 			}).allocating(map[kit.Kind]float64{kit.SQLite: 700, kit.Postgres: 400}),
 		// A string key's seek compares in code-point order, as its sort
-		// does (a collation on PostgreSQL, a plain STRING on CockroachDB),
+		// does (a collation on PostgreSQL, the column itself on CockroachDB),
 		// so the index that serves the sort serves the seek as a span.
 		wlNextPageCase("list/name-next", "sort=name", byName,
 			func(q wlSQL, last wlRow) (string, []any) {

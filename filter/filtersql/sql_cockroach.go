@@ -399,10 +399,27 @@ func (cockroachDialect) containsAny(doc string, fragments []string, bind func(an
 // CodePointOrder reads expr as a plain STRING, which CockroachDB orders by
 // its UTF-8 bytes, so by code point: a column of a linguistic collation
 // (STRING COLLATE de) compares in that collation's order otherwise, and a
-// COLLATE "C" on it keeps that order. The cast is no conversion on a STRING
-// column, whose index still serves the comparison.
+// COLLATE "C" on it keeps that order. CockroachDB drops the cast of a STRING
+// column alone, so codePointColumn leaves it out for the other columns that
+// need none.
 func (cockroachDialect) CodePointOrder(expr string) string {
 	codePointOrder := "(" + expr + ")::STRING"
+	return codePointOrder
+}
+
+// codePointColumn is expr as it stands for a column of text the catalog
+// declares bytewise, which is one of the default collation: CockroachDB
+// orders it by its UTF-8 bytes. No index serves the cast of a VARCHAR or a
+// STRING(n) column, whose type is not STRING's, so a sort or a range over
+// one would read the whole table. An enum is bytewise too, and orders by
+// its labels' position.
+func (d cockroachDialect) codePointColumn(column filter.ColumnRef, expr string) string {
+	columns, _ := d.catalogTable(column.Table)
+	declared := columns[column.Column]
+	if declared.Bytewise && !declared.Enum {
+		return expr
+	}
+	codePointOrder := d.CodePointOrder(expr)
 	return codePointOrder
 }
 
@@ -878,11 +895,12 @@ func (d cockroachDialect) decimalOrder(o DecimalOperand) string {
 	return decimalOrder
 }
 
-// codePointPair is postgresDialect.codePointPair: CockroachDB reads the same
-// SQL.
-func (d cockroachDialect) codePointPair(column, operand string) (string, string) {
-	codePointPair, pointPair := pgCodePointPair(d, column, operand)
-	return codePointPair, pointPair
+// codePointPair orders the column by code point, which its index serves where
+// codePointColumn reads it as it stands. The operand's text compares so either
+// way.
+func (d cockroachDialect) codePointPair(column filter.ColumnRef, expr, operand string) (string, string) {
+	codePointColumn := d.codePointColumn(column, expr)
+	return codePointColumn, operand
 }
 
 // elementRows is postgresDialect.elementRows: CockroachDB reads the same SQL.

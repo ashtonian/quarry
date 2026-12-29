@@ -172,13 +172,19 @@ type Dialect interface {
 	// one of a set, by containment, which an index on the document serves;
 	// ok is false where the dialect reads the element table instead.
 	containsElement(f *filter.FieldSchema, cond *filter.FilterNode, bind func(any) string) (sql string, ok bool, err error)
-	// codePointPair is column and operand, an element pair of a row-value
-	// comparison, compared by code point (CodePointOrder). column is a bare
-	// column, which declares at most an implicit collation, so either side
-	// may carry the explicit one; the dialect puts it where its planner
-	// still seeks an index on the column. A key read through an expression
-	// is collated on the expression instead (keyExpr).
-	codePointPair(column, operand string) (string, string)
+	// codePointColumn is expr, which reads the values of column, ordered by
+	// code point: CodePointOrder(expr), or expr itself where the dialect's
+	// catalog (WithCatalog) declares a column that holds that order already.
+	// column is the zero ColumnRef for an expr that reads no stored column.
+	codePointColumn(column filter.ColumnRef, expr string) string
+	// codePointPair is expr, which reads the values of column, and operand,
+	// an element pair of a row-value comparison, compared by code point
+	// (codePointColumn). expr is a bare column, which declares at most an
+	// implicit collation, so either side may carry the explicit one; the
+	// dialect puts it where its planner still seeks an index on the column.
+	// A key read through an expression is collated on the expression
+	// instead (keyExpr).
+	codePointPair(column filter.ColumnRef, expr, operand string) (string, string)
 	// setRows binds a set's members as one parameter and reads them back
 	// as rows of one column, v, of the type FieldExpr reads field as.
 	setRows(field *filter.FieldSchema, members []any, bind func(any) string) (string, error)

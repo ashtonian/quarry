@@ -40,6 +40,17 @@ func keyValue(d Dialect, k filter.CursorKey) string {
 	return sql
 }
 
+// keyColumn is the column whose stored values k orders by, the one a
+// catalog types (Dialect.WithCatalog), and the zero ColumnRef for a path or
+// an expression.
+func keyColumn(k filter.CursorKey) filter.ColumnRef {
+	if k.Path != nil || k.Expr != "" {
+		return filter.ColumnRef{}
+	}
+	column := filter.ColumnRef{Table: k.Table, Column: k.Column}
+	return column
+}
+
 // keySQL is the SQL that reads the key's column (columnSQL).
 func keySQL(k filter.CursorKey, d Dialect) string {
 	sql := columnSQL(d, k.Table, k.Column, k.Expr)
@@ -81,7 +92,7 @@ func valueOrder(d Dialect, k filter.CursorKey) string {
 		order := d.enumOrder(keyValue(d, k), k.Enum)
 		return order
 	case codePointKey(k):
-		order := d.CodePointOrder(keyValue(d, k))
+		order := d.codePointColumn(keyColumn(k), keyValue(d, k))
 		return order
 	case k.DataType == core.FieldTypeDecimal:
 		order := d.decimalOrder(keyDecimal(d, k))
@@ -293,7 +304,7 @@ func seekFrom(d Dialect, keys []filter.CursorKey, reverse bool, b seekBounds) st
 			// collation: an expression may carry its own, which on SQLite
 			// outranks the operand's.
 			if codePointKey(k) && bareColumn(d, k) {
-				exprs[i], phs[i] = d.codePointPair(keyValue(d, k), phs[i])
+				exprs[i], phs[i] = d.codePointPair(keyColumn(k), keyValue(d, k), phs[i])
 				continue
 			}
 			exprs[i] = keyExpr(d, k)

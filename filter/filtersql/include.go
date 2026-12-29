@@ -1140,7 +1140,7 @@ func policyScope(field *filter.FieldSchema, exprs columnExprs, dialect Dialect, 
 	if err != nil || root == nil {
 		return "", err
 	}
-	root, err = rebaseNode(root, field.Related.Name, alias, exprs, map[*filter.FieldSchema]*filter.FieldSchema{})
+	root, err = rebaseNode(root, field.Related.Name, alias, exprs)
 	if err != nil {
 		return "", err
 	}

@@ -104,7 +104,7 @@ func (b *SQLBuilder) buildRelated(s *buildState, node *filter.FilterNode) (strin
 	}
 	if nested != nil {
 		if related != target.Name {
-			nested, err = rebaseNode(nested, target.Name, related, exprs, map[*filter.FieldSchema]*filter.FieldSchema{})
+			nested, err = rebaseNode(nested, target.Name, related, exprs)
 			if err != nil {
 				err = fmt.Errorf("relation %s: %w", node.Field.ExternalName, err)
 				return "", err
@@ -169,7 +169,35 @@ func writeTable(sb *strings.Builder, d Dialect, table, alias string) {
 // SQL's unknown names no table and stays as it is. A field computed some
 // other way (a column mapper's expression, or one of computed), or raw
 // policy SQL, cannot be moved and is an error.
-func rebaseNode(n *filter.FilterNode, table, alias string, computed columnExprs, moved map[*filter.FieldSchema]*filter.FieldSchema) (*filter.FilterNode, error) {
+func rebaseNode(n *filter.FilterNode, table, alias string, computed columnExprs) (*filter.FilterNode, error) {
+	rebased, err := moveNode(n, fieldMove{
+		field: func(f *filter.FieldSchema) (*filter.FieldSchema, error) {
+			field, err := rebaseField(f, table, alias, computed)
+			return field, err
+		},
+		rawSQL: func() error {
+			err := fmt.Errorf("raw SQL cannot be applied to the aliased relation table %s", alias)
+			return err
+		},
+		moved: map[*filter.FieldSchema]*filter.FieldSchema{},
+	})
+	return rebased, err
+}
+
+// fieldMove is what moveNode does to a filter: field is the field that takes
+// a field's place, asked once for each, and rawSQL whether raw SQL, whose
+// columns nothing can move, may stay as it is.
+type fieldMove struct {
+	field  func(*filter.FieldSchema) (*filter.FieldSchema, error)
+	rawSQL func() error
+	moved  map[*filter.FieldSchema]*filter.FieldSchema
+}
+
+// moveNode is n with every field that reads a column of its table moved. A
+// nested relation correlates to its owner and its own predicates are its
+// target's, and an element field or element path stays a placeholder: its own
+// `$some` / `$none` binds it to the element alias.
+func moveNode(n *filter.FilterNode, move fieldMove) (*filter.FilterNode, error) {
 	if n == nil {
 		return nil, nil
 	}
@@ -177,21 +205,19 @@ func rebaseNode(n *filter.FilterNode, table, alias string, computed columnExprs,
 		return n, nil
 	}
 	if n.Op == filter.OpRawSQL {
-		err := fmt.Errorf("raw SQL cannot be applied to the aliased relation table %s", alias)
-		return nil, err
+		err := move.rawSQL()
+		return n, err
 	}
 	out := *n
-	// An element field or element path stays a placeholder: its own
-	// `$some` / `$none` binds it to the element alias.
 	if n.Field != nil && n.Field.Relation == nil && !filterbase.IsElement(n.Field) && !filterbase.IsElementPath(n.Field) {
-		f, err := rebaseField(n.Field, table, alias, computed, moved)
+		f, err := move.one(n.Field)
 		if err != nil {
 			return nil, err
 		}
 		out.Field = f
 	}
 	if n.Keys != nil {
-		fields, err := rebaseFields(n.Keys.Fields, table, alias, computed, moved)
+		fields, err := move.each(n.Keys.Fields)
 		if err != nil {
 			return nil, err
 		}
@@ -200,15 +226,13 @@ func rebaseNode(n *filter.FilterNode, table, alias string, computed columnExprs,
 		out.Keys = &ks
 	}
 	if n.KeyFields != nil {
-		fields, err := rebaseFields(n.KeyFields, table, alias, computed, moved)
+		fields, err := move.each(n.KeyFields)
 		if err != nil {
 			return nil, err
 		}
 		out.KeyFields = fields
 	}
 	if n.Field != nil && n.Field.Relation != nil {
-		// A nested relation correlates to its owner, the builder's alias;
-		// its own predicates are its target's.
 		out.Children = n.Children
 		node := &out
 		return node, nil
@@ -216,34 +240,43 @@ func rebaseNode(n *filter.FilterNode, table, alias string, computed columnExprs,
 	if len(n.Children) > 0 {
 		out.Children = make([]*filter.FilterNode, len(n.Children))
 		for i, c := range n.Children {
-			rc, err := rebaseNode(c, table, alias, computed, moved)
+			mc, err := moveNode(c, move)
 			if err != nil {
 				return nil, err
 			}
-			out.Children[i] = rc
+			out.Children[i] = mc
 		}
 	}
 	node := &out
 	return node, nil
 }
 
-func rebaseFields(fields []*filter.FieldSchema, table, alias string, computed columnExprs, moved map[*filter.FieldSchema]*filter.FieldSchema) ([]*filter.FieldSchema, error) {
+func (m fieldMove) one(f *filter.FieldSchema) (*filter.FieldSchema, error) {
+	held, ok := m.moved[f]
+	if ok {
+		return held, nil
+	}
+	field, err := m.field(f)
+	if err != nil {
+		return nil, err
+	}
+	m.moved[f] = field
+	return field, nil
+}
+
+func (m fieldMove) each(fields []*filter.FieldSchema) ([]*filter.FieldSchema, error) {
 	out := make([]*filter.FieldSchema, len(fields))
 	for i, f := range fields {
-		rebased, err := rebaseField(f, table, alias, computed, moved)
+		field, err := m.one(f)
 		if err != nil {
 			return nil, err
 		}
-		out[i] = rebased
+		out[i] = field
 	}
 	return out, nil
 }
 
-func rebaseField(f *filter.FieldSchema, table, alias string, computed columnExprs, moved map[*filter.FieldSchema]*filter.FieldSchema) (*filter.FieldSchema, error) {
-	m, ok := moved[f]
-	if ok {
-		return m, nil
-	}
+func rebaseField(f *filter.FieldSchema, table, alias string, computed columnExprs) (*filter.FieldSchema, error) {
 	c := *f
 	switch {
 	case f.Path != nil:
@@ -263,7 +296,6 @@ func rebaseField(f *filter.FieldSchema, table, alias string, computed columnExpr
 		return nil, err
 	}
 	c.Table = alias
-	moved[f] = &c
 	field := &c
 	return field, nil
 }

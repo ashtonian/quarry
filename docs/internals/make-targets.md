@@ -54,7 +54,7 @@ Every make target, grouped by what it checks, and the variables that change what
 | `make lint` | actionlint over every workflow (`make lint-workflows` alone), gofmt over every tracked Go file, then `go vet`, [`go fix -diff`](lint.md#gofmt-and-go-fix), staticcheck and golangci-lint ([new issues only](lint.md#new-issues-only)) over the workspace's modules, with both build tags in one pass, and over each [Go program in `tools/`](lint.md#go-programs-in-tools) |
 | `make fix` | Applies what `make lint`'s gofmt and `go fix -diff` report |
 | `make vulncheck` | [govulncheck](https://go.dev/doc/security/vuln/) over every workspace module, and over each example on its own `go.mod`, against the vulnerability database as it stands: it fails on a vulnerability the code calls, in a dependency or in the standard library of the Go that runs it, not on one in a package the code never reaches |
-| `make test-ci` | The CI configuration's self-tests (`tools/test_ci_*.py`): the change scope against the Makefile and the tracked tree, the workflows' gates, the Dependabot directories and `tools/db-up.sh` |
+| `make test-ci` | The CI configuration's self-tests (`tools/test_ci_*.py`): the change scope against the Makefile and the tracked tree, the workflows' gates, the Dependabot directories and `tools/db-up.sh`. The tests read the workflows and evaluate their gates with go-ci-actions' modules, from the install `make release-tools` prints |
 | `make compile-memory` | The peak memory of every compile and link of the published modules' packages and tests, each compiled afresh: it lists the largest and fails when one takes more than `COMPILE_MEMORY_LIMIT_MIB` ([compile memory](compile-memory.md#compile-memory)) |
 
 ## Releases
@@ -65,6 +65,7 @@ Every make target, grouped by what it checks, and the variables that change what
 | `make quarry-release-check` | Fresh module-archive consumer of quarry and its providers against `client` archived beside them at their shared version: tagged tests, the README program and a dependency audit |
 | `make quarry-client-release-check` | Fresh module-archive consumer of `client` whose module graph holds the client alone, standard-library imports and no `net/http`, and the README program |
 | `make quarryclient-release-check` | Fresh module-archive consumer of `client/quarryclient` against `client` archived beside it at their shared version, and the released httpx it requires: tests, no module beyond those and httpx's dependencies linked, no quarry server module in the graph, and the README program |
+| `make release-tools` | Installs go-ci-actions at the commit `release-please.yml` pins, once per commit, and prints the install's directory. `make test-ci` and the release targets below run from it ([local tools](https://github.com/ashtonian/go-ci-actions/blob/main/docs/local-tools.md)) |
 | `make release-config-check` | The release-please configuration against what a release needs of it: the tags, the linked group, and every version a release moves ([release configuration](releases.md#release-configuration)) |
 | `make api-check` | Each published module's API, with the types of internal packages it exports, against its last release, read from the release's tag: it lists a `v0` module's incompatible changes and fails on any in a module at `v1` or above ([compatibility](releases.md#compatibility)). It needs the repository's history and tags |
 | `make release-pr-check` | The open release PR's merge into main, as `origin` has both now. It changes nothing ([merging a release](releases.md#merging-a-release)) |
@@ -84,7 +85,6 @@ Every make target, grouped by what it checks, and the variables that change what
 | `LINT_ALL` | empty | Empty: golangci-lint in `make lint` reports only the issues on lines changed since the merge base with `origin/main`. `1`: every issue. The examples are held to every issue either way |
 | `LINT_TOOLCHAIN` | `$(CURDIR)/tools/lint-toolchain` | The launcher that verifies the pinned lint release and composes the lint configuration |
 | `RELEASE_CHECKS` | every module's release check | The checks `make release-check` runs |
-| `RELEASE_TOOLS` | `~/.cache/go-ci-actions` | The checkout of [go-ci-actions](https://github.com/ashtonian/go-ci-actions) the release targets run, at the commit `release-please.yml` pins. `make release-tools` fetches that one commit and installs its locked dependencies, so the directory holds one revision |
 | `RELEASE_MERGE_DRY_RUN` | empty | Empty: `make release-merge` stages the merge of the release PR its check passes and lands it once CI passes on it. `1`: it prints the `git commit-tree` and `git push` commands instead, and what CI shows on a merge already staged |
 
 The database servers' variables are with [the SQL test matrix](sql-matrix.md), and the SDK registry's with [SDK publication](sdk-publication.md#variables).

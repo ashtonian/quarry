@@ -144,7 +144,7 @@ A release can end without a run that publishes it. A run on main then fails with
   - That publication takes `release-<major>.<minor>` when a newer version is published already, so `latest` stays on the newer one.
 - **`published`**, the last job of every push's run, reports a release tagged at the push's commit that neither the run's `publish` nor anything before it published. It reads the remote's tags as they are then.
 
-The guide to go-ci-actions' release tools lists [every state of a run and what it means](https://github.com/ashtonian/go-ci-actions/blob/main/docs/release-please.md#release-workflow-runs).
+The guide to go-ci-actions' release tools lists [every state of a run and what it means](https://github.com/ashtonian/go-ci-actions/blob/main/docs/release-please/operations.md#release-workflow-runs).
 
 ### The retained tarball
 

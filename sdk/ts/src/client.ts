@@ -1044,10 +1044,11 @@ export interface Client {
   /**
    * Drop the cached schema document of the resource registered as `name`,
    * or, without one, every cached document: the next use fetches it again.
-   * A fetch in flight still answers its callers but is not cached. The
-   * cache holds the documents this client's requests see, so call it when
-   * what picks a server's view changes, such as the user or tenant a
-   * `fetch` wrapper authenticates as.
+   * A fetch of that name in flight, or a {@link Client.schemas} of every
+   * one, still answers its callers but is not cached. The cache holds the
+   * documents this client's requests see, so call it when what picks a
+   * server's view changes, such as the user or tenant a `fetch` wrapper
+   * authenticates as.
    */
   invalidateSchemas(this: void, name?: string): void;
 
@@ -1239,26 +1240,17 @@ export function createClient(cfg: ClientConfig): Client {
     return performance.now() - entry.checkedAt < schemaMaxAge;
   }
 
-  // Each invalidateSchemas call starts an epoch. A fetch caches its
-  // document only if no invalidation of its name came after it began, so a
-  // fetch already in flight cannot cache what the caller has declared stale.
-  let epoch = 0;
-  let allInvalidatedAt = 0;
-  const invalidatedAt = new Map<string, number>();
-
-  function invalidatedSince(name: string, start: number): boolean {
-    return Math.max(allInvalidatedAt, invalidatedAt.get(name) ?? 0) > start;
-  }
+  // A listing can contain any name. Invalidation retires the whole
+  // in-flight listing without keeping a history of invalidated names.
+  let generation = Symbol();
 
   // keep caches doc, already version-checked, as name's document, and
   // returns the document its callers get: the cached one when doc has its
   // revision, so the validator built from it is kept.
-  function keep(name: string, doc: ResourceSchema, start: number): ResourceSchema {
+  function keep(name: string, doc: ResourceSchema): ResourceSchema {
     const held = schemaCache.get(name)?.doc;
     const kept = held !== undefined && sameRevision(held, doc) ? held : doc;
-    if (!invalidatedSince(name, start)) {
-      schemaCache.set(name, { doc: kept, checkedAt: performance.now() });
-    }
+    schemaCache.set(name, { doc: kept, checkedAt: performance.now() });
     return kept;
   }
 
@@ -1339,13 +1331,13 @@ export function createClient(cfg: ClientConfig): Client {
     const cancel = new AbortController();
     const opts: RequestOptions = { signal: cancel.signal };
     if (headers) opts.headers = headers;
-    const start = epoch;
+    const start = generation;
     const fetched = fetchJSON<ResourceSchema>("GET", schemaURL(name), undefined, opts, schemaShape);
     const shared: SharedSchemaFetch = {
       schema: fetched.then((doc) => {
         const schema = checkDocument(doc);
         if (schema.resource !== name) throw new SchemaResourceError(name, schema.resource);
-        return keep(name, schema, start);
+        return schemaInflight.get(name) === shared ? keep(name, schema) : schema;
       }),
       cancel,
       waiters: 0,
@@ -1354,7 +1346,8 @@ export function createClient(cfg: ClientConfig): Client {
       if (schemaInflight.get(name) === shared) schemaInflight.delete(name);
     };
     shared.schema.then(forget, forget);
-    schemaInflight.set(name, shared);
+    // Custom fetch implementations can invalidate synchronously.
+    if (start === generation) schemaInflight.set(name, shared);
     return shared;
   }
 
@@ -1727,22 +1720,20 @@ export function createClient(cfg: ClientConfig): Client {
     // Every document is checked before any is cached, so a listing the
     // client refuses changes no cached document.
     async schemas(reqOpts?: RequestOptions): Promise<ResourceSchema[]> {
-      const start = epoch;
+      const start = generation;
       const resp = await fetchJSON<{ schemas: ResourceSchema[] }>("GET", joinURL(cfg.baseURL, schemaPrefix, "schemas"), undefined, reqOpts, schemaListShape);
       const docs = resp.schemas.map(checkDocument);
-      return docs.map((doc) => keep(doc.resource, doc, start));
+      if (start !== generation) return docs;
+      return docs.map((doc) => keep(doc.resource, doc));
     },
 
     invalidateSchemas(name?: string): void {
-      epoch++;
+      generation = Symbol();
       if (name === undefined) {
-        allInvalidatedAt = epoch;
-        invalidatedAt.clear();
         schemaCache.clear();
         schemaInflight.clear();
         return;
       }
-      invalidatedAt.set(name, epoch);
       schemaCache.delete(name);
       schemaInflight.delete(name);
     },

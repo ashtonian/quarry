@@ -79,7 +79,7 @@ A document's identity is its `resource` and `revision`, a hash of its content th
 
 A server whose grammar differs per request (Go `exchange.RegisterResourceViews`, a tenant's declared fields) serves each request the document of its view, with that view's revision. The cache holds the documents this client's requests see: a client is one view, its `headers` and its `fetch`'s credentials picking it.
 
-`client.invalidateSchemas(name)` drops one document and `client.invalidateSchemas()` every one, so the next use fetches it; call it when what picks the view changes, such as the user or tenant a `fetch` wrapper authenticates as. A fetch in flight at the call still answers its callers, and caches nothing.
+`client.invalidateSchemas(name)` drops one document and `client.invalidateSchemas()` every one, so the next use fetches it; call it when what picks the view changes, such as the user or tenant a `fetch` wrapper authenticates as. A fetch in flight for an invalidated name still answers its callers and caches nothing, and so does a `client.schemas()` in flight at any invalidation, whichever name it is of. Another name's cached document stays. The client keeps nothing of an invalidated name.
 
 A cached document can be out of date: for up to `schemaMaxAge`, and past it until its background fetch brings back the current one. So with `validateBeforeSend`, a request refused against a document the call took from the cache is validated once more against the documents the server serves now, including the targets of expansion field masks on both list and get, fetched again: a field the view has just gained is sent rather than refused.
 

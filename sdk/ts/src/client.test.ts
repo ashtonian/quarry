@@ -5,6 +5,8 @@
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingHttpHeaders, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { type Client, createClient } from "./client.js";
 // ApiError and the problem types come through the package's public entry points.
@@ -19,6 +21,7 @@ import { type Call, exchange, expandCases, expandSchema, fakeServer, isNoRows, j
 interface Held {
   signal: AbortSignal;
   release: () => void;
+  fail: () => void;
 }
 
 // heldServer answers each request with the schema only when released, and
@@ -30,7 +33,11 @@ function heldServer() {
     const signal = init?.signal;
     if (!signal) throw new Error("request sent without a signal");
     return new Promise<Response>((resolve, reject) => {
-      requests.push({ signal, release: () => { resolve(json(schema)); } });
+      requests.push({
+        signal,
+        release: () => { resolve(json(schema)); },
+        fail: () => { resolve(json({ code: "E5030", message: "unavailable" }, 503)); },
+      });
       if (signal.aborted) {
         reject(signal.reason as Error);
         return;
@@ -2539,6 +2546,91 @@ describe("the schema cache", () => {
     await pending;
     await listing.resource("items", { schema: "wire_items" }).schema();
     expect(fetches(), "the listing cached nothing").toBe(1);
+  });
+
+  it("retires an overlapping listing without evicting unrelated cached documents", async () => {
+    const { state, server, fetches } = schemaServer();
+    const c = caching(server.fetch, Infinity);
+    const parts = c.resource("parts", { schema: "wire_parts" });
+    const items = c.resource("items", { schema: "wire_items" });
+    const current = await items.schema();
+    state.served = withColor;
+    const listing = c.schemas();
+    c.invalidateSchemas("wire_parts");
+    await listing;
+    expect(await items.schema()).toBe(current);
+    await parts.schema();
+    expect(fetches()).toBe(2);
+  });
+
+  it("keeps only the newest of overlapping reads of the same name", async () => {
+    const held = heldServer();
+    const c = caching(held.fetch, Infinity);
+    const items = c.resource("items", { schema: "wire_items" });
+    const pending = Array.from({ length: 3 }, () => {
+      c.invalidateSchemas("wire_items");
+      return items.schema();
+    });
+    expect(held.requests).toHaveLength(3);
+    held.requests[2]?.release();
+    const current = await pending[2];
+    held.requests[1]?.release();
+    held.requests[0]?.release();
+    await Promise.all(pending);
+    expect(await items.schema()).toBe(current);
+    expect(held.requests).toHaveLength(3);
+  });
+
+  it.each([
+    ["one name", (c: Client) => { c.invalidateSchemas("wire_items"); }],
+    ["every name", (c: Client) => { c.invalidateSchemas(); }],
+  ])("keeps a fetch from after an invalidation of %s, whatever the one before it does", async (_name, invalidate) => {
+    const settle = {
+      answers: { end: (held: Held) => { held.release(); }, outcome: "fulfilled" },
+      fails: { end: (held: Held) => { held.fail(); }, outcome: "rejected" },
+      "is cancelled": { end: (_held: Held, caller: AbortController) => { caller.abort(); }, outcome: "rejected" },
+    };
+    for (const [how, { end, outcome }] of Object.entries(settle)) {
+      const held = heldServer();
+      const c = caching(held.fetch, Infinity);
+      const items = c.resource("items", { schema: "wire_items" });
+      const caller = new AbortController();
+      const before = items.schema({ signal: caller.signal });
+      invalidate(c);
+      const after = items.schema();
+      const [first, second] = held.requests;
+      if (!first || !second) throw new Error("two schema requests were expected");
+
+      end(first, caller);
+      const [settled] = await Promise.allSettled([before]);
+      expect(settled.status, how).toBe(outcome);
+      const joined = items.schema();
+      expect(held.requests, `${how}: a call joins the fetch in flight`).toHaveLength(2);
+      expect(second.signal.aborted, how).toBe(false);
+
+      second.release();
+      const current = await after;
+      expect(await joined, how).toBe(current);
+      expect(await items.schema(), how).toBe(current);
+      expect(held.requests, `${how}: the document is cached`).toHaveLength(2);
+    }
+  });
+
+  it("retains nothing of the names it invalidates", async () => {
+    setFlagsFromString("--expose-gc");
+    const gc = runInNewContext("gc") as () => void;
+    const heapUsed = () => {
+      gc();
+      return process.memoryUsage().heapUsed;
+    };
+    const { server } = schemaServer();
+    const c = caching(server.fetch, Infinity);
+    const items = c.resource("items", { schema: "wire_items" });
+    const current = await items.schema();
+    const before = heapUsed();
+    for (let i = 0; i < 100_000; i++) c.invalidateSchemas(`a_name_never_registered_${String(i)}`);
+    expect(heapUsed() - before, "bytes kept for 100,000 names").toBeLessThan(1 << 20);
+    expect(await items.schema(), "another name's document stays cached").toBe(current);
   });
 
   it("caches none of a listing it refuses a document of", async () => {

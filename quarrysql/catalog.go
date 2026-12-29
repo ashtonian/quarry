@@ -37,18 +37,29 @@ import (
 // resolves its name in, whose sqlite_schema keeps the index's predicate
 // (predicateSQL): temp, then main, then the attached databases in the
 // order they were attached.
+//
+// It lists the tables once. Each pragma_table_list, of one table or of all,
+// first prepares every view SQLite knows no columns of, as many times as the
+// schema has tables where a view names a missing one.
 const catalogSQL = `WITH named (name, schema, tbl) AS (
 	SELECT value ->> '$[0]', value ->> '$[1]', value ->> '$[2]' FROM json_each(?1)
+),
+listed (schema, tbl) AS MATERIALIZED (
+	SELECT schema, name FROM pragma_table_list
 ),
 present AS (
 	SELECT named.name, named.tbl,
 		coalesce(named.schema, (
-			SELECT t.schema FROM pragma_table_list(named.tbl) AS t
+			SELECT t.schema FROM listed AS t
 			JOIN pragma_database_list AS d ON d.name = t.schema
+			WHERE t.tbl = named.tbl COLLATE NOCASE
 			ORDER BY d.name <> 'temp', d.seq LIMIT 1
 		)) AS schema
 	FROM named
-	WHERE EXISTS (SELECT 1 FROM pragma_table_list(named.tbl) AS t WHERE named.schema IS NULL OR t.schema = named.schema)
+	WHERE EXISTS (
+		SELECT 1 FROM listed AS t
+		WHERE t.tbl = named.tbl COLLATE NOCASE AND (named.schema IS NULL OR t.schema = named.schema)
+	)
 )
 SELECT present.name, 'c', col.name, '', NULL, col.cid, 0, '', col.pk, col."notnull",
 	col.dflt_value IS NOT NULL OR col.hidden IN (2, 3), '',

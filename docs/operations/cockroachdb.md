@@ -9,9 +9,11 @@ How to run quarry on CockroachDB in production: health and shutdown, timeouts, t
 
 `Database.Ping` for readiness, which pings the reader's pool too when one is open (`quarrycrdb: pinging the reader: …`): a reader that is down fails every read outside a transaction while writes succeed. The pools' health checks close expired connections every `health_check_period` and `reader.health_check_period`.
 
+An explicit `quarrycrdb.Reader` overrides `reader.dsn`. `Open` still validates the configuration and skips opening the configured reader. `Database.Reader` returns the pool used for reads.
+
 ## Shutdown
 
-Close the `Database` (or the application's pools) after the HTTP server has drained; its `Close` closes the reader's pool too, each blocking until every connection in use is released.
+Drain the HTTP server, then call `Database.Close`. It waits for checked-out connections and closes the pools it opened. Close a supplied reader yourself, including if startup fails.
 
 ## Timeouts
 

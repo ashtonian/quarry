@@ -178,3 +178,52 @@ func TestServerProduct_IsPostgreSQL(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, pgxconn.ProductPostgreSQL, product)
 }
+
+func TestOpen_InjectedReader(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		configured bool
+	}{
+		{"alone", false},
+		{"overrides configured reader", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := pgtest.Context(t)
+			dsn := serverDSN(t)
+			cfg := configOn(t, dsn)
+			owner, err := quarrypgx.Open(ctx, cfg)
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, owner.Close()) })
+			reader := owner.Pool()
+			_, err = owner.Pool().Exec(ctx, `CREATE TABLE notes (id TEXT PRIMARY KEY, body TEXT NOT NULL)`)
+			require.NoError(t, err)
+			if tt.configured {
+				cfg.Reader.DSN = dsn + "&default_transaction_read_only=on"
+			}
+			opt := quarrypgx.Reader(reader)
+			_, err = quarrypgx.Open(ctx, cfg, opt, quarrypgx.SettleTimeout(-1))
+			require.Error(t, err)
+			require.NoError(t, owner.Ping(ctx))
+
+			first, err := quarrypgx.Open(ctx, cfg, opt)
+			require.NoError(t, err)
+			require.NoError(t, first.Close())
+			require.NoError(t, owner.Ping(ctx))
+
+			opened, err := quarrypgx.Open(ctx, cfg, opt)
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, opened.Close()) })
+			require.Same(t, reader, opened.Reader())
+			require.NoError(t, opened.Ping(ctx))
+			r := quarry.MustNew[note](opened.Provider(), "notes")
+			_, err = r.List(ctx, nil, quarry.Scope{})
+			require.NoError(t, err)
+			require.NoError(t, owner.Close())
+			require.ErrorContains(t, opened.Ping(ctx), "pinging the reader")
+			_, err = r.List(ctx, nil, quarry.Scope{})
+			require.Error(t, err)
+			_, err = r.List(ctx, nil, quarry.Scope{}, quarry.Primary())
+			require.NoError(t, err)
+		})
+	}
+}

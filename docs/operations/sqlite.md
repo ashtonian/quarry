@@ -152,7 +152,7 @@ A write holds a write transaction from its first statement (an update's `Current
 
 ## Health
 
-`Database.Ping(ctx)` answers a readiness probe, pinging the reader too when one is open (`quarrysql: pinging the reader: …`). `Database.Close` closes both.
+`Database.Ping(ctx)` answers a readiness probe, pinging the reader too when one is open (`quarrysql: pinging the reader: …`). An explicit `quarrysql.Reader` overrides `reader_max_open_conns`. `Open` still validates the configuration and skips opening the configured reader. `Database.Reader` returns the pool used for reads. `Database.Close` closes only the pools it opened. Close a supplied reader yourself after draining requests. `Database.Statements` counts only the pools opened here.
 
 ## Observability
 

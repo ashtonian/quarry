@@ -12,6 +12,7 @@ import (
 // NewBackend is the sqlexec.Config New opens the provider from over db, for the corpus,
 // which opens the provider its resources run on from it.
 func NewBackend(ctx context.Context, db *sql.DB, opts ...Option) (sqlexec.Config, error) {
-	p, err := newBackend(ctx, db, MinSQLiteVersion, opts)
+	o := resolveOptions(opts)
+	p, err := o.newBackend(ctx, db, MinSQLiteVersion)
 	return p, err
 }

@@ -318,3 +318,53 @@ func TestOpen_KeepsTheStatementsOfBothPools(t *testing.T) {
 		})
 	}
 }
+
+func TestOpen_InjectedReader(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		configured bool
+	}{
+		{"alone", false},
+		{"overrides configured reader", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := t.Context()
+			cfg := providertest.Defaults[quarrysql.Config](t)
+			cfg.DSN = filepath.Join(t.TempDir(), "app.db")
+			cfg.ReaderMaxOpenConns = 1
+			owner, err := quarrysql.Open(ctx, cfg)
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, owner.Close()) })
+			reader := owner.Reader()
+			_, err = owner.DB().ExecContext(ctx, `CREATE TABLE notes (id TEXT PRIMARY KEY, body TEXT NOT NULL)`)
+			require.NoError(t, err)
+			if !tt.configured {
+				cfg.ReaderMaxOpenConns = 0
+			}
+			opt := quarrysql.Reader(reader)
+			_, err = quarrysql.Open(ctx, cfg, opt, quarrysql.SettleTimeout(-1))
+			require.Error(t, err)
+			require.NoError(t, owner.Ping(ctx))
+
+			first, err := quarrysql.Open(ctx, cfg, opt)
+			require.NoError(t, err)
+			require.NoError(t, first.Close())
+			require.NoError(t, owner.Ping(ctx))
+
+			opened, err := quarrysql.Open(ctx, cfg, opt)
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, opened.Close()) })
+			require.Same(t, reader, opened.Reader())
+			require.NoError(t, opened.Ping(ctx))
+			r := quarry.MustNew[note](opened.Provider(), "notes")
+			_, err = r.List(ctx, nil, quarry.Scope{})
+			require.NoError(t, err)
+			require.NoError(t, owner.Close())
+			require.ErrorContains(t, opened.Ping(ctx), "pinging the reader")
+			_, err = r.List(ctx, nil, quarry.Scope{})
+			require.Error(t, err)
+			_, err = r.List(ctx, nil, quarry.Scope{}, quarry.Primary())
+			require.NoError(t, err)
+		})
+	}
+}

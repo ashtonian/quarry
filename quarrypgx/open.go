@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -82,6 +81,9 @@ func Choice(cfg Config, opts ...Option) quarryprovider.Choice {
 // pool's limits, and a setting out of its range. A zero setting is its
 // default (Config). Errors never quote a DSN. A failure closes the pools
 // Open opened.
+// An explicit Reader takes precedence over cfg.Reader. Open validates
+// the configuration but opens no additional reader and leaves the
+// supplied pool under the caller's ownership.
 func Open(ctx context.Context, cfg Config, opts ...Option) (*Database, error) {
 	cfg = cfg.withDefaults()
 	poolConfig, err := cfg.pool()
@@ -99,13 +101,12 @@ func Open(ctx context.Context, cfg Config, opts ...Option) (*Database, error) {
 		ContainmentMaxValues(cfg.ContainmentMaxValues),
 		cfg.settings(),
 	}
-	pools, provider, err := pgxconn.Open(ctx, "quarrypgx", poolConfig, readerConfig, func(ctx context.Context, pool, reader *pgxpool.Pool) (*quarry.Provider, error) {
-		all := slices.Clone(configured)
+	resolved := resolveOptions(append(configured, opts...))
+	pools, provider, err := pgxconn.Open(ctx, "quarrypgx", poolConfig, readerConfig, resolved.Settings, func(ctx context.Context, pool, reader *pgxpool.Pool) (*quarry.Provider, error) {
 		if reader != nil {
-			all = append(all, Reader(reader))
+			resolved.Reader, resolved.ReaderSet = reader, true
 		}
-		all = append(all, opts...)
-		provider, newErr := New(ctx, pool, all...)
+		provider, newErr := resolved.newProvider(ctx, pool)
 		return provider, newErr
 	})
 	if err != nil {

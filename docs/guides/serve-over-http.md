@@ -6,7 +6,7 @@ How to serve a resource over HTTP: the routes `exchange.Routes` builds and `quar
 
 ## Serving lists
 
-1. The list route decodes the query string (`exchange.ParseQuery`), or reads the body of a `POST` to `{collection}/query`, and `devices.Table().ParseList` (`ParseListPost`) validates the JSON and flat filters, sort, cursor, page size, total, facets and includes.
+1. The route decodes the query string (`exchange.ParseQuery`). For GET it calls `devices.Table().ParseList`. For QUERY on the collection and POST to `{collection}/query` it calls `devices.Table().ParseListRequest` with the query, content type and body. Both paths validate filters, sort, cursor, page size, total, facets and includes.
 2. `devices.List(ctx, req, quarry.Scope{Tenant: tenant})` runs it:
    - It compiles it under the server's tenant, policy and deleted-row decision (`quarryplan.List`).
    - It sends the page, count, facet and group statements together — one `pgx.Batch` on PostgreSQL.

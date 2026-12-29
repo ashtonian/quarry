@@ -258,15 +258,15 @@ The routes take both options for each request: `exchange.WithPatchOptions` the p
 | Changes relations only | `SELECT <columns> … WHERE …` plus the dialect's row lock (`FOR UPDATE` on PostgreSQL), so two replacements of one relation cannot interleave their delete and insert | true | false |
 | Empty | `SELECT <columns> … WHERE …` — a scoped read | false | false |
 
-The rows `Owner` returns are the rows the scope admits. Zero rows means the target is absent, deleted, another tenant's or outside the policy; answer that as not found.
+For a successful single-key update, check both `Changed` and `Unchanged`. If both are empty, the scope reached no row. An unchanged match is a success. For example, setting the current price with `SkipUnchanged` can return no row from `Owner` even though `Current` found the product. If the same patch adds a new tag, the membership change puts the product in `Changed`.
 
 The plan's other statements:
 
-- A patch that writes members of a JSON document ([document members](../reference/patch-sql.md#document-members)) ANDs its `Precondition` into `Owner`'s WHERE and is planned with `Current` and `Conflict`. When a target row's stored document fails an operation's precondition, the update returns that operation's E2077, as `ApplyValidatedPatch` does, and writes no row, rather than skipping the row as not found.
+- A patch that writes members of a JSON document ([document members](../reference/patch-sql.md#document-members)) ANDs its `Precondition` into `Owner`'s WHERE and is planned with `Current` and `Conflict`. When a target row's stored document fails an operation's precondition, the executor returns E2077 and rolls back. It can send `Conflict` and `Owner` together, so `Owner` may already have run.
 - Under `SkipUnchanged` the `UPDATE` returns only the rows it changed, and `plan.Current` tells an unchanged target from a missing one ([Skipping unchanged rows](#skipping-unchanged-rows)).
 - On PostgreSQL an `UPDATE` of a target that can hold several rows (`ByIDs`, `ByKeys`, `ByFilter`) that no `Current` guards is planned with `plan.Lock`, which locks the targets in key order before `Owner` and returns their key columns. An `UPDATE` locks rows in the order its plan reads them, so two updates of overlapping rows read in opposite orders would each hold a row the other waits for (`40P01`).
 - `Current` or `Lock`, whichever the plan has, decides the targets, and `Conflict` and `Owner` reach the rows it locked and no other ([locked targets](#locked-targets)).
-- Relation statements are rendered for the keys `Owner` returned, tenant-scoped as the update was, and run in its transaction.
+- Relation statements run in the same transaction and tenant scope for every matched key, including unchanged rows identified by `Current`.
 - `Owner` runs before them, so a [computed column](response-fields.md#computed-columns) over a relation's pairs reads the pairs as they were. When the patch changes a relation of a resource with a computed column, `Update` reads those rows' `Columns` again after the relation statements, held to the update's tenant.
 
 ## Running the plan yourself

@@ -5,7 +5,7 @@ Serve a seeded, tenant-scoped product API from the database its settings name: a
 The example exercises:
 
 - Resource lists over each transport (a GET query string, or, for a filter too large for a URL, the same request as a JSON body in a POST to the collection's `/query` or a QUERY of the collection), relation filters (`{"supplier":{"$is":{"country":"DE"}}}`), keyset pages, schema discovery and facets.
-- The get, replace, Merge Patch, soft delete and restore of one product, each answer naming the product's state in an `ETag` that a write's `If-Match` holds it to.
+- Get, replace, Merge Patch, soft delete and restore for one product. Live rows carry an `ETag` for conditional writes. See [restore](#walkthrough) for the deleted row's precondition.
 - The create, Merge Patch and delete of one product or a batch.
 
 Each request is held to the tenant its bearer token names, and each create, replace and patch body to its holder's role.
@@ -78,7 +78,7 @@ The seed holds two tenants. `acme` has ten products from three suppliers: `s01` 
 
 ## Where to start
 
-- **Try every route:** the [walkthrough](#walkthrough), a session of curl commands that the tests run as written.
+- **Try the API.** Follow the [walkthrough](#walkthrough). The test builds HTTP requests from the curl examples and checks the responses. The [route table](#routes) covers the full API.
 - **The routes it serves:** [routes](#routes).
 - **How it is built:** [how the example server is built](../../docs/guides/example-server.md): its parts, the path of a request, authentication and authorization, typed queries and the OpenAPI document.
 - **Operate it:** [operate the example server](../../docs/operations/example-server.md): troubleshooting, failure modes, logging and shutdown, metrics.
@@ -324,7 +324,7 @@ curl -sS -H "Authorization: Bearer $ACME_EDITOR" "$API/api/products/p14" # 404
 {"code": "E2101", "message": "the scope reaches no row with this key"}
 ```
 
-**A restore.** The deleted product comes back as the delete left it, live again.
+**A restore.** The soft delete returned no `ETag`. To restore the product, omit `If-Match` or send `If-Match: *`. A specific version fails with 412. The restored product has a new tag.
 
 ```bash
 curl -sS -X POST -H "Authorization: Bearer $ACME_EDITOR" "$API/api/products/p14/restore" # 200
@@ -520,7 +520,7 @@ What each log entry means and what to check is in [troubleshooting](../../docs/o
 | `internal/catalog/productsq/catalog_gen.go`, `internal/catalog/suppliersq/catalog_gen.go` | Generated, not edited: each resource's typed field handles and its `Patch` struct |
 | `catalog.go` | `newCatalog`, which binds the model `catalogmodel.Define` declares on a provider with the clock it is given; `Product` and `Supplier` as the server names them, and the batch bound |
 | `auth.go` | The bearer token (`tokens`: mint, verify), the principal and its roles, the principal on a request's context (`withPrincipal`, `principalOf`), and each role's write policy (`writePolicies`) |
-| `metrics.go` | The metrics: the registry with the Go runtime's and the process's collectors, the stage histogram the providers' observer (`stageTimer`) feeds, the verdicts `fail` counts, the pools' collectors by provider (`registerDatabase`: `pgxpool`'s, `database/sql`'s and the SQLite statement cache's), and the `GET /metrics` handler |
+| `metrics.go` | The metrics: the registry with the Go runtime's and the process's collectors, the stage histogram the providers' observer (`stageTimer`) feeds, the verdicts `report` counts, the pools' collectors by provider (`registerDatabase`: `pgxpool`'s, `database/sql`'s and the SQLite statement cache's), and the `GET /metrics` handler |
 | `log.go` | The JSON logger: the TRACE level, the request's facts (its ID, then its principal) on every entry, entries written past the level |
 | `request_log.go` | The request ID and the one entry per request, with its detail by level |
 | `server.go` | The routes: the products' and the schema routes `quarry/exchange` builds, the products' tagged by version (`rowtag.Version`), mounted by a `quarryhttp.Binding` behind authentication (`authenticate`, the 401 challenge) |
@@ -532,13 +532,13 @@ What each log entry means and what to check is in [troubleshooting](../../docs/o
 | `server_test.go` | The request timeout on every request's context, the request log, listening and shutdown |
 | `tokens_fixture_test.go` | The test signing key, clock and tokens both lanes share |
 | `server_integration_test.go` | Requests against the HTTP server, one per row of the Routes table, on each database, in JSON and MessagePack |
-| `writes_integration_test.go` | The writes of one product and of a batch on each database: the `ETag` each one-row answer names the version by, `If-None-Match` and a stale `If-Match`, `Location`, the creation and deletion times on the clock, the restore, a batch all or none, and the tenant, role and member refusals |
+| `writes_integration_test.go` | The writes of one product and of a batch on each database: the `ETag` of a live product and the untagged deletion, `If-None-Match` and a stale `If-Match`, `Location`, the creation and deletion times on the clock, the restore, a batch all or none, and the tenant, role and member refusals |
 | `auth_integration_test.go` | Authentication on every route, tenant isolation, the roles' write policies and the principal on the request log, on each database |
 | `cors_integration_test.go` | A CORS middleware in front of the server: the preflight of a `QUERY` from an allowed page and from another, and the `QUERY` itself |
-| `walkthrough_integration_test.go` | `TestWalkthrough`: the README's walkthrough, parsed and run on each database, and the shell splitting it relies on |
+| `walkthrough_integration_test.go` | `TestWalkthrough`: requests parsed from the walkthrough and replayed with a separate HTTP client on each database |
 | `client_integration_test.go` | The Go resource client against the routes on each database, its requests carrying the editor's bearer token, and its settings loaded through `pkg/config` |
 | `json_library_integration_test.go` | Another JSON library held to quarry's checks, `github.com/goccy/go-json`: its decoder refused by default and accepted under strict options (`core.WithJSONDecoder`), and its encoder (`quarryhttp.WithJSONEncoder`) replaying exchanges recorded with the default one |
-| `openapi_integration_test.go` | The served document against `openapi.json`; the validating transport every test's exchanges pass through, and the proof it refuses what the document does not describe; quarry's recorded wire exchanges replayed against their document, and tampered ones refused |
+| `openapi_integration_test.go` | The served document against `openapi.json`; the transport validating JSON exchanges under `/api/` sent through the test server's client, and the proof it refuses what the document does not describe; quarry's recorded wire exchanges replayed against their document, and tampered ones refused |
 | `generated_client_integration_test.go` | The client generated from the document against the server on each database: a filtered, paged list, a page by a list body, a create, a merge patch, a get and a 404 |
 | `backend_integration_test.go` | The databases the integration checks run on, `run` serving on each, the seed on a persisted database, the readiness probe, the bearer-token HTTP client the Go resource client sends through, its exchanges validated against the served OpenAPI document |
 

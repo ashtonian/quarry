@@ -22,7 +22,7 @@ A get reads rows by key in exactly the scope a list reads them in, and runs on t
    - `Expanded` holds each expanded relation's rows by the related key's text, which `quarry.ExpandedRowsOf[U](row.Expanded, relation)` decodes as `Partial[U]` rows.
    - A row encodes as `Item` alone when it carries none of them, and otherwise as `Item`'s JSON object, its members as `Item`'s encoding wrote them, followed by `_relations`, `_truncated` and `_expanded`, each only when not empty: `GET /devices/d1?include=tags` answers `{"id":"d1","name":"core","_relations":{"tags":["t1","t2"]}}`.
    - `Define` refuses a type with a field that encodes under one of those three members, so a row never holds a member twice, and an `Item` that does not encode as a JSON object cannot carry them.
-4. `Get` reads every column whatever the mask names, as `List` does, and the service applies the mask when it writes the response. `GetPartial(ctx, req, key, scope)` reads the row under the mask, as `ListPartial` reads a page: the columns of the fields the mask names and the key's, the item a `Partial[T]` carrying the mask's fields alone (`Row[Partial[T]]`).
+4. `Get` reads every column whatever the mask names, as `List` does, and the service applies the mask when it writes the response. `GetPartial(ctx, req, key, scope)` reads the row under the mask, as `ListPartial` reads a page: it can select extra key and sort columns internally. The `Partial[T]` in `Row[Partial[T]]` encodes only the fields named by the mask.
 5. `GetMany(ctx, req, keys, scope)` reads several rows in one list.
    - `GetResult.Found` holds the rows the scope reaches, in the order their keys were first named, each once.
    - `Missing` holds the keys, as given and each once, that name no row the scope reaches.
@@ -60,7 +60,7 @@ More on the plan:
 A caller that needs a number or a yes reads no row for it.
 
 - **`Count(ctx, req, scope)`** is the number of rows a list of `req` under `scope` matches: its filter and search, the tenant or governance, live rows unless `Scope.IncludeDeleted`, the policy.
-  - It is the list's total alone and runs the same way: the statement a list's total is (`quarryplan.ListPlan.Count`), and none at all for a request of no filter or search, whose count is the table's size.
+  - It runs the list's count statement (`quarryplan.ListPlan.Count`) without fetching the row page. Even with no filter or search, an exact count still queries the rows visible under the scope.
   - It ignores the request's cursor, sort, page size, facets, groups, field mask, includes and expansions, so `Count` of a page's request equals that page's `total_count`; a nil request counts every row the scope reaches.
   - It returns a `quarry.RowCount`: `N`, `Estimated` and `AtLeast`.
   - `Estimated` is set when a request for `include_total=estimated` is answered with PostgreSQL's estimate as a list's total is ([totals](lists.md#totals)). `quarry.ExactBelow(n)` sets that threshold for one count as for one list, and any other request is counted exactly.

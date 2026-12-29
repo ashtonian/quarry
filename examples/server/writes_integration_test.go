@@ -124,6 +124,7 @@ func TestServer_RowWritesNameTheirState(t *testing.T) {
 
 		del := exchangeRow(t, srv, http.MethodDelete, "/api/products/p14", "", ifMatch(`"2"`))
 		require.Equal(t, http.StatusOK, del.status, "%s", del.body)
+		assert.Empty(t, del.header.Get("ETag"))
 		gone := decoded[deleted](t, del).Deleted
 		require.Len(t, gone, 1)
 		require.NotNil(t, gone[0].DeletedAt)
@@ -132,7 +133,9 @@ func TestServer_RowWritesNameTheirState(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, missing.status)
 		assert.Equal(t, client.CodeNotFound, errorCode(t, missing))
 
-		restore := exchangeRow(t, srv, http.MethodPost, "/api/products/p14/restore", "", nil)
+		mismatch := exchangeRow(t, srv, http.MethodPost, "/api/products/p14/restore", "", ifMatch(`"2"`))
+		require.Equal(t, http.StatusPreconditionFailed, mismatch.status)
+		restore := exchangeRow(t, srv, http.MethodPost, "/api/products/p14/restore", "", ifMatch("*"))
 		require.Equal(t, http.StatusOK, restore.status, "%s", restore.body)
 		back := decoded[updated](t, restore).Updated
 		require.Len(t, back, 1)
@@ -220,4 +223,36 @@ func TestServer_WritesAreHeldToTheTenantRoleAndFields(t *testing.T) {
 		absent := exchangeRow(t, srv, http.MethodGet, "/api/products/p19", "", nil)
 		assert.Equal(t, http.StatusNotFound, absent.status, "nothing of a refused create is written")
 	})
+}
+
+func TestServer_ReplayAfterAnInterveningWrite(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		match  string
+		status int
+		price  float64
+	}{
+		{"original version", `"1"`, http.StatusPreconditionFailed, 42},
+		{"any version", "*", http.StatusOK, 32},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			eachBackend(t, func(t *testing.T, b backend) {
+				srv := b.server(t)
+				create := exchangeRow(t, srv, http.MethodPost, "/api/products", createdP14, nil)
+				require.Equal(t, http.StatusCreated, create.status)
+				path := create.header.Get("Location")
+				const patch = `{"price":32}`
+				first := exchangeRow(t, srv, http.MethodPatch, path, patch, ifMatch(tt.match))
+				require.Equal(t, http.StatusOK, first.status)
+				change := exchangeRow(t, srv, http.MethodPatch, path, `{"price":42}`, ifMatch(first.header.Get("ETag")))
+				require.Equal(t, http.StatusOK, change.status)
+				replay := exchangeRow(t, srv, http.MethodPatch, path, patch, ifMatch(tt.match))
+				assert.Equal(t, tt.status, replay.status)
+				after := exchangeRow(t, srv, http.MethodGet, path, "", nil)
+				require.Equal(t, http.StatusOK, after.status)
+				product := decoded[Product](t, after)
+				assert.InDelta(t, tt.price, product.Price, 0)
+			})
+		})
+	}
 }

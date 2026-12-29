@@ -22,14 +22,14 @@ What the [TypeScript SDK](../../sdk/ts/README.md) does under failure and load: w
 
 ## Deadlines and retries
 
-Every request runs under `timeout` (30 s by default), combined with the call's `AbortSignal`. The client does not retry; a caller that retries decides which failures are safe to repeat, in a wrapper passed as `fetch`:
+The SDK makes one attempt. A retrying `fetch` wrapper must pass `init.signal` to every attempt and stop its backoff on abort. The caller's signal and `timeout` (30 seconds by default) cover the whole request.
 
-- A list and a get are.
-- A write under `ifMatch` never lands twice, since a repeat after it landed is 412 E2094.
-- A create of a key the client gives is 409 E2093 once it landed, while one of a key the server generates creates a second row.
-- A patch without `ifMatch` is not, unless the server makes it so.
-- A `request` is as its method and route are.
-- Of the server's failures ([failures](http-binding.md#failures-no-route-answers)), a 503 E2128 kept nothing and says when to send the request again in `Retry-After`, a 500 E2129 may have been applied, so read before sending a write again, and a 504 E2127 is the server's own deadline.
+- **Reads.** A get or list can be repeated, including a list sent by POST or QUERY. For `request`, check the method and the route's contract.
+- **Conditional writes.** Replay the identical request with its original strong tag only if a successful change consumes that version and the server cannot reuse it, even after deletion and recreation. A repeated request then fails with 412 E2094. The response leaves the identity of the writer unknown. Do not fetch a fresh tag to retry automatically.
+- **Wildcard writes.** `If-Match: *` accepts any current version. If a patch sets the price to 32, its reply is lost, and another writer sets 42, repeating the patch with `*` writes 32 again. Treat unconditional writes, wildcard batches and restores as unsafe to replay without an application guarantee.
+- **Creates.** Repeating an ordinary insert with the same client key can give 409 E2093 while that key is occupied. Check the stored row against the intended write. A generated key can create a second row. With `onConflict`, merge can update the row again and skip can return an existing row.
+- **Unknown outcome.** After a lost reply, a timeout or 500 E2129, read the current state from the primary and reconcile it with the intended change. If the state cannot establish whether a side effect occurred, use an application endpoint that durably deduplicates the operation by an idempotency key and returns its recorded outcome. A header alone provides no such guarantee.
+- **Server refusals.** A 503 E2128 means the transaction aborted. Respect `Retry-After`. A 504 E2127 reports the server deadline. See [HTTP failures](http-binding.md#failures-no-route-answers).
 
 ## Connections
 

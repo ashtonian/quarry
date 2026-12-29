@@ -1,4 +1,4 @@
-"""The commands in the repository's Markdown name directories that exist.
+"""Check navigation from both indexes and paths in documented commands.
 
 A go command's ./dir argument resolves from the repository root or from the
 document's own directory, the two places the guides run commands in, and a
@@ -7,6 +7,7 @@ The root is the quarry module itself, so quarry/ names no directory. The
 documentation check reads identifiers and links, not commands.
 """
 from pathlib import Path, PurePosixPath
+import posixpath
 import re
 import subprocess
 import unittest
@@ -44,6 +45,30 @@ def unresolved(document, markdown):
             if not any((base / directory).is_dir() for base in (ROOT, ROOT / PurePosixPath(document).parent)):
                 found.append(match[0])
     return found
+
+
+class DocumentationNavigation(unittest.TestCase):
+    def test_entry_points_reach_every_guide_in_two_links(self):
+        tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "*.md"], cwd=ROOT).decode().split("\0")[:-1]
+        pages = {path for path in tracked if PurePosixPath(path).name != "CHANGELOG.md"}
+        pages.discard(".github/PULL_REQUEST_TEMPLATE.md")
+        links = {}
+        for page in pages:
+            text = (ROOT / page).read_text()
+            text = re.sub(r"^ *```.*?^ *```[^\n]*", "", text, flags=re.M | re.S)
+            targets = set()
+            for href in re.findall(r"(?<!!)\]\(([^\s#:)]+)(?:#[^)]*)?\)", text):
+                target = posixpath.normpath(posixpath.join(posixpath.dirname(page), href))
+                if (ROOT / target).is_dir():
+                    target = posixpath.join(target, "README.md")
+                if target in pages:
+                    targets.add(target)
+            links[page] = targets
+        for entry in ("README.md", "docs/README.md"):
+            with self.subTest(entry=entry):
+                seen = {entry} | links[entry]
+                second = set().union(*(links[page] for page in seen))
+                self.assertEqual(sorted(pages - seen - second), [], "add a link from an indexed guide")
 
 
 class DocumentedCommands(unittest.TestCase):

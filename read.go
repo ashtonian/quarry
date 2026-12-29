@@ -85,10 +85,9 @@ func (r *Resource[T]) Get(ctx context.Context, req *GetRequest, key Key, s Scope
 }
 
 // GetPartial reads the row as Get does under the request's field mask
-// (GetRequest.Fields), selecting only the columns of the fields it names
-// and the key's, as ListPartial does: the item carries those fields alone
-// (Partial). Without a mask it reads every column, and the item carries
-// every field.
+// (GetRequest.Fields). The query may also select key and sort columns,
+// as ListPartial does. The item encodes only the fields named by the
+// mask (Partial). Without a mask it reads and carries every field.
 func (r *Resource[T]) GetPartial(ctx context.Context, req *GetRequest, key Key, s Scope, opts ...GetOption) (Row[Partial[T]], error) {
 	got, err := engine.Of(r.table).Core.GetOne(ctx, (*engine.GetRequest)(req), key, engine.Scope(s), opts, true)
 	if err != nil {

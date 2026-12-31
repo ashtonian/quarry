@@ -5,6 +5,7 @@ package coretext
 import (
 	"encoding/json"
 	"math"
+	"reflect"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -21,11 +22,17 @@ type encodedDocument struct {
 
 type textOf string
 
-func (s textOf) MarshalText() ([]byte, error) { return []byte(s), nil }
+func (s textOf) MarshalText() ([]byte, error) {
+	text := []byte(s)
+	return text, nil
+}
 
 type jsonOf string
 
-func (s jsonOf) MarshalJSON() ([]byte, error) { return []byte(s), nil }
+func (s jsonOf) MarshalJSON() ([]byte, error) {
+	text := []byte(s)
+	return text, nil
+}
 
 func TestEncodeJSON_RefusesInvalidUTF8WhereItStands(t *testing.T) {
 	for _, tt := range []struct {
@@ -72,7 +79,7 @@ func TestEncodeJSON_IsEncodingJSONsOtherwise(t *testing.T) {
 				return
 			}
 			require.EqualError(t, err, wantErr.Error())
-			assert.IsType(t, wantErr, err)
+			assert.Equal(t, reflect.TypeOf(wantErr), reflect.TypeOf(err))
 		})
 	}
 }

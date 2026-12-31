@@ -68,3 +68,48 @@ func TestRun_GeneratesFromTheSchemaFile(t *testing.T) {
 	assert.Equal(t, exitOK, status, stderr.String())
 	assert.FileExists(t, filepath.Join(out, "itemsq", "catalog_gen.go"))
 }
+
+func TestRun_PreflightsEveryCatalog(t *testing.T) {
+	dir := t.TempDir()
+	schema := filepath.Join(dir, "schemas.json")
+	docs := []byte(`{"schemas":[{"version":2,"resource":"items"},{"version":2,"resource":"parts"}]}`)
+	require.NoError(t, os.WriteFile(schema, docs, 0o600))
+	args := []string{"-schema", schema, "-dir", dir, "-row", "items=example.org/model.Item", "-row", "parts=example.org/model.Part"}
+	var stderr bytes.Buffer
+	status := run(args, &stderr)
+	require.Equal(t, exitOK, status, stderr.String())
+	first := filepath.Join(dir, "itemsq", "catalog_gen.go")
+	second := filepath.Join(dir, "partsq", "catalog_gen.go")
+	generated, err := os.ReadFile(first)
+	require.NoError(t, err)
+	previous := append(bytes.Clone(generated), []byte("// local generation\n")...)
+	owned := []byte("package partsq\n")
+	require.NoError(t, os.WriteFile(first, previous, 0o600))
+	bad := append([]string{}, args...)
+	bad[len(bad)-1] = "parts=example.org/main.Part"
+	status = run(bad, &stderr)
+	assert.Equal(t, exitFailed, status)
+	assert.Contains(t, stderr.String(), "generating parts")
+	afterRender, err := os.ReadFile(first)
+	require.NoError(t, err)
+	assert.Equal(t, previous, afterRender)
+	stderr.Reset()
+
+	require.NoError(t, os.WriteFile(second, owned, 0o600))
+	status = run(args, &stderr)
+	assert.Equal(t, exitFailed, status)
+	assert.Contains(t, stderr.String(), second)
+	assert.FileExists(t, first)
+	actual, err := os.ReadFile(first)
+	require.NoError(t, err)
+	assert.Equal(t, previous, actual)
+	actual, err = os.ReadFile(second)
+	require.NoError(t, err)
+	assert.Equal(t, owned, actual)
+	require.NoError(t, os.Remove(second))
+	status = run(args, &stderr)
+	require.Equal(t, exitOK, status, stderr.String())
+	actual, err = os.ReadFile(first)
+	require.NoError(t, err)
+	assert.Equal(t, generated, actual)
+}

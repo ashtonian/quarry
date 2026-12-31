@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ashtonian/quarry/client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -115,31 +116,67 @@ func TestDecoder_KeepsANumbersDigits(t *testing.T) {
 	}
 }
 
-// But for those numbers, Unmarshal decodes as json.Unmarshal does: the same
-// value, or the same error.
-func TestDecoder_DecodesAsEncodingJSON(t *testing.T) {
+// hooked decodes itself under an unmarshaler of its own, ahead of those of
+// the decoder it is handed.
+type hooked struct {
+	Held any `json:"held"`
+}
+
+func (h *hooked) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type members hooked
+	given, _ := jsonv2.GetOption(dec.Options(), jsonv2.WithUnmarshalers)
+	shout := jsonv2.UnmarshalFromFunc(func(dec *jsontext.Decoder, text *string) error {
+		token, err := dec.ReadToken()
+		*text = strings.ToUpper(token.String())
+		return err
+	})
+	err := jsonv2.UnmarshalDecode(dec, (*members)(h), jsonv2.WithUnmarshalers(jsonv2.JoinUnmarshalers(shout, given)))
+	return err
+}
+
+// comparedDocuments are the documents the comparisons below decode, valid and
+// not.
+func comparedDocuments() []string {
 	documents := []string{
 		`null`, `true`, `"text"`, `12.5`, `[]`, `{}`, `[1,"a",null,{"b":[2.5]}]`,
 		`{"extra":{"x":1},"extra":{"y":2}}`, `{"data":1,"data":"two"}`, `{"data":"one","data":2}`,
+		`{"extra":{"x":[{"y":1,"z":2,"y":3}]}}`, `{"a":1,"\u0061":2}`,
 		`{"NAME":"folded","Count":3,"Extra":4,"DATA":5}`,
 		`{"name":null,"count":null,"extra":null,"raw":null,"own":null,"text":null,"tags":null,"next":null}`,
 		`{"raw":{"n": 9007199254740993},"extra":[1]}`,
 		`{"own":{"n":1.5},"text":"t","at":"2026-01-02T03:04:05Z"}`,
-		"{\"name\":\"\xff\",\"extra\":\"\xff\",\"\xff\":1}", `{"name":"\ud800"}`,
-		`{"unknown":1,"extra":"<&>"}`,
+		"{\"name\":\"\xff\",\"extra\":\"\xff\",\"\xff\":1}", `{"name":"\ud800"}`, `{"extra":["\ud800"]}`,
+		`{"unknown":1,"extra":"<&>"}`, `{"extra":"\u00e9\n\"\\ \ud83d\ude00","":0}`,
 		`{"count":"3","extra":1}`, `{"count":1.5}`, `{"count":99999999999999999999,"extra":1}`,
-		`{"text":5}`, `{"at":"yesterday","extra":1}`, `{"tags":{"a":1},"extra":2}`,
-		``, ` `, `{`, `{"extra":1`, `{"extra":01}`, `{"extra":-}`, `{"extra":1.}`, `[1 2]`, `1 2`, `{"a":1}}`, `nul`,
+		`{"text":5}`, `{"at":"yesterday","extra":1}`, `{"tags":{"a":1},"extra":2}`, `{"extra":{"held":["a",{"b":"c"}]},"held":["a",{"b":"c"}]}`,
+		`[1,2,3,4,5,6,7]`, `[1,2,3,4,5,6,7,8]`, `[1,2,3,4,5,6,7,8,9]`, `[[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18],true,false]`,
+		``, ` `, `{`, `[`, `{"extra":1`, `{"extra":01}`, `{"extra":-}`, `{"extra":1.}`, `[1 2]`, `1 2`, `{"a":1}}`, `nul`,
+		`{"extra":}`, `{"extra":[1,]}`, `{"extra":{"a":1,}}`, `{"extra":{"a" 1}}`, `{"extra":{1:2}}`, `{"extra":["a}`, `[1,2,3,4,5,6,7,8,9`,
 		strings.Repeat("[", 10_001) + strings.Repeat("]", 10_001),
+		strings.Repeat(`{"extra":`, 10_001) + "1" + strings.Repeat("}", 10_001),
 	}
-	for _, typ := range []reflect.Type{
+	return documents
+}
+
+// comparedTypes are the types they decode them into.
+func comparedTypes() []reflect.Type {
+	types := []reflect.Type{
 		reflect.TypeFor[any](), reflect.TypeFor[loose](), reflect.TypeFor[map[string]any](), reflect.TypeFor[map[string]loose](),
 		reflect.TypeFor[[]any](), reflect.TypeFor[plain](), reflect.TypeFor[mixed](), reflect.TypeFor[*node](),
 		reflect.TypeFor[streamed](), reflect.TypeFor[json.RawMessage](), reflect.TypeFor[ownJSON](), reflect.TypeFor[int](),
 		reflect.TypeFor[error](), reflect.TypeFor[map[string]error](),
-	} {
+		reflect.TypeFor[map[string]map[string]any](), reflect.TypeFor[map[string][]any](), reflect.TypeFor[[]map[string]any](),
+		reflect.TypeFor[hooked](),
+	}
+	return types
+}
+
+// But for those numbers, Unmarshal decodes as json.Unmarshal does: the same
+// value, or the same error.
+func TestDecoder_DecodesAsEncodingJSON(t *testing.T) {
+	for _, typ := range comparedTypes() {
 		t.Run(typ.String(), func(t *testing.T) {
-			for _, document := range documents {
+			for _, document := range comparedDocuments() {
 				want, got := reflect.New(typ), reflect.New(typ)
 				wantErr := json.Unmarshal([]byte(document), want.Interface())
 				err := For(typ).Unmarshal([]byte(document), got.Interface())
@@ -149,6 +186,47 @@ func TestDecoder_DecodesAsEncodingJSON(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A document read by a token walk (untyped) is the value, digits included,
+// and the refusal the number rule alone gives, strict or not, into a
+// destination that holds a value already as into an empty one.
+func TestDecoder_WalksAsTheNumberRuleReads(t *testing.T) {
+	held := func(typ reflect.Type) reflect.Value {
+		into := reflect.New(typ)
+		err := json.Unmarshal([]byte(`{"extra":{"x":5,"kept":[1]},"held":1}`), into.Interface())
+		if err != nil {
+			_ = json.Unmarshal([]byte(`[{"x":5},[1,2],3]`), into.Interface())
+		}
+		return into
+	}
+	for _, typ := range comparedTypes() {
+		rule := jsonv2.JoinOptions(json.DefaultOptionsV1(), jsonv2.WithUnmarshalers(client.ExactNumbers(typ)))
+		strictRule := jsonv2.JoinOptions(rule, jsontext.AllowDuplicateNames(false), jsontext.AllowInvalidUTF8(false))
+		for _, way := range []struct {
+			name   string
+			rule   jsonv2.Options
+			decode func(Decoder, []byte, any) error
+			into   func(reflect.Type) reflect.Value
+		}{
+			{"loose", rule, Decoder.Unmarshal, reflect.New},
+			{"strict", strictRule, Decoder.UnmarshalStrict, reflect.New},
+			{"loose over a held value", rule, Decoder.Unmarshal, held},
+			{"strict over a held value", strictRule, Decoder.UnmarshalStrict, held},
+		} {
+			t.Run(typ.String()+"/"+way.name, func(t *testing.T) {
+				for _, document := range comparedDocuments() {
+					want, got := way.into(typ), way.into(typ)
+					wantErr := jsonv2.Unmarshal([]byte(document), want.Interface(), way.rule)
+					err := way.decode(For(typ), []byte(document), got.Interface())
+					assert.Equal(t, wantErr, err, "%.80s", document)
+					if wantErr == nil {
+						assert.Equal(t, want.Interface(), got.Interface(), "%.80s", document)
+					}
+				}
+			})
+		}
 	}
 }
 

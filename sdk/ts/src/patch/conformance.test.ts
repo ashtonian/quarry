@@ -10,6 +10,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { SchemaValidationError } from "../core/errors.js";
+import { type JSONText, sentValue } from "../core/json.js";
 import type { ResourceSchema } from "../schema.js";
 import { distinct, refusedPaths } from "./refused_paths.testing.js";
 import { validatePatch } from "./validate.js";
@@ -23,8 +24,10 @@ interface PatchCase {
   clientJudges?: boolean;
 }
 
-const corpus = JSON.parse(
-  readFileSync(new URL("../../../../testdata/patch_conformance.json", import.meta.url), "utf8"),
+// Read as the client reads a payload it sends, so an integer past 2^53 is the
+// bigint a caller writes it with.
+const corpus = sentValue(
+  readFileSync(new URL("../../../../testdata/patch_conformance.json", import.meta.url), "utf8") as JSONText,
 ) as { schema: ResourceSchema; cases: PatchCase[] };
 
 describe("patch conformance corpus", () => {

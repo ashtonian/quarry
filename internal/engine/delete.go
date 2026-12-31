@@ -271,7 +271,7 @@ func (r *Core) composeDelete(target Target, s Scope, cfg deleteConfig) (composed
 	}
 	hard := backend.DeleteRequest{
 		Resource: r.Desc, Where: where, Keys: keys.Keys, Relations: scope.relations(), MaxRows: maxRows,
-		Catalog: r.provider.typing(), KeyConstraint: r.provider.keyConstraint(r.Table), Pairs: r.deletePairs(),
+		Catalog: r.provider.typing(), KeyConstraint: r.provider.keyConstraint(r.Table), Pairs: r.members.pairs,
 	}
 	composed := composedDelete{hard: &hard, keys: keys}
 	return composed, nil
@@ -350,18 +350,6 @@ func (r *Core) composeRestore(target Target, s Scope, cfg UpdateConfig) (backend
 func (r *Core) noPatch() (*patch.ParsedPatch, error) {
 	none, err := patch.NewParser(r.ServerPatchSchema, r.Cfg).ParseOps(nil)
 	return none, err
-}
-
-// deletePairs are the many-to-many relations whose pairs a hard delete of
-// r's rows removes: those its patches write (Writable), in field order.
-func (r *Core) deletePairs() []*core.RelationSchema {
-	var pairs []*core.RelationSchema
-	for _, ps := range r.ServerPatchSchema.Paths() {
-		if ps.Relation != nil && ps.Relation.Kind == core.ManyToMany {
-			pairs = append(pairs, ps.Relation)
-		}
-	}
-	return pairs
 }
 
 // requireAll refuses a delete of keys, matched with the rows found under its

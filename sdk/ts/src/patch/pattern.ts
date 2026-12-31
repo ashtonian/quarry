@@ -69,6 +69,11 @@ function matches(p: Pattern, path: readonly string[]): boolean {
   return reached[p.tokens.length] === true;
 }
 
+/** Whether a schema key is a pattern: one of its tokens a wildcard. */
+export function isPattern(key: string): boolean {
+  return pointerTokens(key).some(isWildcard);
+}
+
 const patternsBySchema = new WeakMap<Record<string, PatchPathSchema>, readonly Pattern[]>();
 
 function patternsOf(paths: Record<string, PatchPathSchema>): readonly Pattern[] {

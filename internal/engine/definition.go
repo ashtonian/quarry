@@ -574,6 +574,7 @@ func (d *Declared) Bind(p *Provider, given bindConfig, filterSchema *filter.Reso
 	}
 	r := &Core{
 		Declared:   decl,
+		members:    newWriteSchemas(&decl),
 		bindings:   bound,
 		expansions: map[string]*expansion{},
 		tenantNode: node,

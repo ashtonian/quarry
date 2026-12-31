@@ -32,6 +32,31 @@ It writes through:
 - **Matching** uses a nonempty query filter as a write target. It refuses a cursor, offset or page size, since filter writes affect the full scoped population. The resource's write limits still apply.
 - **Merge** encodes the generated Patch value for the destination's merge-patch parser.
 
+## Keep the catalogs current
+
+Write the catalogs from a small command of the application's own, over the model the server binds, and have the same command check them in CI:
+
+```go
+func generate(dir string, check bool) error {
+	defs, err := catalogmodel.Define()
+	if err != nil {
+		return err
+	}
+	if check {
+		err = quarrygen.CheckModel(dir, defs.Model)
+		return err
+	}
+	options := quarrygen.Options{Prune: true}
+	err = options.WriteModel(dir, defs.Model)
+	return err
+}
+```
+
+- **The check** changes no file. Its error names each catalog that is stale, missing or orphaned, the last being one whose resource has left the model.
+- **`Prune`** has a write remove the orphans, which would otherwise break the build once their row type is gone.
+
+The [server example's generator](../../examples/server/cmd/generate/main.go) is this function behind a `-check` flag. An SDK generated from schema JSON uses the command's `-check` and `-prune` ([check and prune](../../quarrygen/README.md#check-and-prune)).
+
 ## Limits
 
 A typed query is the server's own list: `Request`, every read and `Matching` hold it to the schema, but to no set size, condition count, cost or input size ([the server's own lists](lists.md#the-servers-own-lists) names what does hold). An `In` of any number of values, or an `Or` of any number of conditions, runs on a resource with the [default parser limits](../reference/parser-options.md#parser-limits):

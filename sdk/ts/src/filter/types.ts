@@ -99,7 +99,7 @@ export interface ElementCondition<E> {
  */
 export type NestedFilter<V> =
   NonNullable<V> extends readonly (infer E)[]
-    ? [E] extends [string | number | boolean] ? ElementCondition<E> : Record<string, unknown>
+    ? [E] extends [string | number | bigint | boolean] ? ElementCondition<E> : Record<string, unknown>
     : Record<string, unknown>;
 
 /** Sort direction. */

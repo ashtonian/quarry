@@ -3,6 +3,9 @@
 package filter
 
 import (
+	"errors"
+	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -10,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/alloctest"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -85,7 +89,7 @@ func TestParseGrouping_Refuses(t *testing.T) {
 		"an unknown unit":          {GroupingRequest{GroupBy: []string{"at:fortnight"}}, quarryerr.CodeInvalidListParam, ParamGroupBy, "buckets by day, week"},
 		"a width of zero":          {GroupingRequest{GroupBy: []string{"size:0"}}, quarryerr.CodeInvalidListParam, ParamGroupBy, "positive decimal"},
 		"a negative width":         {GroupingRequest{GroupBy: []string{"size:-1"}}, quarryerr.CodeInvalidListParam, ParamGroupBy, "positive decimal"},
-		"too many terms":           {GroupingRequest{GroupBy: []string{"kind", "size", "at:day", "at:month"}}, quarryerr.CodeInvalidListParam, ParamGroupBy, "at most 3 terms, got 4"},
+		"too many terms":           {GroupingRequest{GroupBy: []string{"kind", "size", "at:day", "at:month"}}, quarryerr.CodeInvalidListParam, ParamGroupBy, "at most 3 terms"},
 		"too many aggregates":      {GroupingRequest{Aggregate: []string{"size:sum", "size:count", "at:max"}}, quarryerr.CodeInvalidListParam, ParamAggregate, "at most 2, got 3"},
 		"a sort by what is absent": {GroupingRequest{GroupBy: kind, Sort: []string{"-size:sum"}}, quarryerr.CodeInvalidListParam, ParamGroupSort, "group_sort size:sum"},
 		"a limit below one":        {GroupingRequest{GroupBy: kind, Limit: -1}, quarryerr.CodeInvalidListParam, ParamGroupLimit, "at least 1"},
@@ -105,6 +109,66 @@ func TestParseGrouping_Refuses(t *testing.T) {
 			assert.Contains(t, refused.Message, tc.want)
 		})
 	}
+}
+
+// Each list is refused, or read, for what a few of its names cost: the budget
+// is a small part of the list's own length.
+func TestParseGrouping_ReadsALongListInLinearWork(t *testing.T) {
+	const count = 60_000
+	bounds := GroupingBounds{Aggregates: 2, Groups: 50}
+	schema := groupedSchema(t)
+	numbered := func(format string) []string {
+		names := make([]string, count)
+		for i := range names {
+			names[i] = fmt.Sprintf(format, i+1)
+		}
+		return names
+	}
+	kind := []string{"kind"}
+	for name, tc := range map[string]struct {
+		req  GroupingRequest
+		want quarryerr.Code
+	}{
+		"group_by, no fields":              {GroupingRequest{GroupBy: numbered("f%06d")}, quarryerr.CodeUnknownField},
+		"group_by, widths of one field":    {GroupingRequest{GroupBy: numbered("size:%d")}, quarryerr.CodeInvalidListParam},
+		"group_by, one term":               {GroupingRequest{GroupBy: slices.Repeat(kind, count)}, ""},
+		"aggregate, no fields":             {GroupingRequest{Aggregate: numbered("f%06d:sum")}, quarryerr.CodeUnknownField},
+		"aggregate, one aggregate":         {GroupingRequest{Aggregate: slices.Repeat([]string{"size:sum"}, count)}, ""},
+		"group_sort, names of no group":    {GroupingRequest{GroupBy: kind, Sort: numbered("s%06d")}, quarryerr.CodeInvalidListParam},
+		"group_sort, one name of its list": {GroupingRequest{GroupBy: kind, Sort: slices.Repeat([]string{"-kind"}, count)}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var err error
+			allocated := alloctest.Bytes(func() { _, err = ParseGrouping(schema, tc.req, bounds) })
+
+			if tc.want == "" {
+				require.NoError(t, err)
+			} else {
+				var refused *quarryerr.Error
+				require.ErrorAs(t, err, &refused)
+				assert.Equal(t, string(tc.want), refused.Code)
+			}
+			assert.Less(t, allocated, uint64(16<<10))
+		})
+	}
+}
+
+// eachName hands read every distinct name once, and nothing past the first it
+// refuses.
+func TestEachName_ReadsEachNameOnce(t *testing.T) {
+	refused := errors.New("refused")
+	var read []string
+
+	err := eachName([]string{" a ", "b", "", "a", "b", "c", "d"}, func(name string) error {
+		read = append(read, name)
+		if name == "c" {
+			return refused
+		}
+		return nil
+	})
+
+	require.ErrorIs(t, err, refused)
+	assert.Equal(t, []string{"a", "b", "c"}, read)
 }
 
 func TestCheckGroupingCost_CountsTermsAndAggregates(t *testing.T) {

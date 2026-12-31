@@ -143,50 +143,48 @@ func ParseGrouping(schema *ResourceSchema, req GroupingRequest, bounds GroupingB
 		return nil, nil
 	}
 	g := &Grouping{Limit: bounds.Groups}
-	for _, name := range trimmedNames(req.GroupBy) {
-		term, err := parseGroupTerm(schema, name)
-		if err != nil {
-			return nil, err
-		}
-		repeated := slices.ContainsFunc(g.By, func(t GroupTerm) bool {
-			same := t.Field == term.Field && t.Unit == term.Unit && t.Width == term.Width
-			return same
-		})
-		if !repeated {
-			g.By = append(g.By, term)
-		}
-	}
-	if len(g.By) > MaxGroupTerms {
-		err := groupingError(ParamGroupBy, fmt.Sprintf("group_by takes at most %d terms, got %d", MaxGroupTerms, len(g.By)))
+	err := eachName(req.GroupBy, func(name string) error {
+		added := g.addTerm(schema, name)
+		return added
+	})
+	if err != nil {
 		return nil, err
 	}
-	for _, name := range trimmedNames(req.Aggregate) {
-		aggregate, err := parseAggregate(schema, name)
-		if err != nil {
-			return nil, err
+	err = eachName(req.Aggregate, func(name string) error {
+		aggregate, parseErr := parseAggregate(schema, name)
+		if parseErr != nil {
+			return parseErr
 		}
 		g.Aggregates = append(g.Aggregates, aggregate)
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	if len(g.Aggregates) > bounds.Aggregates {
-		err := groupingError(ParamAggregate, fmt.Sprintf("aggregate takes at most %d, got %d", bounds.Aggregates, len(g.Aggregates)))
+		err = groupingError(ParamAggregate, fmt.Sprintf("aggregate takes at most %d, got %d", bounds.Aggregates, len(g.Aggregates)))
 		return nil, err
 	}
 	if len(g.By) == 0 {
-		err := checkUngrouped(req, g)
+		err = checkUngrouped(req, g)
 		if err != nil {
 			return nil, err
 		}
 	}
-	for _, name := range trimmedNames(req.Sort) {
-		sort, err := g.parseSort(name)
-		if err != nil {
-			return nil, err
+	err = eachName(req.Sort, func(name string) error {
+		sort, parseErr := g.parseSort(name)
+		if parseErr != nil {
+			return parseErr
 		}
 		g.Sort = append(g.Sort, sort)
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	switch {
 	case req.Limit < 0:
-		err := groupingError(ParamGroupLimit, fmt.Sprintf("group_limit must be at least 1, got %d", req.Limit))
+		err = groupingError(ParamGroupLimit, fmt.Sprintf("group_limit must be at least 1, got %d", req.Limit))
 		return nil, err
 	case req.Limit > 0:
 		g.Limit = min(req.Limit, bounds.Groups)
@@ -211,16 +209,47 @@ func checkUngrouped(req GroupingRequest, g *Grouping) error {
 	return nil
 }
 
-// trimmedNames are names trimmed, the empty and repeated ones dropped.
-func trimmedNames(names []string) []string {
-	var out []string
+// eachName calls read with each of names, trimmed, skipping an empty and a
+// repeated one, and stops at read's first error. A name is kept, to find its
+// repeats, once read has accepted it, and is found by its hash, so reading
+// names costs a multiple of their length however many a request sends.
+func eachName(names []string, read func(name string) error) error {
+	accepted := map[string]bool{}
 	for _, name := range names {
 		name = strings.TrimSpace(name)
-		if name != "" && !slices.Contains(out, name) {
-			out = append(out, name)
+		if name == "" || accepted[name] {
+			continue
 		}
+		err := read(name)
+		if err != nil {
+			return err
+		}
+		accepted[name] = true
 	}
-	return out
+	return nil
+}
+
+// addTerm adds the term name spells to g unless g holds it under another
+// spelling (a width of 2.5 and of 2.50). It refuses the first term past
+// MaxGroupTerms, so no request reads more terms than that.
+func (g *Grouping) addTerm(schema *ResourceSchema, name string) error {
+	term, err := parseGroupTerm(schema, name)
+	if err != nil {
+		return err
+	}
+	repeated := slices.ContainsFunc(g.By, func(t GroupTerm) bool {
+		same := t.Field == term.Field && t.Unit == term.Unit && t.Width == term.Width
+		return same
+	})
+	if repeated {
+		return nil
+	}
+	if len(g.By) == MaxGroupTerms {
+		err = groupingError(ParamGroupBy, fmt.Sprintf("group_by takes at most %d terms", MaxGroupTerms))
+		return err
+	}
+	g.By = append(g.By, term)
+	return nil
 }
 
 func groupingError(param, msg string) *quarryerr.Error {

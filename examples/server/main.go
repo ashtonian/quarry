@@ -74,6 +74,7 @@ type serverSettings struct {
 	ReadTimeout       time.Duration `config:"read_timeout" default:"10s" validate:"gt=0" desc:"HTTP request read deadline"`
 	WriteTimeout      time.Duration `config:"write_timeout" default:"10s" validate:"gt=0" desc:"HTTP response write deadline"`
 	IdleTimeout       time.Duration `config:"idle_timeout" default:"60s" validate:"gt=0" desc:"HTTP keep-alive idle deadline"`
+	MaxHeaderBytes    int           `config:"max_header_bytes" default:"65536" validate:"gt=0" desc:"Largest request line and headers together, in bytes, a request's URL among them; past it the request is refused with 431"`
 	// DB and Auth have no flags: the environment or the settings file sets
 	// them, so a DSN's password and the signing key stay out of the process
 	// list and shell history.
@@ -360,6 +361,7 @@ func serve(ctx context.Context, stop context.CancelFunc, settings *serverSetting
 			ReadTimeout:       settings.ReadTimeout,
 			WriteTimeout:      settings.WriteTimeout,
 			IdleTimeout:       settings.IdleTimeout,
+			MaxHeaderBytes:    settings.MaxHeaderBytes,
 		}
 	}
 	serveErrs := make(chan error, len(servers))

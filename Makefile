@@ -329,13 +329,11 @@ quarry-openapi-client-check:
 		GOWORK=off go tool oapi-codegen -config internal/productsapi/oapi-codegen.yaml -o "$$scratch/client.gen.go" openapi.json && \
 		diff -u internal/productsapi/client.gen.go "$$scratch/client.gen.go"
 
-## quarry-catalog-check: regenerate the Quarry server example's query catalogs
-## into a temporary directory and fail on any file added, missing or changed
-## against internal/catalog (refresh them with go run ./cmd/generate there).
+## quarry-catalog-check: fail when a query catalog under the Quarry server
+## example's internal/catalog is stale, missing or orphaned against the model
+## it is generated from (refresh them with go run ./cmd/generate there).
 quarry-catalog-check:
-	cd $(QUARRY_EXAMPLE) && scratch=$$(mktemp -d) && trap 'rm -rf "$$scratch"' EXIT && \
-		GOWORK=off go run ./cmd/generate -dir "$$scratch" && \
-		diff -ru internal/catalog "$$scratch"
+	cd $(QUARRY_EXAMPLE) && GOWORK=off go run ./cmd/generate -check
 
 ## docs-check: every module's Markdown, in the workspace or not, against its
 ## code: Go identifiers, relative links and anchors, code maps (doccheck, with

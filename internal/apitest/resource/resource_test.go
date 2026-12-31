@@ -1049,6 +1049,45 @@ func TestListRequest_WithFilterKeepsTheRequestSealed(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// WithFields swaps in a mask of the fields the request's resource answers with,
+// and nothing else of the request.
+func TestListRequest_WithFieldsReplacesTheMask(t *testing.T) {
+	_, narrow := ownershipResources(t)
+	req, err := narrow.Table().ParseList(url.Values{filter.ParamPageSize: {"7"}, filter.ParamFields: {"id"}})
+	require.NoError(t, err)
+
+	masked, err := req.WithFields("name", "name")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"name"}, masked.Fields())
+	assert.Equal(t, []string{"name"}, masked.FieldMembers())
+	assert.Equal(t, 7, masked.PageSize())
+	assert.Equal(t, []string{"id"}, req.Fields(), "the original request is unchanged")
+	assert.Equal(t, []string{"id"}, req.FieldMembers(), "the original request is unchanged")
+	_, err = quarryplan.List(narrow.Table(), masked, quarry.Scope{Tenant: "t1"})
+	require.NoError(t, err)
+
+	whole, err := masked.WithFields()
+	require.NoError(t, err)
+	assert.Empty(t, whole.Fields())
+	every, err := masked.WithFields(filter.EveryField)
+	require.NoError(t, err)
+	assert.True(t, every.EveryField())
+	assert.Empty(t, every.Fields())
+
+	_, err = req.WithFields("absent")
+	refused, ok := errors.AsType[*quarryerr.Error](err)
+	require.True(t, ok, "%v", err)
+	assert.EqualValues(t, quarryerr.CodeUnknownField, refused.Code)
+	rowless, err := narrow.Table().ParseList(url.Values{filter.ParamPageSize: {"0"}, filter.ParamIncludeTotal: {"exact"}})
+	require.NoError(t, err)
+	_, err = rowless.WithFields("name")
+	refused, ok = errors.AsType[*quarryerr.Error](err)
+	require.True(t, ok, "%v", err)
+	assert.EqualValues(t, quarryerr.CodeInvalidListParam, refused.Code)
+	_, err = rowless.WithFields()
+	require.NoError(t, err)
+}
+
 // What the accessors and the registry hand out are copies: changing them
 // changes nothing the resource parses or the registry describes.
 func TestSchemaAccessors_HandOutCopies(t *testing.T) {

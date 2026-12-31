@@ -21,7 +21,7 @@ A resource compiles and applies only what it parsed itself.
 - `quarryplan.List`, `Create` and `quarryplan.Create` (each row's request), `quarryplan.Update` (its patch and a `ByFilter` target), `quarryplan.UpdateBatch` and `ApplyValidatedPatch` return `quarry.ErrForeign` for a value another resource parsed, over the same table or not, and for one assembled by hand.
 - A `WithPaths` view has its own filter schema, so a view and its base each refuse the other's list requests and filters; they share patch schemas, so each accepts the other's patches.
 - Server code that makes a request without a transport parses it with the typed entry points: `ParseListInput`, `ParseFilterMap`, `MergePatchMap`, `ValidateOperations`.
-- To compile a request under another filter its resource parsed, use `ListRequest.WithFilter`.
+- To compile a request under another filter its resource parsed, use `ListRequest.WithFilter`; to read a page under another field mask, use `ListRequest.WithFields`.
 
 ## Request-owned values
 

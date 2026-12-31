@@ -80,6 +80,24 @@ func TestListPartial_SelectsTheMasksColumns(t *testing.T) {
 					assert.Nil(t, item.Item.Attrs, "attrs is not read")
 				}
 			}
+
+			// The server's mask on a request without one reads the same page.
+			q.Del(filter.ParamFields)
+			unmasked, err := items.Table().ParseList(q)
+			require.NoError(t, err)
+			masked, err := unmasked.WithFields(req.Fields()...)
+			require.NoError(t, err)
+			client := sent
+			sent = nil
+			own, err := items.ListPartial(ctx, masked, quarry.Scope{})
+			require.NoError(t, err)
+			assert.Equal(t, client, sent)
+			assert.Equal(t, page.PageInfo, own.PageInfo)
+			require.Len(t, own.Items, len(page.Items))
+			for i, item := range own.Items {
+				assert.Equal(t, page.Items[i].Item, item.Item)
+				assert.Equal(t, page.Items[i].Fields(), item.Fields())
+			}
 		})
 	}
 }

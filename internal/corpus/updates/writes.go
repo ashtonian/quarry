@@ -61,8 +61,8 @@ func writeItemsTable() kit.SQLTable {
 
 // openWrites opens a fresh database on b whose write_items holds w1 (SKU
 // a, "one") and w2 (SKU b, "two"), with the resource over it checked, as
-// main checks it before serving: the seam, its key constraint read
-// (kit.Seam.KeyConstraint), the resource, and what the requests it hands the
+// main checks it before serving: the seam, its constraints read
+// (kit.Seam.Constraints), the resource, and what the requests it hands the
 // executor are typed by.
 func openWrites(t *testing.T, b kit.SQLBackend) (*kit.Seam, *quarry.Resource[writeItem], core.Catalog) {
 	t.Helper()
@@ -71,7 +71,7 @@ func openWrites(t *testing.T, b kit.SQLBackend) (*kit.Seam, *quarry.Resource[wri
 	b.Load(t, s.DB, writeItemsTable(), [][]any{{"w1", "a", "one"}, {"w2", "b", "two"}})
 	require.NoError(t, s.Provider.Check(t.Context()))
 	catalog := b.Catalog(t, s.DB)
-	s.KeyConstraint(t, "write_items")
+	s.Constraints(t, "write_items")
 	return s, r, catalog
 }
 
@@ -79,7 +79,7 @@ func openWrites(t *testing.T, b kit.SQLBackend) (*kit.Seam, *quarry.Resource[wri
 // write_items, each a key, a SKU and a name.
 func insertRequest(t *testing.T, s *kit.Seam, catalog core.Catalog, rows ...[]any) backend.InsertRequest {
 	t.Helper()
-	req := backend.InsertRequest{Resource: s.Descriptor(t, "write_items"), Columns: []string{"id", "sku", "name"}, Rows: rows, Catalog: catalog, KeyConstraint: s.KeyConstraint(t, "write_items")}
+	req := backend.InsertRequest{Resource: s.Descriptor(t, "write_items"), Columns: []string{"id", "sku", "name"}, Rows: rows, Catalog: catalog, Constraints: s.Constraints(t, "write_items")}
 	return req
 }
 
@@ -339,7 +339,7 @@ func deleteRequest(t *testing.T, s *kit.Seam, catalog core.Catalog, r *quarry.Re
 	t.Helper()
 	parsed, err := r.Table().ParseFilterMap(f)
 	require.NoError(t, err)
-	req := backend.DeleteRequest{Resource: s.Descriptor(t, "write_items"), Where: parsed.AST(), Catalog: catalog, KeyConstraint: s.KeyConstraint(t, "write_items")}
+	req := backend.DeleteRequest{Resource: s.Descriptor(t, "write_items"), Where: parsed.AST(), Catalog: catalog, Constraints: s.Constraints(t, "write_items")}
 	for _, k := range keys {
 		req.Keys = append(req.Keys, core.Key{k})
 	}
@@ -419,7 +419,7 @@ func updateUniqueConflicts(t *testing.T, engine kit.Engine) {
 		require.NoError(t, err)
 		toC, err := r.Table().ParseMergePatch([]byte(`{"sku":"c"}`))
 		require.NoError(t, err)
-		want := kit.Conflict{Table: "write_items", Kind: quarryerr.ConstraintUnique, Constraint: writeSKU, Columns: []string{"sku"}, Index: -1}
+		want := kit.Conflict{Table: "write_items", Kind: quarryerr.ConstraintUnique, Constraint: writeSKU, Columns: []string{"sku"}, Members: []string{"sku"}, Index: -1}
 		skus := func(t *testing.T) []string {
 			t.Helper()
 			page := kit.ListPage(t, r, kit.ListAll(t, r), quarry.Scope{})

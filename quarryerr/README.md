@@ -84,7 +84,7 @@ None of these is an `*Error`. [Handle errors](../docs/guides/error-handling.md#f
 
 | Type | What it is |
 |---|---|
-| `ConstraintError` | A write the database refused for violating a constraint, as its provider classifies it: `Table`, `Kind`, `Key`, `Constraint`, `Columns`, the `Members` a body of the write gave the refused value by, the batch row `Index`, the driver's `Err` |
+| `ConstraintError` | A write the database refused for violating a constraint, as its provider classifies it: `Table`, `Kind`, `Key`, `Constraint`, `Columns`, the `Members` a body of the write gave those columns by, the batch row `Index`, the driver's `Err` |
 | `ConstraintKind` | `ConstraintUnique`, `ConstraintReference`, `ConstraintCheck`, `ConstraintNotNull`, `ConstraintRange` |
 | `ErrConflict` | What a unique violation matches. quarry declares its `ErrConflict` from it |
 | `StatementError` | `Table`, `Statement`, `Err`: one statement a resource ran on its provider that failed, named as its stage's observer sees it (`observe.StatementName`) |

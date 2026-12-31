@@ -23,13 +23,14 @@ import (
 // A coded error discloses no more than the request names. E2101 is the
 // same for a key no row has, a row outside the scope and text no key
 // column holds. E2093 names the constraint (details.constraint) or the key
-// (details.key) and, in a batch, the row (Index); a reference or check
-// constraint is left unnamed, since the database names it and the name
-// may describe the schema. E2124, of a column that takes no NULL, and
-// E2138, of one that cannot hold the value written, name the members the
-// write's body gives the refused value by (details.members, and Field and
-// Path for one) and, in a batch, the row; a column no body of the write
-// fills (no ConstraintError.Members) is the server's to fill, and is not
+// (details.key), and E2099 the foreign key where the database names it
+// (details.constraint); a check constraint is left unnamed, since its name may
+// describe a rule the schema keeps to itself. E2093, E2099, E2124, of a column
+// that takes no NULL, and E2138, of one that cannot hold the value written,
+// name the members the write's body gives the refused values by
+// (details.members, and Field and Path for one) and, in a batch, the row
+// (Index). A column no body of the write fills (no ConstraintError.Members) is
+// the server's to fill, so its NULL or its value out of range is not
 // coded. The coded error wraps
 // err, so errors.Is and errors.As still find the store's error under it.
 func Coded(err error) (*quarryerr.Error, bool) {
@@ -63,21 +64,17 @@ func constraintCoded(ce *quarryerr.ConstraintError, err error) (*quarryerr.Error
 	switch {
 	case ce.Key:
 		opts = append(opts, quarryerr.WithDetail("key", true))
-		if ce.Index >= 0 {
-			opts = append(opts, quarryerr.WithIndex(ce.Index))
-		}
+		opts = append(opts, givenBy(ce)...)
 		coded := quarryerr.NewError(quarryerr.CodeConflict, "a row with this key exists already", opts...)
 		return coded, true
 	case ce.Kind == quarryerr.ConstraintUnique:
-		if ce.Constraint != "" {
-			opts = append(opts, quarryerr.WithDetail("constraint", ce.Constraint))
-		}
-		if ce.Index >= 0 {
-			opts = append(opts, quarryerr.WithIndex(ce.Index))
-		}
+		opts = append(opts, named(ce)...)
+		opts = append(opts, givenBy(ce)...)
 		coded := quarryerr.NewError(quarryerr.CodeConflict, "a unique constraint holds the value already", opts...)
 		return coded, true
 	case ce.Kind == quarryerr.ConstraintReference:
+		opts = append(opts, named(ce)...)
+		opts = append(opts, givenBy(ce)...)
 		coded := quarryerr.NewError(quarryerr.CodeReferenceViolated, "a reference refuses the write", opts...)
 		return coded, true
 	case ce.Kind == quarryerr.ConstraintCheck:
@@ -99,12 +96,22 @@ func constraintCoded(ce *quarryerr.ConstraintError, err error) (*quarryerr.Error
 	return nil, false
 }
 
+// named are the options that name ce's constraint, none where the database
+// gives it no name.
+func named(ce *quarryerr.ConstraintError) []quarryerr.ErrorOption {
+	if ce.Constraint == "" {
+		return nil
+	}
+	name := []quarryerr.ErrorOption{quarryerr.WithDetail(quarryerr.DetailConstraint, ce.Constraint)}
+	return name
+}
+
 // givenBy are the options that name what gave ce's refused value: its
 // members, one of them as the error's field too, and its row in a batch.
 func givenBy(ce *quarryerr.ConstraintError) []quarryerr.ErrorOption {
 	var opts []quarryerr.ErrorOption
 	if len(ce.Members) > 0 {
-		opts = append(opts, quarryerr.WithDetail("members", ce.Members))
+		opts = append(opts, quarryerr.WithDetail(quarryerr.DetailMembers, ce.Members))
 	}
 	if len(ce.Members) == 1 {
 		opts = append(opts, quarryerr.WithPath(core.FormatPointer(ce.Members[0])), quarryerr.WithField(ce.Members[0]))

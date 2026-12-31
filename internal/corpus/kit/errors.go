@@ -41,6 +41,7 @@ type Conflict struct {
 	Key        bool
 	Constraint string
 	Columns    []string
+	Members    []string
 	Index      int
 }
 
@@ -55,6 +56,6 @@ func ConflictOf(t *testing.T, err error, statement string) Conflict {
 	assert.Equal(t, statement, stmt.Statement, "the stage whose statement the database refused")
 	ce, ok := errors.AsType[*quarryerr.ConstraintError](err)
 	require.True(t, ok, "%v", err)
-	got := Conflict{Table: ce.Table, Kind: ce.Kind, Key: ce.Key, Constraint: ce.Constraint, Columns: ce.Columns, Index: ce.Index}
+	got := Conflict{Table: ce.Table, Kind: ce.Kind, Key: ce.Key, Constraint: ce.Constraint, Columns: ce.Columns, Members: ce.Members, Index: ce.Index}
 	return got
 }

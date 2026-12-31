@@ -48,7 +48,8 @@ Errors and symptoms of the CockroachDB provider, each with its cause and what to
   - A declared `quarry.Unique` no unique index holds is a `*quarryerr.DeclarationError`, cached alike (a `UNIQUE` column's index is named `<table>_<column>_key`, the key's `<table>_pkey`).
   - A table the catalog lacks is `quarry.ErrTableNotFound`, and a column the resource's statements name that its table lacks `quarry.ErrColumnNotFound`, neither cached.
 - A statement error: a `*quarryerr.StatementError` naming the table and the statement, with the pgx error under it (`*pgconn.PgError`), as on [PostgreSQL](../reference/postgresql.md#how-a-request-runs). A constraint's violation is a `*quarryerr.ConstraintError` under it, classified by SQLSTATE as on PostgreSQL:
-  - `23505` matching `quarry.ErrConflict`.
+  - `23505` matching `quarry.ErrConflict`, with the members and the row of a create's batch [as on PostgreSQL](postgresql-errors.md#statement-and-constraint-failures).
+  - `23503` a foreign key. The error has no table field, so its constraint is taken for one of the resource's table, or of a pair table the write inserts into, that has its name.
   - `23502` a column that takes no `NULL`, which CockroachDB names in its message alone. The error has no column or table field, so the column is read from the message and taken for the resource's own, including one of that name in another table the statement writes, such as a trigger's.
   - `22001`, `22003` and `22026` a value its column cannot hold (`quarryerr.ConstraintRange`), found and answered [as on PostgreSQL](postgresql-errors.md#statement-and-constraint-failures).
 

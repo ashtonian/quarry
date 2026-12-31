@@ -64,10 +64,10 @@ func TestViolation_ClassifiesTheDriversErrors(t *testing.T) {
 		columns    []string
 		table      string
 	}{
-		{name: "a column's unique", stmt: `INSERT INTO items (id, sku) VALUES (2, 's')`, violated: true, kind: quarryerr.ConstraintUnique, columns: []string{"sku"}},
-		{name: "a composite unique", stmt: `INSERT INTO items (id, a, b) VALUES (2, 'a', 'b')`, violated: true, kind: quarryerr.ConstraintUnique, columns: []string{"a", "b"}},
-		{name: "a rowid key", stmt: `INSERT INTO items (id) VALUES (1)`, violated: true, kind: quarryerr.ConstraintUnique, columns: []string{"id"}},
-		{name: "a WITHOUT ROWID key", stmt: `INSERT INTO codes VALUES ('c')`, violated: true, kind: quarryerr.ConstraintUnique, columns: []string{"code"}},
+		{name: "a column's unique", stmt: `INSERT INTO items (id, sku) VALUES (2, 's')`, violated: true, kind: quarryerr.ConstraintUnique, columns: []string{"sku"}, table: "items"},
+		{name: "a composite unique", stmt: `INSERT INTO items (id, a, b) VALUES (2, 'a', 'b')`, violated: true, kind: quarryerr.ConstraintUnique, columns: []string{"a", "b"}, table: "items"},
+		{name: "a rowid key", stmt: `INSERT INTO items (id) VALUES (1)`, violated: true, kind: quarryerr.ConstraintUnique, columns: []string{"id"}, table: "items"},
+		{name: "a WITHOUT ROWID key", stmt: `INSERT INTO codes VALUES ('c')`, violated: true, kind: quarryerr.ConstraintUnique, columns: []string{"code"}, table: "codes"},
 		{name: "an index over an expression", stmt: `INSERT INTO items (id, name) VALUES (2, 'N')`, violated: true, kind: quarryerr.ConstraintUnique, constraint: "items_lower_name"},
 		{name: "a named check", stmt: `INSERT INTO items (id, n) VALUES (2, 0)`, violated: true, kind: quarryerr.ConstraintCheck, constraint: "positive"},
 		{name: "an unnamed check, its expression ending in parenthesised digits", stmt: `INSERT INTO items (id, m) VALUES (2, 10)`, violated: true, kind: quarryerr.ConstraintCheck, constraint: "m < (10)"},
@@ -105,7 +105,7 @@ func TestViolation_ClassifiesAnUncodedMessage(t *testing.T) {
 		columns    []string
 		table      string
 	}{
-		{name: "a unique, wrapped", msg: "exec: UNIQUE constraint failed: items.a, items.b", violated: true, kind: quarryerr.ConstraintUnique, columns: []string{"a", "b"}},
+		{name: "a unique, wrapped", msg: "exec: UNIQUE constraint failed: items.a, items.b", violated: true, kind: quarryerr.ConstraintUnique, columns: []string{"a", "b"}, table: "items"},
 		{name: "an unqualified column", msg: "UNIQUE constraint failed: sku", violated: true, kind: quarryerr.ConstraintUnique, columns: []string{"sku"}},
 		{name: "an index over an expression", msg: "UNIQUE constraint failed: index 'items_lower_name'", violated: true, kind: quarryerr.ConstraintUnique, constraint: "items_lower_name"},
 		{name: "a check", msg: "CHECK constraint failed: positive", violated: true, kind: quarryerr.ConstraintCheck, constraint: "positive"},

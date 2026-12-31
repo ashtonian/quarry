@@ -725,11 +725,11 @@ func (e Executor) afterInsertSteps(req backend.InsertRequest, sink backend.Inser
 // request of res's table (observe.OperationTransaction). A provider that runs its
 // own transactions again (CockroachDB) runs compose again from the start,
 // exec reporting the attempt (backend.Request.Attempt). A constraint the
-// COMMIT finds violated is a violation of res's, whose key's constraint is
-// keyConstraint (backend.UpdateRequest.KeyConstraint).
-func (e Executor) Atomic(ctx context.Context, res *backend.Resource, keyConstraint string, compose func(ctx context.Context, exec Executor) error) error {
+// COMMIT finds violated is a violation of res's, told by constraints
+// (backend.UpdateRequest.Constraints).
+func (e Executor) Atomic(ctx context.Context, res *backend.Resource, constraints backend.Constraints, compose func(ctx context.Context, exec Executor) error) error {
 	op := e.request(res.Table, observe.OperationTransaction)
-	violated := e.violation(res, valueless(keyConstraint))
+	violated := e.violation(res, valueless(constraints))
 	err := e.conn.Transact(ctx, op, e.settle, violated, func(tx Conn, op backend.Request) error {
 		exec := e.in(join(tx), op.Attempt)
 		composeErr := compose(ctx, exec)
@@ -753,7 +753,7 @@ func (e Executor) Delete(ctx context.Context, req backend.DeleteRequest, sink ba
 		return err
 	}
 	op := e.request(req.Resource.Table, observe.OperationDelete)
-	violated := e.violation(req.Resource, valueless(req.KeyConstraint))
+	violated := e.violation(req.Resource, valueless(req.Constraints))
 	transactErr := e.conn.Transact(ctx, op, e.settle, violated, func(tx Conn, op backend.Request) error {
 		if op.Attempt > 1 {
 			sink.Reset()

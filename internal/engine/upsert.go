@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
@@ -88,6 +89,12 @@ type conflictTarget struct {
 	unique  *uniqueConstraint
 }
 
+// live reports whether t holds among the live rows alone (LiveUnique).
+func (t conflictTarget) live() bool {
+	live := t.unique != nil && t.unique.live
+	return live
+}
+
 // conflictTarget resolves name, an OnConflict target: KeyConflict, or a
 // declared unique constraint's name (ErrConflictTarget otherwise).
 func (r *Core) conflictTarget(name string) (conflictTarget, error) {
@@ -159,7 +166,7 @@ func (r *Core) checkConflictArbiters(t conflictTarget) error {
 		return nil
 	}
 	liveOn := ""
-	if t.unique != nil && t.unique.live {
+	if t.live() {
 		liveOn = r.deleted
 	}
 	arbiters := held.arbiters(t.columns, liveOn)
@@ -261,8 +268,7 @@ func (r *Core) checkConflict(option conflictOption, rows []*CreateRequest) (conf
 		err = fmt.Errorf("quarry: %s: Revive: the resource declares no deleted column (DeletedColumn): %w", r.Table, quarryerr.ErrUnsupported)
 		return conflictTarget{}, err
 	}
-	liveTarget := target.unique != nil && target.unique.live
-	if resolution.revive && liveTarget {
+	if resolution.revive && target.live() {
 		err = fmt.Errorf("quarry: %s: Revive: conflict target %s holds among the live rows alone (LiveUnique), so no deleted row conflicts on it: %w", r.Table, target.name, quarryerr.ErrUnsupported)
 		return conflictTarget{}, err
 	}
@@ -462,6 +468,9 @@ type upsertRun struct {
 	// found are the existing rows of the rows that conflicted, by position.
 	found     map[int]reflect.Value
 	relations int64
+	// insertRefused marks a run whose insert failed, rather than the read or
+	// the writes of the existing rows.
+	insertRefused bool
 }
 
 func newUpsertRun(r *Core, composed composedCreate, s Scope) *upsertRun {
@@ -478,8 +487,9 @@ func (r *Core) upsert(ctx context.Context, composed composedCreate, s Scope) (Ro
 		return empty, nil
 	}
 	var result RowsCreate
-	err := r.exec.Atomic(ctx, composed.req.Resource, composed.req.KeyConstraint, func(ctx context.Context, exec sqlexec.Executor) error {
-		run := newUpsertRun(r, composed, s)
+	var run *upsertRun
+	err := r.exec.Atomic(ctx, composed.req.Resource, composed.req.Constraints, func(ctx context.Context, exec sqlexec.Executor) error {
+		run = newUpsertRun(r, composed, s)
 		runErr := run.execute(ctx, exec)
 		if runErr != nil {
 			return runErr
@@ -488,6 +498,9 @@ func (r *Core) upsert(ctx context.Context, composed composedCreate, s Scope) (Ro
 		return nil
 	})
 	if err != nil {
+		if run != nil && run.insertRefused {
+			r.locateRefused(ctx, composed, err)
+		}
 		return RowsCreate{}, err
 	}
 	return result, nil
@@ -622,6 +635,7 @@ func (u *upsertRun) insert(ctx context.Context, exec sqlexec.Executor, positions
 	sink := newCreateSink(u.r, part)
 	err := exec.Insert(ctx, part.req, sink)
 	if err != nil {
+		u.insertRefused = true
 		reindex(err, positions)
 		return nil, err
 	}
@@ -765,7 +779,7 @@ func (u *upsertRun) conflict(at int) error {
 	if upsert.generatedKeys[at] {
 		v = backend.Violation{Kind: quarryerr.ConstraintUnique, Columns: slices.Clone(u.r.PK)}
 	}
-	err := violation.Error(u.r.Desc, v, violation.Written{Index: at})
+	err := violation.Error(u.r.Desc, v, violation.OfInsert(u.composed.req, at, 1))
 	return err
 }
 
@@ -983,7 +997,17 @@ func (r *Core) composeConflictRead(s Scope, upsert *composedUpsert, values []Key
 	policy := filter.ComposeConstraints(filter.RepositoryScope{TenantColumn: r.tenant, TenantID: scope.tenant, DeleteColumn: deleted}, nil, scope.policy)
 	target := &filter.PolicyConstraint{Fields: upsert.target.columns, Operator: filter.OpIn, Value: values}
 	policy.And = append(policy.And, &filter.PolicyConstraints{Constraints: []*filter.PolicyConstraint{target}})
-	rows := len(values)
+	read, err := r.composeRead(policy, len(values), scope.now, scope.relations())
+	if err != nil {
+		return backend.ListRequest{}, err
+	}
+	read.Lock, read.Op = true, OperationGet
+	return read, nil
+}
+
+// composeRead composes the read of the rows policy admits at now, its
+// relations reached under relations, in one page of at most rows in key order.
+func (r *Core) composeRead(policy *filter.PolicyConstraints, rows int, now time.Time, relations filtersql.RelationScope) (backend.ListRequest, error) {
 	lq, err := newListQuery(r.FilterSchema, r.sortSchema, r.searchSchema, r.dialect, r.Cfg)
 	if err != nil {
 		return backend.ListRequest{}, err
@@ -992,14 +1016,14 @@ func (r *Core) composeConflictRead(s Scope, upsert *composedUpsert, values []Key
 		filtersql.ListLimit(rows),
 		filtersql.ListMaxLimit(rows),
 		filtersql.ListPolicy(policy),
-		filtersql.ListNow(scope.now),
+		filtersql.ListNow(now),
 		filtersql.ListSortResult(&filter.SortResult{}),
-		filtersql.ListRelationScope(scope.relations()),
+		filtersql.ListRelationScope(relations),
 	)
 	if err != nil {
 		return backend.ListRequest{}, err
 	}
-	read := backend.ListRequest{Resource: r.Desc, List: list, Catalog: r.provider.typing(), Lock: true, Op: OperationGet}
+	read := backend.ListRequest{Resource: r.Desc, List: list, Catalog: r.provider.typing()}
 	return read, nil
 }
 

@@ -175,24 +175,28 @@ A write that a unique constraint or the key refuses fails with `quarry.ErrConfli
 
 - `Constraint` and `Columns` are the declared constraint's on every provider, found by the database's name for the index it violated or, where the database reports columns and no name (SQLite), by its columns;
 - `Key` is set, with the key's columns and no name, for the key; a PostgreSQL or CockroachDB provider opened with `SkipCatalogCheck` cannot tell the key, and names the database's constraint instead;
-- `Index` is the row of the write's batch that violated it where the provider can tell (a SQL statement of one row), and `-1` otherwise;
+- `Members` are the JSON names of the members whose values the write's body gave those columns, in the constraint's order: none for a column the server fills, such as the tenant or a `server` field, and none where the write has no body, such as a restore;
+- `Index` is the row of a create's batch whose values another row holds, and `-1` for an update. Where one statement wrote several rows, which the database does not tell apart, quarry reads the constraint's columns of the rows stored under the create's values once the insert is rolled back, and `Index` stays `-1` where that read fails or finds no holder left;
 - `Err` is the driver's error.
+
+`exchange.Coded` answers it E2093, 409, with `details.key` or `details.constraint`, `details.members`, and `index`; one member is named by `path` and `details.field` too.
 
 ```go
 _, err := gadgets.Update(ctx, patch, quarry.ByID("g2"), scope)
 conflict, ok := errors.AsType[*quarryerr.ConstraintError](err)
 if ok && errors.Is(err, quarry.ErrConflict) {
-	// conflict.Constraint == "gadgets_sku_key", conflict.Columns == []string{"sku"}
+	// conflict.Constraint == "gadgets_sku_key", conflict.Columns == []string{"sku"},
+	// conflict.Members == []string{"sku"}
 }
 ```
 
-A foreign key or a check constraint the database enforces is a `*quarryerr.ConstraintError` too, of kind `quarryerr.ConstraintReference` or `quarryerr.ConstraintCheck`, naming what the database reports ([references](relations.md#references)), and is no `ErrConflict`; so is a unique index no declaration names, named as the database names it.
+A foreign key or a check constraint the database enforces is a `*quarryerr.ConstraintError` too, of kind `quarryerr.ConstraintReference` or `quarryerr.ConstraintCheck`, naming what the database reports ([references](relations.md#references)), and is no `ErrConflict`. A unique index no declaration names is a conflict named as the database names it, with its members and no row of a batch of several.
 
 A constraint is checked row by row as each row is written, as SQLite, PostgreSQL and CockroachDB check one that is not deferred. An update that moves a unique value to a row another target holds until its own turn is refused, so a shift of every row's rank by one fails at its first row.
 
 `Provider.Check`, or the resource's first request, refuses a declaration no unique index of the table holds, with a `*quarryerr.DeclarationError` ([the catalog check](../operations/catalog-check.md)), so a migration and a declaration that disagree fail startup.
 
-A declared constraint is a create's conflict target (`quarry.OnConflict`, [resolving conflicts](creates.md#resolving-conflicts)), and the schema document lists each as `unique`, by name with the fields that hold its values, so a client names one that exists. On a tenant-scoped resource only a constraint that holds the tenant column can be one (E2103).
+A declared constraint is a create's conflict target (`quarry.OnConflict`, [resolving conflicts](creates.md#resolving-conflicts)), and the schema document lists each as `unique`, by name with the fields that hold its values, so a client names one that exists. `Table.UniqueConstraints` and `Declaration.UniqueConstraints` return the same to the server, with the columns, the tenant's included. On a tenant-scoped resource only a constraint that holds the tenant column can be one (E2103).
 
 ## Write limits
 

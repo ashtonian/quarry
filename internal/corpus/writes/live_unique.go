@@ -109,18 +109,21 @@ func liveUniqueConflicts(t *testing.T, engine kit.Engine) {
 		f := openBadges(t, b)
 		ctx := t.Context()
 		t1 := quarry.Scope{Tenant: "t1"}
-		want := kit.Conflict{Table: "lu_badges", Kind: quarryerr.ConstraintUnique, Constraint: badgeCode, Columns: []string{"tenant_id", "code"}, Index: -1}
+		conflict := func(index int, members ...string) kit.Conflict {
+			want := kit.Conflict{Table: "lu_badges", Kind: quarryerr.ConstraintUnique, Constraint: badgeCode, Columns: []string{"tenant_id", "code"}, Members: members, Index: index}
+			return want
+		}
 
 		_, err := f.badges.Create(ctx, kit.Batch(t, f.badges, `[{"id":"n1","code":"B","name":"takes a deleted row's"}]`), t1)
 		require.NoError(t, err, "a deleted row's code is free")
 
-		_, err = f.badges.Create(ctx, kit.Batch(t, f.badges, `[{"id":"n2","code":"Z","name":"free"},{"id":"n3","code":"A","name":"live b1's"}]`), t1)
-		assert.Equal(t, want, kit.ConflictOf(t, err, "insert"), "a live row's code is taken")
+		_, err = f.badges.Create(ctx, kit.Batch(t, f.badges, `[{"id":"n2","code":"D","name":"a deleted row's, free"},{"id":"n3","code":"A","name":"live b1's"}]`), t1)
+		assert.Equal(t, conflict(1, "code"), kit.ConflictOf(t, err, "insert"), "a live row's code is taken")
 
 		_, err = f.badges.Update(ctx, f.patch(t, `{"code":"D"}`), quarry.ByID("b3"), t1)
 		require.NoError(t, err, "an update may take a deleted row's code")
 		_, err = f.badges.Update(ctx, f.patch(t, `{"code":"A"}`), quarry.ByID("b3"), t1)
-		assert.Equal(t, want, kit.ConflictOf(t, err, "owner"), "an update may not take a live row's")
+		assert.Equal(t, conflict(-1, "code"), kit.ConflictOf(t, err, "owner"), "an update may not take a live row's")
 
 		_, err = f.badges.Delete(ctx, quarry.ByID("b1"), t1)
 		require.NoError(t, err)
@@ -128,9 +131,9 @@ func liveUniqueConflicts(t *testing.T, engine kit.Engine) {
 		require.NoError(t, err, "a delete frees the row's code")
 
 		_, err = f.badges.Restore(ctx, quarry.ByID("b1"), t1)
-		assert.Equal(t, want, kit.ConflictOf(t, err, "owner"), "a restore may not take back a code a live row took since")
+		assert.Equal(t, conflict(-1), kit.ConflictOf(t, err, "owner"), "a restore may not take back a code a live row took since")
 		_, err = f.badges.Restore(ctx, quarry.ByID("b2"), t1)
-		assert.Equal(t, want, kit.ConflictOf(t, err, "owner"))
+		assert.Equal(t, conflict(-1), kit.ConflictOf(t, err, "owner"))
 		restored, err := f.badges.Restore(ctx, quarry.ByID("b5"), t1)
 		require.NoError(t, err, "a restore of a free code")
 		assert.Equal(t, []string{"b5"}, quarrytest.ItemIDs(restored.Changed, badgeID))

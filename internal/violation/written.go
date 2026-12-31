@@ -13,9 +13,9 @@ import (
 // Written is what a statement of a write sent, by which a violation it
 // raises is told (Error).
 type Written struct {
-	// KeyConstraint is the database's name of the key's constraint, "" when
-	// it is not known (backend.UpdateRequest.KeyConstraint).
-	KeyConstraint string
+	// Constraints are what the catalog declares of the tables the statement
+	// wrote (backend.UpdateRequest.Constraints).
+	Constraints backend.Constraints
 	// Index is the row of the write's batch the statement wrote, -1 for one
 	// that wrote several, or for a write of no batch.
 	Index int
@@ -55,12 +55,42 @@ type Value struct {
 	Evaluated bool
 }
 
+// Members are the members that gave the values the statement wrote into
+// columns of table, in their order: of the first row whose body gave one,
+// where the rows differ. A column the server filled names none.
+func (w Written) Members(table string, columns []string) []string {
+	var members []string
+	for _, column := range columns {
+		for _, row := range w.Rows {
+			if row.Table != table {
+				continue
+			}
+			member := row.member(column)
+			if member != "" {
+				members = appendNew(members, member)
+				break
+			}
+		}
+	}
+	return members
+}
+
+// member is the member that gave the row's value of column, "" for none.
+func (r Row) member(column string) string {
+	for _, value := range r.Values {
+		if value.Column == column && value.Member != "" {
+			return value.Member
+		}
+	}
+	return ""
+}
+
 // OfInsert is what r's statement of count rows from first sent. A
 // value is the body's where the row's body names its member
 // (backend.InsertRequest.Bodies), and the server's otherwise: a default, a generated
 // key, the tenant or a stamp.
 func OfInsert(r backend.InsertRequest, first, count int) Written {
-	w := Written{KeyConstraint: r.KeyConstraint, Index: -1, Nullable: r.Resource.Members.Create}
+	w := Written{Constraints: r.Constraints, Index: -1, Nullable: r.Resource.Members.Create}
 	if count == 1 {
 		w.Index = first
 	}
@@ -85,7 +115,7 @@ func OfInsert(r backend.InsertRequest, first, count int) Written {
 // OfInsertRelations is what r's statements of its rows' pairs sent: the targets
 // each row's body names.
 func OfInsertRelations(r backend.InsertRequest) Written {
-	w := Written{KeyConstraint: r.KeyConstraint, Index: -1}
+	w := Written{Constraints: r.Constraints, Index: -1}
 	for i := range r.Rows {
 		for _, rel := range r.Relations {
 			values := targetValues(rel.Field, rel.Schema, rel.Targets[i], r.Catalog)
@@ -98,14 +128,14 @@ func OfInsertRelations(r backend.InsertRequest) Written {
 // OfUpdate is what r's owner statement sent.
 func OfUpdate(r backend.UpdateRequest) Written {
 	row := Row{Table: r.Resource.Table, Index: -1, Values: updateValues(r.Resource, r.Patch, r.Options, r.Catalog)}
-	w := Written{KeyConstraint: r.KeyConstraint, Index: -1, Nullable: r.Resource.Members.Patched(r.Patch), Rows: []Row{row}}
+	w := Written{Constraints: r.Constraints, Index: -1, Nullable: r.Resource.Members.Patched(r.Patch), Rows: []Row{row}}
 	return w
 }
 
 // OfUpdateRelations is what r's statements of its membership changes sent, and
 // the touch that stamps and counts the rows they moved.
 func OfUpdateRelations(r backend.UpdateRequest) Written {
-	w := Written{KeyConstraint: r.KeyConstraint, Index: -1}
+	w := Written{Constraints: r.Constraints, Index: -1}
 	for _, op := range r.Patch.Operations {
 		rel := op.Schema.Relation
 		if rel == nil {
@@ -123,7 +153,7 @@ func OfUpdateRelations(r backend.UpdateRequest) Written {
 // OfUpdateBatch is what r's owner statements sent.
 func OfUpdateBatch(r backend.UpdateBatchRequest) Written {
 	patches := make([]*patch.ParsedPatch, len(r.Rows))
-	w := Written{KeyConstraint: r.KeyConstraint, Index: -1}
+	w := Written{Constraints: r.Constraints, Index: -1}
 	for i, row := range r.Rows {
 		patches[i] = row.Patch
 		w.Rows = append(w.Rows, Row{Table: r.Resource.Table, Index: row.At, Values: updateValues(r.Resource, row.Patch, r.Options, r.Catalog)})

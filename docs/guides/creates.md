@@ -119,7 +119,7 @@ A batch is refused whole, before anything is written:
 - Relation members that name more junction rows than `MaxPairs`, counted over every row and relation, are E2098, which matches `ErrTooManyRows`: `index` is the row whose members pass it, `details.field` the relation among them that does, `details.count` the pairs the batch names and `details.limit` the bound ([write limits](write-rules.md#write-limits)).
 - Two rows with one key, or with the values of one declared `Unique`, are E2097. Its `Index` is the later row, `details.rows` names both, and a unique value's adds `details.constraint`. NULLs never duplicate, as in the databases. Two spellings of one value, `abc` and `ABC` under a [case-insensitive column](keys.md#how-keys-compare), are the database's to refuse: `ErrConflict`, or E2097 where the create [resolves conflicts](#resolving-conflicts) on it.
 
-A key or a unique value the table already holds is a `*quarryerr.ConstraintError` matching `quarry.ErrConflict`, under the `*quarryerr.StatementError` of the `insert` stage; its `Index` is the batch row where the provider can tell ([unique constraints](write-rules.md#unique-constraints)).
+A key or a unique value the table already holds is a `*quarryerr.ConstraintError` matching `quarry.ErrConflict`, under the `*quarryerr.StatementError` of the `insert` stage; its `Index` is the batch row and its `Members` the members that gave the held values ([what a conflict returns](write-rules.md#what-a-conflict-returns)).
 
 ## A member without a value
 

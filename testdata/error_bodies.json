@@ -15,6 +15,13 @@
       "want": {"code": "E2077", "message": "value does not match the field type", "path": "/count", "index": 0, "details": {"field": "count"}}
     },
     {
+      "name": "quarry's conflict, naming its row and the members that gave the values",
+      "status": 409,
+      "content_type": "application/json",
+      "body": {"code": "E2093", "message": "a unique constraint holds the value already", "index": 2, "details": {"constraint": "items_desk", "members": ["floor", "desk"]}},
+      "want": {"code": "E2093", "message": "a unique constraint holds the value already", "index": 2, "details": {"constraint": "items_desk", "members": ["floor", "desk"]}}
+    },
+    {
       "name": "an application's own code",
       "status": 404,
       "content_type": "application/json",

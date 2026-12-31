@@ -35,6 +35,7 @@ func (r *Core) Create(ctx context.Context, rows []*CreateRequest, s Scope, opts 
 	sink := newCreateSink(r, composed)
 	err = r.exec.Insert(ctx, composed.req, sink)
 	if err != nil {
+		r.locateRefused(ctx, composed, err)
 		return RowsCreate{}, err
 	}
 	created, err := sink.result()
@@ -225,7 +226,7 @@ func (r *Core) composeCreate(ctx context.Context, rows []*CreateRequest, s Scope
 		RelationScope: scope.relations(),
 		MaxParameters: limits.MaxParameters,
 		Catalog:       r.provider.typing(),
-		KeyConstraint: r.provider.keyConstraint(r.Table),
+		Constraints:   r.provider.constraints(r.Table),
 	}
 	written := make([]map[string]any, len(rows))
 	generated := make([]bool, len(rows))

@@ -138,16 +138,16 @@ func requireRowCode(t *testing.T, err error, code quarryerr.Code, index int) {
 }
 
 // requireHiddenConflict requires err to be the conflict on target's
-// columns a plain create's insert of row index reports, matching
+// columns, given by members, a plain create's insert of row index reports, matching
 // quarry.ErrConflict: the existing row the scope does not reach is not
 // disclosed beyond it.
-func requireHiddenConflict(t *testing.T, err error, constraint string, columns []string, index int) {
+func requireHiddenConflict(t *testing.T, err error, constraint string, columns, members []string, index int) {
 	t.Helper()
 	require.ErrorIs(t, err, quarry.ErrConflict)
 	ce, ok := errors.AsType[*quarryerr.ConstraintError](err)
 	require.True(t, ok, "%v", err)
-	got := kit.Conflict{Table: ce.Table, Kind: ce.Kind, Key: ce.Key, Constraint: ce.Constraint, Columns: ce.Columns, Index: ce.Index}
-	want := kit.Conflict{Table: "up_devices", Kind: quarryerr.ConstraintUnique, Key: constraint == "", Constraint: constraint, Columns: columns, Index: index}
+	got := kit.Conflict{Table: ce.Table, Kind: ce.Kind, Key: ce.Key, Constraint: ce.Constraint, Columns: ce.Columns, Members: ce.Members, Index: ce.Index}
+	want := kit.Conflict{Table: "up_devices", Kind: quarryerr.ConstraintUnique, Key: constraint == "", Constraint: constraint, Columns: columns, Members: members, Index: index}
 	assert.Equal(t, want, got)
 }
 
@@ -199,7 +199,7 @@ func createOnConflictSkips(t *testing.T, engine kit.Engine) {
 		assert.Equal(t, "two", f.rows(t, "t1")["d2"].Name)
 
 		_, err = f.devices.Create(ctx, kit.Batch(t, f.devices, `[{"id":"n5","serial":"S5","name":"five"},{"id":"d1","serial":"S6","name":"x"}]`), t1, skipSerial)
-		assert.Equal(t, kit.Conflict{Table: "up_devices", Kind: quarryerr.ConstraintUnique, Key: true, Columns: []string{"tenant_id", "id"}, Index: -1},
+		assert.Equal(t, kit.Conflict{Table: "up_devices", Kind: quarryerr.ConstraintUnique, Key: true, Columns: []string{"tenant_id", "id"}, Members: []string{"id"}, Index: 1},
 			kit.ConflictOf(t, err, "insert"), "the key is not the target")
 		assert.NotContains(t, f.rows(t, "t1"), "n5", "nothing is kept")
 	})
@@ -293,10 +293,10 @@ func createOnConflictHidesNoRow(t *testing.T, engine kit.Engine) {
 
 		_, err := f.devices.Create(ctx, kit.Batch(t, f.devices, `[{"id":"n1","name":"new"},{"id":"d3","name":"back"}]`), t1,
 			quarry.OnConflict(quarry.KeyConflict, quarry.MergeExisting()))
-		requireHiddenConflict(t, err, "", key, 1)
+		requireHiddenConflict(t, err, "", key, []string{"id"}, 1)
 		_, err = f.devices.Create(ctx, kit.Batch(t, f.devices, `[{"id":"n1","serial":"S3","name":"new"}]`), t1,
 			quarry.OnConflict(upsertSerial, quarry.SkipExisting()))
-		requireHiddenConflict(t, err, upsertSerial, []string{"tenant_id", "serial"}, 0)
+		requireHiddenConflict(t, err, upsertSerial, []string{"tenant_id", "serial"}, []string{"serial"}, 0)
 		rows := f.rows(t, "t1")
 		assert.NotContains(t, rows, "n1", "nothing is kept")
 		assert.NotNil(t, rows["d3"].DeletedAt, "the deleted row stays deleted")
@@ -306,7 +306,7 @@ func createOnConflictHidesNoRow(t *testing.T, engine kit.Engine) {
 		}}}
 		_, err = f.devices.Create(ctx, kit.Batch(t, f.devices, `[{"id":"d2","name":"x"}]`), kindK1,
 			quarry.OnConflict(quarry.KeyConflict, quarry.MergeExisting()))
-		requireHiddenConflict(t, err, "", key, 0)
+		requireHiddenConflict(t, err, "", key, []string{"id"}, 0)
 		res, err := f.devices.Create(ctx, kit.Batch(t, f.devices, `[{"id":"d1","name":"admitted"}]`), kindK1,
 			quarry.OnConflict(quarry.KeyConflict, quarry.MergeExisting()))
 		require.NoError(t, err)

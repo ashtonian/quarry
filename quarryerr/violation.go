@@ -79,7 +79,8 @@ type ConstraintError struct {
 	Constraint string
 	// Columns are the constraint's columns: a declared unique
 	// constraint's or the key's, in their declared order; otherwise those
-	// the database reports, nil where it reports none. A ConstraintNotNull
+	// the database reports or its catalog declares for a table the write
+	// wrote, nil where neither tells. A ConstraintNotNull
 	// violation's is the column that takes no NULL, and a ConstraintRange
 	// violation's the column that cannot hold the value written, nil where
 	// that is not known.
@@ -91,17 +92,27 @@ type ConstraintError struct {
 	// failure, for a column the update did not write, and for one the
 	// database reports as another table's.
 	//
-	// A ConstraintNotNull violation names one member: one a create's body may
+	// A ConstraintUnique or ConstraintReference violation names the members of
+	// the constraint's columns, in their order, those of the row Index names
+	// or, where it names none, of any row the statement wrote. It names none
+	// where the columns are not known: a foreign key of SQLite, which reports
+	// neither its name nor its columns, or any constraint the database reports
+	// by a name no read of the catalog found (SkipCatalogCheck). A
+	// ConstraintNotNull violation names one member: one a create's body may
 	// carry, for an insert, and one the patch or the replace body wrote, for
 	// an update. A ConstraintRange violation names the member whose value its
 	// column cannot hold, or a relation's whose keys the pair table cannot;
 	// where the values written do not tell, as when a generated column
 	// overflows, it names every member that may have given it. They are none
-	// for every other kind.
+	// for a check.
 	Members []string
-	// Index is the row of the write's batch that violated it, from zero;
-	// -1 where the provider cannot tell, as a SQL provider cannot within a
-	// statement of several rows.
+	// Index is the row of the write's batch that violated it, from zero; -1
+	// where it is not known. A database names no row of a statement that
+	// wrote several. For the key and a declared unique constraint, a create
+	// reads whose values are held once the database has refused it, and
+	// Index is the first such row: -1 where the read finds none, the value
+	// having been freed since. For a value out of range the values written
+	// tell it.
 	Index int
 	Err   error
 }
@@ -110,11 +121,11 @@ func (e *ConstraintError) Error() string {
 	var b strings.Builder
 	switch {
 	case e.Key:
-		b.WriteString("the key (" + strings.Join(e.Columns, ", ") + ") holds the value already")
+		b.WriteString("the key (" + strings.Join(e.Columns, ", ") + ") holds the value already" + e.givenBy())
 	case e.Kind == ConstraintUnique:
-		b.WriteString("the unique constraint " + e.described() + " holds the value already")
+		b.WriteString("the unique constraint " + e.described() + " holds the value already" + e.givenBy())
 	case e.Kind == ConstraintReference:
-		b.WriteString("the foreign key " + e.described() + " refuses the write")
+		b.WriteString("the foreign key " + e.described() + " refuses the write" + e.givenBy())
 	case e.Kind == ConstraintNotNull:
 		b.WriteString(e.withoutValue())
 	case e.Kind == ConstraintRange:
@@ -179,6 +190,9 @@ func (e *ConstraintError) givenBy() string {
 	}
 	noun := " (member "
 	if len(quoted) > 1 {
+		noun = " (members "
+	}
+	if len(quoted) > 1 && e.Kind == ConstraintRange {
 		noun = " (one of members "
 	}
 	named := noun + strings.Join(quoted, ", ") + ")"

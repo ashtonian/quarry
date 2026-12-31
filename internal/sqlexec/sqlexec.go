@@ -289,10 +289,10 @@ func (e Executor) violation(res *backend.Resource, write func() violation.Writte
 }
 
 // valueless is what a statement that gives no column of a row a value wrote,
-// key naming its table's key's constraint.
-func valueless(key string) func() violation.Written {
+// constraints being those it may violate.
+func valueless(constraints backend.Constraints) func() violation.Written {
 	write := func() violation.Written {
-		w := violation.Written{KeyConstraint: key, Index: -1}
+		w := violation.Written{Constraints: constraints, Index: -1}
 		return w
 	}
 	return write

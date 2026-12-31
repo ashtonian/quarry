@@ -200,6 +200,13 @@ func (d *Declaration) VersionColumnName() string {
 	return column
 }
 
+// UniqueConstraints are the unique constraints Unique and LiveUnique declared,
+// in the order they were declared; none for a definition that declares none.
+func (d *Declaration) UniqueConstraints() []UniqueConstraint {
+	constraints := uniqueConstraints(d.def.Decl.UniqueConstraints())
+	return constraints
+}
+
 // AnyDefinition is a definition of any row type: a *Definition[T], or its
 // Declaration. It is a relation's target, a Model's member, and what For
 // names. Only a Definition makes a Declaration, so only a definition is

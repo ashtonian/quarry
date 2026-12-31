@@ -108,6 +108,26 @@ func TestDefinition_ReportsTheColumnOfEachRole(t *testing.T) {
 	}
 }
 
+// A definition and a resource bound from it return the declared unique
+// constraints alike, each with the members a body gives its columns' values by:
+// none for the tenant's column, which the server fills.
+func TestDefinition_ReportsItsUniqueConstraints(t *testing.T) {
+	declared := quarry.MustDefine[fixture.Issue]("tickets", fixture.IssueOptions(
+		quarry.Unique("tickets_state_title", "tenant_id", "state", "title"),
+		quarry.LiveUnique("tickets_title", "tenant_id", "title"),
+	)...)
+	bound, err := declared.Bind(fixture.OnPostgres)
+	require.NoError(t, err)
+	want := []quarry.UniqueConstraint{
+		{Name: "tickets_state_title", Columns: []string{"tenant_id", "state", "title"}, Members: []string{"state", "title"}},
+		{Name: "tickets_title", Columns: []string{"tenant_id", "title"}, Members: []string{"title"}, Live: true},
+	}
+	assert.Equal(t, want, declared.Declaration().UniqueConstraints())
+	assert.Equal(t, want, bound.Table().UniqueConstraints())
+	bare := quarry.MustDefine[fixture.Issue]("tickets")
+	assert.Empty(t, bare.Declaration().UniqueConstraints())
+}
+
 // Bind takes what has effects, which a definition declares it needs and
 // never holds: it refuses a dependency the definition needs and is not
 // given, one it does not declare, and one given nil or twice.

@@ -85,7 +85,7 @@ type Resource struct {
 	// Unique are the unique constraints the resource declares
 	// (quarry.Unique), which the application's migrations create: the
 	// catalog check requires each, and every provider names a violation
-	// by them (violation.Error).
+	// by them (ConstraintError).
 	Unique []Unique
 	// References are the belongs-to relations the resource declares, by
 	// field name: the rows its rows name, which an enforced reference's
@@ -157,8 +157,8 @@ type Violation struct {
 	Kind       quarryerr.ConstraintKind
 	Constraint string
 	Columns    []string
-	// Table is the table the database names, a NOT NULL violation's the one
-	// its column is a column of; "" where it names none.
+	// Table is the table the database names, whose columns a violation
+	// reported by them names; "" where it names none.
 	Table string
 	Err   error
 }
@@ -175,7 +175,7 @@ func CommitViolation(v Violation) error {
 // WriteMembers are the JSON names of the row's members a client's body
 // may carry, by column: a create's body, and a patch's or a replace
 // body's. A NOT NULL violation of a column among a write's names its
-// member (violation.Error), which the client left without a
+// member (Resource.ConstraintError), which the client left without a
 // value; any other column is the server's to fill.
 type WriteMembers struct {
 	Create map[string]string
@@ -424,13 +424,9 @@ type UpdateRequest struct {
 	MaxPairs int
 	// Catalog types the update's statements (ListRequest.Catalog).
 	Catalog core.Catalog
-	// KeyConstraint is the database's name of Resource.Table's key
-	// constraint, as the provider's catalog check found it: a violation the
-	// database names by its constraint and not its columns (PostgreSQL,
-	// CockroachDB) is a violation of the key when it names this one
-	// (violation.Error). Empty where no read found one, as under
-	// a provider's SkipCatalogCheck.
-	KeyConstraint string
+	// Constraints name what a violation the database reports by its
+	// constraint alone violated (Resource.ConstraintError).
+	Constraints Constraints
 	// Operation is the operation the update's stages are reported under: a
 	// replace's (observe.OperationReplace), or observe.OperationUpdate when
 	// it is empty.
@@ -596,8 +592,8 @@ type UpdateBatchRequest struct {
 	Options       UpdateOptions
 	// Catalog types the batch's statements (ListRequest.Catalog).
 	Catalog core.Catalog
-	// KeyConstraint names the key's constraint (UpdateRequest.KeyConstraint).
-	KeyConstraint string
+	// Constraints name what a violation violated (UpdateRequest.Constraints).
+	Constraints Constraints
 }
 
 // BatchRow is one row of an update batch: its key, its column patch, and
@@ -624,7 +620,7 @@ type InsertRequest struct {
 	// each of its column's type as a patch writes it, nil for NULL.
 	Rows [][]any
 	// Bodies are the members each row's body gave, by the row's position in
-	// Rows: the rest of its values are the server's (Write).
+	// Rows: the rest of its values are the server's (violation.Written).
 	Bodies []*patch.ParsedPatch
 	// Stamps are the columns the database stamps every row with, each by
 	// its expression (Stamp.SQL, quarry.StampSQL), written after Columns: a
@@ -652,8 +648,8 @@ type InsertRequest struct {
 	MaxParameters int
 	// Catalog types the insert's statements (ListRequest.Catalog).
 	Catalog core.Catalog
-	// KeyConstraint names the key's constraint (UpdateRequest.KeyConstraint).
-	KeyConstraint string
+	// Constraints name what a violation violated (UpdateRequest.Constraints).
+	Constraints Constraints
 	// SkipConflicts are the columns of the key or of a unique constraint
 	// the resource declares (Resource.Unique), in declared order: a row
 	// whose values of them a row of the table holds is skipped, ON
@@ -793,8 +789,8 @@ type DeleteRequest struct {
 	MaxRows int
 	// Catalog types the delete's statements (ListRequest.Catalog).
 	Catalog core.Catalog
-	// KeyConstraint names the key's constraint (UpdateRequest.KeyConstraint).
-	KeyConstraint string
+	// Constraints name what a violation violated (UpdateRequest.Constraints).
+	Constraints Constraints
 	// Pairs are the many-to-many relations whose pairs the delete removes
 	// for the rows it deletes, before it deletes them: those the
 	// resource's patches write (quarry.Writable), in field order. A pair

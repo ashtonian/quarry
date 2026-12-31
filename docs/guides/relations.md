@@ -314,7 +314,7 @@ The providers leave the reference to the schema's foreign key, which the [catalo
 
 - The tenant columns are paired too where the tenant is held.
 - Its `ON DELETE` restricts (`NO ACTION` or `RESTRICT`) unless the inverse has-many declares the rule it carries out.
-- The `quarryerr.ConstraintError` of a refused write names the foreign key on PostgreSQL and CockroachDB, and nothing on SQLite.
+- The `quarryerr.ConstraintError` of a refused write names the foreign key on PostgreSQL and CockroachDB, its columns and the members a body of the write gave them by (`supplier_id`), a relation's for its pair table's. SQLite reports no foreign key, so nothing is named there.
 
 `quarry.Unenforced()` declares a belongs-to the schema holds no foreign key of, such as a reading kept after its sensor goes, or a reference the application reconciles later. Every provider writes whatever the row names, and deletes a row others name, and the catalog check refuses a foreign key that covers its columns.
 

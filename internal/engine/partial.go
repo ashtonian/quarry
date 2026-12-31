@@ -93,11 +93,18 @@ func (r *Core) maskColumns(fields []string, keyset filter.CursorPlan) []string {
 			needed[column] = true
 		}
 	}
-	for _, column := range r.PK {
-		needed[column] = true
-	}
 	for _, k := range keyset.Keys {
 		needed[k.Column] = true
+	}
+	columns := r.pageColumns(needed)
+	return columns
+}
+
+// pageColumns are needed and the key's columns, in the order the resource
+// reads them: nil when that is every column it reads.
+func (r *Core) pageColumns(needed map[string]bool) []string {
+	for _, column := range r.PK {
+		needed[column] = true
 	}
 	columns := make([]string, 0, len(needed))
 	for _, column := range r.read {

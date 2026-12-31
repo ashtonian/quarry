@@ -575,6 +575,33 @@ func LiveUnique(name string, columns ...string) ResourceOption {
 	return option
 }
 
+// UniqueConstraint is a declared unique constraint, as
+// Table.UniqueConstraints and Declaration.UniqueConstraints return it.
+type UniqueConstraint struct {
+	// Name is the constraint's name, which a violation of it carries
+	// (quarryerr.ConstraintError.Constraint).
+	Name string
+	// Columns are its columns in the order they were declared, the tenant's
+	// among them where the constraint holds within a tenant.
+	Columns []string
+	// Members are the JSON names of the members a body of a create, a patch
+	// or a replace may give the columns' values by, in the columns' order. A
+	// column the server alone fills, the tenant's above all, has none.
+	Members []string
+	// Live reports a constraint that holds among the live rows alone
+	// (LiveUnique).
+	Live bool
+}
+
+// uniqueConstraints are declared as the public type names them.
+func uniqueConstraints(declared []engine.UniqueConstraint) []UniqueConstraint {
+	constraints := make([]UniqueConstraint, len(declared))
+	for i, u := range declared {
+		constraints[i] = UniqueConstraint(u)
+	}
+	return constraints
+}
+
 // DefaultMaxRows is the most rows a multi-row write reaches when neither
 // the resource (WriteLimits) nor the call (WithLimits) bounds it.
 const DefaultMaxRows = engine.DefaultMaxRows

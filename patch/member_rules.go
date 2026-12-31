@@ -213,7 +213,7 @@ func (b *rulesBuilder) member(f *core.Field) (*memberRule, error) {
 		return nil, err
 	}
 	t := f.Type()
-	member := &memberRule{name: f.External(), field: f, t: t, rules: f.MemberRules(), info: core.MemberTypeOf(t), wire: f.Wire()}
+	member := &memberRule{name: f.External(), field: f, t: t, rules: f.MemberRules(), info: core.DocumentTypeOf(t), wire: f.Wire()}
 	enum := f.Enum()
 	if len(enum) > 0 {
 		err = core.CheckEnumType(member.info)

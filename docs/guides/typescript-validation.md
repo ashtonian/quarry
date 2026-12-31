@@ -112,7 +112,7 @@ Patch validation checks what the server checks per path:
 - The value's type.
 - An integer within its Go kind (`number_kind`, exactly for kinds of 32 bits or fewer, and for every kind when the path's `wire` is `"string"`).
 - The enum.
-- The bounds (`min_length` / `max_length` in code points; `minimum` / `maximum`, exact decimal text compared exactly with an integer or decimal and at the kind's precision with a float).
+- The bounds (`min_length` / `max_length` in code points, or the decoded bytes of a base64 value; `minimum` / `maximum`, exact decimal text compared exactly with an integer or decimal and at the kind's precision with a float).
 - An array's element type and element counts (`min_items` / `max_items`, and `exact_items` for a fixed-size array) with each element's enum and bounds.
 - A relation's list of keys and their count once repeats are removed (`max_relation_values`, E2119).
 - The operation count.

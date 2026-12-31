@@ -15,7 +15,7 @@ import (
 // operation, are a fixed-size array, or hold values that do or are.
 type DocumentValue struct {
 	// Type is the value's declared Go type, Info its type as a document
-	// member (core.MemberTypeOf), and Nullable whether it takes a JSON
+	// member (core.DocumentTypeOf), and Nullable whether it takes a JSON
 	// null: a pointer, a map, a slice, an interface or a type that writes
 	// null itself, but for a struct member's list that must hold an element
 	// and that its type writes as null (memberRule.refusesNull).
@@ -124,7 +124,7 @@ func (w documentRulesWalk) holdsRule(rules *documentRules, seen map[*documentRul
 // describe is the DocumentValue of a value of type t, of rules, without the
 // rules below it.
 func describe(t reflect.Type, rules *documentRules) DocumentValue {
-	value := DocumentValue{Type: t, Info: core.MemberTypeOf(t), Nullable: holdsJSONNull(t)}
+	value := DocumentValue{Type: t, Info: core.DocumentTypeOf(t), Nullable: holdsJSONNull(t)}
 	if rules != nil {
 		value.Length = rules.length
 	}
@@ -270,7 +270,7 @@ func (m *memberRule) refusesEmpty() bool {
 	}
 	var empty any
 	switch m.info.Type {
-	case core.FieldTypeString:
+	case core.FieldTypeString, core.FieldTypeBytes:
 		empty = ""
 	case core.FieldTypeInt, core.FieldTypeFloat, core.FieldTypeDecimal:
 		empty = json.Number("0")

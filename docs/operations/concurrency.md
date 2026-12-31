@@ -53,6 +53,14 @@ The batch runs in one transaction (a savepoint inside the resource's, under `In`
 - With `quarry.Judge` the application's function is called once, between the last `Current` and the first `Owner`, with every chunk's rows, so a refused row of any chunk leaves nothing to undo ([judging rows](../guides/updates.md#judging-rows)).
 - PostgreSQL locks the targets in key order. On SQLite the batch's transaction holds the write lock from its start (`BEGIN IMMEDIATE`; an application's own transaction needs `_txlock=immediate`, see [SQLite configuration](sqlite.md#database-settings)).
 - The returned `UpdateResult` holds the owners' changed postimages in `Changed` and, with `SkipUnchanged`, the targets they left — which keep their stamps and counters — in `Unchanged`.
+- Both are in key order. `Indexes` holds each one's position in the call, so a row is matched to its request without comparing keys, which the database may hold in another spelling than the request's:
+
+  ```go
+  res, err := devices.UpdateBatch(ctx, rows, scope, quarry.SkipUnchanged())
+  for i, device := range res.Changed {
+  	request := rows[res.Indexes.Changed[i]] // the RowUpdate that changed device
+  }
+  ```
 
 `quarryplan.UpdateBatchPlan.Chunks` holds each chunk's canonical `Keys`, its `Current`
 statement and an optional `Owner` statement: what `UpdateBatch` runs, in that

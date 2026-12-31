@@ -178,6 +178,7 @@ The [documentation index](docs/README.md) lists every page. Start points:
 | [`quarrycrdb`](quarrycrdb/README.md) | The CockroachDB provider. A module of its own |
 | [`core`](core/README.md) | The type model and its configuration |
 | [`core/corevalue`](core/corevalue/README.md) | The rules every backend agrees on for a column's value |
+| [`quarrybind`](quarrybind/README.md) | A generator of UUIDv7 keys and a default of the write's instant, for `Bind` |
 | [`quarryfield`](quarryfield/README.md) | A row's fields declared in code instead of struct tags |
 | [`rowtype`](rowtype/README.md) | Field types for SQL DATE, TIME, INTERVAL, INET, CIDR and MACADDR columns |
 | [`quarryerr`](quarryerr/README.md) | The errors quarry returns and their codes |

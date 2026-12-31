@@ -26,6 +26,7 @@ if len(res.Changed)+len(res.Unchanged) == 0 { /* not found */ }
 - `Changed` holds the target rows the update wrote: their columns, or their memberships ([membership writes](#membership-writes)).
 - `Unchanged` holds the rows it left: every row of an empty patch, every row of a relation-only patch whose memberships it moved none of, and under `SkipUnchanged` the rows the patch already described.
 - `RelationRows` counts the junction rows the relation statements deleted and inserted.
+- `Indexes` ties an `UpdateBatch`'s rows to its requests. A batch returns its rows in key order, whatever order the call gave, so `res.Indexes.Changed[i]` is the position in the call's `[]RowUpdate` of the request that named `res.Changed[i]`, and `res.Indexes.Unchanged[i]` that of `res.Unchanged[i]`. It is nil for every other update, which has one target.
 
 How it runs:
 

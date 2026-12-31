@@ -277,6 +277,16 @@ type UpdateResult[T any] struct {
 	// RelationRows is how many junction rows the relation statements
 	// deleted and inserted: zero when no membership changed.
 	RelationRows int64
+	// Indexes are the positions of UpdateBatch's rows; nil for Update.
+	Indexes *UpdateIndexes
+}
+
+// UpdateIndexes are the positions among an UpdateBatch's rows of the rows of
+// its result: Changed[i] is the position of the RowUpdate that named
+// UpdateResult.Changed[i], and Unchanged those of UpdateResult.Unchanged. A
+// result is in key order, so they ascend only where the batch's keys did.
+type UpdateIndexes struct {
+	Changed, Unchanged []int
 }
 
 // RowUpdate narrows one row's key, a value per key column in key order, to
@@ -491,7 +501,10 @@ func Judge[T any](fn func(ctx context.Context, rows []JudgedRow[T]) error) Updat
 // typedUpdate is u as the UpdateResult of T its typed entry point
 // returns.
 func typedUpdate[T any](u engine.RowsUpdate) UpdateResult[T] {
-	res := UpdateResult[T]{Changed: engine.TypedRows[T](u.Changed), Unchanged: engine.TypedRows[T](u.Unchanged), RelationRows: u.RelationRows}
+	res := UpdateResult[T]{
+		Changed: engine.TypedRows[T](u.Changed), Unchanged: engine.TypedRows[T](u.Unchanged),
+		RelationRows: u.RelationRows, Indexes: (*UpdateIndexes)(u.Indexes),
+	}
 	return res
 }
 

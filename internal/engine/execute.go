@@ -421,11 +421,11 @@ func (r *Core) UpdateBatch(ctx context.Context, rows []RowUpdate, s Scope, opts 
 	if err != nil {
 		return RowsUpdate{}, err
 	}
-	pairs, err := r.batchKeys(req)
+	sink, err := r.newBatchSink(req)
 	if err != nil {
 		return RowsUpdate{}, err
 	}
-	sink := &batchSink{r: r, pairs: pairs, judge: r.batchJudging(ctx, cfg, req, pairs)}
+	sink.judge = r.batchJudging(ctx, cfg, req, sink.pairs)
 	err = r.exec.UpdateBatch(ctx, req, sink)
 	if err != nil {
 		err = refusedBy(err)

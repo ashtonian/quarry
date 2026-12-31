@@ -435,9 +435,10 @@ const (
 
 // KeyGenerator makes the keys of created rows (GeneratedKeys, and
 // ClientOrGeneratedKeys for a body that names none), given to Bind
-// (WithKeyGenerator). The application implements it, with the clock
-// and entropy it injects, so a test's keys are deterministic: UUIDv7 from
-// an injected clock, for example. quarry ships none.
+// (WithKeyGenerator). Package quarrybind has one of UUIDv7 keys; an
+// application with keys of another kind implements it, over the write's
+// instant (WriteTime) and the entropy it injects, so a test's keys are
+// deterministic.
 type KeyGenerator interface {
 	// NewKey returns a new row's key: a value for each key column but the
 	// tenant column, which the scope fills, in key order.

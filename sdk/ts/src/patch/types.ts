@@ -120,7 +120,8 @@ export interface ValueSchema {
   enum_values?: string[];
   /**
    * The fewest and most characters (Unicode code points) of a string path,
-   * or of each element of an array path.
+   * or of each element of an array path, and the fewest and most bytes a
+   * bytes path's base64 text encodes.
    */
   min_length?: number;
   max_length?: number;

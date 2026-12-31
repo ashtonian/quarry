@@ -64,9 +64,24 @@ func enumValidator(values []string) Validator {
 	return validator
 }
 
+// lengthFailure is the constraint of b a value of n units breaks, nil for a
+// length within them.
+func lengthFailure(b core.Bounds, n int, units string) error {
+	if b.MinLen != nil && n < *b.MinLen {
+		err := constraintFailure(core.ConstraintMinLen, strconv.Itoa(*b.MinLen), "%d %s is fewer than the minimum length %d", n, units, *b.MinLen)
+		return err
+	}
+	if b.MaxLen != nil && n > *b.MaxLen {
+		err := constraintFailure(core.ConstraintMaxLen, strconv.Itoa(*b.MaxLen), "%d %s is more than the maximum length %d", n, units, *b.MaxLen)
+		return err
+	}
+	return nil
+}
+
 // boundsValidator admits a value within the field's bounds. It reads the
 // values normalization produces: a string, an int64 or uint64, a float64,
-// or a decimal's canonical text.
+// a decimal's canonical text, or bytes, which a document's member holds as
+// their base64 text.
 func boundsValidator(b core.Bounds, info core.TypeInfo) Validator {
 	elem := info.Type
 	if elem == core.FieldTypeArray {
@@ -81,15 +96,23 @@ func boundsValidator(b core.Bounds, info core.TypeInfo) Validator {
 				return err
 			}
 			n := utf8.RuneCountInString(s)
-			if b.MinLen != nil && n < *b.MinLen {
-				err := constraintFailure(core.ConstraintMinLen, strconv.Itoa(*b.MinLen), "%d characters is fewer than the minimum length %d", n, *b.MinLen)
+			err := lengthFailure(b, n, "characters")
+			return err
+		})
+		return validator
+	case core.FieldTypeBytes:
+		validator := eachValue(func(value any) error {
+			held, err := corevalue.NormalizeScalar(core.FieldTypeBytes, reflect.Invalid, value)
+			if err != nil {
 				return err
 			}
-			if b.MaxLen != nil && n > *b.MaxLen {
-				err := constraintFailure(core.ConstraintMaxLen, strconv.Itoa(*b.MaxLen), "%d characters is more than the maximum length %d", n, *b.MaxLen)
+			raw, ok := held.([]byte)
+			if !ok {
+				err = fmt.Errorf("expected bytes for length validation, got %s", corebase.JSONKind(value))
 				return err
 			}
-			return nil
+			err = lengthFailure(b, len(raw), "bytes")
+			return err
 		})
 		return validator
 	case core.FieldTypeFloat:

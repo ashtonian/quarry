@@ -105,10 +105,10 @@ The body parsers take `PatchOption`s, as `ParseMergePatch` does: a policy (`With
 
 ```go
 notes, err := quarry.MustDefine[Note]("notes", quarry.ClientOrGeneratedKeys()).
-	Bind(provider, quarry.WithKeyGenerator(keys))
+	Bind(provider, quarry.WithKeyGenerator(quarrybind.UUIDv7(rand.Reader)))
 rows, err := notes.Table().ParseCreateBatch([]byte(`[{"id":"n-imported","text":"kept"},{"text":"new"}]`))
 res, err := notes.Create(ctx, rows, scope, quarry.OnConflict(quarry.KeyConflict, quarry.SkipExisting()))
-// res.Created: n-imported under its own key, the new row under keys.NewKey's;
+// res.Created: n-imported under its own key, the new row under a UUIDv7;
 // sent again, n-imported is in res.Existing as the first create wrote it.
 ```
 

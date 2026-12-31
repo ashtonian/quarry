@@ -45,8 +45,8 @@ const (
 // create-only and a server-only member, a read-only column, a writable
 // relation, a member the service fills, which no column stores, an
 // append-only array, which no body writes, a nullable list of structs with
-// element counts, typed documents whose members have rules of their own, and
-// a nullable fixed-size array.
+// element counts, typed documents whose members have rules of their own, a
+// nullable fixed-size array, and bounded bytes.
 type confWrite struct {
 	ID     string      `json:"id"     db:"id"`
 	Name   string      `json:"name"   db:"name"   quarry:"patch" required:"create,replace" maxlen:"8"`
@@ -67,6 +67,7 @@ type confWrite struct {
 	Depots  map[string]confAddress `json:"depots"  db:"depots"  quarry:"patch"`
 	Yards   []*confAddress         `json:"yards"   db:"yards"   quarry:"patch"`
 	Corner  *[2]int32              `json:"corner"  db:"corner"  quarry:"patch"`
+	Seal    []byte                 `json:"seal"    db:"seal"    quarry:"patch" minlen:"2" maxlen:"4"`
 }
 
 // confWriteMaxRows is the most rows a create batch of confWrite holds.
@@ -190,6 +191,16 @@ func memberInputs(row string) []writeInput {
 		document("err_document_list_element_beside_a_null", `"yards":[null,{"city":"abcdefghi","zip":"01"},{"zip":"01"}]`),
 		document("document_map", `"depots":{"a":{"city":"a","zip":"01"}}`),
 		document("err_document_map_members", `"depots":{"a":{"city":"a"},"b":{"zip":"01","floor":100}}`),
+		document("document_member_byte_bounds", `"profile":{"name":"a",`+home+`,"stamp":"YWJjZA=="}`),
+		document("err_document_member_byte_maxlen", `"profile":{"name":"a",`+home+`,"stamp":"YWJjZGVmZw=="}`),
+		document("err_document_member_byte_empty", `"profile":{"name":"a",`+home+`,"stamp":""}`),
+		document("byte_bounds", `"seal":"YWJjZA=="`),
+		document("byte_bounds_across_a_line_break", `"seal":"YWJj\nZA=="`),
+		document("byte_null", `"seal":null`),
+		document("err_byte_maxlen", `"seal":"YWJjZGVmZw=="`),
+		document("err_byte_maxlen_in_text_of_as_many_characters", `"seal":"YWJjZGU="`),
+		document("err_byte_minlen", `"seal":"YQ=="`),
+		document("err_byte_empty", `"seal":""`),
 	}
 	return inputs
 }

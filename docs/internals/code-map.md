@@ -74,7 +74,7 @@ Where each thing is declared: the root package's files, then every package under
 - **`write.go`**
   - Creates: `Create`, `CreateResult`, `ServerCreate`.
   - Replaces: `Replace`, `ServerReplace`.
-  - Updates: `Update`, `UpdateBatch`, `UpdateResult`, `RowUpdate`.
+  - Updates: `Update`, `UpdateBatch`, `UpdateResult`, `UpdateIndexes`, `RowUpdate`.
   - What a write expects of its row: `Expectation`, `Expect`, `ExpectVersion`.
   - Targets: `Target` (`ByID`, `ByIDs` for a one-column key, `ByKey`, `ByKeys` for keys of any length, `ByFilter`).
   - Deletes and restores: `Delete`, `Restore`, `DeleteResult`, `Hard`, `RequireAll`.
@@ -95,6 +95,7 @@ Where each thing is declared: the root package's files, then every package under
   - Their plans (`ListPlan`, `GetPlan`, `CreatePlan`, `ReplacePlan`, `UpdatePlan`, `UpdateBatchPlan`, `DeletePlan`), each with `Describe`.
   - `Page`, `PagePointers`, `IncludeQueries` and `ListQuery`.
   - The row scanners (`RowScanner`, `KeyScanner`, `ScanJSON`), the columns a statement selects (`Columns`, `ColumnNames`, `ColumnSQLType`) and `QueryStatement`.
+- **`quarrybind`**: `UUIDv7`, a `KeyGenerator` over the write's instant and injected entropy, and `WriteTime`, a `DefaultFunc` of that instant.
 - **`exchange`**
   - `Routes` is a resource's route table, one route per verb it declares.
   - `SchemaRoutes` is the discovery routes, and `SchemaRegistry` what they serve (`RegisterResource`, `RegisterResources`, `RegisterResourceViews`).

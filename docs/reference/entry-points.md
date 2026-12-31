@@ -12,9 +12,9 @@ Each table names the entry points for a need and the guide that covers it. The [
 | Declare a resource without a database | `Define`, `MustDefine`, `Definition.Bind` with its `BindOption`s (`WithKeyGenerator`, `WithDefaultFunc`, `WithClock`) | [Rules for writes](../guides/write-rules.md) |
 | Read back the column of each role | `Definition.Declaration` with its `Declaration.Schema`, `Declaration.UpdatedAtColumnName` and the other role columns | [Rules for writes](../guides/write-rules.md) |
 | Declare who writes each field | The `patch`, `create`, `server` and `required` tag words | [Rules for writes](../guides/write-rules.md) |
-| Declare created rows' keys | `ClientKeys`, `GeneratedKeys`, `DatabaseKeys` | [Rules for writes](../guides/write-rules.md) |
+| Declare created rows' keys | `ClientKeys`, `GeneratedKeys` with `quarrybind.UUIDv7`, `DatabaseKeys` | [Rules for writes](../guides/write-rules.md) |
 | Declare lifecycle columns | `CreatedAt`, `UpdatedAt`, `VersionColumn` | [Rules for writes](../guides/write-rules.md) |
-| Declare defaults | `Default`, `GeneratedDefault`, `DatabaseDefault` | [Rules for writes](../guides/write-rules.md) |
+| Declare defaults | `Default`, `GeneratedDefault` with `quarrybind.WriteTime`, `DatabaseDefault` | [Rules for writes](../guides/write-rules.md) |
 | Declare unique constraints | `Unique` | [Rules for writes](../guides/write-rules.md) |
 | Declare row bounds | `WriteLimits` | [Rules for writes](../guides/write-rules.md) |
 | Declare the served verbs | `Operations` | [Rules for writes](../guides/write-rules.md) |
@@ -53,7 +53,7 @@ Each table names the entry points for a need and the guide that covers it. The [
 | Write, stamp and count only the rows a patch changes, and tell unchanged from not found | `SkipUnchanged`, `UpdateResult.Changed` / `Unchanged` | [Skipping unchanged rows](../guides/updates.md#skipping-unchanged-rows) |
 | Validate the rows an update would leave, under their locks and before anything is written, and report every constraint a patch breaks and every member it would leave a typed document without | `Judge` (`JudgedRow`), `WithPatchFindings`, `ParsedPatch.Findings` | [Judging rows](../guides/updates.md#judging-rows), [keeping broken constraints](../guides/patch-validation.md#keeping-broken-constraints) |
 | Write a row only while it holds the version, or the values, the caller read | `ExpectVersion`, `Expect` (`Expectation`) | [Expected values](../guides/write-concurrency.md#expected-values) |
-| Apply distinct column patches with per-key revision/policy fences in one transaction | `UpdateBatch`, `RowUpdate`, `WriteLimits`, `WithLimits` | [Varied update batches](../operations/concurrency.md#varied-native-update-batches) |
+| Apply distinct column patches with per-key revision/policy fences in one transaction | `UpdateBatch` (`UpdateResult.Indexes`), `RowUpdate`, `WriteLimits`, `WithLimits` | [Varied update batches](../operations/concurrency.md#varied-native-update-batches) |
 | Merge fields or replace a JSON document | `ParseMergePatch`, `ParsePatch`, `patch.BuildPatchSQL` | [Patches](../guides/patches.md) |
 | Build a patch in code instead of a JSON body | `MergePatchMap`, `ServerMergePatchMap`, `ServerPatchMap`, `ValidateOperations`, `ValidateServerOperations` | [Patches](../guides/patches.md) |
 | Apply a patch to an existing Go value | `ApplyValidatedPatch`, `ApplyPatch` | [Typed documents](../guides/typed-documents.md) |

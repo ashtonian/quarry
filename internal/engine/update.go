@@ -428,6 +428,24 @@ func (r *Core) unchangedRows(changed, current RowSlice) (RowSlice, error) {
 	return out, nil
 }
 
+// positionsOf are the positions of rows, each by its key; nil for no row.
+func (r *Core) positionsOf(rows RowSlice, positions map[string]int) ([]int, error) {
+	var out []int
+	for i := range rows.Len() {
+		id, err := r.rowKey(rows.at(i))
+		if err != nil {
+			return nil, err
+		}
+		at, ok := positions[id]
+		if !ok {
+			err = fmt.Errorf("quarry: %s: the update batch returned a row it did not name", r.Table)
+			return nil, err
+		}
+		out = append(out, at)
+	}
+	return out, nil
+}
+
 // storedKey is row's key (Key), refusing a key column the database holds
 // as NULL (corevalue.StoredValue: a nil pointer, a Valuer of nil): a row
 // without a key, which no statement can reach by its key.
@@ -628,9 +646,9 @@ type UpdateBatchChunk struct {
 	Stale *Statement
 }
 
-// batchKeys are the keys of req, an update batch's, to pair its targets with:
+// newBatchSink keeps the rows of req, an update batch's, paired with its keys:
 // the batch holds each once (composeBatch).
-func (r *Core) batchKeys(req backend.UpdateBatchRequest) (*keyPairs, error) {
+func (r *Core) newBatchSink(req backend.UpdateBatchRequest) (*batchSink, error) {
 	keys := make([]Key, len(req.Rows))
 	for i, row := range req.Rows {
 		keys[i] = row.Key
@@ -639,8 +657,12 @@ func (r *Core) batchKeys(req backend.UpdateBatchRequest) (*keyPairs, error) {
 	if err != nil {
 		return nil, err
 	}
-	pairs := r.newKeyPairs(target)
-	return pairs, nil
+	at := make([]int, len(target.Keys))
+	for i, named := range target.named {
+		at[i] = req.Rows[named].At
+	}
+	sink := &batchSink{r: r, pairs: r.newKeyPairs(target), at: at}
+	return sink, nil
 }
 
 // BuildUpdateBatch compiles distinct column patches as one batch.

@@ -426,6 +426,15 @@ type RowsUpdate struct {
 	// Reached reports, for each key the target names, as the caller gave
 	// them, whether it selected a row; nil for a filter's target.
 	Reached []bool
+	// Indexes are the rows' positions in an update batch; nil for an
+	// update of one target.
+	Indexes *UpdateIndexes
+}
+
+// UpdateIndexes are the positions of an update batch's result's rows among
+// the batch's (quarry.UpdateIndexes).
+type UpdateIndexes struct {
+	Changed, Unchanged []int
 }
 
 // batchSink splits an update batch's rows, part by part
@@ -434,8 +443,10 @@ type batchSink struct {
 	r     *Core
 	parts []batchPart
 	res   RowsUpdate
-	// pairs are the batch's keys, and match the rows they selected (Pair).
+	// pairs are the batch's keys, at each one's position among the rows the
+	// call gave, and match the rows they selected (Pair).
 	pairs *keyPairs
+	at    []int
 	match keyMatch
 	// judge refuses the rows of every part as they stand (Judge); nil for a
 	// batch nothing judges.
@@ -473,7 +484,7 @@ func (s *batchSink) Pair(compare backend.CompareTexts) error {
 }
 
 // Missed are the batch's keys that selected no row, by position, which is
-// their rows' in the request (Core.batchKeys).
+// their rows' in the request (Core.newBatchSink).
 func (s *batchSink) Missed() []int {
 	missed := s.match.missing()
 	return missed
@@ -523,20 +534,57 @@ func (s *batchSink) Changed(part int, rows backend.Rows) error {
 	return err
 }
 
-func (s *batchSink) Reset() { *s = batchSink{r: s.r, pairs: s.pairs, judge: s.judge} }
+func (s *batchSink) Reset() { *s = batchSink{r: s.r, pairs: s.pairs, at: s.at, judge: s.judge} }
 
 // Split builds the result: as Changed the rows each part wrote, part by
-// part, and as Unchanged the targets each part's writes left.
+// part, and as Unchanged the targets each part's writes left, each at the
+// position of the batch row that named it.
 func (s *batchSink) Split() error {
-	var res RowsUpdate
+	positions, err := s.positions()
+	if err != nil {
+		return err
+	}
+	indexes := &UpdateIndexes{}
+	res := RowsUpdate{Indexes: indexes}
 	for _, part := range s.parts {
-		unchanged, err := s.r.unchangedRows(part.changed, part.targets)
+		var unchanged RowSlice
+		unchanged, err = s.r.unchangedRows(part.changed, part.targets)
 		if err != nil {
 			return err
 		}
 		res.Changed.pushAll(part.changed)
 		res.Unchanged.pushAll(unchanged)
 	}
+	indexes.Changed, err = s.r.positionsOf(res.Changed, positions)
+	if err != nil {
+		return err
+	}
+	indexes.Unchanged, err = s.r.positionsOf(res.Unchanged, positions)
+	if err != nil {
+		return err
+	}
 	s.res = res
 	return nil
+}
+
+// positions are the positions, among the rows the call gave, of the batch
+// rows that named the targets, by each target's own key (Core.rowKey): the
+// database may hold it in another spelling than the batch's (keyPairs).
+func (s *batchSink) positions() (map[string]int, error) {
+	var targets RowSlice
+	for _, part := range s.parts {
+		targets.pushAll(part.targets)
+	}
+	positions := make(map[string]int, targets.Len())
+	for key, row := range s.match.row {
+		if row == unmatched || s.match.again[key] {
+			continue
+		}
+		id, err := s.r.rowKey(targets.at(row))
+		if err != nil {
+			return nil, err
+		}
+		positions[id] = s.at[key]
+	}
+	return positions, nil
 }

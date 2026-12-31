@@ -38,6 +38,7 @@ A program that reads requests with a decoder of its own can run `CheckJSONDecode
 | `ParsePointer` / `FormatPointer` / `EscapePointerToken` | RFC 6901 paths (`~0`, `~1` escapes) |
 | `TypeOf(t)` | `TypeInfo{Type, Elem, NumberKind, SQLType}` — Go-only classification of a column's type; `SQLType` is empty, slices of scalars are arrays, a `[]byte` is bytes, maps/`any`/`json.RawMessage` and other slices are JSON, a nullable wrapper (`NullWrapperOf`) is its value's type, other structs are objects |
 | `MemberTypeOf(t)` | `TypeOf`'s classification of a document's member or element: a nullable wrapper is the object encoding/json writes |
+| `DocumentTypeOf(t)` | `MemberTypeOf`, with the bytes encoding/json writes as base64 text classified as bytes, so `minlen` and `maxlen` count them |
 | `IsKeyType(t)` | Whether a `FieldType` is a scalar and so may be a key: anything but a document, array, geometry or opaque value. Key columns, relation correlation columns and target keys, and membership fields must be one |
 | `NormalizeKey(types, key)` | A key with each value read as the database holds it (`StoredValue`) and normalized as its column's type (`NormalizeScalar`): the one key rule |
 | `CompareCanonical(t, a, b)` | Two values of a column of type `t` in the order the SQL dialects give the column, each read as the database holds it (`StoredValue`). `filtermem.Evaluate`, key order and patch policies order and equate values through it, and keysets (`filter.KeyValueOrder`) order keys as it does |

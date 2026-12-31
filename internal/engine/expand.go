@@ -417,8 +417,8 @@ func powerFits(base, n, v int) bool {
 // response field of its target, as the list's own mask refuses one
 // (maskName), naming the parameter.
 func expandMaskName(relation string, target *Core) func(string) error {
-	maskName := func(name string) error {
-		err := target.maskName(name)
+	named := func(name string) error {
+		err := maskName(target.maskable, name)
 		if err == nil {
 			return nil
 		}
@@ -426,7 +426,7 @@ func expandMaskName(relation string, target *Core) func(string) error {
 			quarryerr.WithField(name), quarryerr.WithParameter(filter.ExpandFieldsParam(relation)))
 		return err
 	}
-	return maskName
+	return named
 }
 
 // backendExpansions are the request's expansions as its executor reads

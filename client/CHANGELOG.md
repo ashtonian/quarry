@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.43.0](https://github.com/ashtonian/quarry/compare/client/v0.42.0...client/v0.43.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* ConstraintError.Member is now Members, a list, since a value out of range may be one of several members'.
+* the server example's 401 is E2139 with quarry's message in place of E4010 with its own, and a code of quarry's catalog can now be 401 or 403.
+* client.ErrorResponse takes the answer's Header and when it was Received in place of ContentType. A list URL past 8,000 bytes is sent as a body unless the limit is set: a negative max_url_length in Go and an Infinity maxURLLength in the SDK keep it a GET. ResponseError.url holds no query.
+* RequireAll returns the new TargetOption instead of a DeleteOption. A call that passes RequireAll() to Delete compiles unchanged; code that stores its result as a DeleteOption keeps compiling, and a function value of type func() DeleteOption does not.
+* a resource with no TotalsUpTo counts at most 10,000 rows for a total a request asks for, and one with no MaxAggregatedRows refuses facets and groups over more than 100,000 matched rows with E2061. Declare TotalsUnbounded, or a larger TotalsUpTo or MaxAggregatedRows, to read more.
+
+### Features
+
+* bound what totals, facets and groups read, free the server's own reads of client limits, and give a scope's predicate to your own SQL ([#187](https://github.com/ashtonian/quarry/issues/187)) ([8549e3c](https://github.com/ashtonian/quarry/commit/8549e3c4d335f09200f4c753a00cf03f7e253c39)), refs [#182](https://github.com/ashtonian/quarry/issues/182)
+* commit an application's own rows with a route's write, tell a scope function its operation, and compile a row's statements once ([#188](https://github.com/ashtonian/quarry/issues/188)) ([da3dda2](https://github.com/ashtonian/quarry/commit/da3dda24acd566ccbfd43c660f7a4a7f6bd0005c))
+* hold a write to what was read, write large targets in groups, and take a server's writes from Go values ([#186](https://github.com/ashtonian/quarry/issues/186)) ([b88b5f3](https://github.com/ashtonian/quarry/commit/b88b5f3990d0bfadd3827c9087871d836e40774d)), refs [#180](https://github.com/ashtonian/quarry/issues/180) [#177](https://github.com/ashtonian/quarry/issues/177)
+* name what a refused write is about, set the server's timeouts, and ship observers for slog, Prometheus and OpenTelemetry ([#192](https://github.com/ashtonian/quarry/issues/192)) ([519ff32](https://github.com/ashtonian/quarry/commit/519ff329b81ef1848f126d89cb674202430e16cb)), refs [#176](https://github.com/ashtonian/quarry/issues/176)
+
 ## [0.42.0](https://github.com/ashtonian/quarry/compare/client/v0.41.0...client/v0.42.0) (2026-12-27)
 
 

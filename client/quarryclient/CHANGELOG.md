@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.43.0](https://github.com/ashtonian/quarry/compare/client/quarryclient/v0.42.0...client/quarryclient/v0.43.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* client.ErrorResponse takes the answer's Header and when it was Received in place of ContentType. A list URL past 8,000 bytes is sent as a body unless the limit is set: a negative max_url_length in Go and an Infinity maxURLLength in the SDK keep it a GET. ResponseError.url holds no query.
+
+### Features
+
+* commit an application's own rows with a route's write, tell a scope function its operation, and compile a row's statements once ([#188](https://github.com/ashtonian/quarry/issues/188)) ([da3dda2](https://github.com/ashtonian/quarry/commit/da3dda24acd566ccbfd43c660f7a4a7f6bd0005c))
+* name what a refused write is about, set the server's timeouts, and ship observers for slog, Prometheus and OpenTelemetry ([#192](https://github.com/ashtonian/quarry/issues/192)) ([519ff32](https://github.com/ashtonian/quarry/commit/519ff329b81ef1848f126d89cb674202430e16cb)), refs [#175](https://github.com/ashtonian/quarry/issues/175)
+
+
+### Bug Fixes
+
+* bound request costs, hold replaces to policy, and keep client requests at their origin ([#155](https://github.com/ashtonian/quarry/issues/155)) ([5e490ae](https://github.com/ashtonian/quarry/commit/5e490ae973674db2c779fb46c92975fd75fc8de2))
+* **clients:** preserve list requests through validation and redirects ([#153](https://github.com/ashtonian/quarry/issues/153)) ([7248d8f](https://github.com/ashtonian/quarry/commit/7248d8fbe484d2c3058049b751bb94d3d38848b2)), refs [#136](https://github.com/ashtonian/quarry/issues/136) [#138](https://github.com/ashtonian/quarry/issues/138) [#141](https://github.com/ashtonian/quarry/issues/141)
+* **quarryclient:** validate single creates and explicit conflict options before sending ([#149](https://github.com/ashtonian/quarry/issues/149)) ([613cf2c](https://github.com/ashtonian/quarry/commit/613cf2c40c2ce309c0cc0433f7393a2fa08c9405)), refs [#140](https://github.com/ashtonian/quarry/issues/140)
+* **quarryopenapi:** require valid batch results and upsert indexes ([#151](https://github.com/ashtonian/quarry/issues/151)) ([3b26e43](https://github.com/ashtonian/quarry/commit/3b26e43206c15ae488523015bb4734a5b256a88c)), refs [#142](https://github.com/ashtonian/quarry/issues/142)
+
 ## [0.42.0](https://github.com/ashtonian/quarry/compare/client/quarryclient/v0.41.0...client/quarryclient/v0.42.0) (2026-12-27)
 
 

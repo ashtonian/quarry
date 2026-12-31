@@ -50,6 +50,18 @@ func (req *ListRequest) WithFilter(f *filter.ParsedFilter) (*ListRequest, error)
 	return converted, err
 }
 
+// WithFields returns a copy of the request under the field mask names, each
+// checked as ListInput.Fields is, in place of its own; no name masks nothing.
+// A server that leaves fields out of an answer whatever the request asked, as
+// one whose caller may not read them, reads no column of them with it: name
+// the fields the answer shows and read the page with ListPartial. A mask on a
+// request for no rows (NoRows) is E2067.
+func (req *ListRequest) WithFields(names ...string) (*ListRequest, error) {
+	listRequest, err := (*engine.ListRequest)(req).WithFields(names...)
+	converted := (*ListRequest)(listRequest)
+	return converted, err
+}
+
 // Sort is the requested order; nil orders by the key.
 func (req *ListRequest) Sort() *filter.SortResult {
 	sortResult := (*engine.ListRequest)(req).Sort()

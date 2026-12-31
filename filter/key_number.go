@@ -37,6 +37,7 @@ func keyNumberField(doc *FieldSchema, c *PolicyConstraint) (*FieldSchema, error)
 	filterbase.OfPath(path).BindsKey = true
 	number := &FieldSchema{
 		ExternalName: doc.ExternalName + "." + c.Key,
+		Table:        doc.Table,
 		Column:       doc.RowColumn(),
 		DataType:     core.FieldTypeDecimal,
 		Path:         path,

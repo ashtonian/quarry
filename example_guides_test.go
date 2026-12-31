@@ -161,11 +161,7 @@ func ExampleScope_governed() {
 		return
 	}
 	documents := quarry.Of(bound, documentDefinition)
-	eq := func(field string, v any) *filter.PolicyConstraints {
-		policy := &filter.PolicyConstraints{Constraints: []*filter.PolicyConstraint{{Field: field, Operator: filter.OpEq, Value: v}}}
-		return policy
-	}
-	governance := &filter.PolicyConstraints{Or: []*filter.PolicyConstraints{eq("tenant_id", "A"), eq("id", "b1")}}
+	governance := filter.PolicyAny(filter.PolicyEq("tenant_id", "A"), filter.PolicyEq("id", "b1"))
 
 	req, err := documents.Table().ParseListInput(quarry.ListInput{Filter: `{"notes":{"$some":{"body":"urgent"}}}`})
 	if err != nil {

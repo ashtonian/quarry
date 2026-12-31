@@ -58,9 +58,7 @@ func ExampleList() {
 // statement's parameter and read by its alias.
 func ExamplePredicate() {
 	devices := quarry.MustNew[Device](onPostgres, "devices", quarry.TenantColumn("tenant_id"))
-	scope := quarry.Scope{Tenant: "t1", Policy: &filter.PolicyConstraints{Constraints: []*filter.PolicyConstraint{
-		{Field: "status", Operator: filter.OpNe, Value: "offline"},
-	}}}
+	scope := quarry.Scope{Tenant: "t1", Policy: filter.PolicyNe("status", "offline")}
 
 	scoped, err := quarryplan.Predicate(devices.Table(), scope, quarryplan.PredicateStartParam(1), quarryplan.PredicateAlias("d"))
 	if err != nil {

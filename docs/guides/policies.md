@@ -28,7 +28,40 @@ Other names:
 
 ## Policy constraints
 
-A `filter.PolicyConstraints` is a group: its `Constraints` and `And` groups are ANDed, its `Or` groups are ORed and ANDed with them, and `Not` negates the whole group. A group with nothing in it constrains nothing and is dropped. A negated group is never empty (`IsEmpty`), so one with nothing to negate is refused with E2072 wherever it stands, alone, merged (`Merge`) or composed (`ComposeConstraints`), instead of admitting every row. One constraint is one of:
+A policy is built from constructors, one for each constraint and three that combine policies:
+
+```go
+policy := filter.PolicyAll(
+	filter.PolicyNe("status", "archived"),
+	filter.PolicyAny(
+		filter.PolicyEq("owner_id", caller.ID),
+		filter.PolicyMember("id", &filter.Lookup{Table: "grants", Project: "document_id", Where: filter.WhereEq("person_id", caller.ID)}),
+	),
+)
+documents, err := resource.List(ctx, req, quarry.Scope{Tenant: tenant, Policy: policy})
+```
+
+| Constructor | Admits the rows |
+|---|---|
+| `PolicyEq`, `PolicyNe`, `PolicyGt`, `PolicyGte`, `PolicyLt`, `PolicyLte` | whose field compares so with a value |
+| `PolicyIn`, `PolicyNin` | whose field is among a slice's values, or holds a value that is not; a relation by its keys |
+| `PolicyLike`, `PolicyILike` | whose field matches a pattern |
+| `PolicyNull`, `PolicyNotNull` | whose field is NULL, or is not |
+| `PolicyContains`, `PolicyHasKey` | whose field contains a value, or whose document has a member |
+| `PolicySome`, `PolicyNone`, `PolicyEvery` | whose array's elements compare so with a value ([below](#an-arrays-elements)) |
+| `PolicyNumber` | whose document holds such a number under a key ([below](#a-number-under-a-documents-key)) |
+| `PolicyNear`, `PolicyWithin`, `PolicyIntersects` | whose geographic field is near a point, or in or across an area |
+| `PolicyMember` | whose field is among the values a lookup projects |
+| `PolicyKeyEq`, `PolicyKeyIn`, `PolicyKeyMember` | whose fields, together, are a key, one of several, or among those a lookup projects ([below](#a-key-among-a-lookups-keys)) |
+| `PolicySQL` | an SQL condition of the application's own holds for |
+| `PolicyAll`, `PolicyAny`, `PolicyNot` | every policy admits, at least one admits, or the one given does not hold for |
+
+- **`PolicyAny` of nothing admits no row,** so a policy built from a caller's grants gives a caller without any nothing. `PolicyAll` of nothing constrains nothing.
+- **`PolicyNot` of a policy that constrains nothing** does not compile (`ErrPolicyInvalid`): it would admit no row, which is said with a constraint.
+
+### What a policy is made of
+
+Each constructor returns a `filter.PolicyConstraints`, which a server may also write out, for a constraint's `Negate` or `UnknownIfInvalid`. It is a group: its `Constraints` and `And` groups are ANDed, its `Or` groups are ORed and ANDed with them, and `Not` negates the whole group. A group with nothing in it constrains nothing and is dropped. A negated group is never empty (`IsEmpty`), so one with nothing to negate is refused with E2072 wherever it stands, alone, merged (`Merge`) or composed (`ComposeConstraints`), instead of admitting every row. One constraint is one of:
 
 | Constraint | Compiles to |
 |---|---|
@@ -65,16 +98,13 @@ A statement the application writes itself takes the whole of it, the tenant, liv
 `Fields` with `Member` admits a row whose columns, together, are one of the keys the lookup projects, in the order of `ProjectKey`. This one admits the resources shared with a grantee, whichever tenant owns them:
 
 ```go
-shared := &filter.PolicyConstraint{
-	Fields: []string{"tenant_id", "id"},
-	Member: &filter.Lookup{
-		Table:       "shares",
-		ProjectKey:  []string{"owner_id", "resource_id"},
-		ProjectText: true, // id is text and resource_id a UUID; tenant_id is a UUID on both sides
-		Where:       filter.WhereEq("grantee_id", grantee),
-		Filter:      holdsRead, // a filter over the shares' own columns, such as {"permissions":{"$contains":["read"]}}
-	},
-}
+shared := filter.PolicyKeyMember([]string{"tenant_id", "id"}, &filter.Lookup{
+	Table:       "shares",
+	ProjectKey:  []string{"owner_id", "resource_id"},
+	ProjectText: true, // id is text and resource_id a UUID; tenant_id is a UUID on both sides
+	Where:       filter.WhereEq("grantee_id", grantee),
+	Filter:      holdsRead, // a filter over the shares' own columns, such as {"permissions":{"$contains":["read"]}}
+})
 ```
 
 Shares of `(a, x)` and `(b, y)` admit those two rows, and neither `(a, y)` nor `(b, x)`, which a membership of each column on its own would.
@@ -84,7 +114,7 @@ Shares of `(a, x)` and `(b, y)` admit those two rows, and neither `(a, y)` nor `
 `OpSome`, `OpNone` and `OpEvery` compare each element of an array of scalars with one `Value`:
 
 ```go
-scoredFive := &filter.PolicyConstraint{Field: "scores", Operator: filter.OpSome, Value: int64(5)}
+scoredFive := filter.PolicySome("scores", 5)
 ```
 
 | Operator | Admits a row whose array | A request writes |
@@ -94,7 +124,7 @@ scoredFive := &filter.PolicyConstraint{Field: "scores", Operator: filter.OpSome,
 | `OpEvery` | has no element that differs from it | `{"scores":{"$every":{"$eq":5}}}` |
 | `OpContains` | has every element of a list, or the one value given | `{"scores":{"$contains":[5]}}` |
 
-- **An array with no elements**, empty or NULL, satisfies `OpNone` and `OpEvery`. To require an element too, add an `OpSome` constraint.
+- **An array with no elements**, empty or NULL, satisfies `OpNone` and `OpEvery`. To require an element too, add an `OpSome` constraint (`PolicyAll`).
 - **Negation:** an array column that is NULL satisfies neither `OpContains` nor its negation. The other three are never Unknown, so `Negate` admits exactly the rows they do not.
 - **What is refused:** a list, no value, and a condition such as `{"$gt": 5}`, each `ErrPolicyInvalid`. For any one of several values, write an `Or` group with a constraint per value. So is each of the three on a relation: compare its key with `OpEq` or `OpIn` instead.
 
@@ -103,7 +133,7 @@ scoredFive := &filter.PolicyConstraint{Field: "scores", Operator: filter.OpSome,
 `Key` compares the number a document holds under a key, for the labels or attributes a rule names at run time and no `paths` tag declares:
 
 ```go
-ranked := &filter.PolicyConstraint{Field: "labels", Key: "rank", Operator: filter.OpGt, Value: 5}
+ranked := filter.PolicyNumber("labels", "rank", filter.OpGt, 5)
 ```
 
 - **What counts as a number:** a JSON number, or a string that is exactly one decimal number in plain notation, of at most 1,000 digits or characters. `7`, `1e3`, `"7"`, `"-1"` and `"5.50"` count; `"12abc"`, `"1e3"`, `"007"`, `"+7"`, `"7 "`, `"NaN"` and `""` do not.
@@ -133,14 +163,29 @@ A check that depends on who is asking is the request's own: a `patch.PatchValida
 ```go
 maintainer := caller.IsMaintainer() // caller: the application's own identity of the request's caller
 closer := func(op *patch.PatchOperation) error {
-	closing := op.Path == "/state" && op.Value == "closed"
-	if closing && !maintainer {
-		return errors.New("only a maintainer closes an issue")
+	for _, write := range op.WritesTo("/state") {
+		// A moved or copied value is read as the patch applies.
+		closing := write.Value == "closed" || write.Kind == patch.WriteFrom
+		if closing && !maintainer {
+			return errors.New("only a maintainer closes an issue")
+		}
 	}
 	return nil
 }
 parsed, err := issues.Table().ParseMergePatch(body, quarry.WithPatchConstraints(pc), quarry.WithPatchValidators(closer))
 ```
+
+`WritesTo(path)` is what an operation writes to a member, and `ParsedPatch.WritesTo(path)` what the whole patch does, in the order its operations apply; nothing for a member it leaves as it is. A check that compares `op.Path` misses a write from above the member, one below it and a `move` that takes its value away. `WritesTo` reports each, by its `Kind`:
+
+| `Kind` | The patch |
+|---|---|
+| `WriteValue` | writes `Value` whole |
+| `WriteMerge` | merges the object `Value` into it |
+| `WriteRemove` | leaves nothing there: a removal, a null, a move from it, or a value written above it that lacks it |
+| `WriteFrom` | writes what the document holds at `From` when the patch applies: a move or a copy |
+| `WriteAddElements`, `WriteRemoveElements` | adds the elements of `Value` to an array or a relation, or takes them out of a relation |
+
+`Path` is the member's own, or one below it where the patch changes part of the member.
 
 ### Policy options
 

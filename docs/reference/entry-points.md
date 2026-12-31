@@ -38,6 +38,8 @@ Each table names the entry points for a need and the guide that covers it. The [
 | Serve lists, facets and gets from a read replica, or a read-only pool of a SQLite file, and read what must follow a write on the writer | `quarrypgx.Reader` / `quarrycrdb.Reader` (`reader.dsn`), `quarrysql.Reader` (`reader_max_open_conns`); `quarry.Primary` | [Reader handles](providers.md#reader-handles) |
 | Parse an HTTP filter alone, including flat parameters | `Table.ParseRequestFilter` | [List and page rows](../guides/lists.md) |
 | List rows for the server itself: a filter of any size, as a map or a typed query | `ParseServerList` with a `ListInput`, `Resource.Query` | [The server's own lists](../guides/lists.md#the-servers-own-lists) |
+| Read a parsed filter: visit its nodes, or list the fields it reads and the relations it names | `filter.FilterAST.Walk`, `ParsedFilter.Fields`, `ParsedFilter.Relations` | [Filters outside SQL](../guides/filter-outside-sql.md#read-the-tree-yourself) |
+| Build a policy in Go | `filter.PolicyEq` and the other constructors, `filter.PolicyAll`, `filter.PolicyAny`, `filter.PolicyNot` | [Server policies](../guides/policies.md#policy-constraints) |
 | Parse a stored/server-policy filter with a per-call cost budget | `Table.ParseFilterWithCost` | [Parser and generator options](parser-options.md) |
 
 ## Write

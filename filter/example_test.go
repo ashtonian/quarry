@@ -192,13 +192,7 @@ func ExampleApplyPolicyConstraints() {
 		Field: schema.Fields["status"], Op: filter.OpEq, Value: "active",
 	}}
 
-	pc := &filter.PolicyConstraints{
-		Constraints: []*filter.PolicyConstraint{
-			{Field: "tenant_id", Operator: filter.OpEq, Value: "t1"},
-		},
-	}
-
-	merged, err := filter.ApplyPolicyConstraints(schema, userAST, pc)
+	merged, err := filter.ApplyPolicyConstraints(schema, userAST, filter.PolicyEq("tenant_id", "t1"))
 	if err != nil {
 		fmt.Println("error:", err)
 		return

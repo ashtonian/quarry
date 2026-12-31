@@ -37,6 +37,9 @@ Each table names the entry points for a need and the guide that covers it. The [
 | Serve a list too large for a URL | `ParseListBody`, `ParseListRequest` (`QUERY {collection}` and `POST {collection}/query`), `WithMaxListBodySize`, `ListParams.Body` in `quarry/client`, the clients' opt-in `MaxURLLength`, `maxURLLength` and the `QUERY` or `POST` past it | [The same request as a POST body](http-requests.md#the-same-request-as-a-post-body) |
 | Serve lists, facets and gets from a read replica, or a read-only pool of a SQLite file, and read what must follow a write on the writer | `quarrypgx.Reader` / `quarrycrdb.Reader` (`reader.dsn`), `quarrysql.Reader` (`reader_max_open_conns`); `quarry.Primary` | [Reader handles](providers.md#reader-handles) |
 | Parse an HTTP filter alone, including flat parameters | `Table.ParseRequestFilter` | [List and page rows](../guides/lists.md) |
+| List rows for the server itself: a filter of any size, as a map or a typed query | `ParseServerList` with a `ListInput`, `Resource.Query` | [The server's own lists](../guides/lists.md#the-servers-own-lists) |
+| Read a parsed filter: visit its nodes, or list the fields it reads and the relations it names | `filter.FilterAST.Walk`, `ParsedFilter.Fields`, `ParsedFilter.Relations` | [Filters outside SQL](../guides/filter-outside-sql.md#read-the-tree-yourself) |
+| Build a policy in Go | `filter.PolicyEq` and the other constructors, `filter.PolicyAll`, `filter.PolicyAny`, `filter.PolicyNot` | [Server policies](../guides/policies.md#policy-constraints) |
 | Parse a stored/server-policy filter with a per-call cost budget | `Table.ParseFilterWithCost` | [Parser and generator options](parser-options.md) |
 
 ## Write
@@ -87,6 +90,7 @@ With `exchange.WithViews(view)`, the resource's routes parse each request in its
 | Compile a request into the SQL its provider would run, without running it, to run it in a transaction of the application's own beside its own statements | `quarryplan.List`, `quarryplan.Get`, `quarryplan.Create`, `quarryplan.Update` and the other verbs, each a plan of `quarryplan.Statement`s (`SQL`, `Args`) composed as the resource's own method composes them | [quarryplan](../../quarryplan/README.md), [Integrations](../guides/integrate.md#row-contract) |
 | Read rows of the application's own statement through the row contract | `quarryplan.QueryStatement`, `quarryplan.Columns`, `quarryplan.NewRowScanner`, `quarryplan.NewKeyScanner` (a write plan's `Lock` rows, the keys alone) | [Integrations](../guides/integrate.md#row-contract), [locked targets](../guides/updates.md#locked-targets) |
 | Compose list fragments over a declared resource | `quarryplan.ListQuery`, then `Build` (the primary key joins every keyset), or `quarryplan.ListPlan.Fragment` | [List and page rows](../guides/lists.md) |
+| Hold a statement of the application's own to the rows a scope reaches | `quarryplan.Predicate` (`PredicateStartParam`, `PredicateAlias`) | [A statement of your own](../guides/sqlc.md#a-statement-of-your-own-held-to-a-scope) |
 | Compile only a predicate for existing SQL | `filtersql.NewSQLBuilder` | [The list query builder](list-query.md#builder-and-parameter-options) |
 
 ## Errors and observability

@@ -17,7 +17,7 @@ The default OpenAPI 3.1.1 document declares `QUERY` in `x-oai-additionalOperatio
   - `include_total` (an enum of the schema document's `list.totals`, its description stating `list.totals_up_to` where the resource bounds a total's count).
   - `offset` (at most `list.max_offset`) where the resource offers offset paging.
   - `include_deleted` where the schema document keeps deleted rows (`list.deleted_rows`).
-  - `facets`, `group_by`, `aggregate` (an enum of the fields' functions), `group_sort` and `group_limit` where a field is groupable or aggregatable.
+  - `facets`, `group_by`, `aggregate` (an enum of the fields' functions), `group_sort` and `group_limit` where a field is groupable or aggregatable, the first three stating `list.max_aggregated_rows`.
   - `fields`, and `include`/`expand` where the resource declares relations that take them (`expand` naming the paths of `list.expand_paths` too; an item's answer carries them in `_path_relations` and `_path_truncated`).
 - **Bodies.**
   - A create takes `<Name>Create` or `<Name>CreateBatch` (at most the resource's `write.max_rows`).

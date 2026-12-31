@@ -29,7 +29,7 @@ func TestMergePatchMarksObjectValues(t *testing.T) {
 		t.Fatal(err)
 	}
 	byPath := map[string]*patch.PatchOperation{}
-	for _, op := range parsed.Operations {
+	for _, op := range parsed.Operations() {
 		byPath[op.Path] = op
 	}
 	op := byPath["/config"]

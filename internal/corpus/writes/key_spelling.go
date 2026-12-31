@@ -143,6 +143,9 @@ func spelledReads(t *testing.T, b kit.SQLBackend, k looseKey) {
 	t.Helper()
 	t1 := quarry.Scope{Tenant: "t1"}
 	rows, _ := openSpelled(t, b, k)
+	// Each key in a statement of its own, so the spellings of one meet only
+	// in the read's answer.
+	apart, _ := openSpelled(t, b, k, quarry.PageSize(1, 1))
 	one, err := rows.Get(t.Context(), nil, quarry.Key{k.spelled[0]}, t1)
 	require.NoError(t, err)
 	assert.Equal(t, k.stored[0], one.Item.ID)
@@ -158,10 +161,12 @@ func spelledReads(t *testing.T, b kit.SQLBackend, k looseKey) {
 		"keys of no row, no more": {keys: k.absent, missing: k.absent[:1]},
 	} {
 		t.Run("GetMany, "+name, func(t *testing.T) {
-			got, getErr := rows.GetMany(t.Context(), nil, spelledKeys(get.keys), t1)
-			require.NoError(t, getErr)
-			assert.Equal(t, get.found, quarrytest.ItemIDs(got.Found, spelledID))
-			assert.Equal(t, get.missing, keyTexts(t, got.Missing))
+			for _, r := range []*quarry.Resource[spelledRow]{rows, apart} {
+				got, getErr := r.GetMany(t.Context(), nil, spelledKeys(get.keys), t1)
+				require.NoError(t, getErr)
+				assert.Equal(t, get.found, quarrytest.ItemIDs(got.Found, spelledID))
+				assert.Equal(t, get.missing, keyTexts(t, got.Missing))
+			}
 		})
 	}
 }

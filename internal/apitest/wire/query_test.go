@@ -43,31 +43,45 @@ func TestQueryConformance(t *testing.T) {
 	}
 }
 
+// A typed query is the server's own list: the limits that hold a client's
+// request to a size refuse the request it encodes, and take the query, while
+// those on a filter's depth and its patterns refuse both.
 func TestQueryParserLimits(t *testing.T) {
+	id := client.NewText[confEntity]("id")
 	name := client.NewText[confEntity]("name")
+	nested := client.Not(client.Not(client.Not(name.Eq("abc"))))
 	for _, tt := range []struct {
 		name   string
 		config core.Option
 		cond   client.Cond[confEntity]
 		code   quarryerr.Code
+		// server is whether the limit holds the server's lists too.
+		server bool
 	}{
-		{"filter budget", core.WithMaxCost(1), name.Like("%needle%"), quarryerr.CodeQueryTooExpensive},
-		{"condition bound", core.WithMaxConditions(1), client.And(name.Eq("abc"), name.Eq("def")), quarryerr.CodeMaxConditions},
+		{"filter budget", core.WithMaxCost(1), name.Like("%needle%"), quarryerr.CodeQueryTooExpensive, false},
+		{"condition bound", core.WithMaxConditions(1), client.And(name.Eq("abc"), name.Eq("def")), quarryerr.CodeMaxConditions, false},
+		{"set bound", core.WithMaxArraySize(1), id.In("abc", "def"), quarryerr.CodeArrayTooLarge, false},
+		{"input bound", core.WithMaxInputSize(8), name.Eq("abc"), quarryerr.CodeInputTooLarge, false},
+		{"depth bound", core.WithMaxDepth(1), nested, quarryerr.CodeDepthExceeded, true},
+		{"pattern bound", core.WithMaxPatternLength(3), name.Like("%needle%"), quarryerr.CodeValueTypeMismatch, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			r, err := quarry.New[confEntity](fixture.OnSQLite, confEntities, quarry.ParserOptions(tt.config))
 			require.NoError(t, err)
-			q := r.Query().Where(tt.cond)
-			_, err = q.Request()
-			var parsed *quarryerr.Error
-			require.ErrorAs(t, err, &parsed)
-			require.Equal(t, tt.code.String(), parsed.Code)
 			params := client.ListParams[confEntity]{Filter: tt.cond}
 			values, err := params.Untyped().Values()
 			require.NoError(t, err)
 			_, wireErr := r.Table().ParseList(values)
+			var parsed *quarryerr.Error
 			require.ErrorAs(t, wireErr, &parsed)
 			require.Equal(t, tt.code.String(), parsed.Code)
+
+			_, err = r.Query().Where(tt.cond).Request()
+			if !tt.server {
+				require.NoError(t, err)
+				return
+			}
+			require.EqualError(t, err, wireErr.Error())
 		})
 	}
 }

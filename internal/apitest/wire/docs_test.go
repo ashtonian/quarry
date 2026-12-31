@@ -339,7 +339,7 @@ func TestDocTables(t *testing.T) {
 		{File: "../../../docs/reference/filter-grammar.md", Name: "operators", Header: []string{"Type", "Operators", "Default when `filter_ops` is omitted", "As the key"}, Rows: operatorRows},
 		{File: "../../../docs/guides/patch-validation.md", Name: "patch-operations", Header: []string{"Type", "Default operations"}, Rows: patchOperationRows},
 		{File: "../../../docs/reference/parser-options.md", Name: "parser-options", Header: []string{"Option", "Type", "Default", "Description"}, Rows: parserOptionRows},
-		{File: "../../../docs/reference/error-codes.md", Name: "error-codes", Header: []string{"Code", "HTTP", "Meaning"}, Rows: errorCodeRows},
+		{File: "../../../docs/reference/error-codes.md", Name: "error-codes", Header: []string{"Code", "HTTP", "Class", "Meaning"}, Rows: errorCodeRows},
 		{File: "../../../docs/reference/grammar-mapping.md", Name: "mapping-operators", Header: []string{"Operator", "Flat parameter", "PostgREST", "django-filter", "ent", "sqlc"}, Rows: mappingOperatorRows},
 		{File: "../../../docs/reference/grammar-mapping.md", Name: "mapping-list-parameters", Header: []string{"Parameter", "PostgREST", "django-filter and DRF", "ent", "sqlc"}, Rows: mappingListParameterRows},
 		{File: "../../../docs/reference/grammar-mapping.md", Name: "mapping-patch-operations", Header: []string{"Operation", "quarry", "PostgREST", "DRF", "ent", "sqlc"}, Rows: mappingPatchOperationRows},
@@ -582,12 +582,12 @@ func parameterType(fn reflect.Type) string {
 func errorCodeRows(_ *testing.T, kept doctable.Kept) [][]string {
 	var rows [][]string
 	for _, c := range quarryerr.Codes() {
-		meaning := kept.Cell(c.String(), 2)
+		meaning := kept.Cell(c.String(), 3)
 		if meaning == "" {
 			r, size := utf8.DecodeRuneInString(c.ErrorMessage())
 			meaning = string(unicode.ToUpper(r)) + c.ErrorMessage()[size:]
 		}
-		rows = append(rows, []string{c.String(), strconv.Itoa(exchange.Status(c)), meaning})
+		rows = append(rows, []string{c.String(), strconv.Itoa(exchange.Status(c)), string(c.Class()), meaning})
 	}
 	return rows
 }

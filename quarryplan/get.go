@@ -88,8 +88,9 @@ func (p *GetPlan) engineRead() engine.ReadPlan {
 // transaction the caller runs it in ends. Get reads every column whatever
 // req's field mask names, as List's page does; a request that expands
 // relations is refused, as List refuses one, since quarry.Resource.Get
-// reads an expansion's rows itself. More distinct keys than the resource's
-// maximum page size is quarry.ErrTooManyRows, a key its columns cannot
+// reads an expansion's rows itself. A plan is one statement, so more
+// distinct keys than the resource's maximum page size, which GetMany reads in
+// several, is quarry.ErrTooManyRows, a key its columns cannot
 // hold quarry.ErrKeyInvalid, a request another resource parsed
 // quarry.ErrForeign. The SQL is the provider's dialect's, typed as List's
 // is by the catalog the provider's checks have read.

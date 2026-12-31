@@ -80,8 +80,8 @@ func TestBuildFacetQuery_SQLite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(q.SQL, "MATERIALIZED") {
-		t.Errorf("SQLite must not emit MATERIALIZED hint; got:\n%s", q.SQL)
+	if !strings.HasPrefix(q.SQL, "WITH quarry__base AS MATERIALIZED (") {
+		t.Errorf("SQLite must read the matched rows once for every facet; got:\n%s", q.SQL)
 	}
 	if !strings.Contains(q.SQL, `CAST("items"."owner_id" AS TEXT)`) {
 		t.Errorf("expected CAST(... AS TEXT) for SQLite uuid; got:\n%s", q.SQL)

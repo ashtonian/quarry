@@ -50,6 +50,8 @@ func TestDefine_RefusesAValueSetTwice(t *testing.T) {
 		{[]string{"EstimateThreshold"}, quarry.EstimateThreshold(0), quarry.EstimateThreshold(5), `EstimateThreshold(0) and EstimateThreshold(5) both set the estimate threshold`},
 		{[]string{"EstimatedTotalsOnly"}, quarry.EstimatedTotalsOnly(), quarry.EstimatedTotalsOnly(), `EstimatedTotalsOnly() and EstimatedTotalsOnly() both set the totals a request may ask for`},
 		{[]string{"TotalsUpTo"}, quarry.TotalsUpTo(100), quarry.TotalsUpTo(1000), `TotalsUpTo(100) and TotalsUpTo(1000) both set the bound of a total's count`},
+		{[]string{"TotalsUnbounded"}, quarry.TotalsUpTo(100), quarry.TotalsUnbounded(), `TotalsUpTo(100) and TotalsUnbounded() both set the bound of a total's count`},
+		{[]string{"MaxAggregatedRows"}, quarry.MaxAggregatedRows(5), quarry.MaxAggregatedRows(500), `MaxAggregatedRows(5) and MaxAggregatedRows(500) both set the bound of the rows a list aggregates`},
 		{[]string{"MaxExpandRows"}, quarry.MaxExpandRows(5), quarry.MaxExpandRows(500), `MaxExpandRows(5) and MaxExpandRows(500) both set the most rows a page expands`},
 		{[]string{"ExpandDepth"}, quarry.ExpandDepth(2), quarry.ExpandDepth(3), `ExpandDepth(2) and ExpandDepth(3) both set the longest path a list expands`},
 		{[]string{"MaxGroups"}, quarry.MaxGroups(5), quarry.MaxGroups(500), `MaxGroups(5) and MaxGroups(500) both set the bound of a list's groups`},

@@ -817,6 +817,13 @@ func (postgresDialect) CTEMaterializeHint() string {
 
 func pgCTEMaterializeHint() string { return " MATERIALIZED" }
 
+func (postgresDialect) drivingJoin() string {
+	drivingJoin := pgDrivingJoin()
+	return drivingJoin
+}
+
+func pgDrivingJoin() string { return " INNER JOIN " }
+
 // RowLock locks selected rows until the transaction ends.
 func (postgresDialect) RowLock() string {
 	rowLock := pgRowLock()

@@ -30,8 +30,9 @@ type ParserConfig struct {
 	// condition, 10 per unindexed one, more for documents, relations,
 	// unanchored patterns and $or.
 	MaxCost int
-	// MaxInputSize bounds a filter or patch body in bytes. Unlimited, a
-	// request body is still bounded (ListBodyLimit, PatchBodyLimit).
+	// MaxInputSize bounds a filter or patch body in bytes, and the names
+	// and values of a request's flat filter parameters together. Unlimited,
+	// a request body is still bounded (ListBodyLimit, PatchBodyLimit).
 	MaxInputSize int
 	// MaxListBodySize bounds a list request sent as a POST body, in bytes;
 	// zero derives the bound from MaxInputSize (ListBodyLimit).
@@ -43,10 +44,10 @@ type ParserConfig struct {
 	MaxArraySize int
 	// MaxDocumentDepth bounds the nesting, arrays and objects alike, of the
 	// document a written value leaves at its field: a create or replace
-	// member, a merge patch member, and a JSON Patch add, replace, test or
-	// array_append value, counted from the field at the depth its path
-	// places the value. At most 1,000, the deepest document SQLite's JSON
-	// functions read.
+	// member, a merge patch member, a JSON Patch add, replace, test or
+	// array_append value, and what a move or copy places, counted from the
+	// field at the depth its path places the value. At most 1,000, the
+	// deepest document SQLite's JSON functions read.
 	MaxDocumentDepth int
 	// MaxPatternLength bounds, in characters, a filter's $like or $ilike
 	// pattern, a string's $contains substring and a search term. At most
@@ -265,9 +266,10 @@ func WithMaxCost(cost int) Option {
 	return option
 }
 
-// WithMaxInputSize sets the maximum size of a filter or patch body in bytes;
-// zero or less is unlimited. A list body's bound derives from it unless
-// WithMaxListBodySize sets one (ListBodyLimit).
+// WithMaxInputSize sets the maximum size in bytes of a filter or patch body,
+// and of a request's flat filter parameters together; zero or less is
+// unlimited. A list body's bound derives from it unless WithMaxListBodySize
+// sets one (ListBodyLimit).
 func WithMaxInputSize(size int) Option {
 	option := func(c *ParserConfig) { c.MaxInputSize = size }
 	return option
@@ -301,8 +303,9 @@ func WithMaxArraySize(n int) Option {
 // WithMaxDocumentDepth bounds how deeply, arrays and objects alike, the
 // document a written value leaves at its field may nest: a create or
 // replace member, a merge patch member, a JSON Patch add, replace, test or
-// array_append value (E2074). Zero selects the default, 64; quarry.New
-// refuses one above 1,000, the deepest document SQLite reads.
+// array_append value, and what a move or copy places (E2074). Zero selects
+// the default, 64; quarry.New refuses one above 1,000, the deepest document
+// SQLite reads.
 func WithMaxDocumentDepth(depth int) Option {
 	option := func(c *ParserConfig) { c.MaxDocumentDepth = depth }
 	return option

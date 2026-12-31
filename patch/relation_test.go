@@ -412,7 +412,7 @@ func TestRelationValueLimit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("repeated keys within the limit: %v", err)
 	}
-	assert.Equal(t, []any{"ta", "tb", "tc"}, parsed.Operations[0].Value, "each key once, in the order first named")
+	assert.Equal(t, []any{"ta", "tb", "tc"}, parsed.Operations()[0].Value, "each key once, in the order first named")
 	sqlPatch, err := patch.BuildPatchSQL(parsed, filtersql.Postgres(filtersql.PostgresConfig{}))
 	if err != nil {
 		t.Fatal(err)

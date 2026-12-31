@@ -140,8 +140,12 @@ func BenchmarkParseMergePatch(b *testing.B) {
 	r := benchWidgetResource(b)
 	body := []byte(`{"name":"pump","status":"inactive","rank":7}`)
 	p, err := r.Table().ParseMergePatch(body)
-	if err != nil || len(p.Operations) != 3 {
-		b.Fatalf("quarry: %+v, %v", p, err)
+	if err != nil {
+		b.Fatal(err)
+	}
+	operations := p.Operations()
+	if len(operations) != 3 {
+		b.Fatalf("quarry: %+v", operations)
 	}
 	for b.Loop() {
 		_, err = r.Table().ParseMergePatch(body)
@@ -156,8 +160,12 @@ func BenchmarkParseJSONPatch(b *testing.B) {
 	r := benchWidgetResource(b)
 	body := []byte(`[{"op":"replace","path":"/name","value":"pump"},{"op":"replace","path":"/rank","value":7}]`)
 	p, err := r.Table().ParsePatch(body)
-	if err != nil || len(p.Operations) != 2 {
-		b.Fatalf("quarry: %+v, %v", p, err)
+	if err != nil {
+		b.Fatal(err)
+	}
+	operations := p.Operations()
+	if len(operations) != 2 {
+		b.Fatalf("quarry: %+v", operations)
 	}
 	for b.Loop() {
 		_, err = r.Table().ParsePatch(body)

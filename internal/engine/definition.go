@@ -94,8 +94,11 @@ type Declared struct {
 	// counted (EstimateThreshold).
 	estimateThreshold int64
 	// totals are the totals a list request may ask for and the rows their
-	// counts read (EstimatedTotalsOnly, TotalsUpTo).
+	// counts read (EstimatedTotalsOnly, TotalsUpTo, TotalsUnbounded).
 	totals listTotals
+	// maxAggregatedRows is the most matched rows a list's facets and its
+	// groups aggregate (MaxAggregatedRows).
+	maxAggregatedRows int64
 	// TenantColumn is the tenant column's type, nil without one: each
 	// resource bound from the declaration roots a tenant graph of its own
 	// at it (NewTenantNode).
@@ -156,6 +159,7 @@ func newResourceConfig() resourceConfig {
 	cfg := resourceConfig{
 		pk: []string{core.DefaultPrimaryKey}, pageSize: filtersql.DefaultListLimit, maxPage: filtersql.MaxListLimit,
 		maxExpandRows: DefaultMaxExpandRows, expandDepth: DefaultExpandDepth, estimateThreshold: DefaultEstimateThreshold,
+		totalsUpTo: DefaultTotalsUpTo, maxAggregatedRows: DefaultMaxAggregatedRows,
 	}
 	return cfg
 }
@@ -277,8 +281,12 @@ func checkResourceConfig(cfg resourceConfig) error {
 		err := fmt.Errorf("EstimateThreshold %d is negative", cfg.estimateThreshold)
 		return err
 	}
-	if cfg.totalsUpTo != nil && *cfg.totalsUpTo < 1 {
-		err := fmt.Errorf("TotalsUpTo(%d): a total's bound is at least 1", *cfg.totalsUpTo)
+	if cfg.totalsUpTo < 1 {
+		err := fmt.Errorf("TotalsUpTo(%d): a total's bound is at least 1", cfg.totalsUpTo)
+		return err
+	}
+	if cfg.maxAggregatedRows < 1 || cfg.maxAggregatedRows == math.MaxInt64 {
+		err := fmt.Errorf("MaxAggregatedRows(%d): a list aggregates at least 1 row, and fewer than the greatest int64", cfg.maxAggregatedRows)
 		return err
 	}
 	if cfg.maxGroups != nil && (*cfg.maxGroups < 1 || *cfg.maxGroups >= math.MaxInt32) {
@@ -299,9 +307,9 @@ func checkResourceConfig(cfg resourceConfig) error {
 // newDeclaration is the declaration of what cfg states outright, before
 // any phase resolves the rest.
 func newDeclaration(table string, rowType reflect.Type, cfg resourceConfig) *Declared {
-	totals := listTotals{estimatedOnly: cfg.estimatedTotalsOnly}
-	if cfg.totalsUpTo != nil {
-		totals.upTo = *cfg.totalsUpTo
+	totals := listTotals{estimatedOnly: cfg.estimatedTotalsOnly, upTo: cfg.totalsUpTo}
+	if cfg.totalsUnbounded {
+		totals.upTo = 0
 	}
 	keyOption, declared := cfg.setBy[valueKey]
 	if !declared {
@@ -325,6 +333,7 @@ func newDeclaration(table string, rowType reflect.Type, cfg resourceConfig) *Dec
 		expandDepth:       cfg.expandDepth,
 		estimateThreshold: cfg.estimateThreshold,
 		totals:            totals,
+		maxAggregatedRows: cfg.maxAggregatedRows,
 		accepted:          slices.Clone(cfg.accepted),
 	}
 	return r
@@ -406,6 +415,9 @@ func (r *Declared) resolveSchemas(cfg resourceConfig) error {
 	if err != nil {
 		return err
 	}
+	indexed := indexedColumns(cfg)
+	markIndexed(r.FilterSchema.Fields, indexed)
+	markIndexed(r.FilterSchema.SystemFields, indexed)
 	r.FilterSchema.PrimaryKey = slices.Clone(cfg.pk)
 	r.FilterSchema.TenantColumn = cfg.tenant
 	r.setSearchParam()

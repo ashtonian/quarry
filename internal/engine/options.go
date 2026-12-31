@@ -42,6 +42,8 @@ const (
 	valueKey        = "the key"
 	valueKeySource  = "the key source"
 	valueSearchMode = "the search mode"
+	// valueTotalsBound is TotalsUpTo's and TotalsUnbounded's.
+	valueTotalsBound = "the bound of a total's count"
 )
 
 type resourceConfig struct {
@@ -67,10 +69,13 @@ type resourceConfig struct {
 	sqlTypes          []columnType
 	readExprs         []columnExpr
 	customize         []func(Schemas) error
-	// estimatedTotalsOnly is EstimatedTotalsOnly, and totalsUpTo
-	// TotalsUpTo's bound, nil for none.
+	// estimatedTotalsOnly is EstimatedTotalsOnly, totalsUpTo TotalsUpTo's
+	// bound or the default, and totalsUnbounded TotalsUnbounded.
 	estimatedTotalsOnly bool
-	totalsUpTo          *int64
+	totalsUpTo          int64
+	totalsUnbounded     bool
+	// maxAggregatedRows is MaxAggregatedRows' bound, or the default.
+	maxAggregatedRows int64
 	// maxGroups and maxAggregates are MaxGroups' and MaxAggregates'
 	// arguments, nil without them.
 	maxGroups, maxAggregates *int
@@ -174,13 +179,39 @@ func EstimatedTotalsOnly() ResourceOption {
 	return estimatedTotalsOnly
 }
 
+// DefaultTotalsUpTo is the most rows a total's count reads.
+const DefaultTotalsUpTo = 10_000
+
 // TotalsUpTo bounds the count of every total a list asks for at n rows.
 func TotalsUpTo(n int64) ResourceOption {
 	totalsUpTo := func(c *resourceConfig) {
-		c.set("the bound of a total's count", fmt.Sprintf("TotalsUpTo(%d)", n))
-		c.totalsUpTo = &n
+		c.set(valueTotalsBound, fmt.Sprintf("TotalsUpTo(%d)", n))
+		c.totalsUpTo = n
 	}
 	return totalsUpTo
+}
+
+// TotalsUnbounded counts every row of every total a list asks for.
+func TotalsUnbounded() ResourceOption {
+	totalsUnbounded := func(c *resourceConfig) {
+		c.set(valueTotalsBound, "TotalsUnbounded()")
+		c.totalsUnbounded = true
+	}
+	return totalsUnbounded
+}
+
+// DefaultMaxAggregatedRows is the most matched rows a facets or a groups
+// request aggregates.
+const DefaultMaxAggregatedRows = 100_000
+
+// MaxAggregatedRows bounds the matched rows a list's facets and its groups
+// aggregate.
+func MaxAggregatedRows(n int64) ResourceOption {
+	maxAggregatedRows := func(c *resourceConfig) {
+		c.set("the bound of the rows a list aggregates", fmt.Sprintf("MaxAggregatedRows(%d)", n))
+		c.maxAggregatedRows = n
+	}
+	return maxAggregatedRows
 }
 
 // MaxGroups bounds the groups one list request answers.
@@ -280,7 +311,7 @@ func ColumnType(column string, t core.SQLType) ResourceOption {
 	return resourceOption
 }
 
-// ParserOptions sets the parser's limits, clock, codec and schema generation.
+// ParserOptions sets the parser's limits, codec and schema generation.
 func ParserOptions(opts ...core.Option) ResourceOption {
 	parserOptions := func(c *resourceConfig) { c.parserOpts = append(c.parserOpts, opts...) }
 	return parserOptions

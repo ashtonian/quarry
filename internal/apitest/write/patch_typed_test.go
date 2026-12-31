@@ -669,8 +669,9 @@ func TestTypedDocumentReplacementCanonicalizes(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]any{"w": json.Number("9"), "h": json.Number("0")}
-	if !reflect.DeepEqual(parsed.Operations[0].Value, want) || got.Dims != (documentDimensions{W: 9}) {
-		t.Fatalf("replacement = %#v, typed apply = %#v", parsed.Operations[0].Value, got)
+	replacement := parsed.Operations()[0].Value
+	if !reflect.DeepEqual(replacement, want) || got.Dims != (documentDimensions{W: 9}) {
+		t.Fatalf("replacement = %#v, typed apply = %#v", replacement, got)
 	}
 }
 
@@ -687,12 +688,12 @@ func TestTypedDocumentMergePreservesSiblings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	value, ok := parsed.Operations[0].Value.(map[string]any)
+	value, ok := parsed.Operations()[0].Value.(map[string]any)
 	if !ok {
-		t.Fatalf("merge value = %T, want map[string]any", parsed.Operations[0].Value)
+		t.Fatalf("merge value = %T, want map[string]any", parsed.Operations()[0].Value)
 	}
 	if got.Dims != (documentDimensions{W: 9, H: 7}) || len(value) != 1 {
-		t.Fatalf("merge = %#v, typed apply = %#v", parsed.Operations[0].Value, got)
+		t.Fatalf("merge = %#v, typed apply = %#v", parsed.Operations()[0].Value, got)
 	}
 }
 
@@ -773,7 +774,8 @@ func TestTypedDocumentMergeReplacesCustom(t *testing.T) {
 	if err != nil {
 		t.Fatalf("merge: %v", err)
 	}
-	if merged.Operations[0].Merge {
+	replaced := merged.Operations()[0]
+	if replaced.Merge {
 		t.Error("merged into a document whose type decodes itself")
 	}
 	p := patch.NewParser(schema, nil)
@@ -851,9 +853,9 @@ func TestTypedDocumentMergeHonorsJSONStringTag(t *testing.T) {
 	if got.Doc != (document{N: 9, H: 7}) {
 		t.Fatalf("got %#v", got)
 	}
-	value, ok := parsed.Operations[0].Value.(map[string]any)
+	value, ok := parsed.Operations()[0].Value.(map[string]any)
 	if !ok {
-		t.Fatalf("merge value = %T, want map[string]any", parsed.Operations[0].Value)
+		t.Fatalf("merge value = %T, want map[string]any", parsed.Operations()[0].Value)
 	}
 	v := value["n"]
 	if v != "9" {

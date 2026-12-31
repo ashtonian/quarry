@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.43.0](https://github.com/ashtonian/quarry/compare/quarrycrdb/v0.42.0...quarrycrdb/v0.43.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* the fields PoolSettings, Reader and ProviderConfig of quarrypgx.Config and quarrycrdb.Config are of quarryconfig's types.
+
+### Features
+
+* commit an application's own rows with a route's write, tell a scope function its operation, and compile a row's statements once ([#188](https://github.com/ashtonian/quarry/issues/188)) ([da3dda2](https://github.com/ashtonian/quarry/commit/da3dda24acd566ccbfd43c660f7a4a7f6bd0005c)), refs [#183](https://github.com/ashtonian/quarry/issues/183) [#157](https://github.com/ashtonian/quarry/issues/157)
+* name what a refused write is about, set the server's timeouts, and ship observers for slog, Prometheus and OpenTelemetry ([#192](https://github.com/ashtonian/quarry/issues/192)) ([519ff32](https://github.com/ashtonian/quarry/commit/519ff329b81ef1848f126d89cb674202430e16cb)), refs [#162](https://github.com/ashtonian/quarry/issues/162) [#165](https://github.com/ashtonian/quarry/issues/165)
+
+
+### Bug Fixes
+
+* **filter:** filter a lookup's table that is named with its schema ([#133](https://github.com/ashtonian/quarry/issues/133)) ([c639e44](https://github.com/ashtonian/quarry/commit/c639e44ebbd40000ac1ad72bebfece3ac6649585)), refs [#132](https://github.com/ashtonian/quarry/issues/132)
+* **providers:** check the reader that serves queries and preserve its ownership ([#148](https://github.com/ashtonian/quarry/issues/148)) ([6c75469](https://github.com/ashtonian/quarry/commit/6c75469783fd2b1b1ce8bc1e28ae8a65ff7a5d7e)), refs [#139](https://github.com/ashtonian/quarry/issues/139)
+* **quarrycrdb:** let an index serve the order of a VARCHAR column ([#135](https://github.com/ashtonian/quarry/issues/135)) ([98eba97](https://github.com/ashtonian/quarry/commit/98eba971baebdd7105d52da448b485ff8eb97baf)), refs [#134](https://github.com/ashtonian/quarry/issues/134)
+
 ## [0.42.0](https://github.com/ashtonian/quarry/compare/quarrycrdb/v0.41.0...quarrycrdb/v0.42.0) (2026-12-27)
 
 

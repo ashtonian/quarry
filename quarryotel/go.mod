@@ -5,7 +5,7 @@ go 1.27.0
 require (
 	// quarry and this module release together at one version, which
 	// release-please writes here as it releases them.
-	github.com/ashtonian/quarry v0.42.0 // x-release-please-version
+	github.com/ashtonian/quarry v0.43.0 // x-release-please-version
 	github.com/stretchr/testify v1.12.1
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/sdk v1.48.0

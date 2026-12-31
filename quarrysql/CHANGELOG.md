@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.43.0](https://github.com/ashtonian/quarry/compare/quarrysql/v0.42.0...quarrysql/v0.43.0) (2026-12-31)
+
+
+### Features
+
+* bound what totals, facets and groups read, free the server's own reads of client limits, and give a scope's predicate to your own SQL ([#187](https://github.com/ashtonian/quarry/issues/187)) ([8549e3c](https://github.com/ashtonian/quarry/commit/8549e3c4d335f09200f4c753a00cf03f7e253c39)), refs [#159](https://github.com/ashtonian/quarry/issues/159)
+* commit an application's own rows with a route's write, tell a scope function its operation, and compile a row's statements once ([#188](https://github.com/ashtonian/quarry/issues/188)) ([da3dda2](https://github.com/ashtonian/quarry/commit/da3dda24acd566ccbfd43c660f7a4a7f6bd0005c)), refs [#157](https://github.com/ashtonian/quarry/issues/157)
+* name what a refused write is about, set the server's timeouts, and ship observers for slog, Prometheus and OpenTelemetry ([#192](https://github.com/ashtonian/quarry/issues/192)) ([519ff32](https://github.com/ashtonian/quarry/commit/519ff329b81ef1848f126d89cb674202430e16cb)), refs [#175](https://github.com/ashtonian/quarry/issues/175)
+* read a page under another field mask ([#194](https://github.com/ashtonian/quarry/issues/194)) ([b97fcf3](https://github.com/ashtonian/quarry/commit/b97fcf327bbb0f20c384b34ebbe47be29b98165c)), refs [#193](https://github.com/ashtonian/quarry/issues/193)
+
+
+### Bug Fixes
+
+* **providers:** check the reader that serves queries and preserve its ownership ([#148](https://github.com/ashtonian/quarry/issues/148)) ([6c75469](https://github.com/ashtonian/quarry/commit/6c75469783fd2b1b1ce8bc1e28ae8a65ff7a5d7e)), refs [#139](https://github.com/ashtonian/quarry/issues/139)
+* **quarrysql:** check a schema whose view names a missing table ([#130](https://github.com/ashtonian/quarry/issues/130)) ([1815adb](https://github.com/ashtonian/quarry/commit/1815adb0d1533903b26ddaeae6b6d8eba5354021))
+
 ## [0.42.0](https://github.com/ashtonian/quarry/compare/quarrysql/v0.41.0...quarrysql/v0.42.0) (2026-12-27)
 
 

@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.43.0](https://github.com/ashtonian/quarry/compare/internal/pgxconn/v0.42.0...internal/pgxconn/v0.43.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* the fields PoolSettings, Reader and ProviderConfig of quarrypgx.Config and quarrycrdb.Config are of quarryconfig's types.
+* ConstraintError.Member is now Members, a list, since a value out of range may be one of several members'.
+
+### Features
+
+* commit an application's own rows with a route's write, tell a scope function its operation, and compile a row's statements once ([#188](https://github.com/ashtonian/quarry/issues/188)) ([da3dda2](https://github.com/ashtonian/quarry/commit/da3dda24acd566ccbfd43c660f7a4a7f6bd0005c)), refs [#157](https://github.com/ashtonian/quarry/issues/157)
+* name what a refused write is about, set the server's timeouts, and ship observers for slog, Prometheus and OpenTelemetry ([#192](https://github.com/ashtonian/quarry/issues/192)) ([519ff32](https://github.com/ashtonian/quarry/commit/519ff329b81ef1848f126d89cb674202430e16cb)), refs [#162](https://github.com/ashtonian/quarry/issues/162) [#165](https://github.com/ashtonian/quarry/issues/165) [#176](https://github.com/ashtonian/quarry/issues/176)
+
+
+### Bug Fixes
+
+* **providers:** check the reader that serves queries and preserve its ownership ([#148](https://github.com/ashtonian/quarry/issues/148)) ([6c75469](https://github.com/ashtonian/quarry/commit/6c75469783fd2b1b1ce8bc1e28ae8a65ff7a5d7e)), refs [#139](https://github.com/ashtonian/quarry/issues/139)
+
 ## [0.42.0](https://github.com/ashtonian/quarry/compare/internal/pgxconn/v0.41.0...internal/pgxconn/v0.42.0) (2026-12-27)
 
 

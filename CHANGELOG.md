@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.43.0](https://github.com/ashtonian/quarry/compare/v0.42.0...v0.43.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* the fields PoolSettings, Reader and ProviderConfig of quarrypgx.Config and quarrycrdb.Config are of quarryconfig's types.
+* ConstraintError.Member is now Members, a list, since a value out of range may be one of several members'.
+* the function `exchange.Conditional` runs takes the transaction between its context and its resource, `func(ctx context.Context, tx *quarry.Tx, in *quarry.Resource[T]) (R, error)`, runs in a transaction whether or not the request carries a precondition, and is not called for a request whose `Prefer: handling=strict` a write cannot honour.
+* the server example's 401 is E2139 with quarry's message in place of E4010 with its own, and a code of quarry's catalog can now be 401 or 403.
+* client.ErrorResponse takes the answer's Header and when it was Received in place of ContentType. A list URL past 8,000 bytes is sent as a body unless the limit is set: a negative max_url_length in Go and an Infinity maxURLLength in the SDK keep it a GET. ResponseError.url holds no query.
+* RequireAll returns the new TargetOption instead of a DeleteOption. A call that passes RequireAll() to Delete compiles unchanged; code that stores its result as a DeleteOption keeps compiling, and a function value of type func() DeleteOption does not.
+* a resource with no TotalsUpTo counts at most 10,000 rows for a total a request asks for, and one with no MaxAggregatedRows refuses facets and groups over more than 100,000 matched rows with E2061. Declare TotalsUnbounded, or a larger TotalsUpTo or MaxAggregatedRows, to read more.
+* ParsedPatch.Operations and ParsedPatch.AffectedPaths are methods that return copies. Add the parentheses to read them, and parse another patch to write something else.
+* New and Define refuse ParserOptions that carry WithSQLTableName or WithColumnTypes, which had no effect. Name the table in the call and declare each column with quarry.ColumnType.
+* the TypeScript client throws InexactNumberError for a response holding a number a JavaScript number would round, where it returned the rounded one. Set exactIntegers to read 64-bit integers as bigints, or declare the server's field json:",string".
+* the TypeScript client refuses a redirect to another origin, and in a browser any redirect, with a ResponseError where fetch followed it. Set baseURL to the API's final URL.
+* a replace parsed under a patch policy no longer resets a member the policy forbids, and refuses a reset the policy's value constraints or validators refuse. Table.ServerReplaceMap takes PatchOptions, so its function type changed; calls compile unchanged.
+
+### Features
+
+* bound what totals, facets and groups read, free the server's own reads of client limits, and give a scope's predicate to your own SQL ([#187](https://github.com/ashtonian/quarry/issues/187)) ([8549e3c](https://github.com/ashtonian/quarry/commit/8549e3c4d335f09200f4c753a00cf03f7e253c39)), refs [#179](https://github.com/ashtonian/quarry/issues/179) [#160](https://github.com/ashtonian/quarry/issues/160) [#159](https://github.com/ashtonian/quarry/issues/159) [#182](https://github.com/ashtonian/quarry/issues/182) [#169](https://github.com/ashtonian/quarry/issues/169)
+* commit an application's own rows with a route's write, tell a scope function its operation, and compile a row's statements once ([#188](https://github.com/ashtonian/quarry/issues/188)) ([da3dda2](https://github.com/ashtonian/quarry/commit/da3dda24acd566ccbfd43c660f7a4a7f6bd0005c)), refs [#183](https://github.com/ashtonian/quarry/issues/183) [#181](https://github.com/ashtonian/quarry/issues/181) [#157](https://github.com/ashtonian/quarry/issues/157)
+* hold a write to what was read, write large targets in groups, and take a server's writes from Go values ([#186](https://github.com/ashtonian/quarry/issues/186)) ([b88b5f3](https://github.com/ashtonian/quarry/commit/b88b5f3990d0bfadd3827c9087871d836e40774d)), refs [#168](https://github.com/ashtonian/quarry/issues/168) [#180](https://github.com/ashtonian/quarry/issues/180) [#178](https://github.com/ashtonian/quarry/issues/178) [#177](https://github.com/ashtonian/quarry/issues/177) [#158](https://github.com/ashtonian/quarry/issues/158)
+* keep numbers exact in the TypeScript SDK, allocate less per document and write, and check generated catalogs ([#185](https://github.com/ashtonian/quarry/issues/185)) ([9ec04a2](https://github.com/ashtonian/quarry/commit/9ec04a28654e1ea5d3ad1d2d1caa2590bb444207)), refs [#170](https://github.com/ashtonian/quarry/issues/170) [#183](https://github.com/ashtonian/quarry/issues/183) [#163](https://github.com/ashtonian/quarry/issues/163)
+* name what a refused write is about, set the server's timeouts, and ship observers for slog, Prometheus and OpenTelemetry ([#192](https://github.com/ashtonian/quarry/issues/192)) ([519ff32](https://github.com/ashtonian/quarry/commit/519ff329b81ef1848f126d89cb674202430e16cb)), refs [#167](https://github.com/ashtonian/quarry/issues/167) [#162](https://github.com/ashtonian/quarry/issues/162) [#165](https://github.com/ashtonian/quarry/issues/165) [#175](https://github.com/ashtonian/quarry/issues/175) [#176](https://github.com/ashtonian/quarry/issues/176)
+* read a page under another field mask ([#194](https://github.com/ashtonian/quarry/issues/194)) ([b97fcf3](https://github.com/ashtonian/quarry/commit/b97fcf327bbb0f20c384b34ebbe47be29b98165c)), refs [#193](https://github.com/ashtonian/quarry/issues/193)
+
+
+### Bug Fixes
+
+* bound request costs, hold replaces to policy, and keep client requests at their origin ([#155](https://github.com/ashtonian/quarry/issues/155)) ([5e490ae](https://github.com/ashtonian/quarry/commit/5e490ae973674db2c779fb46c92975fd75fc8de2))
+* **clients:** preserve list requests through validation and redirects ([#153](https://github.com/ashtonian/quarry/issues/153)) ([7248d8f](https://github.com/ashtonian/quarry/commit/7248d8fbe484d2c3058049b751bb94d3d38848b2)), refs [#136](https://github.com/ashtonian/quarry/issues/136) [#138](https://github.com/ashtonian/quarry/issues/138) [#141](https://github.com/ashtonian/quarry/issues/141)
+* **examples:** preserve device history across audit pruning and page the reports ([#154](https://github.com/ashtonian/quarry/issues/154)) ([3d8125d](https://github.com/ashtonian/quarry/commit/3d8125dc42fa35c93c00da6e999388b1b8b60d9d)), refs [#144](https://github.com/ashtonian/quarry/issues/144)
+* **filter:** filter a lookup's table that is named with its schema ([#133](https://github.com/ashtonian/quarry/issues/133)) ([c639e44](https://github.com/ashtonian/quarry/commit/c639e44ebbd40000ac1ad72bebfece3ac6649585)), refs [#132](https://github.com/ashtonian/quarry/issues/132)
+* **providers:** check the reader that serves queries and preserve its ownership ([#148](https://github.com/ashtonian/quarry/issues/148)) ([6c75469](https://github.com/ashtonian/quarry/commit/6c75469783fd2b1b1ce8bc1e28ae8a65ff7a5d7e)), refs [#139](https://github.com/ashtonian/quarry/issues/139)
+* **quarryclient:** validate single creates and explicit conflict options before sending ([#149](https://github.com/ashtonian/quarry/issues/149)) ([613cf2c](https://github.com/ashtonian/quarry/commit/613cf2c40c2ce309c0cc0433f7393a2fa08c9405)), refs [#140](https://github.com/ashtonian/quarry/issues/140)
+* **quarrycrdb:** let an index serve the order of a VARCHAR column ([#135](https://github.com/ashtonian/quarry/issues/135)) ([98eba97](https://github.com/ashtonian/quarry/commit/98eba971baebdd7105d52da448b485ff8eb97baf)), refs [#134](https://github.com/ashtonian/quarry/issues/134)
+* **quarrygen:** stage all catalogs before replacing any destination ([#150](https://github.com/ashtonian/quarry/issues/150)) ([8ddc243](https://github.com/ashtonian/quarry/commit/8ddc2439a082a143647eeee0022e9f21005c61b1)), refs [#143](https://github.com/ashtonian/quarry/issues/143)
+* **quarryopenapi:** require valid batch results and upsert indexes ([#151](https://github.com/ashtonian/quarry/issues/151)) ([3b26e43](https://github.com/ashtonian/quarry/commit/3b26e43206c15ae488523015bb4734a5b256a88c)), refs [#142](https://github.com/ashtonian/quarry/issues/142)
+
 ## [0.42.0](https://github.com/ashtonian/quarry/compare/v0.41.0...v0.42.0) (2026-12-27)
 
 

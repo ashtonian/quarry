@@ -6,6 +6,8 @@ Quarry turns a Go struct into a resource API on SQLite, PostgreSQL or CockroachD
 - **Runs** a resource's lists, gets, creates, replaces, updates, deletes and restores as parameterized SQL in the provider's dialect.
 - **Serves** them as one HTTP contract that a Go and a TypeScript client call.
 
+The third is a product of its own, for an application that mounts it: `exchange` and its bindings, the OpenAPI document, `quarrygen` and the two clients. What such an application needs decides what is built there, and the [example server](examples/server/README.md) is its first consumer. An application with an HTTP layer of its own uses the first two without it.
+
 Your application owns its schema, authorization, the scope each request runs under, and any transaction it shares with quarry. Keep hand-written SQL for workflows that need a different query model.
 
 ## Quick start

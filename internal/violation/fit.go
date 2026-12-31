@@ -3,12 +3,14 @@ package violation
 import (
 	"encoding/json"
 	"encoding/json/jsontext"
+	"errors"
 	"math"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/decimals"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -71,6 +73,55 @@ func blameRange(err *quarryerr.ConstraintError, rows []Row) {
 		err.Members = given
 	}
 	err.Index = soleIndex(rows)
+}
+
+// errOverflow is why quarry refuses a number the database would take.
+var errOverflow = errors.New("the database would store an infinity or zero in its place")
+
+// Overflow is the violation of w, a write of r's table no statement of which
+// is sent yet, that gives a real column a number the column cannot hold; nil
+// for none. It names a value a body gave before one the server filled, as
+// blameRange does. A database that stores such a number as an infinity or as
+// zero (sqlwrite.Dialect.StoresOverflow) reports nothing to tell it by.
+func Overflow(r *backend.Resource, w Written) *quarryerr.ConstraintError {
+	var filled *quarryerr.ConstraintError
+	for _, row := range w.Rows {
+		for _, v := range row.Values {
+			if !isReal(v.Declared) {
+				continue
+			}
+			verdict := v.fit()
+			if verdict != fitRefused {
+				continue
+			}
+			err := &quarryerr.ConstraintError{Table: r.Table, Kind: quarryerr.ConstraintRange, Columns: []string{v.Column}, Index: row.Index, Err: errOverflow}
+			if v.Member != "" {
+				err.Members = []string{v.Member}
+				return err
+			}
+			if filled == nil {
+				filled = err
+			}
+		}
+	}
+	return filled
+}
+
+// HasReal reports whether one of columns, a table's, is a real or a list of
+// them.
+func HasReal(columns map[string]core.CatalogColumn) bool {
+	for _, column := range columns {
+		if isReal(column) {
+			return true
+		}
+	}
+	return false
+}
+
+func isReal(column core.CatalogColumn) bool {
+	element := strings.TrimSuffix(column.Base, "[]")
+	real32 := element == "real"
+	return real32
 }
 
 // soleIndex is the batch position every one of rows is of, -1 where they are

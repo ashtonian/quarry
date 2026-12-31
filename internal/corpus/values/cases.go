@@ -33,6 +33,7 @@ func Cases() []kit.Case {
 		{Name: "ColumnRange_RefusesTheRequestsValue", Covers: []kit.Capability{kit.Creates, kit.MergePatch, kit.Batches, kit.Upserts}, Run: columnRangeRefusesTheRequestsValue},
 		{Name: "ColumnRange_OfTheServersValue", Run: columnRangeOfTheServersValue},
 		{Name: "ColumnRange_OfWhatAMemberLeadsTo", Only: []kit.Kind{kit.Postgres, kit.Cockroach}, Run: columnRangeOfWhatAMemberLeadsTo},
+		{Name: "ColumnRange_OfAReal", Covers: []kit.Capability{kit.Creates, kit.MergePatch, kit.Batches, kit.Upserts}, Run: columnRangeOfAReal},
 		{Name: "ColumnRange_CheckHoldsMaxlen", Run: columnRangeCheckHoldsMaxlen},
 
 		{Name: "NullableWrappers_ServerWrites", Covers: []kit.Capability{kit.Creates, kit.Replaces, kit.MergePatch}, Run: nullableWrappersServerWrites},

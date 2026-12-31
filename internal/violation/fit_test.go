@@ -119,3 +119,41 @@ func TestError_NamesTheValueItsColumnCannotHold(t *testing.T) {
 		})
 	}
 }
+
+// Only a number past a real's range is an overflow: another value its column
+// cannot hold is the database's to refuse.
+func TestOverflow(t *testing.T) {
+	ratio := core.CatalogColumn{Base: "real"}
+	price := core.CatalogColumn{Base: "double precision"}
+	short := core.CatalogColumn{Base: "character varying", Length: 2}
+	given := Value{Column: "ratio", Declared: ratio, Stored: 1e300, Member: "share"}
+	listed := Value{Column: "ratios", Declared: core.CatalogColumn{Base: "real[]"}, Stored: `[1.5,1e-300]`, Member: "shares"}
+	filled := Value{Column: "scale", Declared: ratio, Stored: -1e300}
+	fits := Value{Column: "ratio", Declared: ratio, Stored: 0.1, Member: "share"}
+	double := Value{Column: "price", Declared: price, Stored: 1e300, Member: "price"}
+	tooLong := Value{Column: "name", Declared: short, Stored: "abc", Member: "title"}
+	for _, tt := range []struct {
+		name    string
+		rows    []Row
+		column  string
+		members []string
+		index   int
+	}{
+		{"none", []Row{{Index: 0, Values: []Value{fits, double}}}, "", nil, 0},
+		{"another column's violation", []Row{{Index: 0, Values: []Value{tooLong}}}, "", nil, 0},
+		{"a body's", []Row{{Index: 0, Values: []Value{fits, tooLong}}, {Index: 1, Values: []Value{given}}}, "ratio", []string{"share"}, 1},
+		{"an element", []Row{{Index: -1, Values: []Value{listed}}}, "ratios", []string{"shares"}, -1},
+		{"the server's", []Row{{Index: 0, Values: []Value{fits, filled}}}, "scale", nil, 0},
+		{"a body's before the server's", []Row{{Index: 0, Values: []Value{filled}}, {Index: 1, Values: []Value{given}}}, "ratio", []string{"share"}, 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got := Overflow(&backend.Resource{Table: "items"}, Written{Index: -1, Rows: tt.rows})
+			if tt.column == "" {
+				assert.Nil(t, got)
+				return
+			}
+			want := &quarryerr.ConstraintError{Table: "items", Kind: quarryerr.ConstraintRange, Columns: []string{tt.column}, Members: tt.members, Index: tt.index, Err: errOverflow}
+			assert.Equal(t, want, got)
+		})
+	}
+}

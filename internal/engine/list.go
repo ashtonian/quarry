@@ -56,6 +56,8 @@ type ListRequest struct {
 	now time.Time
 	// schema is the filter schema of the resource that parsed the request.
 	schema *filter.ResourceSchema
+	// maskable are the fields that resource's field masks may name.
+	maskable map[string]maskField
 }
 
 // Grouping is what the request groups and aggregates the matched rows by
@@ -78,6 +80,20 @@ func (req *ListRequest) WithFilter(f *filter.ParsedFilter) (*ListRequest, error)
 	out.filter = f
 	listRequest := &out
 	return listRequest, nil
+}
+
+// WithFields returns a copy of the request under the field mask names instead.
+func (req *ListRequest) WithFields(names ...string) (*ListRequest, error) {
+	if req.noRows && len(names) > 0 {
+		err := listParamError(filter.ParamFields, "a field mask shapes rows, and the request asks for none")
+		return nil, err
+	}
+	masked := new(*req)
+	err := masked.mask(names)
+	if err != nil {
+		return nil, err
+	}
+	return masked, nil
 }
 
 // Sort is the requested order; nil orders by the key.
@@ -341,7 +357,7 @@ func (r *Core) parseListInputAt(in ListInput, now time.Time, opts ...ListParseOp
 	req := &ListRequest{
 		cursor: in.Cursor, pageSize: parse.pageSize,
 		total: in.IncludeTotal, countUpTo: r.totals.upTo, includeDeleted: in.IncludeDeleted,
-		now: now, schema: r.FilterSchema,
+		now: now, schema: r.FilterSchema, maskable: r.maskable,
 	}
 	switch {
 	case in.PageSize < 0:
@@ -403,7 +419,7 @@ func (r *Core) parseListInputAt(in ListInput, now time.Time, opts ...ListParseOp
 	if err != nil {
 		return nil, err
 	}
-	err = r.parseMask(req, in.Fields)
+	err = req.mask(in.Fields)
 	if err != nil {
 		return nil, err
 	}
@@ -471,20 +487,21 @@ func (r *Core) facetName(name string) error {
 	return err
 }
 
-// parseMask reads the field mask names into req. filter.EveryField reads as
-// no mask does and marks the request; a name beside it would say the
-// opposite of it, so it stands alone.
-func (r *Core) parseMask(req *ListRequest, names []string) error {
+// mask makes names the request's field mask. filter.EveryField reads as no
+// mask does and marks the request; a name beside it would say the opposite of
+// it, so it stands alone.
+func (req *ListRequest) mask(names []string) error {
 	fields, err := listNames(names, func(name string) error {
 		if name == filter.EveryField {
 			return nil
 		}
-		unknown := r.maskName(name)
+		unknown := maskName(req.maskable, name)
 		return unknown
 	})
 	if err != nil {
 		return err
 	}
+	req.fields, req.members, req.everyField = nil, nil, false
 	if slices.Contains(fields, filter.EveryField) {
 		if len(fields) > 1 {
 			err = listParamError(filter.ParamFields, filter.EveryField+" names every field, and stands alone in "+filter.ParamFields)
@@ -495,7 +512,7 @@ func (r *Core) parseMask(req *ListRequest, names []string) error {
 	}
 	req.fields = fields
 	for _, name := range fields {
-		member := r.maskable[name].member
+		member := req.maskable[name].member
 		if member != "" {
 			req.members = append(req.members, member)
 		}
@@ -503,10 +520,11 @@ func (r *Core) parseMask(req *ListRequest, names []string) error {
 	return nil
 }
 
-// maskName refuses a field mask name that is no field of the response,
-// without saying whether T has a field by that name its response withholds.
-func (r *Core) maskName(name string) error {
-	_, ok := r.maskable[name]
+// maskName refuses a field mask name that is none of maskable, the fields of
+// the response, without saying whether T has a field by that name its response
+// withholds.
+func maskName(maskable map[string]maskField, name string) error {
+	_, ok := maskable[name]
 	if ok {
 		return nil
 	}

@@ -41,7 +41,7 @@ Where each thing is declared: the root package's files, then every package under
   - `Key` is a value per key column (`core.Key`).
   - The eight operations (`OperationList` … `OperationRestore`) are `observe`'s, and `Operations` takes them.
 - **`parse.go`**
-  - Lists: `ListInput`, `ParseListInput`, `ParseServerList` (the server's own list, held to no size limit of a request's), `ListRequest` (sealed: read through methods, `WithFilter`), `ParseList`, `ListParseOption` (`PageBounds`: an endpoint's page sizes).
+  - Lists: `ListInput`, `ParseListInput`, `ParseServerList` (the server's own list, held to no size limit of a request's), `ListRequest` (sealed: read through methods, `WithFilter`, `WithFields`), `ParseList`, `ListParseOption` (`PageBounds`: an endpoint's page sizes).
   - The filter and sort entry points: `ParseFilter`, `ParseFilterWithCost`, `ParseRequestFilter`, `ParseFilterMap`, `ParseSort`.
   - `ParseFacets` reads a facets request, refusing the parameters that shape a page.
   - Bodies, bounded before they are read: `ParseListBody`, a list request as one JSON document, `ParseListRequest` for QUERY and POST, and the `ParseListPost` compatibility wrapper; `Accepts`.

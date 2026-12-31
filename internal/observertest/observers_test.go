@@ -202,7 +202,9 @@ func sendRound(t *testing.T, r *quarry.Resource[boundedItem], round int) {
 // each kept whole.
 func TestObservers_ConcurrentRequestsOfTwoProviders(t *testing.T) {
 	o := newObserved(t, nil)
-	var requests sync.WaitGroup
+	// Each database is open before the first request starts, since one that has
+	// no server skips the test.
+	var lists []func() error
 	for _, database := range databases() {
 		shared := engine(database.kind, func(t testing.TB, v kit.Variant, _ observe.Observer) (*quarry.Provider, *sql.DB) {
 			t.Helper()
@@ -212,10 +214,17 @@ func TestObservers_ConcurrentRequestsOfTwoProviders(t *testing.T) {
 		r, _ := kit.OpenExec(t, kit.SQLBackendOf(shared))
 		req, err := r.Table().ParseList(url.Values{filter.ParamInclude: {"tags"}})
 		require.NoError(t, err)
+		lists = append(lists, func() error {
+			_, listErr := r.List(t.Context(), req, kit.ExecScope())
+			return listErr
+		})
+	}
+	var requests sync.WaitGroup
+	for _, list := range lists {
 		for range 8 {
 			requests.Go(func() {
 				for range 5 {
-					_, err := r.List(t.Context(), req, kit.ExecScope())
+					err := list()
 					assert.NoError(t, err)
 				}
 			})

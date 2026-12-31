@@ -23,13 +23,13 @@ import (
 // function of T exchange exports (Routes, WithTagger, WithTransaction,
 // Conditional, Created, Updated, Deleted), and every generic function those
 // reach, is compiled again for each row type, so their number sets what each
-// row type costs to compile. Work that does not need T belongs to the engine (internal/engine) and to exchange's
-// route table, which are compiled once. The bound is the count on Go 1.27,
-// which CI's unit tests run on, the same on darwin/arm64, linux/amd64 and
-// linux/arm64, so a change that adds to it raises it here, deliberately.
-// Go 1.28's compiler reuses an instantiation a package the probe imports
-// already compiled, so it counts fewer.
-const maxStencilsPerRowType = 168
+// row type costs to compile. Work that does not need T belongs to the engine
+// (internal/engine) and to exchange's route table, which are compiled once.
+// The bound is the count on Go 1.27, which CI's unit tests run on, the same
+// on darwin/arm64, linux/amd64 and linux/arm64, so a change that adds to it
+// raises it here, deliberately. Go 1.28's compiler reuses an instantiation a
+// package the probe imports already compiled, so it counts fewer.
+const maxStencilsPerRowType = 188
 
 // maxHandleStencilsPerRowType bounds the same count for the catalog an
 // application writes by hand for a row type, one handle of every type

@@ -132,7 +132,7 @@ func untypedCreate[T any](c quarry.CreateResult[T]) engine.RowsCreate {
 func typedUpdate[T any](u engine.RowsUpdate) quarry.UpdateResult[T] {
 	res := quarry.UpdateResult[T]{
 		Changed: engine.TypedRows[T](u.Changed), Unchanged: engine.TypedRows[T](u.Unchanged),
-		Missing: u.Missing, RelationRows: u.RelationRows,
+		Missing: u.Missing, RelationRows: u.RelationRows, Indexes: (*quarry.UpdateIndexes)(u.Indexes),
 	}
 	return res
 }
@@ -140,7 +140,7 @@ func typedUpdate[T any](u engine.RowsUpdate) quarry.UpdateResult[T] {
 func untypedUpdate[T any](u quarry.UpdateResult[T]) engine.RowsUpdate {
 	res := engine.RowsUpdate{
 		Changed: engine.RowsOf(u.Changed), Unchanged: engine.RowsOf(u.Unchanged),
-		Missing: u.Missing, RelationRows: u.RelationRows,
+		Missing: u.Missing, RelationRows: u.RelationRows, Indexes: (*engine.UpdateIndexes)(u.Indexes),
 	}
 	return res
 }

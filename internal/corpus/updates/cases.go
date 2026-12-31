@@ -29,6 +29,14 @@ func Cases() []kit.Case {
 		{Name: "Conditional_RefusesAStaleTag", Covers: []kit.Capability{kit.ConditionalWrites}, Run: conditionalRefusesAStaleTag},
 		{Name: "Conditional_NamesTheState", Covers: []kit.Capability{kit.ConditionalWrites, kit.RowTags}, Run: conditionalNamesTheState},
 		{Name: "Conditional_OnTheRoutes", Covers: []kit.Capability{kit.ConditionalWrites}, Run: conditionalOnTheRoutes},
+		{Name: "Conditional_ExpectsAVersion", Covers: []kit.Capability{kit.ConditionalWrites, kit.ExpectedValues}, Run: conditionalExpectsAVersion},
+		{Name: "Expect_HoldsEachWriteToItsRow", Covers: []kit.Capability{kit.ExpectedValues}, Run: expectHoldsEachWriteToItsRow},
+		{Name: "Expect_NullHoldsAColumnWithoutAValue", Covers: []kit.Capability{kit.ExpectedValues}, Run: expectNullHoldsAColumnWithoutAValue},
+		{Name: "Expect_BatchNamesItsStaleRows", Covers: []kit.Capability{kit.ExpectedValues, kit.Batches}, Run: expectBatchNamesItsStaleRows},
+		{Name: "Expect_SendsNoStatementMore", Covers: []kit.Capability{kit.ExpectedValues}, Run: expectSendsNoStatementMore},
+		{Name: "Expect_IsRefusedWhereItCannotHold", Covers: []kit.Capability{kit.ExpectedValues}, Run: expectIsRefusedWhereItCannotHold},
+		{Name: "Expect_PlansCompareTheColumn", Covers: []kit.Capability{kit.ExpectedValues, kit.SQLBuilders}, Run: expectPlansCompareTheColumn},
+		{Name: "Expect_LetsOneWriterThrough", Covers: []kit.Capability{kit.ExpectedValues}, Run: expectLetsOneWriterThrough},
 		{Name: "RowTags_NameTheState", Covers: []kit.Capability{kit.RowTags}, Run: rowTagsNameTheState},
 		{Name: "RowTags_DigestWhatTheScopeRelates", Covers: []kit.Capability{kit.RowTags}, Run: rowTagsDigestWhatTheScopeRelates},
 		{Name: "WithTransaction_CommitsTheApplicationsRowWithTheWrite", Covers: []kit.Capability{kit.ApplicationWrites}, Run: applicationsRowCommitsWithTheWrite},
@@ -42,6 +50,12 @@ func Cases() []kit.Case {
 		{Name: "Definition_BindsEachProvider", Run: definitionBindsEachProvider},
 		{Name: "LifecycleColumns_OnUpdate", Covers: []kit.Capability{kit.Lifecycle}, Run: lifecycleColumnsOnUpdate},
 		{Name: "WriteLimits_BoundUpdates", Covers: []kit.Capability{kit.WriteLimits}, Run: writeLimitsBoundUpdates},
+
+		{Name: "ServerPatch_WritesWholeMembers", Covers: []kit.Capability{kit.ServerPatches, kit.MergePatch, kit.RelationWrites}, Run: serverPatchWritesWholeMembers},
+		{Name: "ServerPatch_RefusesByMember", Covers: []kit.Capability{kit.ServerPatches}, Run: serverPatchRefusesByMember},
+		{Name: "RequireAll_RefusesAMissingKey", Covers: []kit.Capability{kit.RequiredKeys, kit.Restores, kit.Deletes, kit.HardDeletes}, Run: requireAllRefusesAMissingKey},
+		{Name: "RequireAll_SendsNoStatementMore", Covers: []kit.Capability{kit.RequiredKeys}, Run: requireAllSendsNoStatementMore},
+		{Name: "RequireAll_PassesWhatNamesNoKey", Covers: []kit.Capability{kit.RequiredKeys, kit.Judges}, Run: requireAllPassesWhatNamesNoKey},
 
 		{Name: "DropEmptyMember_DropsOnlyAnEmptyMember", Run: dropEmptyMemberDropsOnlyAnEmptyMember},
 

@@ -56,10 +56,20 @@ func newOutbox(t *testing.T, b kit.SQLBackend) *outbox {
 	definition := gadgetDefinition(quarry.ClientKeys(), quarry.VersionColumn("version"), quarry.Unique(gadgetName, "tenant_id", "name"))
 	res, err := definition.Bind(provider)
 	require.NoError(t, err)
-	tags, err := rowtag.Digest(res)
+	digest, err := rowtag.Digest(res)
 	require.NoError(t, err)
-	box := &outbox{b: b, db: db, res: res, tags: tags}
+	box := &outbox{b: b, db: db, res: res, tags: digest}
 	return box
+}
+
+// versioned names the outbox's rows by their version, which a write's own
+// statement holds to If-Match, where a digest is compared under the row's
+// lock.
+func (o *outbox) versioned(t *testing.T) {
+	t.Helper()
+	version, err := rowtag.Version(o.res)
+	require.NoError(t, err)
+	o.tags = version
 }
 
 // routes are gadgets' routes, each write in transact's transaction.
@@ -236,15 +246,18 @@ func (w routeWrite) requireGiven(t *testing.T, written exchange.Written[quarryte
 // own to answer otherwise.
 func applicationsRowCommitsWithTheWrite(t *testing.T, engine kit.Engine) {
 	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
-		for _, tagging := range []bool{true, false} {
+		for _, tagger := range []string{"none", "digest", "version"} {
 			for _, write := range routeWrites() {
-				if write.tagged && !tagging {
+				if write.tagged && tagger == "none" {
 					continue
 				}
-				t.Run(fmt.Sprintf("%s, tagger %t", write.name, tagging), func(t *testing.T) {
+				t.Run(fmt.Sprintf("%s, tagger %s", write.name, tagger), func(t *testing.T) {
 					box := newOutbox(t, b)
+					if tagger == "version" {
+						box.versioned(t)
+					}
 					var opts []exchange.Option
-					if tagging {
+					if tagger != "none" {
 						opts = append(opts, exchange.WithTagger(box.tags))
 					}
 					routes := box.routes(t, box.transact, opts...)
@@ -386,6 +399,15 @@ func routesAnswerWithTheWritesError(t *testing.T, engine kit.Engine) {
 		res, err = box.serve(t, routes, "", taken)
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusConflict, res.Status, "%#v", res.Body)
+		assert.Equal(t, [][]any{{"failed"}}, box.sent(t))
+		assert.Equal(t, before, box.stored(t))
+
+		box.versioned(t)
+		dbtest.Exec(t, box.db, `DELETE FROM outbox`)
+		versioned := box.routes(t, transact, exchange.WithTagger(box.tags))
+		res, err = box.serve(t, versioned, "{id}", patchRequest(`"99"`, `{"name":"refused","tags":["blue"]}`))
+		require.NoError(t, err)
+		kit.RequireProblem(t, res, http.StatusPreconditionFailed, quarryerr.CodePreconditionFailed)
 		assert.Equal(t, [][]any{{"failed"}}, box.sent(t))
 		assert.Equal(t, before, box.stored(t))
 	})

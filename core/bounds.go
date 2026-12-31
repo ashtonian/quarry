@@ -12,14 +12,16 @@ import (
 // Bounds are a field's inclusive value bounds, from its minlen, maxlen, min,
 // max, numeric, minitems and maxitems tags. A length bound counts a string's
 // characters: Unicode code points, as a CHAR(n) or VARCHAR(n) column and
-// PostgreSQL's char_length count them. A numeric bound is an exact decimal.
+// PostgreSQL's char_length count them. Of bytes it counts the bytes, as
+// octet_length does, not the characters of their base64 text. A numeric bound
+// is an exact decimal.
 // Numeric is the digits a decimal's column holds, as its numeric(p,s) type.
 // On an array field each length and numeric bound applies to every element,
 // as enum does; minitems and maxitems count the elements, as PostgreSQL's
 // cardinality does.
 type Bounds struct {
-	// MinLen and MaxLen are the fewest and most characters; nil is
-	// unbounded.
+	// MinLen and MaxLen are the fewest and most characters, or bytes of a
+	// byte field; nil is unbounded.
 	MinLen, MaxLen *int
 	// Min and Max are the least and greatest number as canonical decimal
 	// text (DecimalText); empty is unbounded.
@@ -84,7 +86,7 @@ func (b Bounds) CountsItems() bool {
 }
 
 // Check refuses bounds a value of Go type t, held as info, cannot hold:
-// length bounds belong to a string or an array of strings, min and max to
+// length bounds belong to a string, bytes or an array of strings, min and max to
 // an int, float or decimal or an array of them, a precision and scale to a
 // decimal, and element counts to a
 // list: an array, or a list of any other element encoding/json writes as a
@@ -96,8 +98,8 @@ func (b Bounds) Check(info TypeInfo, t reflect.Type) error {
 	if elem == FieldTypeArray {
 		elem = info.Elem
 	}
-	if (b.MinLen != nil || b.MaxLen != nil) && elem != FieldTypeString {
-		err := fmt.Errorf("minlen and maxlen bound strings and arrays of strings, not %s", describeType(info))
+	if (b.MinLen != nil || b.MaxLen != nil) && elem != FieldTypeString && elem != FieldTypeBytes {
+		err := fmt.Errorf("minlen and maxlen bound strings, arrays of strings and bytes, not %s", describeType(info))
 		return err
 	}
 	if (b.Min != "" || b.Max != "") && elem != FieldTypeInt && elem != FieldTypeFloat && elem != FieldTypeDecimal {
@@ -117,9 +119,9 @@ func (b Bounds) Check(info TypeInfo, t reflect.Type) error {
 }
 
 // CheckMember is Check of a typed document's member of Go type t, held as
-// its document holds it (MemberTypeOf).
+// its document holds it (DocumentTypeOf).
 func (b Bounds) CheckMember(t reflect.Type) error {
-	info := MemberTypeOf(t)
+	info := DocumentTypeOf(t)
 	err := b.Check(info, t)
 	return err
 }

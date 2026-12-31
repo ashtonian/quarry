@@ -24,10 +24,22 @@ func Hard() DeleteOption {
 	return hard
 }
 
-// RequireAll refuses a delete of keys one of which names no row.
-func RequireAll() DeleteOption {
-	requireAll := deleteOption(func(c *deleteConfig) { c.requireAll = true })
-	return requireAll
+// requireAll is RequireAll's option.
+type requireAll struct{}
+
+func (requireAll) applyUpdate(c *UpdateConfig) { c.requireAll = true }
+
+func (requireAll) applyDelete(c *deleteConfig) { c.requireAll = true }
+
+// RequireAll refuses a write of keys one of which names no row.
+func RequireAll() TargetOption {
+	return requireAll{}
+}
+
+// errRequireAllBuilt refuses RequireAll given to build, one of the builds.
+func errRequireAllBuilt(table, build string) error {
+	err := fmt.Errorf("quarry: %s: %s: RequireAll is judged on the rows the statements select, which no plan of statements holds: %w", table, build, quarryerr.ErrUnsupported)
+	return err
 }
 
 // newDeleteConfig is opts applied in order.
@@ -56,6 +68,9 @@ type DeletePlan struct {
 	// MaxRows is the most rows a ByFilter target may hold (Limits), zero
 	// for a target of keys.
 	MaxRows int
+	// Stale is UpdatePlan.Stale of a hard delete, run when Lock, or Owner
+	// without it, returned no row.
+	Stale *Statement
 
 	compiled  *sqlplan.Delete
 	table     string
@@ -96,6 +111,20 @@ func (p *DeletePlan) Owner(locked []Key) (*Statement, error) {
 	return stmt, err
 }
 
+// StaleError is the delete's failure where Stale returned a row, a soft
+// delete's its update's: E2094. Nil for a plan without Stale.
+func (p *DeletePlan) StaleError() error {
+	if p.Soft != nil {
+		err := p.Soft.StaleError()
+		return err
+	}
+	if p.compiled == nil {
+		return nil
+	}
+	err := p.compiled.StaleError()
+	return err
+}
+
 // BuildDelete compiles a delete of target under scope s as Delete runs it.
 // It refuses RequireAll, which Delete judges on the rows its statements
 // select.
@@ -107,7 +136,7 @@ func (a *Resource) BuildDelete(target Target, s Scope, opts ...DeleteOption) (*D
 		return nil, err
 	}
 	if cfg.requireAll {
-		err = fmt.Errorf("quarry: %s: quarryplan.Delete: RequireAll is judged on the rows the statements select, which no plan of statements holds: %w", r.Table, quarryerr.ErrUnsupported)
+		err = errRequireAllBuilt(r.Table, "quarryplan.Delete")
 		return nil, err
 	}
 	if composed.soft != nil {
@@ -124,7 +153,7 @@ func (a *Resource) BuildDelete(target Target, s Scope, opts ...DeleteOption) (*D
 	if err != nil {
 		return nil, err
 	}
-	plan := &DeletePlan{Lock: (*Statement)(compiled.Lock), MaxRows: compiled.MaxRows, compiled: compiled, table: r.Table, ownerKeys: r.ownerKeys}
+	plan := &DeletePlan{Lock: (*Statement)(compiled.Lock), MaxRows: compiled.MaxRows, Stale: (*Statement)(compiled.Stale), compiled: compiled, table: r.Table, ownerKeys: r.ownerKeys}
 	return plan, nil
 }
 
@@ -148,28 +177,22 @@ func (r *Core) Delete(ctx context.Context, target Target, s Scope, opts []Delete
 	if err != nil {
 		return RowsDelete{}, err
 	}
-	pairs := r.newKeyPairs(composed.keys)
-	requireAll := cfg.requireAll && pairs != nil
-	// A soft delete judges the targets as they stand, before it writes; a
+	pairs := r.targetPairs(target, composed.keys)
+	require := r.requiring(cfg.requireAll, "delete", pairs)
+	// A soft delete is refused as an update is (backend.UpdateRequest); a
 	// hard delete judges the rows it deleted, before it commits.
 	var res RowsDelete
 	var match keyMatch
 	if composed.soft != nil {
-		sink := &updateSink{r: r, keys: len(composed.keys.ids), pairs: pairs}
-		if requireAll {
-			composed.soft.Judged = true
-			sink.judge = func(RowSlice) error {
-				judged := r.requireAll(composed.keys, sink.match)
-				return judged
-			}
-		}
+		composed.soft.RequireAll = require != nil
+		sink := &updateSink{r: r, keys: len(composed.keys.ids), pairs: pairs, require: require}
 		err = r.exec.Update(ctx, *composed.soft, sink)
 		if err != nil {
 			return RowsDelete{}, err
 		}
 		res.Deleted, match = sink.changed, sink.match
 	} else {
-		sink := &deleteSink{r: r, pairs: pairs, requireAll: requireAll}
+		sink := &deleteSink{r: r, pairs: pairs, require: require}
 		err = r.exec.Delete(ctx, *composed.hard, sink)
 		if err != nil {
 			return RowsDelete{}, err
@@ -214,7 +237,10 @@ func (r *Core) Restore(ctx context.Context, target Target, s Scope, opts []Updat
 	if err != nil {
 		return RowsUpdate{}, err
 	}
-	sink := &updateSink{r: r, keys: len(keys.ids), pairs: r.newKeyPairs(keys), judge: r.judging(ctx, cfg, req.Options, onePatch(req.Patch))}
+	pairs := r.targetPairs(target, keys)
+	require := r.requiring(cfg.requireAll, "restore", pairs)
+	req.RequireAll = require != nil
+	sink := &updateSink{r: r, keys: len(keys.ids), pairs: pairs, require: require, judge: r.judging(ctx, cfg, req.Options, onePatch(req.Patch))}
 	err = r.exec.Update(ctx, req, sink)
 	if err != nil {
 		err = refusedBy(err)
@@ -245,7 +271,7 @@ func (r *Core) composeDelete(target Target, s Scope, cfg deleteConfig) (composed
 	targetFilter, maxRows := target.bound(limits)
 	if r.deleted != "" && !cfg.hard {
 		var soft backend.UpdateRequest
-		soft, err = r.composeSoftDelete(keys.Keys, targetFilter, maxRows, s, cfg.writeConfig)
+		soft, err = r.composeSoftDelete(keys.Keys, targetFilter, maxRows, s, cfg)
 		if err != nil {
 			return composedDelete{}, err
 		}
@@ -266,8 +292,12 @@ func (r *Core) composeDelete(target Target, s Scope, cfg deleteConfig) (composed
 	if err != nil {
 		return composedDelete{}, err
 	}
+	where, expected, err := r.expecting(where, keys.Keys, cfg.expect, scope.now)
+	if err != nil {
+		return composedDelete{}, err
+	}
 	hard := backend.DeleteRequest{
-		Resource: r.Desc, Where: where, Keys: keys.Keys, Relations: scope.relations(), MaxRows: maxRows,
+		Resource: r.Desc, Where: where, Expected: expected, Keys: keys.Keys, Relations: scope.relations(), MaxRows: maxRows,
 		Catalog: r.provider.typing(), KeyConstraint: r.provider.keyConstraint(r.Table), Pairs: r.members.pairs,
 	}
 	composed := composedDelete{hard: &hard, keys: keys}
@@ -276,15 +306,15 @@ func (r *Core) composeDelete(target Target, s Scope, cfg deleteConfig) (composed
 
 // composeSoftDelete is the update that soft-deletes the live rows of keys,
 // or of targetFilter bounded at maxRows, under scope s with the call's
-// stamps: the deleted column and the declared UpdatedAt at one instant,
+// stamps and expectations: the deleted column and the declared UpdatedAt at one instant,
 // the version counted.
-func (r *Core) composeSoftDelete(keys []Key, targetFilter *filter.FilterAST, maxRows int, s Scope, call writeConfig) (backend.UpdateRequest, error) {
+func (r *Core) composeSoftDelete(keys []Key, targetFilter *filter.FilterAST, maxRows int, s Scope, cfg deleteConfig) (backend.UpdateRequest, error) {
 	now := r.Cfg.Now()
 	scope, err := r.bindUpdateScope(s, now)
 	if err != nil {
 		return backend.UpdateRequest{}, err
 	}
-	options, err := r.updateOptions(UpdateConfig{writeConfig: call}, scope.now)
+	options, err := r.updateOptions(UpdateConfig{writeConfig: cfg.writeConfig}, scope.now)
 	if err != nil {
 		return backend.UpdateRequest{}, err
 	}
@@ -294,6 +324,10 @@ func (r *Core) composeSoftDelete(keys []Key, targetFilter *filter.FilterAST, max
 		return backend.UpdateRequest{}, err
 	}
 	req, err := r.composeUpdateOf(none, keys, targetFilter, maxRows, scope, options)
+	if err != nil {
+		return backend.UpdateRequest{}, err
+	}
+	req.Where, req.Expected, err = r.expecting(req.Where, keys, cfg.expect, scope.now)
 	if err != nil {
 		return backend.UpdateRequest{}, err
 	}
@@ -337,6 +371,10 @@ func (r *Core) composeRestore(target Target, s Scope, cfg UpdateConfig) (backend
 	if err != nil {
 		return backend.UpdateRequest{}, keyTarget{}, err
 	}
+	req.Where, req.Expected, err = r.expecting(req.Where, keys.Keys, cfg.expect, scope.now)
+	if err != nil {
+		return backend.UpdateRequest{}, keyTarget{}, err
+	}
 	req.Operation = OperationRestore
 	req.Judged = len(cfg.Judges) > 0
 	return req, keys, nil
@@ -349,16 +387,26 @@ func (r *Core) noPatch() (*patch.ParsedPatch, error) {
 	return none, err
 }
 
-// requireAll refuses a delete of keys, matched with the rows found under its
-// lock, when one selected none: ErrNotFound, naming the caller's index of the
-// first.
-func (r *Core) requireAll(keys keyTarget, match keyMatch) error {
-	missing := match.missing()
-	if len(missing) == 0 {
+// requirement refuses a write of keys, matched with the rows they reached.
+type requirement func(match keyMatch) error
+
+// requiring is the requirement of a write, operation, of the keys of pairs
+// under RequireAll: ErrNotFound for a key that reached no row, naming the
+// caller's index of the first. Nil where the call does not ask, or its target
+// is a filter, which names no key.
+func (r *Core) requiring(asked bool, operation string, pairs *keyPairs) requirement {
+	if !asked || pairs == nil {
 		return nil
 	}
-	err := fmt.Errorf("quarry: %s: delete: target key %d names no row the scope reaches: %w", r.Table, keys.named[missing[0]], ErrNotFound)
-	return err
+	require := func(match keyMatch) error {
+		missing := match.missing()
+		if len(missing) == 0 {
+			return nil
+		}
+		err := fmt.Errorf("quarry: %s: %s: target key %d names no row the scope reaches: %w", r.Table, operation, pairs.target.named[missing[0]], ErrNotFound)
+		return err
+	}
+	return require
 }
 
 // deleteSink keeps a hard delete's rows (backend.DeleteSink).
@@ -376,8 +424,9 @@ type deleteSink struct {
 	// rows they selected (Pair).
 	pairs *keyPairs
 	match keyMatch
-	// requireAll has Judge refuse a key that selected no row.
-	requireAll bool
+	// require refuses the delete when a key selected no row; nil requires
+	// none.
+	require requirement
 }
 
 func (s *deleteSink) Locked(rows backend.Rows) error {
@@ -458,10 +507,10 @@ func (s *deleteSink) Pair(compare backend.CompareTexts) error {
 }
 
 func (s *deleteSink) Judge() error {
-	if !s.requireAll {
+	if s.require == nil {
 		return nil
 	}
-	err := s.r.requireAll(s.pairs.target, s.match)
+	err := s.require(s.match)
 	return err
 }
 

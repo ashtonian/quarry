@@ -46,8 +46,13 @@ func (j Judge) check(r *Core) error {
 // errJudgeBuilt is a Judge given to a build of an update's statements.
 var errJudgeBuilt = errors.New("a build runs nothing, so it cannot call Judge's function: judge the rows its statements read, or run the verb")
 
-// unjudged refuses c for build, one of the builds, when it holds a judge.
+// unjudged refuses c for build, one of the builds, when it holds a judge or
+// RequireAll.
 func (c UpdateConfig) unjudged(table, build string) error {
+	if c.requireAll {
+		err := errRequireAllBuilt(table, build)
+		return err
+	}
 	if len(c.Judges) == 0 {
 		return nil
 	}

@@ -62,6 +62,19 @@ func (t *Table) ServerMergePatchMap(m map[string]any) (*patch.ParsedPatch, error
 	return parsedPatch, err
 }
 
+// ServerPatchMap is a patch the server makes of values, members by their
+// JSON names, each written whole: a map[string]any replaces the document its
+// field holds, nested maps included, where ServerMergePatchMap merges it into
+// that document. nil clears the field, as a patch's null does (NULL, or a map
+// field's {}), or ends a relation's memberships. A
+// member left out is left as it is. It may set the `quarry:"server"` fields,
+// and each value is held to what a replace of its field in a JSON Patch is
+// (ValidateServerOperations).
+func (t *Table) ServerPatchMap(values map[string]any) (*patch.ParsedPatch, error) {
+	parsedPatch, err := engine.Of(t).ServerPatchMap(values)
+	return parsedPatch, err
+}
+
 // ValidateOperations validates JSON Patch operations built in code against
 // the patch schema, as ParsePatch validates a body: paths, operations,
 // value types, limits. Use it instead of assembling a ParsedPatch by hand.

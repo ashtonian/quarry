@@ -2,11 +2,13 @@ package exchange
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/internal/engine"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // Written is what one write of a route wrote, given to the application
@@ -243,50 +245,77 @@ func bound(table *quarry.Table, tx *quarry.Tx) (*engine.Resource, error) {
 	return in, nil
 }
 
-// rowGuard holds the row a request writes to its If-Match and
-// If-None-Match, read on in under a lock.
-type rowGuard func(ctx context.Context, in *engine.Resource) error
-
-// guarding is the rowGuard of req, a write of the row of key under scope,
-// and whether it compares the row's tag, which takes a transaction: one of
-// a request with neither field holds of any row. A malformed one of either
-// is E2067.
-func guarding(req Request, key quarry.Key, scope quarry.Scope, tagger *rowTagger) (guard rowGuard, compares bool, err error) {
-	p, err := readPreconditions(req)
-	if err != nil {
-		return nil, false, err
-	}
-	compares = p.conditional()
-	p = p.ofRow()
-	guard = func(ctx context.Context, in *engine.Resource) error {
-		if !compares {
-			return nil
-		}
-		refused := compare(ctx, in, key, scope, tagger, req.Method, p)
-		return refused
-	}
-	return guard, compares, nil
+// rowGuard holds the row of key under scope to the If-Match and
+// If-None-Match of a request that writes it, by the tag tagger gives it.
+type rowGuard struct {
+	key           quarry.Key
+	scope         quarry.Scope
+	tagger        *rowTagger
+	method        string
+	preconditions preconditions
 }
 
-// writeRow runs write, of the row of key, held to req's preconditions
-// (guarding): in a transaction when it compares the row's tag, and under a
-// tagger, whose tag then names the state write left and whose failure to
-// name it undoes write.
-func (r *routes) writeRow(ctx context.Context, req Request, scope quarry.Scope, key quarry.Key, write rowWrite) (wrote, error) {
-	guard, compares, err := guarding(req, key, scope, r.tagger)
+// newRowGuard is the rowGuard of req. A malformed field of either is E2067.
+func newRowGuard(req Request, key quarry.Key, scope quarry.Scope, tagger *rowTagger) (rowGuard, error) {
+	p, err := readPreconditions(req)
+	if err != nil {
+		return rowGuard{}, err
+	}
+	guard := rowGuard{key: key, scope: scope, tagger: tagger, method: req.Method, preconditions: p.ofRow()}
+	return guard, nil
+}
+
+// compare reads the row on in under a lock and compares its tag, so no other
+// writer changes it before the transaction ends. A request with neither
+// field holds of any row, and nothing is read.
+func (g rowGuard) compare(ctx context.Context, in *engine.Resource) error {
+	if !g.preconditions.conditional() {
+		return nil
+	}
+	err := compare(ctx, in, g.key, g.scope, g.tagger, g.method, g.preconditions)
+	return err
+}
+
+// guarded is the write writing composes, held to the guard: by its own
+// statement when the preconditions name one value of the row's columns, which
+// writing is given to expect (rowTagger.expected), and otherwise by comparing
+// the row first, the write expecting nothing.
+func (g rowGuard) guarded(writing func(expect []quarry.Expectation) rowWrite) rowWrite {
+	expectation, ok := g.tagger.expected(g.preconditions)
+	if ok {
+		write := writing([]quarry.Expectation{expectation})
+		expecting := func(ctx context.Context, in *engine.Resource) (wrote, error) {
+			w, err := write(ctx, in)
+			if errors.Is(err, ErrPrecondition) {
+				err = preconditionFailed(quarryerr.WithCause(err))
+			}
+			return w, err
+		}
+		return expecting
+	}
+	write := writing(nil)
+	comparing := func(ctx context.Context, in *engine.Resource) (wrote, error) {
+		err := g.compare(ctx, in)
+		if err != nil {
+			return wrote{}, err
+		}
+		w, err := write(ctx, in)
+		return w, err
+	}
+	return comparing
+}
+
+// writeRow runs the write writing composes, of the row of key, held to req's
+// preconditions (rowGuard.guarded): in a transaction when it compares the
+// row's tag, and under a tagger, whose tag then names the state the write left
+// and whose failure to name it undoes the write.
+func (r *routes) writeRow(ctx context.Context, req Request, scope quarry.Scope, key quarry.Key, writing func(expect []quarry.Expectation) rowWrite) (wrote, error) {
+	guard, err := newRowGuard(req, key, scope, r.tagger)
 	if err != nil {
 		return wrote{}, err
 	}
-	guarded := func(ctx context.Context, in *engine.Resource) (wrote, error) {
-		refused := guard(ctx, in)
-		if refused != nil {
-			return wrote{}, refused
-		}
-		w, writeErr := write(ctx, in)
-		return w, writeErr
-	}
-	needsTx := compares || r.tagger != nil
-	w, err := r.write(ctx, req, scope, needsTx, guarded)
+	needsTx := r.tagger != nil || guard.preconditions.conditional()
+	w, err := r.write(ctx, req, scope, needsTx, guard.guarded(writing))
 	return w, err
 }
 
@@ -320,7 +349,7 @@ func Conditional[T, R any](ctx context.Context, res *quarry.Resource[T], key qua
 	if err != nil {
 		return none, err
 	}
-	guard, _, err := guarding(req, key, scope, untypedTagger(tagger))
+	guard, err := newRowGuard(req, key, scope, untypedTagger(tagger))
 	if err != nil {
 		return none, err
 	}
@@ -329,7 +358,7 @@ func Conditional[T, R any](ctx context.Context, res *quarry.Resource[T], key qua
 		if err != nil {
 			return err
 		}
-		err = guard(ctx, engine.Of(in.Table()))
+		err = guard.compare(ctx, engine.Of(in.Table()))
 		if err != nil {
 			return err
 		}

@@ -10,16 +10,90 @@ The contract it holds every binding to: the status of every error code (`Status`
 
 ## Quick start
 
+A tenant's resource served over `net/http`, and one list of it:
+
 ```go
-products := quarry.MustDefine[Product]("products",
-	quarry.Operations(quarry.OperationList, quarry.OperationFacets, quarry.OperationGet, quarry.OperationUpdate),
-	quarry.WriteLimits(quarry.Limits{MaxRows: 100}),
-)
-res, err := products.Bind(provider)
+type Product struct {
+	ID       string `json:"id"        db:"id"        quarry:"filter,sort"`
+	TenantID string `json:"tenant_id" db:"tenant_id"`
+	Name     string `json:"name"      db:"name"      quarry:"filter,sort,patch"`
+}
+
+// tenantKey is the context key of the tenant a request acts for.
+type tenantKey struct{}
+
+var errNoTenant = errors.New("the request names no tenant")
+
+func main() {
+	ctx := context.Background()
+	db, err := quarrysql.Open(ctx, quarrysql.Config{DSN: ":memory:"})
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	defer func() { _ = db.Close() }()
+	_, err = db.DB().ExecContext(ctx, `CREATE TABLE products (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, name TEXT NOT NULL);
+		INSERT INTO products VALUES ('p1', 't1', 'lamp'), ('p2', 't2', 'desk')`)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+
+	products, err := quarry.New[Product](db.Provider(), "products",
+		quarry.TenantColumn("tenant_id"),
+		quarry.Operations(quarry.OperationList, quarry.OperationGet, quarry.OperationUpdate),
+	)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	// The scope is the server's to decide: here the tenant its middleware put
+	// in the request's context.
+	scopeOf := func(ctx context.Context, _ exchange.Request) (quarry.Scope, error) {
+		tenant, ok := ctx.Value(tenantKey{}).(string)
+		if !ok {
+			refused := exchange.Unauthenticated(`Bearer realm="products"`, errNoTenant)
+			return quarry.Scope{}, refused
+		}
+		scope := quarry.Scope{Tenant: tenant}
+		return scope, nil
+	}
+	routes, err := exchange.Routes(products, scopeOf)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	binding, err := quarryhttp.New()
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	mux := http.NewServeMux()
+	err = binding.Mount(mux, "/api/products", routes)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+
+	// One request, as the tenant t1.
+	request := httptest.NewRequestWithContext(context.WithValue(ctx, tenantKey{}, "t1"), http.MethodGet, "/api/products?fields=id,name", http.NoBody)
+	answer := httptest.NewRecorder()
+	mux.ServeHTTP(answer, request)
+	fmt.Println(answer.Code, strings.TrimSpace(answer.Body.String()))
+}
+```
+
+<!-- output of quarrysql.Example_exchangeQuickStart -->
+```text
+200 {"items":[{"id":"p1","name":"lamp"}],"page_info":{"has_next_page":false,"has_prev_page":false}}
+```
+
+A server adds what its API promises: entity-tags, the options its writes run under, the discovery routes, and the answers to its own errors.
+
+```go
+digest, err := rowtag.Digest(products)
 // …
-digest, err := rowtag.Digest(res)
-// …
-routes, err := exchange.Routes(res, scopeOf,
+routes, err := exchange.Routes(products, scopeOf,
 	exchange.WithTagger(digest),
 	exchange.WithPatchOptions(patchOptions),
 	exchange.WithUpdateOptions(updateOptions),
@@ -29,12 +103,10 @@ schemas, err := exchange.SchemaRoutes(registry)
 // …
 binding, err := quarryhttp.New(quarryhttp.WithReporter(report))
 // …
-err = binding.Mount(mux, "/api/products", routes)
-// …
 err = binding.Mount(mux, "/api", schemas)
 ```
 
-`scopeOf` is the application's authentication and authorization of a request: the scope its verbs run under, or an error. `Unauthenticated` is answered 401 with its challenge and `Forbidden` 403, and `req.Operation` names the verb the request asks for:
+`scopeOf` is where the application authorizes a request too: `req.Operation` names the verb it asks for, and `Forbidden` is answered 403, as `Unauthenticated` is 401 with its challenge:
 
 ```go
 func scopeOf(ctx context.Context, req exchange.Request) (quarry.Scope, error) {

@@ -1,0 +1,95 @@
+// Package quarrybind holds what most applications give Bind alike: a
+// generator of UUIDv7 keys (quarry.WithKeyGenerator) and a default of the
+// write's instant (quarry.WithDefaultFunc).
+//
+//	events, err := quarry.MustDefine[Event]("events",
+//		quarry.GeneratedKeys(), quarry.GeneratedDefault("submitted_at"),
+//	).Bind(provider,
+//		quarry.WithKeyGenerator(quarrybind.UUIDv7(rand.Reader)),
+//		quarry.WithDefaultFunc("submitted_at", quarrybind.WriteTime),
+//	)
+//
+// Nothing here has a clock or a random source of its own. Both read the
+// instant of the write they are called in (quarry.WriteTime), which is the
+// resource clock's (quarry.WithClock), and UUIDv7 reads the entropy it is
+// given, so a fixed clock and entropy give fixed keys.
+package quarrybind
+
+import (
+	"context"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"time"
+	"uuid"
+
+	"github.com/ashtonian/quarry"
+)
+
+// ErrNoWriteTime reports a call outside a write: its context holds no
+// write's instant (quarry.WriteTime).
+var ErrNoWriteTime = errors.New("quarrybind: the context is no write's: it holds no instant")
+
+// maxMillis is the last millisecond a UUIDv7 holds, in the year 10889: its
+// time is 48 bits.
+const maxMillis = 1<<48 - 1
+
+// UUIDv7 is a generator of UUIDv7 keys (RFC 9562, section 5.7) for a resource
+// whose key is one text or UUID column, beside the tenant column where it has
+// one. Each key holds the write's instant, to 1/4096 of a millisecond, and 62
+// bits read from entropy, so keys order as the instants of their writes do.
+// The rows of one write share its instant, and their keys order at random.
+//
+// entropy is crypto/rand.Reader in a service. Concurrent writes read it at
+// once, so it must be safe for concurrent use, as that one is. Of a nil
+// entropy UUIDv7 is nil, which Bind refuses. An instant before 1970, one past
+// a UUIDv7's 48 bits of milliseconds, and a failure of entropy fail the write.
+func UUIDv7(entropy io.Reader) quarry.KeyGenerator {
+	if entropy == nil {
+		return nil
+	}
+	keys := uuidv7Keys{entropy: entropy}
+	return keys
+}
+
+type uuidv7Keys struct{ entropy io.Reader }
+
+func (k uuidv7Keys) NewKey(ctx context.Context) (quarry.Key, error) {
+	at, ok := quarry.WriteTime(ctx)
+	if !ok {
+		return nil, ErrNoWriteTime
+	}
+	millis := at.UnixMilli()
+	if millis < 0 || millis > maxMillis {
+		err := fmt.Errorf("quarrybind: a UUIDv7 holds no instant at %s", at.Format(time.RFC3339Nano))
+		return nil, err
+	}
+	var id uuid.UUID
+	random := id[8:]
+	_, err := io.ReadFull(k.entropy, random)
+	if err != nil {
+		err = fmt.Errorf("quarrybind: reading a UUIDv7's entropy: %w", err)
+		return nil, err
+	}
+	// The 12 bits after the milliseconds hold the instant's fraction of one,
+	// as RFC 9562's section 6.2 allows (method 3).
+	const version, variant = 0x7000, 0x80
+	nanos := at.Nanosecond() % int(time.Millisecond)
+	fraction := nanos * 4096 / int(time.Millisecond)
+	binary.BigEndian.PutUint64(id[:8], uint64(millis)<<16|version|uint64(fraction))
+	id[8] = variant | id[8]&0x3f
+	key := quarry.Key{id.String()}
+	return key, nil
+}
+
+// WriteTime is a quarry.DefaultFunc whose value is the instant of the write,
+// for a timestamp column a create or a replace leaves out: what the write
+// stamps CreatedAt with, where a clock of the default's own would differ.
+func WriteTime(ctx context.Context) (any, error) {
+	at, ok := quarry.WriteTime(ctx)
+	if !ok {
+		return nil, ErrNoWriteTime
+	}
+	return at, nil
+}

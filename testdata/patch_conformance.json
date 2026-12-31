@@ -2,7 +2,7 @@
   "schema": {
     "version": 2,
     "resource": "conf_patches",
-    "revision": "38d3a97689d9d945e3c70fe47db10d21",
+    "revision": "62768d8439f73ed46d2f90671ea5c2a4",
     "key": [
       "id"
     ],
@@ -471,6 +471,13 @@
               "elem": "int",
               "number_kind": "int32"
             },
+            "stamp": {
+              "data_type": "bytes",
+              "nullable": true,
+              "min_length": 2,
+              "max_length": 4,
+              "refuses_empty": true
+            },
             "stops": {
               "data_type": "json",
               "nullable": true,
@@ -591,6 +598,16 @@
           "nullable": true,
           "elem": "int",
           "number_kind": "int16"
+        },
+        "/seal": {
+          "allowed_ops": [
+            "replace",
+            "remove"
+          ],
+          "data_type": "bytes",
+          "nullable": true,
+          "min_length": 2,
+          "max_length": 4
         },
         "/seen_at": {
           "allowed_ops": [
@@ -1063,6 +1080,13 @@
               "elem": "int",
               "number_kind": "int32"
             },
+            "stamp": {
+              "data_type": "bytes",
+              "nullable": true,
+              "min_length": 2,
+              "max_length": 4,
+              "refuses_empty": true
+            },
             "stops": {
               "data_type": "json",
               "nullable": true,
@@ -1163,6 +1187,12 @@
           "nullable": true,
           "elem": "int",
           "number_kind": "int16"
+        },
+        "seal": {
+          "data_type": "bytes",
+          "nullable": true,
+          "min_length": 2,
+          "max_length": 4
         },
         "seen_at": {
           "data_type": "timestamp",
@@ -1604,6 +1634,13 @@
               "elem": "int",
               "number_kind": "int32"
             },
+            "stamp": {
+              "data_type": "bytes",
+              "nullable": true,
+              "min_length": 2,
+              "max_length": 4,
+              "refuses_empty": true
+            },
             "stops": {
               "data_type": "json",
               "nullable": true,
@@ -1707,6 +1744,12 @@
           "nullable": true,
           "elem": "int",
           "number_kind": "int16"
+        },
+        "seal": {
+          "data_type": "bytes",
+          "nullable": true,
+          "min_length": 2,
+          "max_length": 4
         },
         "seen_at": {
           "data_type": "timestamp",
@@ -1845,6 +1888,7 @@
         "ratio",
         "readonly",
         "scores",
+        "seal",
         "seen_at",
         "serial",
         "share",
@@ -2290,6 +2334,83 @@
       "errorPaths": [
         "/currency"
       ]
+    },
+    {
+      "name": "byte_bounds",
+      "input": {
+        "seal": "YWJjZA=="
+      },
+      "valid": true
+    },
+    {
+      "name": "byte_bounds_across_a_line_break",
+      "input": {
+        "seal": "YWJj\nZA=="
+      },
+      "valid": true
+    },
+    {
+      "name": "byte_null",
+      "input": {
+        "seal": null
+      },
+      "valid": true
+    },
+    {
+      "name": "err_byte_maxlen",
+      "input": {
+        "seal": "YWJjZGVmZw=="
+      },
+      "valid": false,
+      "errorCode": "E2077",
+      "errorPaths": [
+        "/seal"
+      ]
+    },
+    {
+      "name": "err_byte_maxlen_in_text_of_as_many_characters",
+      "input": {
+        "seal": "YWJjZGU="
+      },
+      "valid": false,
+      "errorCode": "E2077",
+      "errorPaths": [
+        "/seal"
+      ]
+    },
+    {
+      "name": "err_byte_minlen",
+      "input": {
+        "seal": "YQ=="
+      },
+      "valid": false,
+      "errorCode": "E2077",
+      "errorPaths": [
+        "/seal"
+      ]
+    },
+    {
+      "name": "err_byte_empty",
+      "input": {
+        "seal": ""
+      },
+      "valid": false,
+      "errorCode": "E2077",
+      "errorPaths": [
+        "/seal"
+      ]
+    },
+    {
+      "name": "err_byte_text",
+      "input": {
+        "seal": "not base64"
+      },
+      "valid": false,
+      "errorCode": "E2077",
+      "errorPaths": [
+        "/seal"
+      ],
+      "clientJudges": false
     },
     {
       "name": "int_bounds",

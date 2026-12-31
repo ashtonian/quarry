@@ -840,11 +840,10 @@ func (u *upsertRun) mergeBatch(ctx context.Context, exec sqlexec.Executor, batch
 	if err != nil {
 		return err
 	}
-	pairs, err := u.r.batchKeys(req)
+	sink, err := u.r.newBatchSink(req)
 	if err != nil {
 		return err
 	}
-	sink := &batchSink{r: u.r, pairs: pairs}
 	err = exec.UpdateBatch(ctx, req, sink)
 	if err != nil {
 		return err

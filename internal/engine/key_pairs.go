@@ -28,6 +28,17 @@ func (r *Core) newKeyPairs(target keyTarget) *keyPairs {
 	return pairs
 }
 
+// targetPairs are the pairs of a write of target, whose keys are keys: nil
+// for a filter's, which names no key, and for a walk's group of one, whose
+// keys no caller named.
+func (r *Core) targetPairs(target Target, keys keyTarget) *keyPairs {
+	if target.filter != nil {
+		return nil
+	}
+	pairs := r.newKeyPairs(keys)
+	return pairs
+}
+
 // keyMatch is what the rows of a request gave each of its keys
 // (keyTarget.Keys, in order).
 type keyMatch struct {

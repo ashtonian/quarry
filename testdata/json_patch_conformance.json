@@ -2,7 +2,7 @@
   "schema": {
     "version": 2,
     "resource": "conf_patches",
-    "revision": "67b923c4eb7a001cd63e457ea6eb1755",
+    "revision": "94e587b0e4fecb081d13170748956894",
     "key": [
       "id"
     ],
@@ -483,6 +483,13 @@
               "elem": "int",
               "number_kind": "int32"
             },
+            "stamp": {
+              "data_type": "bytes",
+              "nullable": true,
+              "min_length": 2,
+              "max_length": 4,
+              "refuses_empty": true
+            },
             "stops": {
               "data_type": "json",
               "nullable": true,
@@ -615,6 +622,16 @@
           "nullable": true,
           "elem": "int",
           "number_kind": "int16"
+        },
+        "/seal": {
+          "allowed_ops": [
+            "replace",
+            "remove"
+          ],
+          "data_type": "bytes",
+          "nullable": true,
+          "min_length": 2,
+          "max_length": 4
         },
         "/seen_at": {
           "allowed_ops": [
@@ -1111,6 +1128,13 @@
               "elem": "int",
               "number_kind": "int32"
             },
+            "stamp": {
+              "data_type": "bytes",
+              "nullable": true,
+              "min_length": 2,
+              "max_length": 4,
+              "refuses_empty": true
+            },
             "stops": {
               "data_type": "json",
               "nullable": true,
@@ -1211,6 +1235,12 @@
           "nullable": true,
           "elem": "int",
           "number_kind": "int16"
+        },
+        "seal": {
+          "data_type": "bytes",
+          "nullable": true,
+          "min_length": 2,
+          "max_length": 4
         },
         "seen_at": {
           "data_type": "timestamp",
@@ -1652,6 +1682,13 @@
               "elem": "int",
               "number_kind": "int32"
             },
+            "stamp": {
+              "data_type": "bytes",
+              "nullable": true,
+              "min_length": 2,
+              "max_length": 4,
+              "refuses_empty": true
+            },
             "stops": {
               "data_type": "json",
               "nullable": true,
@@ -1755,6 +1792,12 @@
           "nullable": true,
           "elem": "int",
           "number_kind": "int16"
+        },
+        "seal": {
+          "data_type": "bytes",
+          "nullable": true,
+          "min_length": 2,
+          "max_length": 4
         },
         "seen_at": {
           "data_type": "timestamp",
@@ -1893,6 +1936,7 @@
         "ratio",
         "readonly",
         "scores",
+        "seal",
         "seen_at",
         "serial",
         "share",

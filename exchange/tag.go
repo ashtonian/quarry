@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/internal/engine"
@@ -32,6 +33,18 @@ type Tagger[T any] interface {
 	// ";related=" and 22 characters of base64url, and a write is held to
 	// what comes before it. A tag of Tag's own that ends so is an error.
 	Tag(row quarry.Row[T]) (string, error)
+}
+
+// Expecter is a Tagger whose tag stands for one value of the row's own
+// columns, as rowtag.Version's stands for a version. The routes hold a
+// one-row update, replace or delete under an If-Match of one tag to that value
+// with the write's own statement (quarry.Expect), where any other tagger has
+// them read and lock the row first. The answers are the same.
+type Expecter interface {
+	// Expected is what a row holds when Tag names it tag, and nothing else
+	// that Tag names otherwise. It is false for text Tag gives no row, which
+	// the routes compare with the row's tag as they do any other tagger's.
+	Expected(tag string) (quarry.Expectation, bool)
 }
 
 // ErrNoTag is a read that does not hold all its tagger reads (a relation
@@ -64,6 +77,8 @@ type rowTagger struct {
 	source  reflect.Type
 	reads   func() []quarry.GetOption
 	tag     func(row quarry.Row[any]) (string, error)
+	// expecter is the Tagger as an Expecter, nil for one that is none.
+	expecter Expecter
 }
 
 // untypedTagger is tagger without its row type; nil for a nil tagger.
@@ -80,8 +95,24 @@ func untypedTagger[T any](tagger Tagger[T]) *rowTagger {
 		named, err := tagger.Tag(typed)
 		return named, err
 	}
-	untyped := &rowTagger{rowType: reflect.TypeFor[T](), source: reflect.TypeOf(tagger), reads: tagger.Reads, tag: tag}
+	expecter, _ := tagger.(Expecter)
+	untyped := &rowTagger{rowType: reflect.TypeFor[T](), source: reflect.TypeOf(tagger), reads: tagger.Reads, tag: tag, expecter: expecter}
 	return untyped
+}
+
+// expected is what a row must hold for p to hold for it, when a write can be
+// held to that alone: p is an If-Match of one strong tag that names a value of
+// the row's columns (Expecter).
+func (t *rowTagger) expected(p preconditions) (quarry.Expectation, bool) {
+	if t == nil || t.expecter == nil || p.hasNoneMatch || p.match.any || len(p.match.tags) != 1 {
+		return quarry.Expectation{}, false
+	}
+	named := p.match.tags[0]
+	if named.weak {
+		return quarry.Expectation{}, false
+	}
+	expectation, ok := t.expecter.Expected(strings.Trim(named.tag, `"`))
+	return expectation, ok
 }
 
 // named is the entity-tag of row as t names it.

@@ -118,8 +118,9 @@ type options struct {
 
 // WithTagger has the routes name each row's state with tagger: a one-row
 // answer sends its ETag, a GET answers 304 for an If-None-Match that names
-// it, and a one-row write holds If-Match and If-None-Match to it under the
-// row's lock (Conditional). Without one no route sends an ETag, and a
+// it, and a one-row write holds If-Match and If-None-Match to it: in the
+// write's own statement where the tagger is an Expecter and If-Match names one
+// tag, and under the row's lock otherwise (Conditional). Without one no route sends an ETag, and a
 // request whose If-Match names a tag is 412. Routes refuses a tagger of
 // another row type.
 func WithTagger[T any](tagger Tagger[T]) Option {
@@ -916,16 +917,29 @@ func (r *routes) replace(ctx context.Context, req Request, scope quarry.Scope) (
 	if err != nil {
 		return Response{}, err
 	}
-	replacing := func(ctx context.Context, in *engine.Resource) (engine.RowsUpdate, error) {
-		res, replaceErr := in.Core.Replace(ctx, (*engine.ReplaceRequest)(put), key, engine.Scope(scope), writing)
-		return res, replaceErr
+	replacing := func(expect []quarry.Expectation) rowWrite {
+		held := expectingUpdate(writing, expect)
+		write := r.updatingRow(scope, func(ctx context.Context, in *engine.Resource) (engine.RowsUpdate, error) {
+			res, replaceErr := in.Core.Replace(ctx, (*engine.ReplaceRequest)(put), key, engine.Scope(scope), held)
+			return res, replaceErr
+		})
+		return write
 	}
-	written, err := r.writeRow(ctx, req, scope, key, r.updatingRow(scope, replacing))
+	written, err := r.writeRow(ctx, req, scope, key, replacing)
 	if err != nil {
 		return Response{}, err
 	}
 	updated := answerUpdate(req, written.update, nil, written.etag)
 	return updated, nil
+}
+
+// expectingUpdate is opts, and expect after them.
+func expectingUpdate(opts []quarry.UpdateOption, expect []quarry.Expectation) []quarry.UpdateOption {
+	all := slices.Clone(opts)
+	for _, expectation := range expect {
+		all = append(all, expectation)
+	}
+	return all
 }
 
 // updatingRow is the write of a replace, a patch or a restore of one row,
@@ -974,11 +988,15 @@ func (r *routes) updateOne(ctx context.Context, req Request, scope quarry.Scope)
 	if err != nil {
 		return Response{}, err
 	}
-	updating := func(ctx context.Context, in *engine.Resource) (engine.RowsUpdate, error) {
-		res, updateErr := in.Core.Update(ctx, parsed, quarry.ByKey(key), engine.Scope(scope), writing)
-		return res, updateErr
+	updating := func(expect []quarry.Expectation) rowWrite {
+		held := expectingUpdate(writing, expect)
+		write := r.updatingRow(scope, func(ctx context.Context, in *engine.Resource) (engine.RowsUpdate, error) {
+			res, updateErr := in.Core.Update(ctx, parsed, quarry.ByKey(key), engine.Scope(scope), held)
+			return res, updateErr
+		})
+		return write
 	}
-	written, err := r.writeRow(ctx, req, scope, key, r.updatingRow(scope, updating))
+	written, err := r.writeRow(ctx, req, scope, key, updating)
 	if err != nil {
 		return Response{}, err
 	}
@@ -1037,8 +1055,16 @@ func (r *routes) deleteOne(ctx context.Context, req Request, scope quarry.Scope)
 	if err != nil {
 		return Response{}, err
 	}
-	// A one-row delete deletes its row or fails.
-	written, err := r.writeRow(ctx, req, scope, key, r.deleting(quarry.ByKey(key), scope, quarry.RequireAll()))
+	deleting := func(expect []quarry.Expectation) rowWrite {
+		// A one-row delete deletes its row or fails.
+		opts := []quarry.DeleteOption{quarry.RequireAll()}
+		for _, expectation := range expect {
+			opts = append(opts, expectation)
+		}
+		write := r.deleting(quarry.ByKey(key), scope, opts...)
+		return write
+	}
+	written, err := r.writeRow(ctx, req, scope, key, deleting)
 	if err != nil {
 		return Response{}, err
 	}

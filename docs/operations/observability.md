@@ -53,6 +53,7 @@ An `observe.Stage` carries:
 - The provider's name (`sqlite`, `postgres`, `cockroachdb`).
 - The resource's table.
 - The operation (`observe.OperationCount` for `Table.Count`'s `count` and `estimate`, `observe.OperationExists` for `Table.Exists`'s `page`, a get's of the key's columns alone).
+  - `quarry.Groups` reads each group's keys as a `list` of one `page`, then reports the group's write under its own operation.
 - The attempt, which starts at 1:
   - `quarrycrdb`, and `quarrypgx` under a retry policy (`quarrypgx.Retries`), run a write or a one-snapshot list in a transaction of its own again after a serialization failure, and the list after a `COMMIT` whose outcome is unknown too. They report each retry's stages, its `acquire` and `begin` included, with the next attempt, so the stages of an aborted attempt end with its failure and the next attempt's start afresh.
   - A run of `Provider.Transact` reports its number on its `acquire`, `begin`, `commit` and `rollback` and on the stages of every request made in its transaction.
@@ -91,6 +92,7 @@ The name is an `observe.StageName`, which the table below sets out per provider.
 | `observe.StageConflict` | `conflict` |
 | `observe.StageLock` | `lock` |
 | `observe.StageOwner` | `owner` |
+| `observe.StageStale` | `stale` |
 | `observe.StageRelations` | `relations` |
 | `observe.StageTouch` | `touch` |
 | `observe.StageReread` | `reread` |
@@ -129,7 +131,8 @@ CockroachDB's stages are PostgreSQL's (the column below): both providers send th
 |---|---|---|
 | `page`, `count`, `facets`, `groups`, `include`, `expand`, `query` | One statement each; an include and an expansion one for each relation | One statement each, a list's first four in one batch and its includes and expansions in a second |
 | `estimate` | None: an estimated total is counted (`count`) | `EXPLAIN (FORMAT JSON)` of the count's rows, in the first batch in the count's place; `count` follows in the second batch, with the includes and expansions, only for an estimate below the threshold ([estimated totals](../reference/postgresql.md#estimated-totals)). CockroachDB counts |
-| `current`, `conflict`, `lock`, `owner` | One statement each; no `lock` of an update but a bounded filter's count, since the write transaction holds every row (a delete's `lock` is below) | One statement each; `current` or `lock` in a batch of its own, then `conflict` and `owner` in one batch over the rows it locked, and nothing more when it locked none ([locked targets](../guides/updates.md#locked-targets)) |
+| `current`, `conflict`, `lock`, `owner` | One statement each; no `lock` of an update but a bounded filter's count and the keys of several under `quarry.RequireAll`, since the write transaction holds every row (a delete's `lock` is below) | One statement each; `current` or `lock` in a batch of its own, then `conflict` and `owner` in one batch over the rows it locked, and nothing more when it locked none ([locked targets](../guides/updates.md#locked-targets)) |
+| `stale` | The key of a row a write expected a value of and did not reach, read again to tell a row that holds something else (E2094) from a key of no row ([expected values](../guides/write-concurrency.md#expected-values)): after `current`, `lock`, `owner` or `delete` returned no row, and never for a write whose row matched. One statement, or one for each chunk of a batch | As SQLite's, in a batch of its own |
 | `relations`, `touch`, `reread` | A statement each: a relation change is often a `DELETE` and an `INSERT` | As SQLite's, in one batch; when `owner` left rows, `touch` and `reread` in a second batch, once the first's row counts say whose memberships moved |
 | `insert` | A create's rows, as many a statement as its parameter budget holds (999 by default, `MaxParameters`), the statements sent in one transaction, or under a savepoint in one it runs in | One statement of every row, bound as one JSON document; where the database fills the keys and its `RETURNING` keeps no order (CockroachDB), one statement a row; in one transaction, or under a savepoint |
 | `delete` | A hard delete's `DELETE … RETURNING` of the target, after a `lock` that decides a filter target's rows, counted to one row past its bound, or those of a target with pairs, and the `relations` statements that remove their pairs; in one transaction, or under a savepoint | As SQLite's; the `lock` takes a target of several rows, or of rows with pairs, in key order too, in a batch of its own |

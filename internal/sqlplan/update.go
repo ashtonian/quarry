@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
@@ -26,6 +27,12 @@ type Update struct {
 	Current  *Statement
 	Lock     *Statement
 	Conflict *Bound
+	// Stale reads the key of the row an update expects something of
+	// (backend.UpdateRequest.Expected), whatever the row holds: nil for an
+	// update that expects nothing. An executor runs it when the first
+	// statement that reaches the row, Current or Owner, returned none, and a
+	// row it reads fails the update (StaleError).
+	Stale *Statement
 	// Writes reports whether the update changes anything: a column Owner
 	// assigns, or a relation membership.
 	Writes bool
@@ -36,6 +43,10 @@ type Update struct {
 	// writes (backend.UpdateRequest.Judged): Current, which an Owner that
 	// assigns always has then, or else Owner, reads them.
 	Judged bool
+	// RequireAll reports an update whose sink refuses it when a key reached no
+	// row (backend.UpdateRequest.RequireAll): Lock counts the rows of several
+	// keys before Owner writes them, on every dialect.
+	RequireAll bool
 	// MaxRows is the most rows a filter target may hold
 	// (backend.UpdateRequest.PairBound: its MaxRows, or fewer where its
 	// MaxPairs admits fewer), zero for a key target: Current or Lock,
@@ -57,8 +68,20 @@ type Update struct {
 	pastRelation        string
 	// touch writes a row whose memberships the relations move and whose
 	// columns Owner did not write (Touch); nil when it assigns nothing.
-	touch *patch.ComposedPatch
-	table string
+	touch    *patch.ComposedPatch
+	table    string
+	expected *backend.Expectation
+}
+
+// StaleError is the failure of an update whose Stale statement returned a
+// row: the row does not hold what the update expects of it. Nil for an
+// update that expects nothing.
+func (u *Update) StaleError() error {
+	if u.expected == nil {
+		return nil
+	}
+	err := u.expected.Stale(u.table)
+	return err
 }
 
 // ConflictError is the failure of an update whose Conflict statement
@@ -155,7 +178,7 @@ func CompileUpdate(untyped filtersql.Dialect, req backend.UpdateRequest) (*Updat
 		bound = " LIMIT " + strconv.Itoa(maxRows+1)
 	}
 	locked := order + bound + lock
-	plan := &Update{relations: set.RelationOps, table: res.Table, MaxRows: maxRows, Judged: req.Judged}
+	plan := &Update{relations: set.RelationOps, table: res.Table, MaxRows: maxRows, Judged: req.Judged, RequireAll: req.RequireAll}
 	if byPairs {
 		plan.pastPairs, plan.pastRelation = backend.RelationPairs(set.RelationOps, maxRows+1, req.MaxPairs)
 		plan.maxPairs = req.MaxPairs
@@ -180,7 +203,9 @@ func CompileUpdate(untyped filtersql.Dialect, req backend.UpdateRequest) (*Updat
 		// its plan reads the rows, so Lock takes them in key order first,
 		// and counts a filter target's rows before the UPDATE writes them.
 		ordersLocks := lock != "" && len(req.Keys) != 1
-		if guardedByCurrent || ordersLocks || maxRows > 0 {
+		// A missing key among several is found before the others are written.
+		countsKeys := req.RequireAll && len(req.Keys) > 1
+		if guardedByCurrent || ordersLocks || countsKeys || maxRows > 0 {
 			bare, bareArgs, err := compileWhere(d, res, req.Where, req.Relations, 0)
 			if err != nil {
 				return nil, err
@@ -216,7 +241,41 @@ func CompileUpdate(untyped filtersql.Dialect, req backend.UpdateRequest) (*Updat
 	default:
 		plan.Owner = unbound(res.Table, "SELECT "+columns+" FROM "+table+" WHERE "+where+bound, "", args)
 	}
+	plan.expected = req.Expected
+	plan.Stale, err = staleStatement(d, res, req.Relations, req.Expected)
+	if err != nil {
+		return nil, err
+	}
 	return plan, nil
+}
+
+// staleStatement reads the keys of the rows of expectations' Reach
+// (backend.Expectation): the rows a write that expects something of each
+// reaches whatever they hold. Nil when none expects anything. It takes no
+// lock: nothing is written once it runs.
+func staleStatement(d filtersql.Dialect, res *backend.Resource, scope filtersql.RelationScope, expectations ...*backend.Expectation) (*Statement, error) {
+	var reached []string
+	var args []any
+	for _, expected := range expectations {
+		if expected == nil {
+			continue
+		}
+		where, bound, err := compileWhere(d, res, expected.Reach, scope, len(args))
+		if err != nil {
+			return nil, err
+		}
+		reached = append(reached, "("+where+")")
+		args = append(args, bound...)
+	}
+	if len(reached) == 0 {
+		return nil, nil
+	}
+	keys, err := keyProjection(res)
+	if err != nil {
+		return nil, err
+	}
+	stmt := &Statement{SQL: "SELECT " + keys + " FROM " + d.QuoteIdent(res.Table) + " WHERE " + strings.Join(reached, " OR "), Args: args}
+	return stmt, nil
 }
 
 // conflictStatement selects, from one target row the patch's preconditions

@@ -1,6 +1,7 @@
 package quarryopenapi
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -180,6 +181,18 @@ func (s *shapes) sequence(t reflect.Type) (*Schema, error) {
 func base64Schema() *Schema {
 	s := &Schema{Type: Types{"string"}, ContentEncoding: "base64"}
 	return s
+}
+
+// base64Length is the length of the base64 text of n bytes, nil for no bound.
+// The text pads each three bytes to four characters, so a bound on it admits
+// up to two bytes past n, which the server refuses.
+func base64Length(n *int) *int {
+	if n == nil {
+		return nil
+	}
+	length := base64.StdEncoding.EncodedLen(*n)
+	bound := &length
+	return bound
 }
 
 // mapping is a map's schema: an object whose members are its values.

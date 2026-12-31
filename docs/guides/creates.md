@@ -50,17 +50,38 @@ A list body travels to the collection's `/query` ([the same request as a POST bo
 - The member of a `Writable` many-to-many names the row's related keys, as a replace of the set names them (`{"tags": ["red", "blue"]}`, [change membership](related-rows.md#change-membership)).
 - `ParseCreateBatch(body)` validates a JSON array of objects, each element as `ParseCreate` validates one, an element's error carrying its index. An array of more elements than the resource's `MaxRows` is E2096, refused at the element past the bound, before the rest is read; E2096 also matches `quarry.ErrTooManyRows`.
 - `ParseCreateRequest(contentType, body)` reads an HTTP body of `application/json`: an object is a create of one row and an array a batch. The body is read no further than `PatchBodyLimit` (413 E2136); another media type is 415 E2123 ([body media types](../reference/http-requests.md#body-media-types)), and a read that fails is a `*quarryerr.BodyReadError`.
-- The server makes a create of its own with one of two calls:
+- The server makes a create of its own with one of three calls:
   - `ServerCreate(row)`: every field a create body or the server writes taken from `row` as it is, none left to a default.
   - `ServerCreateMap(values)`: a body's members by their JSON names, the `server` fields among them, a member left out taking its default on create, and one required on create refused (E2090).
+  - `ServerCreateStruct(members)`: the same of a struct of the application's own, each member by its JSON name. One its `omitzero` or `omitempty` leaves out is absent, and a null is a body's null ([a create from a struct](#a-create-from-a-struct)).
   - Each value is refused as a body's would be.
-  - A field whose `patch_ops` allow no `replace` is written by neither: `ServerCreate` leaves it to its default, and `ServerCreateMap` refuses it (E2091).
+  - A field whose `patch_ops` allow no `replace` is written by neither: `ServerCreate` leaves it to its default, and `ServerCreateMap` and `ServerCreateStruct` refuse it (E2091).
 - `CreateRequest.Members()` is the members a request's create writes, by their JSON names, as one JSON object, each as the row's JSON holds it:
   - A typed document decoded into its Go type with its members' `create` defaults filled and encoded again.
   - Any other column's value as the create stores it (normalized from any spelling `ParseCreate` reads, a quoted number a JSON string).
   - A relation's keys as given.
   - A member the request leaves out is left out, and takes its default at the create.
 - A server that validates a body and runs its hooks on a type of its own decodes `Members` of `ParseCreate`'s request, or of each of `ParseCreateBatch`'s, into that type instead of the body, then writes the type's members with `ServerCreateMap`. `ParseCreate` has refused what the create refuses, with the same code and path, and the row written is the one `ParseCreate`'s request writes ([document member rules](../reference/struct-tags.md#document-member-rules)).
+
+### A create from a struct
+
+`ServerCreate(row)` leaves nothing to a default, and a map names its members by string. A struct whose optional members may be absent does neither. It has the shape of a [Go client's create struct](generate-a-go-sdk.md), the required members as values and the rest `client.Nullable` tagged `omitzero`, with the `server` fields the application writes beside them:
+
+```go
+type NewProduct struct {
+	ID       string                  `json:"id"`
+	Name     string                  `json:"name"`
+	Category client.Nullable[string] `json:"category,omitzero"`
+	Stock    client.Nullable[int64]  `json:"stock,omitzero"`
+}
+
+req, err := products.Table().ServerCreateStruct(NewProduct{ID: id, Name: "Drill", Category: client.Null[string]()})
+// category is null, and stock, absent, takes its default.
+res, err := products.Create(ctx, []*quarry.CreateRequest{req}, scope)
+```
+
+- The struct is read as `encoding/json` writes it, so its members are spelled as a create body spells them: a field a body takes as a quoted number takes a string or a `client.Quoted`.
+- What `ServerCreateMap` refuses is refused with the same code and path. A value that is no struct, or a member that does not encode, text that is not UTF-8 included, is an error with no code: the server's mistake, not a client's.
 
 For a `json.RawMessage` field declared with `ColumnType` as `core.SQLJSON` or `core.SQLJSONB`, `ServerCreateMap` distinguishes a nil member (SQL NULL) from a present `json.RawMessage("null")` (the JSON document null). An omitted member takes its declared default. A JSON null satisfies a database NOT NULL constraint.
 
@@ -84,10 +105,10 @@ The body parsers take `PatchOption`s, as `ParseMergePatch` does: a policy (`With
 
 ```go
 notes, err := quarry.MustDefine[Note]("notes", quarry.ClientOrGeneratedKeys()).
-	Bind(provider, quarry.WithKeyGenerator(keys))
+	Bind(provider, quarry.WithKeyGenerator(quarrybind.UUIDv7(rand.Reader)))
 rows, err := notes.Table().ParseCreateBatch([]byte(`[{"id":"n-imported","text":"kept"},{"text":"new"}]`))
 res, err := notes.Create(ctx, rows, scope, quarry.OnConflict(quarry.KeyConflict, quarry.SkipExisting()))
-// res.Created: n-imported under its own key, the new row under keys.NewKey's;
+// res.Created: n-imported under its own key, the new row under a UUIDv7;
 // sent again, n-imported is in res.Existing as the first create wrote it.
 ```
 
@@ -138,8 +159,9 @@ To refuse the body before any statement runs, declare the member `required:"crea
 A create runs in one transaction, or under a savepoint of the transaction the resource runs in (`Resource.In`), which a failed create leaves usable. An error means nothing it wrote is kept, unless `errors.Is(err, quarry.ErrCommitUnknown)`: the `COMMIT`'s outcome is unknown and the create may have been applied, so read before retrying ([which commits](write-concurrency.md#transactions-run-again)).
 
 1. **Rows.** One `INSERT … RETURNING` a chunk of at most `MaxParameters` parameters.
-   - On PostgreSQL and CockroachDB a chunk binds its rows as one JSON document, so one statement writes every row; where the database fills the keys and CockroachDB's `RETURNING` keeps no order, one statement a row.
+   - On PostgreSQL and CockroachDB a chunk binds its rows as one JSON document, so one statement writes every row.
    - On SQLite every value is a parameter, so a statement holds as many rows as the budget holds all their values: 99 rows of ten columns at the default 999, six statements for 500 rows.
+   - Under `DatabaseKeys`, CockroachDB and SQLite insert one row a statement, 500 statements for 500 rows: their `RETURNING` promises no order that would tell which row took which key. PostgreSQL's does, so its chunks stay whole.
 2. **Pairs.** One statement a `Writable` many-to-many whose rows name targets, binding every row's targets as one parameter. A target the scope may not relate is skipped, as a membership add skips it: another tenant's, a soft-deleted one, one the relation's `Scope.Related` policy refuses, or none at all. `CreateResult.RelationRows` counts the pairs written.
 3. **Reread.** One statement that reads the rows again: under a policy (below), or for a resource whose computed columns (`ReadExpr`) may read the pairs the create wrote. `Created` holds the rows it read.
 

@@ -78,7 +78,7 @@ It needs no executor operation of its own.
 - With `quarry.Judge` the members a replace holds are compared first, and the function then sees the row it would leave ([judging rows](updates.md#judging-rows)). The body's broken constraints are refused when it is parsed, as ever.
 - Its stages run under `quarry.OperationReplace`.
 
-A conditional replace runs in the application's own `Provider.Transact`, after a get with `ForUpdate` that checks the row is as the client read it (below).
+A replace that holds only for the row as the client read it takes `quarry.ExpectVersion` or `quarry.Expect` ([expected values](write-concurrency.md#expected-values)). One that must read the row to decide runs in the application's own `Provider.Transact`, after a get with `ForUpdate`.
 
 ## Building a replace's statements
 

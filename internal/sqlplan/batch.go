@@ -25,6 +25,12 @@ type Chunk struct {
 	Keys    []core.Key
 	Current Statement
 	Owner   *Statement
+	// Stale reads the keys of the chunk's rows that expect something
+	// (backend.BatchRow.Expected), Expecting of them, whatever they hold: it
+	// returns a row for each unless the scope reaches one of them no row. Nil
+	// for a chunk of none.
+	Stale     *Statement
+	Expecting int
 }
 
 // CompileBatch compiles req's rows for d through the same typed
@@ -121,8 +127,13 @@ func renderChunk(d filtersql.Dialect, req backend.UpdateBatchRequest, rows []com
 	var currentWhere, changedWhere []string
 	var args []any
 	assignments := map[string][]string{}
+	expectations := make([]*backend.Expectation, len(rows))
 	for i, row := range rows {
 		chunk.Keys[i] = row.row.Key
+		expectations[i] = row.row.Expected
+		if row.row.Expected != nil {
+			chunk.Expecting++
+		}
 		where, currentArgs, err := compileWhere(d, res, row.row.Where, req.Relations, len(chunk.Current.Args))
 		if err != nil {
 			return Chunk{}, err
@@ -153,6 +164,11 @@ func renderChunk(d filtersql.Dialect, req backend.UpdateBatchRequest, rows []com
 			clauses = append(clauses, quoted+" = CASE "+strings.Join(assignments[column], " ")+" ELSE "+quoted+" END")
 		}
 		chunk.Owner = &Statement{SQL: "UPDATE " + table + " SET " + strings.Join(clauses, ", ") + " WHERE " + strings.Join(changedWhere, " OR ") + " RETURNING " + res.SQL.Projection, Args: args}
+	}
+	var err error
+	chunk.Stale, err = staleStatement(d, res, req.Relations, expectations...)
+	if err != nil {
+		return Chunk{}, err
 	}
 	return chunk, nil
 }

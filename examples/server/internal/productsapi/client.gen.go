@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -702,9 +703,9 @@ func (e GetSchemaParamsResource) Valid() bool {
 
 // CreateIndexes The position in the create's body of each row the create made, merged into or left.
 type CreateIndexes struct {
-	Created  *[]int `json:"created"`
-	Existing *[]int `json:"existing"`
-	Updated  *[]int `json:"updated"`
+	Created  []int `json:"created"`
+	Existing []int `json:"existing"`
+	Updated  []int `json:"updated"`
 }
 
 // FacetBucket defines model for FacetBucket.
@@ -825,6 +826,15 @@ type ProductDeleted struct {
 type ProductDeletedBatch struct {
 	Deleted *[]Product `json:"deleted,omitempty"`
 	Failed  *[]Failure `json:"failed,omitempty"`
+	union   json.RawMessage
+}
+
+// ProductDeletedBatch0 defines model for ProductDeletedBatch.0.
+type ProductDeletedBatch0 = any
+
+// ProductDeletedBatch1 defines model for ProductDeletedBatch.1.
+type ProductDeletedBatch1 struct {
+	Failed any `json:"failed"`
 }
 
 // ProductFilter A filter of products: each member a field's condition, or $and, $or and $not combining filters.
@@ -1193,6 +1203,15 @@ type ProductUpdated struct {
 type ProductUpdatedBatch struct {
 	Failed  *[]Failure `json:"failed,omitempty"`
 	Updated *[]Product `json:"updated,omitempty"`
+	union   json.RawMessage
+}
+
+// ProductUpdatedBatch0 defines model for ProductUpdatedBatch.0.
+type ProductUpdatedBatch0 = any
+
+// ProductUpdatedBatch1 defines model for ProductUpdatedBatch.1.
+type ProductUpdatedBatch1 struct {
+	Failed any `json:"failed"`
 }
 
 // SchemaDocument A resource's native schema document: its filter, sort, search, patch, create and replace grammars and bounds.
@@ -2249,6 +2268,116 @@ type UpdateProductApplicationMergePatchPlusJSONRequestBody = ProductMergePatch
 // ReplaceProductJSONRequestBody defines body for ReplaceProduct for application/json ContentType.
 type ReplaceProductJSONRequestBody = ProductReplace
 
+// AsProductDeletedBatch0 returns the union data inside the ProductDeletedBatch as a ProductDeletedBatch0
+func (t ProductDeletedBatch) AsProductDeletedBatch0() (ProductDeletedBatch0, error) {
+	var body ProductDeletedBatch0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromProductDeletedBatch0 overwrites any union data inside the ProductDeletedBatch as the provided ProductDeletedBatch0
+func (t *ProductDeletedBatch) FromProductDeletedBatch0(v ProductDeletedBatch0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeProductDeletedBatch0 performs a merge with any union data inside the ProductDeletedBatch, using the provided ProductDeletedBatch0
+func (t *ProductDeletedBatch) MergeProductDeletedBatch0(v ProductDeletedBatch0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsProductDeletedBatch1 returns the union data inside the ProductDeletedBatch as a ProductDeletedBatch1
+func (t ProductDeletedBatch) AsProductDeletedBatch1() (ProductDeletedBatch1, error) {
+	var body ProductDeletedBatch1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromProductDeletedBatch1 overwrites any union data inside the ProductDeletedBatch as the provided ProductDeletedBatch1
+func (t *ProductDeletedBatch) FromProductDeletedBatch1(v ProductDeletedBatch1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeProductDeletedBatch1 performs a merge with any union data inside the ProductDeletedBatch, using the provided ProductDeletedBatch1
+func (t *ProductDeletedBatch) MergeProductDeletedBatch1(v ProductDeletedBatch1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ProductDeletedBatch) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	object := make(map[string]json.RawMessage)
+	if t.union != nil {
+		err = runtime.JSONUnmarshal(b, &object)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if t.Deleted != nil {
+		object["deleted"], err = runtime.JSONMarshal(t.Deleted)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'deleted': %w", err)
+		}
+	}
+
+	if t.Failed != nil {
+		object["failed"], err = runtime.JSONMarshal(t.Failed)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'failed': %w", err)
+		}
+	}
+	b, err = runtime.JSONMarshal(object)
+	return b, err
+}
+
+func (t *ProductDeletedBatch) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	if err != nil {
+		return err
+	}
+	object := make(map[string]json.RawMessage)
+	err = runtime.JSONUnmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["deleted"]; found {
+		err = runtime.JSONUnmarshal(raw, &t.Deleted)
+		if err != nil {
+			return fmt.Errorf("error reading 'deleted': %w", err)
+		}
+	}
+
+	if raw, found := object["failed"]; found {
+		err = runtime.JSONUnmarshal(raw, &t.Failed)
+		if err != nil {
+			return fmt.Errorf("error reading 'failed': %w", err)
+		}
+	}
+
+	return err
+}
+
 // AsProductFilterCategory0 returns the union data inside the ProductFilter_Category as a ProductFilterCategory0
 func (t ProductFilter_Category) AsProductFilterCategory0() (ProductFilterCategory0, error) {
 	var body ProductFilterCategory0
@@ -3295,6 +3424,116 @@ func (t ProductFilter_SupplierId) MarshalJSON() ([]byte, error) {
 
 func (t *ProductFilter_SupplierId) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsProductUpdatedBatch0 returns the union data inside the ProductUpdatedBatch as a ProductUpdatedBatch0
+func (t ProductUpdatedBatch) AsProductUpdatedBatch0() (ProductUpdatedBatch0, error) {
+	var body ProductUpdatedBatch0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromProductUpdatedBatch0 overwrites any union data inside the ProductUpdatedBatch as the provided ProductUpdatedBatch0
+func (t *ProductUpdatedBatch) FromProductUpdatedBatch0(v ProductUpdatedBatch0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeProductUpdatedBatch0 performs a merge with any union data inside the ProductUpdatedBatch, using the provided ProductUpdatedBatch0
+func (t *ProductUpdatedBatch) MergeProductUpdatedBatch0(v ProductUpdatedBatch0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsProductUpdatedBatch1 returns the union data inside the ProductUpdatedBatch as a ProductUpdatedBatch1
+func (t ProductUpdatedBatch) AsProductUpdatedBatch1() (ProductUpdatedBatch1, error) {
+	var body ProductUpdatedBatch1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromProductUpdatedBatch1 overwrites any union data inside the ProductUpdatedBatch as the provided ProductUpdatedBatch1
+func (t *ProductUpdatedBatch) FromProductUpdatedBatch1(v ProductUpdatedBatch1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeProductUpdatedBatch1 performs a merge with any union data inside the ProductUpdatedBatch, using the provided ProductUpdatedBatch1
+func (t *ProductUpdatedBatch) MergeProductUpdatedBatch1(v ProductUpdatedBatch1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ProductUpdatedBatch) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	object := make(map[string]json.RawMessage)
+	if t.union != nil {
+		err = runtime.JSONUnmarshal(b, &object)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if t.Failed != nil {
+		object["failed"], err = runtime.JSONMarshal(t.Failed)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'failed': %w", err)
+		}
+	}
+
+	if t.Updated != nil {
+		object["updated"], err = runtime.JSONMarshal(t.Updated)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'updated': %w", err)
+		}
+	}
+	b, err = runtime.JSONMarshal(object)
+	return b, err
+}
+
+func (t *ProductUpdatedBatch) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	if err != nil {
+		return err
+	}
+	object := make(map[string]json.RawMessage)
+	err = runtime.JSONUnmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["failed"]; found {
+		err = runtime.JSONUnmarshal(raw, &t.Failed)
+		if err != nil {
+			return fmt.Errorf("error reading 'failed': %w", err)
+		}
+	}
+
+	if raw, found := object["updated"]; found {
+		err = runtime.JSONUnmarshal(raw, &t.Updated)
+		if err != nil {
+			return fmt.Errorf("error reading 'updated': %w", err)
+		}
+	}
+
 	return err
 }
 

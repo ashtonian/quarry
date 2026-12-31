@@ -77,10 +77,9 @@ func (p *Provider) begin(ctx context.Context, attempt int) (*Tx, error) {
 
 // Transact runs fn in a transaction of its own and commits it.
 func (p *Provider) Transact(ctx context.Context, fn func(ctx context.Context, tx *Tx) error) error {
-	err := p.db.Attempts(ctx, func(attempt int) (bool, error) {
+	err := p.db.Attempts(ctx, func(attempt int) error {
 		err := p.transactOnce(ctx, attempt, fn)
-		again := errors.Is(err, ErrSerialization) && !errors.Is(err, ErrCommitUnknown)
-		return again, err
+		return err
 	})
 	return err
 }
@@ -128,6 +127,23 @@ type Tx struct {
 func NewTx(provider string, tx sqlexec.Tx) *Tx {
 	wrapped := &Tx{provider: provider, tx: sqlexec.NewTransaction(tx)}
 	return wrapped
+}
+
+// Transport is tx as the transport of provider, the provider package that
+// asks, holds it: the package sends the application's own statements in it
+// (quarrysql.StatementsIn, quarrypgx.StatementsIn, quarrycrdb.StatementsIn). A
+// transaction of another provider is ErrProviderMismatch.
+func (tx *Tx) Transport(provider string) (sqlexec.Tx, error) {
+	if tx == nil {
+		err := fmt.Errorf("quarry: %s: nil transaction", provider)
+		return nil, err
+	}
+	if tx.provider != provider {
+		err := fmt.Errorf("quarry: %s: a %s transaction: %w", provider, tx.provider, ErrProviderMismatch)
+		return nil, err
+	}
+	transport := tx.tx.Transport()
+	return transport, nil
 }
 
 // Commit commits the transaction.

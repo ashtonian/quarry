@@ -65,3 +65,20 @@ func TestNewProvider_RefusesMissingParts(t *testing.T) {
 		})
 	}
 }
+
+// A transaction is handed to the provider package it belongs to alone, to
+// send the application's own statements in.
+func TestTx_TransportIsItsOwnProviders(t *testing.T) {
+	tx := engine.NewTx("sqlite", sqlexectest.NoDatabase{Verdict: errNoDatabase})
+	transport, err := tx.Transport("sqlite")
+	require.NoError(t, err)
+	assert.Equal(t, sqlexectest.NoDatabase{Verdict: errNoDatabase}, transport)
+
+	_, err = tx.Transport("postgres")
+	require.ErrorIs(t, err, quarry.ErrProviderMismatch)
+	require.EqualError(t, err, "quarry: postgres: a sqlite transaction: not the resource's provider")
+
+	var none *engine.Tx
+	_, err = none.Transport("sqlite")
+	require.EqualError(t, err, "quarry: sqlite: nil transaction")
+}

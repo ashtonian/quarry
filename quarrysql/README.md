@@ -5,6 +5,7 @@ quarry's SQLite provider, a module of its own: `github.com/ashtonian/quarry/quar
 - `Open` opens a SQLite database from `Config` through modernc.org/sqlite, with the SQL functions quarry's SQLite plans call registered, and returns the provider on it (`Database`).
 - `New` opens a `quarry.Provider` over a `*sql.DB` the application opened itself, on any SQLite driver that has the functions.
 - `Tx` wraps a transaction of the application's own for a resource to run in (`quarry.Resource.In`).
+- `StatementsIn` sends the application's own statements in a transaction quarry writes in.
 
 Every resource built on the provider (`quarry.New(p, …)`) compiles its statements for `filtersql.SQLite` and runs its lists, facets, queries and updates on that database, scanning rows into the resource's type through its row contract (`quarryplan.RowScanner`).
 
@@ -61,6 +62,7 @@ p, err := quarrysql.New(ctx, sqlDB) // refuses a SQLite older than MinSQLiteVers
 | Open a database from configuration | `Open`, `Config`, `Database` | [Configuration](#configuration) |
 | Serve a `*sql.DB` the application opened | `New`, `NewConnector`, `Register` | [Database settings](../docs/operations/sqlite.md#database-settings) |
 | Run quarry's writes in the application's transaction | `Tx` | [Transactions](../docs/guides/transactions.md) |
+| Send the application's own statements, or sqlc's, in a transaction quarry writes in | `StatementsIn`, `Statements` | [The application's own statements](../docs/guides/transactions.md#the-applications-own-statements) |
 | Let configuration choose the provider | `Choice`, `Name` | [`quarryprovider`](../quarryprovider/README.md) |
 | Read beside a writer | `Reader` | [Reader pool](../docs/operations/sqlite.md#reader-pool) |
 | Index, constrain or compute a decimal column | `DecimalCollation` | [Exact decimals](../docs/reference/sqlite-functions.md#exact-decimals) |
@@ -163,6 +165,7 @@ More on four of those options:
 | [`open.go`](open.go) | `Config`, `Open`, `Database`, `Choice`: the database opened from configuration, its DSN checked and its connection limits set, and the reader's pool and DSN, both through a `Connector` |
 | [`statements.go`](statements.go) | `Connector`, `NewConnector`, `StatementStats`, `DefaultStatementCacheSize`: the connections that keep their prepared statements, a least-recently-run list per connection (`statementCache`), each statement's run from acquire to release, and the driver's interfaces behind `Unwrap` |
 | [`quarrysql.go`](quarrysql.go) | `New`, `Tx`, `Name`, `SettleTimeout`, `Observer`, `Reader` and its checks of the reader's file; the database and transactions the SQL executor's steps run on (`internal/sqlexec`'s `Conn`, `DB` and `Tx`), each statement a stage of the request's operation |
+| [`statements_in.go`](statements_in.go) | `StatementsIn`, `Statements`: the application's own statements in a transaction of the provider |
 | [`functions.go`](functions.go) | `Function` and the `Functions` table, `Register`, `RegisterOn`, `Decimal`, `DecimalKey`, `DecimalFloat32`, `IntervalKey`, `GeoNear`, `GeoInBox`, `GeoCoveredBy`, `Canonical`, `Fold` and the function names |
 | [`exact.go`](exact.go) | The [exact decimal](../docs/reference/sqlite-functions.md#exact-decimals) functions' names and argument checks, `DecimalCollation`, `CompareDecimals` |
 | [`catalog.go`](catalog.go) | The catalog the root package's check reads (`internal/sqlexec`'s `Catalog`): tables, columns, unique indexes and foreign keys from SQLite's pragma functions, and partial index predicates from the table schema's `sqlite_schema` |
@@ -180,6 +183,7 @@ More on four of those options:
 | [`ondisk_integration_test.go`](ondisk_integration_test.go) | The on-disk tests that hold [SQLite configuration](../docs/operations/sqlite.md#database-settings), and a one-snapshot list beside another writer |
 | [`partial_integration_test.go`](partial_integration_test.go) | A list under a field mask (`ListPartial`) selecting only the mask's columns and the page's own, in the statement text, and its partial items |
 | [`bench_test.go`](bench_test.go) | `BenchmarkListPartial`, `BenchmarkListExpand` and `BenchmarkStages` |
+| [`statements_in_integration_test.go`](statements_in_integration_test.go) | The application's statements in both kinds of transaction: what it leaves unread closed by the commit, one that ends the transaction reported by it and by everything after it, none taken once settled |
 | [`connection_integration_test.go`](connection_integration_test.go) | A connection wait under the caller's context, and a connection left usable by a statement that ended its transaction |
 | [`drivers_test.go`](drivers_test.go) | The [supported SQLite](../docs/reference/sqlite.md#supported-sqlite) check: the required driver's release and the constructs the minimum is for |
 | [`savepoint_internal_test.go`](savepoint_internal_test.go) | `TestOpenTx_SavepointStages`: the statements a write's savepoint in a transaction sends as the write succeeds, fails or panics, the database refuses a statement, or the observer panics at each of the savepoint's stages, held to the same cases as `pgxconn`'s (`providertest.SavepointStages`) |

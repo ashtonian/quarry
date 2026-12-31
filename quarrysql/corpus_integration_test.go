@@ -34,8 +34,18 @@ func TestCorpus(t *testing.T) {
 
 // corpusEngine is this provider as the corpus and its workload run it.
 func corpusEngine() kit.Engine {
-	engine := kit.Engine{Kind: kit.SQLite, Open: openCorpusDB, CallerTx: callerTx}
+	engine := kit.Engine{Kind: kit.SQLite, Open: openCorpusDB, CallerTx: callerTx, Exec: execIn}
 	return engine
+}
+
+// execIn runs stmt in tx as the application's own (kit.Engine.Exec).
+func execIn(ctx context.Context, tx *quarry.Tx, stmt string) error {
+	statements, err := quarrysql.StatementsIn(tx)
+	if err != nil {
+		return err
+	}
+	_, err = statements.ExecContext(ctx, stmt)
+	return err
 }
 
 // openCorpusDB opens a fresh in-memory SQLite database as v asks, or a

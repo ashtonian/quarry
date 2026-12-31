@@ -38,7 +38,7 @@ func (n NoDatabase) Begin(context.Context, backend.Request, time.Duration) (sqle
 	return nil, n.Verdict
 }
 
-func (n NoDatabase) Attempts(context.Context, backend.Request, func(backend.Request) (bool, error)) error {
+func (n NoDatabase) Attempts(context.Context, backend.Request, func(backend.Request) error) error {
 	return n.Verdict
 }
 

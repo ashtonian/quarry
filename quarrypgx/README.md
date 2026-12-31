@@ -5,6 +5,7 @@ quarry's PostgreSQL provider, a module of its own: `github.com/ashtonian/quarry/
 - `Open` opens a pgx pool from `Config`, with the limits its settings give, and returns the provider on it (`Database`).
 - `New` opens a `*quarry.Provider` over a `*pgxpool.Pool` the application opened itself.
 - `Tx` wraps a transaction of the application's own for a resource to run in (`Resource.In`).
+- `StatementsIn` sends the application's own statements in a transaction quarry writes in.
 
 Every resource built on the provider (`quarry.New`) compiles for `filtersql.Postgres` and runs its lists, facets, queries and updates on that pool, the statements of each step in one pgx batch.
 
@@ -54,6 +55,7 @@ p, err := quarrypgx.New(ctx, pool)                   // checks the database has 
 | Open a pool from configuration | `Open`, `Config`, `Database` | [Configuration](#configuration) |
 | Serve a pool the application opened | `New`, `Option` | [Configuration](#configuration) |
 | Run quarry's writes in the application's transaction | `Tx` | [Transactions](../docs/guides/transactions.md) |
+| Send the application's own statements, or sqlc's, in a transaction quarry writes in | `StatementsIn`, `Statements` | [The application's own statements](../docs/guides/transactions.md#the-applications-own-statements) |
 | Let configuration choose the provider | `Choice`, `Name` | [`quarryprovider`](../quarryprovider/README.md) |
 | Read on a replica | `Reader`, `reader.dsn` | [Read replicas](../docs/reference/postgresql.md#read-replicas) |
 | Run an aborted transaction again | `Retries`, `DefaultMaxAttempts` | [Retries](../docs/reference/postgresql.md#retries) |
@@ -177,10 +179,12 @@ With `New`, the pool, its limits and its connections' settings (`MaxConns`, `Max
 | `go.mod`, `contract.go` | The module, which requires quarry at its own release, and the compile-time check that the quarry it builds against is that release ([versions](../docs/reference/providers.md#versions)) |
 | `open.go` | `Config` (the provider and pool settings embedded from `quarry/internal/pgxconn`, and the reader's), `Open` and its checks, the pools' configuration, the reader's included, `Database`, `Choice` |
 | `quarrypgx.go` | `New`, which assembles the provider through the pgx transport ([`internal/pgxconn`](../internal/pgxconn/README.md), `pgxconn.Assemble`) from the settings the `Option`s set (`pgxconn.Settings`) and what is PostgreSQL's own; `Tx` |
+| `statements_in.go` | `StatementsIn`, `Statements`: the application's own statements in a transaction of the provider |
 | `export_test.go` | `NewBackend`: the provider's `sqlexec.Config`, which the corpus opens the provider from and drives below the root package |
 | `imports_test.go` | No HTTP stack linked (`net/http`) |
 | `corpus_integration_test.go` | `TestCorpus`: quarry's database corpus (`internal/corpus`) on PostgreSQL, as `quarrysql`'s runs it on SQLite |
 | `workload_integration_test.go` | `TestWorkload` and `BenchmarkWorkload`: the corpus's database workload on PostgreSQL, its plans, custom and from the plan cache, and its requests' allocations held to their budgets ([database workload](../docs/internals/database-workload.md)) |
+| `statements_in_integration_test.go` | A statement sent each way `pgx.Tx` sends one, kept or undone with quarry's write |
 | `new_test.go` | What `New` refuses before any statement, a retry policy out of range, a nil reader and one on its own pool included |
 | `retry_integration_test.go` | Writes and `Transact` functions PostgreSQL aborts: run once by default, run again to success under a policy, each attempt's stages numbered, stopped at the bound, a write in the application's transaction never run again, and `Open` taking the policy from `max_attempts` |
 | `open_test.go`, `open_integration_test.go` | `Config`'s defaults against the provider's, every refusal of `Open` naming its setting, the reader's included, `Choice`; a pool `Open` opens on the test server, and the reader's pool beside it |

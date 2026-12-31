@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/require"
 
+	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/corpus"
 	"github.com/ashtonian/quarry/internal/corpus/kit"
@@ -42,10 +43,20 @@ func TestCorpus(t *testing.T) {
 func corpusEngine() kit.Engine {
 	callerTx := pgxtest.CallerTx(quarrycrdb.Tx)
 	engine := kit.Engine{
-		Kind: kit.Cockroach, Open: openCorpusDB, CallerTx: callerTx, SimpleQuery: pgxtest.SimpleQuery,
+		Kind: kit.Cockroach, Open: openCorpusDB, CallerTx: callerTx, Exec: execIn, SimpleQuery: pgxtest.SimpleQuery,
 		ReadCatalog: readCorpusCatalog,
 	}
 	return engine
+}
+
+// execIn runs stmt in tx as the application's own (kit.Engine.Exec).
+func execIn(ctx context.Context, tx *quarry.Tx, stmt string) error {
+	statements, err := quarrycrdb.StatementsIn(tx)
+	if err != nil {
+		return err
+	}
+	_, err = statements.Exec(ctx, stmt)
+	return err
 }
 
 // readCorpusCatalog reads the catalog of every table of conn's schema, on

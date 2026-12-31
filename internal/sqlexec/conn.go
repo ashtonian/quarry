@@ -226,10 +226,13 @@ type DB interface {
 	Begin(ctx context.Context, op backend.Request, settle time.Duration) (Tx, error)
 	// Attempts runs attempt, an application's transaction from its begin to
 	// its end (Database.Attempts), under the policy the database runs its
-	// own transactions again by: again while attempt says another run may
-	// pass and the policy allows one, each run op's copy with its number as
-	// Attempt. A database without a policy runs it once.
-	Attempts(ctx context.Context, op backend.Request, attempt func(op backend.Request) (again bool, err error)) error
+	// own transactions again by: again after a serialization failure that
+	// kept nothing, while the policy allows a run, each run op's copy with
+	// its number as Attempt. A database without a policy runs it once. An
+	// attempt the database aborted at a statement of the application's own,
+	// which quarry did not send, fails with quarry.ErrSerialization as one
+	// aborted at quarry's does.
+	Attempts(ctx context.Context, op backend.Request, attempt func(op backend.Request) error) error
 }
 
 // Tx is a transaction a caller holds and settles. Rollback of a

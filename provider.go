@@ -56,9 +56,11 @@ func (p *Provider) Begin(ctx context.Context) (*Tx, error) {
 // transaction that another run would repeat. A commit whose outcome is
 // unknown (ErrCommitUnknown) is never run again. A transaction the database
 // ended at a statement's failure (ErrTransactionRolledBack) keeps nothing
-// and fails Transact with that error when fn returns it, or nil. Each run settles as
-// Begin's transaction does: once fn returns, the commit runs whatever ctx
-// does since. Each run's stages, those of the requests fn makes in tx
+// and fails Transact with that error when fn returns it, or nil. An
+// application's own statement in tx (the provider's StatementsIn) is held to
+// the same: its failure ends the transaction, or has fn run again, as one of
+// quarry's does. Each run settles as Begin's transaction does: once fn
+// returns, the commit runs whatever ctx does since. Each run's stages, those of the requests fn makes in tx
 // included, report its number (observe.Stage.Attempt). SQLite runs fn once:
 // its writer holds every other writer off. A panic in fn rolls the
 // transaction back and panics on. A nil fn is an error, and no transaction
@@ -79,12 +81,13 @@ func (p *Provider) Transact(ctx context.Context, fn func(ctx context.Context, tx
 // Tx is a transaction resources run in (Resource.In): one Provider.Begin
 // began, or an application's own that a provider package wraps
 // (quarrysql.Tx, quarrypgx.Tx, quarrycrdb.Tx), so that the application's
-// SQL and quarry's statements commit together. A write in it runs under a
-// savepoint, so a failed write leaves the transaction as it was and
-// usable, unless its failure ended the whole transaction: on SQLite every
-// later request in it and its Commit then fail with
-// ErrTransactionRolledBack. A Tx is used by one goroutine at a time, as the transaction
-// under it is.
+// SQL and quarry's statements commit together. The provider package's
+// StatementsIn sends the application's statements in either. A write in it
+// runs under a savepoint, so a failed write leaves the transaction as it was
+// and usable, unless its failure ended the whole transaction: on SQLite
+// every later request in it and its Commit then fail with
+// ErrTransactionRolledBack. A Tx is used by one goroutine at a time, as the
+// transaction under it is.
 type Tx engine.Tx
 
 // Commit commits the transaction. A failure is a *quarryerr.StatementError of

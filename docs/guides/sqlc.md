@@ -21,7 +21,10 @@ Open the database once in `main` and hand the same handle to both layers:
 - **PostgreSQL:** `quarrypgx.New(ctx, pool)` and sqlc's `New(pool)`.
 - **SQLite:** `quarrysql.New(ctx, db)` and sqlc's `New(db)`.
 
-A write that needs both begins one transaction on that handle and gives it to each layer. sqlc takes it through its `New(tx)` or `Queries.WithTx(tx)`, quarry through the provider's wrapper and `Resource.In`. Commit through quarry's `Tx`:
+A write that needs both runs in one transaction, which either layer's handle begins:
+
+- **One quarry began** (`Provider.Begin`, `Provider.Transact`, or a route's under [`exchange.WithTransaction`](serve-over-http.md#a-row-of-your-own-with-each-write)): sqlc's `New` takes the provider's `StatementsIn(tx)`, on PostgreSQL its batches and copies included. `Transact` commits, rolls back and runs the whole function again after a serialization failure.
+- **One the application began on the handle:** sqlc takes it through its `New(tx)` or `Queries.WithTx(tx)`, quarry through the provider's wrapper and `Resource.In`. Commit through quarry's `Tx`:
 
 ```go
 tx, err := pool.Begin(ctx)

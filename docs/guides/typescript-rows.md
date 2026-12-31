@@ -158,7 +158,7 @@ The body is the input as given; the server merges it into the stored document, l
 
 `patch` takes the row's key: one value for a key of one column, a tuple of a value per column, in key order, for a key of several (the schema document's `key`). The handle's second type parameter is the key's type (`ResourceKey`), one value (`KeyValue`) by default, so a key of another arity does not compile.
 
-A key value is a string, a finite number, a bigint or a boolean, sent as its text: the server reads each segment as its column's text (Go `Table.ParseKey`), an integer column's as decimal digits, so pass a 64-bit integer past 2^53 as a bigint or a string.
+A key value is a string, a finite number, a bigint or a boolean, sent as its text: the server reads each segment as its column's text (Go `Table.ParseKey`), an integer column's as decimal digits, so pass a 64-bit integer past 2^53 as a bigint or a string ([integers past 2^53](#integers-past-253)).
 
 With `validateBeforeSend`, a key of another number of values than the schema's `key` columns throws `RangeError` before sending, since the server's item route has a segment per column and would not route it.
 
@@ -181,6 +181,43 @@ The client encodes every JSON payload it sends (a patch body, a list's or a face
 - Its `value` is the value as passed.
 
 Explicit `null`, finite numbers and every other JSON value are sent as `JSON.stringify` writes them; an object member that is `undefined` is left out, as `JSON.stringify` leaves it. A caller that used `NaN` to clear a field sends `null` instead.
+
+## Integers past 2^53
+
+A JavaScript `number` holds every integer up to 2^53 - 1 and rounds most past it. The client never hands over a rounded one: a 64-bit integer is refused, or read as a `bigint` if the client asks for that.
+
+**By default** a number in an answer that a `number` would round throws `InexactNumberError`, whose `pointer` is its place in the body (`/items/0/counter`) and whose `text` is the number as sent.
+
+- It holds for every answer, a `request`'s included, and needs no schema document.
+- It covers a decimal sent as a number with more digits than a double holds. A float the server wrote always reads back as itself.
+- A write whose answer is refused was performed: get the row rather than sending the write again.
+
+**With `exactIntegers`** every member the schema document types as a 64-bit integer is a `bigint`, a small value too, so its type never depends on its value. Declare such members `bigint` in the row type:
+
+```typescript
+interface Reading {
+  id: bigint;
+  counter: bigint;
+  ratio: number;
+}
+
+const exact = createClient({ baseURL: "https://api.example.com/api", exactIntegers: true });
+const readings = exact.resource<Reading, bigint>("readings");
+
+const { item } = await readings.get(9007199254740993n);
+await readings.patch(item.id, { counter: item.counter + 1n });
+const later = await readings.list({ filter: { counter: { $gt: item.counter } } });
+```
+
+- It covers a list's items, a get's row, the rows either expands and a write's answer: a column, a list of integers, and a member of a JSON document that the schema document names.
+- A member no schema document lists, and a `request`'s answer, follow the default.
+- Facet and group keys, aggregates and related ids are text in both modes, exact as sent.
+- The client fetches the schema documents it needs before the request, and [caches them](typescript-validation.md#the-schema-cache). A call whose document cannot be fetched fails unsent.
+- `JSON.stringify` throws for a `bigint`, so convert one before logging or storing the row as JSON.
+
+**In a request** a `bigint` is sent as the number it is, in either mode: a filter's operand, a create, replace or patch body, a `request` body and a key.
+
+**On the server**, `json:",string"` on a scalar field carries it as a JSON string in both directions, which any JavaScript client reads exactly: declare it `string` ([struct tags](../reference/struct-tags.md)).
 
 ## Call a server's own routes
 

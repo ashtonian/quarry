@@ -9,14 +9,14 @@ const INT32_MIN = -2147483648;
 const INT32_MAX = 2147483647;
 
 /**
- * A decimal is a finite number, or a string in the JSON number grammar whose
- * plain notation, leading and trailing zeros dropped, has at most 1000
- * digits — the values Go core.DecimalText accepts.
+ * A decimal is a finite number, a bigint, or a string in the JSON number
+ * grammar whose plain notation, leading and trailing zeros dropped, has at
+ * most 1000 digits — the values Go core.DecimalText accepts.
  */
-export function isDecimal(value: unknown): value is number | string {
+export function isDecimal(value: unknown): value is number | bigint | string {
   if (typeof value === "number") return Number.isFinite(value);
-  if (typeof value !== "string") return false;
-  const match = DECIMAL.exec(value);
+  if (typeof value !== "string" && typeof value !== "bigint") return false;
+  const match = DECIMAL.exec(String(value));
   if (!match) return false;
   const intPart = match[1] ?? "";
   const frac = match[2] ?? "";
@@ -49,11 +49,9 @@ export function compareDecimals(a: unknown, b: unknown): -1 | 0 | 1 | undefined 
  */
 export function fitsNumeric(value: unknown, precision: number, scale: number): boolean {
   if (!isDecimal(value)) return true;
-  const { coefficient, exp } = decimalParts(value);
-  const digits = String(coefficient < 0n ? -coefficient : coefficient);
-  if (digits === "0") return true;
-  const trailing = digits.length - digits.replace(/0+$/, "").length;
-  return exp + trailing >= -scale && digits.length + exp + scale <= precision;
+  const { digits, exp } = significantDigits(String(value));
+  if (digits === "") return true;
+  return exp >= -scale && digits.length + exp + scale <= precision;
 }
 
 /**
@@ -64,22 +62,48 @@ export function fitsNumeric(value: unknown, precision: number, scale: number): b
 export function decimalInteger(text: string): bigint | undefined {
   if (!isDecimal(text)) return undefined;
   const { coefficient, exp } = decimalParts(text);
-  if (exp >= 0) return coefficient * 10n ** BigInt(exp);
-  const scale = 10n ** BigInt(-exp);
-  return coefficient % scale === 0n ? coefficient / scale : undefined;
+  return exp >= 0 ? coefficient * 10n ** BigInt(exp) : undefined;
 }
 
-// decimalParts reads a decimal as coefficient × 10^exp; zero has exponent 0,
-// whatever it was written with ("0e9").
-function decimalParts(value: number | string): { coefficient: bigint; exp: number } {
-  const text = typeof value === "number" ? String(value) : value;
+/**
+ * Whether a JavaScript number holds what a JSON number's text says, however
+ * it spells it ("1.0" and "1e0" are 1): false for one JSON.parse would round
+ * ("9007199254740993"), overflow ("1e400") or underflow ("1e-400"). A double
+ * is taken to hold the number its own shortest text says, the text Go and
+ * JavaScript write it as.
+ */
+export function heldByNumber(text: string): boolean {
+  const number = Number(text);
+  if (!Number.isFinite(number)) return false;
+  const said = significantDigits(text);
+  const held = significantDigits(String(number));
+  return said.digits === held.digits && said.exp === held.exp;
+}
+
+// decimalParts reads a decimal as coefficient × 10^exp, exp the greatest it
+// can be; zero has exponent 0, whatever it was written with ("0e9").
+function decimalParts(value: number | bigint | string): { coefficient: bigint; exp: number } {
+  const text = String(value);
+  const { digits, exp } = significantDigits(text);
+  const magnitude = BigInt(digits);
+  return { coefficient: text.startsWith("-") ? -magnitude : magnitude, exp };
+}
+
+// significantDigits is a decimal's magnitude, digits × 10^exp, its digits
+// without the zeros at either end: one pair however the text spells it, ""
+// and 0 for zero.
+function significantDigits(text: string): { digits: string; exp: number } {
   const match = DECIMAL.exec(text);
   if (!match) throw new Error(`not a decimal: ${text}`);
   const frac = match[2] ?? "";
-  const magnitude = BigInt((match[1] ?? "") + frac);
-  if (magnitude === 0n) return { coefficient: 0n, exp: 0 };
-  const exp = (match[3] === undefined ? 0 : Number(match[3])) - frac.length;
-  return { coefficient: text.startsWith("-") ? -magnitude : magnitude, exp };
+  const written = (match[1] ?? "") + frac;
+  let start = 0;
+  while (written[start] === "0") start++;
+  if (start === written.length) return { digits: "", exp: 0 };
+  let end = written.length;
+  while (written[end - 1] === "0") end--;
+  const exp = (match[3] === undefined ? 0 : Number(match[3])) - frac.length + (written.length - end);
+  return { digits: written.slice(start, end), exp };
 }
 
 // plainWidth is the digit count of digits × 10^(point − digits.length) in

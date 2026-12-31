@@ -5,7 +5,7 @@
 import { compareDecimals, isDecimal } from "../core/decimal.js";
 import { Code } from "../core/codes.js";
 import type { SchemaValidationError } from "../core/errors.js";
-import { escapePointerToken } from "../core/json.js";
+import { asSent, escapePointerToken } from "../core/json.js";
 import { isRecord } from "../core/problem.js";
 import type { BodyFieldSchema, ValueSchema } from "./types.js";
 import { constraintFailures, memberPlace, nullRefusal, refusal, subject, typeRefusal } from "./value.js";
@@ -52,10 +52,8 @@ export interface DocumentVerdict {
  */
 export function judgeDocument(at: Place, value: unknown, path: ValueSchema, write: Write): DocumentVerdict {
   if (!holdsRules(path) || typeof value !== "object" || value === null) return { failures: [], unfit: false };
-  // The document as it is sent: toJSON called, undefined members gone.
-  const text = JSON.stringify(value) as string | undefined;
-  if (text === undefined) return { failures: [], unfit: false };
-  const sent: unknown = JSON.parse(text);
+  const sent = asSent(value);
+  if (sent === undefined) return { failures: [], unfit: false };
   const check = new DocumentCheck(at, write);
   const root: Level = { schema: path, above: undefined };
   if (write === "patch" && isRecord(sent)) {

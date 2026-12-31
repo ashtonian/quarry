@@ -304,10 +304,10 @@ function validateMember(name: string, val: unknown, field: FilterFieldSchema): v
       ok = typeof val === "string";
       break;
     case "int":
-      ok = typeof val === "number" && Number.isInteger(val);
+      ok = typeof val === "bigint" || Number.isInteger(val);
       break;
     case "float":
-      ok = typeof val === "number" && Number.isFinite(val);
+      ok = typeof val === "bigint" || Number.isFinite(val);
       break;
     case "decimal":
       ok = isDecimal(val);

@@ -12,6 +12,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { SchemaValidationError } from "../core/errors.js";
+import { type JSONText, sentValue } from "../core/json.js";
 import type { ResourceSchema } from "../schema.js";
 import { SchemaValidator } from "../validate.js";
 import { distinct, refusedPaths } from "./refused_paths.testing.js";
@@ -26,8 +27,10 @@ interface BodyCase {
   clientJudges?: boolean;
 }
 
+// Read as the client reads a payload it sends, so an integer past 2^53 is the
+// bigint a caller writes it with.
 const corpus = (file: string) =>
-  JSON.parse(readFileSync(new URL(`../../../../testdata/${file}`, import.meta.url), "utf8")) as { schema: ResourceSchema; cases: BodyCase[] };
+  sentValue(readFileSync(new URL(`../../../../testdata/${file}`, import.meta.url), "utf8") as JSONText) as { schema: ResourceSchema; cases: BodyCase[] };
 
 interface Refusal {
   code: string;

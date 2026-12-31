@@ -72,9 +72,9 @@ p, err := quarrycrdb.New(ctx, pool)                  // checks the server is Coc
 
 `Open` checks every setting whichever way it was built, and refuses one out of range naming it; its errors never quote a DSN. `TestConfig_ZeroSettingsAreTheTagDefaults` holds the defaults `Open` fills in equal to the `default` tags configuration reads.
 
-The provider settings, `settle_timeout`, `catalog_timeout`, `skip_catalog_check`, `retry_backoff` and `retry_backoff_max`, and the pool settings, `max_conns` to `connect_timeout`, are fields of two embedded structs both pgx providers share. Configuration reads them as keys of `Config` itself, as below, and code sets them by assignment (`cfg.SettleTimeout = 5 * time.Second`, `cfg.MaxConns = 20`), since a composite literal outside quarry cannot name the embedded types.
+The provider settings, `settle_timeout`, `catalog_timeout`, `skip_catalog_check`, `retry_backoff` and `retry_backoff_max`, and the pool settings, `max_conns` to `connect_timeout`, are fields of two embedded structs both pgx providers share, [`quarryconfig`](../quarryconfig/README.md)'s `ProviderConfig` and `PoolSettings`. Configuration reads them as keys of `Config` itself, as below, and code sets them as its own fields (`quarrycrdb.Config{DSN: dsn, MaxConns: 20}`).
 
-The reader's, under `reader`, are its DSN and the same pool settings, its own: they default as the pool's do, so code sets `cfg.Reader.DSN` and whichever of the others it wants different (`cfg.Reader.MaxConns`, …).
+The reader's, under `reader`, are its DSN and the same pool settings, its own (`quarryconfig.ReaderSettings`): they default as the pool's do, so code names the DSN and whichever of the others it wants different (`Reader: quarryconfig.ReaderSettings{DSN: replica, MaxConns: 40}`).
 
 | Setting | Type | Default | Description |
 |---|---|---|---|

@@ -10,16 +10,17 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/internal/providertest"
+	"github.com/ashtonian/quarry/quarryconfig"
 )
 
 // The pool settings' and the provider settings' zeros are the values their
 // default tags give them.
 func TestDefaults_ZeroSettingsAreTheTagDefaults(t *testing.T) {
-	taggedPool := providertest.Defaults[PoolSettings](t)
-	assert.Equal(t, taggedPool, PoolDefaults(PoolSettings{}))
+	taggedPool := providertest.Defaults[quarryconfig.PoolSettings](t)
+	assert.Equal(t, taggedPool, PoolDefaults(quarryconfig.PoolSettings{}))
 	assert.Equal(t, taggedPool, PoolDefaults(taggedPool), "a default is not defaulted again")
-	taggedProvider := providertest.Defaults[ProviderConfig](t)
-	assert.Equal(t, taggedProvider, ProviderDefaults(ProviderConfig{}))
+	taggedProvider := providertest.Defaults[quarryconfig.ProviderConfig](t)
+	assert.Equal(t, taggedProvider, ProviderDefaults(quarryconfig.ProviderConfig{}))
 	assert.Equal(t, taggedProvider, ProviderDefaults(taggedProvider), "a default is not defaulted again")
 }
 
@@ -36,7 +37,7 @@ func TestPoolConfig_LifetimeJitter(t *testing.T) {
 		{name: "negative adds none", jitter: -1, want: 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			settings := PoolSettings{MaxConnLifetimeJitter: tc.jitter}
+			settings := quarryconfig.PoolSettings{MaxConnLifetimeJitter: tc.jitter}
 			settings = PoolDefaults(settings)
 			cfg, err := PoolConfig("postgres://app@db.example.com/app", settings, "")
 			require.NoError(t, err)
@@ -61,7 +62,7 @@ func TestPoolConfig_PassesSessionParametersToEveryConnection(t *testing.T) {
 		{"a URL", "postgres://app@db.example.com/app?statement_timeout=6s&idle_in_transaction_session_timeout=6s&client_connection_check_interval=2s"},
 		{"a keyword/value string", "host=db.example.com user=app dbname=app statement_timeout=6s idle_in_transaction_session_timeout=6s client_connection_check_interval=2s"},
 	}
-	settings := PoolSettings{
+	settings := quarryconfig.PoolSettings{
 		MaxConns: 4, MaxConnLifetime: time.Hour, MaxConnIdleTime: time.Minute,
 		HealthCheckPeriod: time.Minute, ConnectTimeout: time.Second,
 	}

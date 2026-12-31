@@ -10,6 +10,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/pgxconn"
+	"github.com/ashtonian/quarry/quarryconfig"
 	"github.com/ashtonian/quarry/quarryprovider"
 )
 
@@ -24,21 +25,21 @@ import (
 // settle and catalog timeouts, skip_catalog_check and the retry backoffs
 // are the embedded provider settings quarrycrdb's Config shares, and the
 // pool's limits the embedded pool settings (max_conns, min_conns,
-// max_conn_lifetime and the rest): keys of this Config's own in
-// configuration, set by assignment in code (cfg.SettleTimeout = 5 *
-// time.Second, cfg.MaxConns = 20), so the DSN sets no pool_* parameter.
+// max_conn_lifetime and the rest), both of package quarryconfig: keys of
+// this Config's own in configuration and fields of its own in code
+// (Config{DSN: dsn, MaxConns: 20}), so the DSN sets no pool_* parameter.
 // Reader opens a reader handle's pool with limits of its own (Reader)
 // when its DSN is set. Open checks every setting.
 type Config struct {
-	DSN                    string `config:"dsn" sensitive:"true" desc:"PostgreSQL connection string: a postgres:// URL or a keyword/value string; required when the application runs on PostgreSQL"`
-	ContainmentMaxValues   int    `config:"containment_max_values" default:"0" desc:"Largest $in set a jsonb path compares by containment; 0 is filtersql.DefaultContainmentMaxValues, negative compares none"`
-	MaxAttempts            int    `config:"max_attempts" default:"1" validate:"min=1" desc:"Most times a write or a one-snapshot list in a transaction of its own, or a Provider.Transact function, runs, its first attempt included: again after a serialization failure (40001) or a deadlock (40P01), and a list after a COMMIT whose outcome is unknown too; 1 never retries"`
-	pgxconn.ProviderConfig `config:",squash"`
-	pgxconn.PoolSettings   `config:",squash"`
+	DSN                         string `config:"dsn" sensitive:"true" desc:"PostgreSQL connection string: a postgres:// URL or a keyword/value string; required when the application runs on PostgreSQL"`
+	ContainmentMaxValues        int    `config:"containment_max_values" default:"0" desc:"Largest $in set a jsonb path compares by containment; 0 is filtersql.DefaultContainmentMaxValues, negative compares none"`
+	MaxAttempts                 int    `config:"max_attempts" default:"1" validate:"min=1" desc:"Most times a write or a one-snapshot list in a transaction of its own, or a Provider.Transact function, runs, its first attempt included: again after a serialization failure (40001) or a deadlock (40P01), and a list after a COMMIT whose outcome is unknown too; 1 never retries"`
+	quarryconfig.ProviderConfig `config:",squash"`
+	quarryconfig.PoolSettings   `config:",squash"`
 	// Reader is the pool of a read replica the reads outside a transaction
 	// run on (Reader): reader.dsn, and its own limits, reader.max_conns
-	// and the rest, set by assignment in code (cfg.Reader.DSN = …).
-	Reader pgxconn.ReaderSettings `config:"reader"`
+	// and the rest.
+	Reader quarryconfig.ReaderSettings `config:"reader"`
 }
 
 // Database is the provider Open opened and the pools under it: Provider,
@@ -153,7 +154,7 @@ func (cfg Config) pool() (*pgxpool.Config, error) {
 
 // poolFor is the pool configuration for dsn with settings, each named in a
 // refusal by its configuration key under prefix (pgxconn.PoolConfig).
-func poolFor(dsn string, settings pgxconn.PoolSettings, prefix string) (*pgxpool.Config, error) {
+func poolFor(dsn string, settings quarryconfig.PoolSettings, prefix string) (*pgxpool.Config, error) {
 	kind, kindErr := dialect.KindOfDSN(dsn)
 	switch {
 	case kindErr == nil && kind == dialect.KindCockroach:

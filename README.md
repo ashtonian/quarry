@@ -173,6 +173,7 @@ The [documentation index](docs/README.md) lists every page. Start points:
 | [`quarryhttp`](quarryhttp/README.md) | The `net/http` binding |
 | [`quarryopenapi`](quarryopenapi/README.md) | The routes as an OpenAPI 3.1 document |
 | [`quarryprovider`](quarryprovider/README.md) | Opens the one provider the configuration names |
+| [`quarryconfig`](quarryconfig/README.md) | The settings the PostgreSQL and CockroachDB providers' `Config` share |
 | [`quarrysql`](quarrysql/README.md) | The SQLite provider. A module of its own |
 | [`quarrypgx`](quarrypgx/README.md) | The PostgreSQL provider. A module of its own |
 | [`quarrycrdb`](quarrycrdb/README.md) | The CockroachDB provider. A module of its own |

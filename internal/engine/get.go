@@ -7,10 +7,12 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/internal/sqlplan"
 )
 
@@ -237,14 +239,16 @@ func (g GetRead) Split(keys []Key) (found RowSlice, missing []Key) {
 	return found, missing
 }
 
-// Get reads the page of the rows of keys under s (composeGet), under the
-// request's field mask when partial, with each item's key identity.
+// Get reads the page of the rows of keys under s, under the request's field
+// mask when partial, with each item's key identity. More keys than one
+// statement reads (getKeys) are read by several, as one request whose pages
+// it joins (joinPages).
 func (r *Core) Get(ctx context.Context, req *GetRequest, keys []Key, s Scope, opts []GetOption, partial bool) (GetRead, error) {
 	err := r.ready(ctx, s)
 	if err != nil {
 		return GetRead{}, err
 	}
-	list, target, err := r.composeGet(req, keys, s)
+	target, err := r.getTarget(req, keys)
 	if err != nil {
 		return GetRead{}, err
 	}
@@ -252,33 +256,38 @@ func (r *Core) Get(ctx context.Context, req *GetRequest, keys []Key, s Scope, op
 		empty := GetRead{Target: target, Page: RowsPage{Page: &filter.Page[int]{}}}
 		return empty, nil
 	}
-	reads, err := r.getOptions(&list.composed, opts)
-	if err != nil {
-		return GetRead{}, err
-	}
 	var mask *FieldMask
 	if partial && req != nil && len(req.list.fields) > 0 {
 		mask = NewFieldMask(req.list.fields, req.list.members)
-		list.composed.Columns = r.maskColumns(req.list.fields, list.composed.List.Plan())
 	}
-	page, err := r.list(ctx, reads, list.composed, list.expand)
-	if err != nil {
-		return GetRead{}, err
-	}
-	read := GetRead{Target: target, Page: page, rowIDs: make([]string, page.Rows.Len()), Mask: mask}
-	stored, err := r.storedKeys(page.Rows)
-	if err != nil {
-		return GetRead{}, err
-	}
-	for i, key := range stored {
-		read.rowIDs[i], err = r.keyColumns().identity(key)
+	now := r.Cfg.Now()
+	var reads sqlexec.Executor
+	var lists []composedList
+	for statement := range slices.Chunk(target.Keys, r.getKeys(req)) {
+		list, listErr := r.composeGetOf(req, statement, s, now)
+		if listErr != nil {
+			return GetRead{}, listErr
+		}
+		reads, err = r.getOptions(&list.composed, opts)
 		if err != nil {
-			err = fmt.Errorf("quarry: %s: row key: %w", r.Table, err)
 			return GetRead{}, err
 		}
+		if mask != nil {
+			list.composed.Columns = r.maskColumns(req.list.fields, list.composed.List.Plan())
+		}
+		lists = append(lists, list)
 	}
+	pages, err := r.lists(ctx, reads, lists)
+	if err != nil {
+		return GetRead{}, err
+	}
+	page, err := r.joinPages(pages)
+	if err != nil {
+		return GetRead{}, err
+	}
+	read := GetRead{Target: target, Page: page.RowsPage, rowIDs: page.ids, Mask: mask}
 	compare := reads.CompareTexts(ctx, r.Desc, r.provider.typing(), OperationGet)
-	read.match, err = r.newKeyPairs(target).pair(stored, compare)
+	read.match, err = r.newKeyPairs(target).pair(page.keys, compare)
 	if err != nil {
 		return GetRead{}, err
 	}
@@ -287,6 +296,125 @@ func (r *Core) Get(ctx context.Context, req *GetRequest, keys []Key, s Scope, op
 		return GetRead{}, err
 	}
 	return read, nil
+}
+
+// keyedPage is a page with its rows' keys, as the database stored them, and
+// their identities (keyColumns.identity), in the rows' order.
+type keyedPage struct {
+	RowsPage
+	keys []Key
+	ids  []string
+}
+
+// joinPages is pages, one for each statement of a get, as the page one
+// statement would have read: each row once, though two statements read it by
+// two spellings of its key ("abc" and "ABC" under NOCASE). Rows of one
+// statement that share a key all stay, for unrepeated to refuse.
+func (r *Core) joinPages(pages []RowsPage) (keyedPage, error) {
+	joined := keyedPage{RowsPage: pages[0]}
+	if len(pages) > 1 {
+		joined.RowsPage = RowsPage{Page: joinRelated(pages)}
+	}
+	readBy := make(map[string]int)
+	for statement, page := range pages {
+		keys, err := r.storedKeys(page.Rows)
+		if err != nil {
+			return keyedPage{}, err
+		}
+		for at, key := range keys {
+			id, err := r.keyColumns().identity(key)
+			if err != nil {
+				err = fmt.Errorf("quarry: %s: row key: %w", r.Table, err)
+				return keyedPage{}, err
+			}
+			first, again := readBy[id]
+			if again && first != statement {
+				continue
+			}
+			readBy[id] = statement
+			joined.keys = append(joined.keys, key)
+			joined.ids = append(joined.ids, id)
+			if len(pages) > 1 {
+				joined.Rows.push(page.Rows.at(at))
+			}
+		}
+	}
+	return joined, nil
+}
+
+// relatedKeys are an owner's related keys, as one statement cut them at its
+// share of MaxExpandRows.
+type relatedKeys struct {
+	keys []string
+	cut  bool
+}
+
+// joinRelated is what pages, each a statement's of one get, carry beside
+// their rows. Two of them name one owner when it is a related row that rows of
+// both share, or a row named by two spellings of its key: it keeps the longer
+// of its key lists, which the shorter one is the start of, since each
+// statement cuts at a share of its own.
+func joinRelated(pages []RowsPage) *filter.Page[int] {
+	out := &filter.Page[int]{}
+	related := map[string]map[string]relatedKeys{}
+	expanded := map[string]map[string]any{}
+	for _, page := range pages {
+		out.PageInfo.HasNextPage = out.PageInfo.HasNextPage || page.PageInfo.HasNextPage
+		for field, owners := range page.Relations {
+			if related[field] == nil {
+				related[field] = make(map[string]relatedKeys, len(owners))
+			}
+			joinOwners(related[field], owners, page.Truncated[field])
+		}
+		for field, rows := range page.Expanded {
+			if expanded[field] == nil {
+				expanded[field] = make(map[string]any, len(rows))
+			}
+			maps.Copy(expanded[field], rows)
+		}
+	}
+	for field, owners := range related {
+		rows := includeRows(owners)
+		filter.SetInclude(out, field, rows)
+	}
+	for field, rows := range expanded {
+		agree(out, field, rows)
+		filter.SetExpanded(out, field, rows)
+	}
+	return out
+}
+
+// joinOwners adds to held a statement's related keys by owner, of which it
+// cut those of the owners truncated names.
+func joinOwners(held map[string]relatedKeys, owners map[string][]string, truncated []string) {
+	for owner, keys := range owners {
+		earlier := held[owner]
+		if len(keys) > len(earlier.keys) {
+			held[owner] = relatedKeys{keys: keys}
+		}
+	}
+	for _, owner := range truncated {
+		kept := held[owner]
+		if len(owners[owner]) == len(kept.keys) {
+			kept.cut = true
+			held[owner] = kept
+		}
+	}
+}
+
+// includeRows is owners as one relation's rows of a page.
+func includeRows(owners map[string]relatedKeys) filter.IncludeRows {
+	rows := filter.IncludeRows{IDs: make(map[string][]string, len(owners))}
+	for owner, kept := range owners {
+		if len(kept.keys) > 0 {
+			rows.IDs[owner] = kept.keys
+		}
+		if kept.cut {
+			rows.Truncated = append(rows.Truncated, owner)
+		}
+	}
+	slices.Sort(rows.Truncated)
+	return rows
 }
 
 // unrepeated refuses a page two of whose rows have one key, or with more
@@ -443,37 +571,67 @@ func (r *Core) keyTarget(keys []Key, what string) (keyTarget, error) {
 	return target, nil
 }
 
-// composedGet is the list a get composed (composeGet) and the expansions
-// its page reads.
-type composedGet struct {
+// composedList is a list as the executor reads it, with the expansions its
+// page reads.
+type composedList struct {
 	composed backend.ListRequest
 	expand   []listExpansion
 }
 
-// composeGet composes req's read of the rows of keys under scope s: the
-// list of req's includes, mask and expansions, its page the keys' number
-// of rows, its filter the keys under the floor a list in the same scope
-// reads (composeListOf). More distinct keys than the resource's maximum
-// page size, or than its expansions hold a row each for, is
-// ErrTooManyRows.
-func (r *Core) composeGet(req *GetRequest, keys []Key, s Scope) (composedGet, keyTarget, error) {
+// getTarget is keys, a get's by req, which another resource's request is
+// ErrForeign of (keyTarget).
+func (r *Core) getTarget(req *GetRequest, keys []Key) (keyTarget, error) {
 	if req != nil && req.list.schema != r.FilterSchema {
 		err := fmt.Errorf("quarry: %s: get request: %w", r.Table, ErrForeign)
-		return composedGet{}, keyTarget{}, err
+		return keyTarget{}, err
 	}
 	target, err := r.keyTarget(keys, "get key")
+	return target, err
+}
+
+// getKeys is the most keys one statement of a get by req reads: a page of
+// them, and no more than its expansions hold a row each for (shareRows).
+func (r *Core) getKeys(req *GetRequest) int {
+	most := r.maxPageSize
+	if req != nil && len(req.list.expand) > 0 {
+		most = min(most, r.maxExpand/len(req.list.expand))
+	}
+	// expansionsOver refuses expansions that hold no row for one key.
+	keys := max(most, 1)
+	return keys
+}
+
+// composeGet composes req's read of the rows of keys under scope s as one
+// statement (composeGetOf): more distinct keys than the resource's maximum
+// page size is ErrTooManyRows.
+func (r *Core) composeGet(req *GetRequest, keys []Key, s Scope) (composedList, keyTarget, error) {
+	target, err := r.getTarget(req, keys)
 	if err != nil {
-		return composedGet{}, keyTarget{}, err
+		return composedList{}, keyTarget{}, err
 	}
 	if len(target.Keys) == 0 {
-		return composedGet{}, target, nil
+		return composedList{}, target, nil
 	}
 	rows := len(target.Keys)
 	if rows > r.maxPageSize {
-		err = fmt.Errorf("quarry: %s: get of %d keys: at most %d, the resource's maximum page size: %w", r.Table, rows, r.maxPageSize, ErrTooManyRows)
-		return composedGet{}, keyTarget{}, err
+		err = fmt.Errorf("quarry: %s: get of %d keys in one statement: at most %d, the resource's maximum page size: %w", r.Table, rows, r.maxPageSize, ErrTooManyRows)
+		return composedList{}, keyTarget{}, err
 	}
-	list := ListRequest{now: r.Cfg.Now(), schema: r.FilterSchema}
+	get, err := r.composeGetOf(req, target.Keys, s, r.Cfg.Now())
+	if err != nil {
+		return composedList{}, keyTarget{}, err
+	}
+	return get, target, nil
+}
+
+// composeGetOf composes one statement of req's get, read at now: the
+// list of req's includes, mask and expansions, its page the keys' number
+// of rows, its filter the keys, distinct and normalized (keyTarget), under
+// the floor a list in the same scope reads (composeListOf). More keys than its
+// expansions hold a row each for is ErrTooManyRows.
+func (r *Core) composeGetOf(req *GetRequest, keys []Key, s Scope, now time.Time) (composedList, error) {
+	rows := len(keys)
+	list := ListRequest{now: now, schema: r.FilterSchema}
 	if req != nil {
 		list = *req.list
 	}
@@ -483,21 +641,22 @@ func (r *Core) composeGet(req *GetRequest, keys []Key, s Scope) (composedGet, ke
 		// of a key two have (unrepeated).
 		list.pageSize++
 	}
+	var err error
 	list.expand, err = r.expansionsOver(list.expand, rows)
 	if err != nil {
-		return composedGet{}, keyTarget{}, err
+		return composedList{}, err
 	}
-	key := &filter.PolicyConstraint{Fields: r.PK, Operator: filter.OpEq, Value: target.Keys[0]}
+	key := &filter.PolicyConstraint{Fields: r.PK, Operator: filter.OpEq, Value: keys[0]}
 	if rows > 1 {
-		key = &filter.PolicyConstraint{Fields: r.PK, Operator: filter.OpIn, Value: target.Keys}
+		key = &filter.PolicyConstraint{Fields: r.PK, Operator: filter.OpIn, Value: keys}
 	}
 	composed, err := r.composeListOf(&list, s, key)
 	if err != nil {
-		return composedGet{}, keyTarget{}, err
+		return composedList{}, err
 	}
 	composed.Op = OperationGet
-	get := composedGet{composed: composed, expand: list.expand}
-	return get, target, nil
+	get := composedList{composed: composed, expand: list.expand}
+	return get, nil
 }
 
 // expansionsOver are expand, a request's expansions, for a page of rows

@@ -60,7 +60,9 @@ A server that builds a patch need not encode JSON to parse it back.
 - `ValidateOperations([]patch.RawPatchOp{...})` validates JSON Patch operations as `ParsePatch` does.
 - `ServerMergePatchMap` and `ValidateServerOperations` do the same against the server patch schema, for the server's own writes.
 
-A `patch.ParsedPatch` assembled by hand would skip validation, so it is refused: `BuildPatchSQL` and `ApplyPolicy` return `patch.ErrUnparsed` for a patch no parser produced. A resource goes further and takes only the patches its own patch schemas validated (`ParsedPatch.ParsedFor`): `ApplyValidatedPatch`, `quarryplan.Update` and `quarryplan.UpdateBatch` return `quarry.ErrForeign` for one assembled by hand or parsed by another resource.
+A `patch.ParsedPatch` holds what its parser validated and nothing changes it afterwards. `Operations()` and `AffectedPaths()` return copies, so changing one changes nothing the patch writes: to write something else, parse another patch.
+
+Only a parser makes one that writes. `BuildPatchSQL` and `ApplyPolicy` return `patch.ErrUnparsed` for a zero `ParsedPatch`. A resource goes further and takes only the patches its own patch schemas validated (`ParsedPatch.ParsedFor`): `ApplyValidatedPatch`, `quarryplan.Update` and `quarryplan.UpdateBatch` return `quarry.ErrForeign` for a zero one or one parsed by another resource.
 
 ## JSON documents
 

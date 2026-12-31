@@ -65,6 +65,7 @@ The client sends the query as written and matches nothing itself.
 A list page is `{ items, page_info: { has_next_page, has_prev_page, start_cursor?, end_cursor?, total_count?, total_count_estimated?, total_count_at_least? }, _relations?, _truncated?, _expanded?, facets?, groups? }` — Go `filter.Page`:
 
 - `total_count_estimated` flags a total that is the database's estimate, and `total_count_at_least` one the resource's bound on a count (the schema document's `list.totals_up_to`) stopped at: the list matches `total_count` rows or more. The document's `list.totals` are the `includeTotal` values the resource answers; another is E2067 on `include_total`.
+- `facets` and `groups` aggregate at most the document's `list.max_aggregated_rows` matched rows each. A list that matches more is refused with E2061, its `limit` detail that bound: narrow the filter.
 - `_relations` carries `include` and `expand` projections: relation field → owner key → related keys (at most 100 per owner by default). Each key is its text: a one-column key's value, a key of several columns the compact JSON array of its columns' texts (`["1","a"]`).
 - `_truncated` lists, per relation field, the owners whose ids were cut at that cap (an expansion's cap is the relation's `ExpandLimit`, 20 by default, and the owner's share of the page's `MaxExpandRows`).
 - `_expanded` carries, per `expand` relation, each related row once by the key `_relations` names it by, under the relation's mask.

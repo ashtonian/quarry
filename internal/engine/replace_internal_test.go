@@ -143,7 +143,7 @@ func TestBodies_LeaveAMemberOnlyItsPatchesWrite(t *testing.T) {
 		composed, err := engine.ComposeReplace(ctx, engine.Of(r.Table()).Core, (*engine.ReplaceRequest)(req))
 		require.NoError(t, err)
 		var paths []string
-		for _, op := range composed.Operations {
+		for _, op := range composed.Operations() {
 			paths = append(paths, op.Path)
 		}
 		return paths

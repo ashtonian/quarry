@@ -136,7 +136,7 @@ func OfUpdate(r backend.UpdateRequest) Written {
 // the touch that stamps and counts the rows they moved.
 func OfUpdateRelations(r backend.UpdateRequest) Written {
 	w := Written{Constraints: r.Constraints, Index: -1}
-	for _, op := range r.Patch.Operations {
+	for _, op := range r.Patch.Operations() {
 		rel := op.Schema.Relation
 		if rel == nil {
 			continue
@@ -178,7 +178,7 @@ func updateValues(res *backend.Resource, p *patch.ParsedPatch, options backend.U
 		types[c.Name] = c.Type
 	}
 	var values []Value
-	for _, op := range p.Operations {
+	for _, op := range p.Operations() {
 		column := op.Schema.SQLColumn
 		if column == "" || op.Op == patch.PatchOpTest {
 			continue

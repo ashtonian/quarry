@@ -2718,14 +2718,14 @@
       "response": {
         "status": 200,
         "header": {
-          "ETag": "\"c6982d8779e3e0599959152e1a0e5faa\"",
+          "ETag": "\"b8560ef353d40a8b217c9d0c82814e5c\"",
           "Vary": "Prefer"
         },
         "content_type": "application/json",
         "body": {
           "version": 2,
           "resource": "wire_items",
-          "revision": "c6982d8779e3e0599959152e1a0e5faa",
+          "revision": "b8560ef353d40a8b217c9d0c82814e5c",
           "key": [
             "id"
           ],
@@ -2754,6 +2754,7 @@
                   "in",
                   "nin"
                 ],
+                "indexed": true,
                 "writable": [
                   "create"
                 ]
@@ -2956,8 +2957,10 @@
               "exact",
               "estimated"
             ],
+            "totals_up_to": 10000,
             "max_groups": 100,
-            "max_aggregates": 8
+            "max_aggregates": 8,
+            "max_aggregated_rows": 100000
           },
           "write": {
             "max_rows": 500,
@@ -2991,13 +2994,13 @@
         "method": "GET",
         "path": "/schemas/wire_items",
         "header": {
-          "If-None-Match": "\"c6982d8779e3e0599959152e1a0e5faa\""
+          "If-None-Match": "\"b8560ef353d40a8b217c9d0c82814e5c\""
         }
       },
       "response": {
         "status": 304,
         "header": {
-          "ETag": "\"c6982d8779e3e0599959152e1a0e5faa\"",
+          "ETag": "\"b8560ef353d40a8b217c9d0c82814e5c\"",
           "Vary": "Prefer"
         }
       }
@@ -3010,14 +3013,14 @@
       "response": {
         "status": 200,
         "header": {
-          "ETag": "\"0820c0399c080ac4324b095ad96c5838\"",
+          "ETag": "\"b6536ae8a552c2ad134b3a3552a14952\"",
           "Vary": "Prefer"
         },
         "content_type": "application/json",
         "body": {
           "version": 2,
           "resource": "wire_notes",
-          "revision": "0820c0399c080ac4324b095ad96c5838",
+          "revision": "b6536ae8a552c2ad134b3a3552a14952",
           "key": [
             "id"
           ],
@@ -3046,6 +3049,7 @@
                   "in",
                   "nin"
                 ],
+                "indexed": true,
                 "writable": [
                   "create"
                 ]
@@ -3108,7 +3112,8 @@
             "totals": [
               "exact",
               "estimated"
-            ]
+            ],
+            "totals_up_to": 10000
           },
           "write": {
             "max_rows": 500,
@@ -3128,14 +3133,14 @@
       "response": {
         "status": 200,
         "header": {
-          "ETag": "\"0d136a0dd423260b8a6c3adc22039f46\"",
+          "ETag": "\"cd442ceabd5942dfa8276f6f1c6df645\"",
           "Vary": "Prefer"
         },
         "content_type": "application/json",
         "body": {
           "version": 2,
           "resource": "wire_items",
-          "revision": "0d136a0dd423260b8a6c3adc22039f46",
+          "revision": "cd442ceabd5942dfa8276f6f1c6df645",
           "key": [
             "id"
           ],
@@ -3164,6 +3169,7 @@
                   "in",
                   "nin"
                 ],
+                "indexed": true,
                 "writable": [
                   "create"
                 ]
@@ -3389,8 +3395,10 @@
               "exact",
               "estimated"
             ],
+            "totals_up_to": 10000,
             "max_groups": 100,
-            "max_aggregates": 8
+            "max_aggregates": 8,
+            "max_aggregated_rows": 100000
           },
           "write": {
             "max_rows": 500,
@@ -3415,7 +3423,7 @@
             {
               "version": 2,
               "resource": "wire_items",
-              "revision": "c6982d8779e3e0599959152e1a0e5faa",
+              "revision": "b8560ef353d40a8b217c9d0c82814e5c",
               "key": [
                 "id"
               ],
@@ -3444,6 +3452,7 @@
                       "in",
                       "nin"
                     ],
+                    "indexed": true,
                     "writable": [
                       "create"
                     ]
@@ -3646,8 +3655,10 @@
                   "exact",
                   "estimated"
                 ],
+                "totals_up_to": 10000,
                 "max_groups": 100,
-                "max_aggregates": 8
+                "max_aggregates": 8,
+                "max_aggregated_rows": 100000
               },
               "write": {
                 "max_rows": 500,
@@ -3657,7 +3668,7 @@
             {
               "version": 2,
               "resource": "wire_notes",
-              "revision": "0820c0399c080ac4324b095ad96c5838",
+              "revision": "b6536ae8a552c2ad134b3a3552a14952",
               "key": [
                 "id"
               ],
@@ -3686,6 +3697,7 @@
                       "in",
                       "nin"
                     ],
+                    "indexed": true,
                     "writable": [
                       "create"
                     ]
@@ -3748,7 +3760,8 @@
                 "totals": [
                   "exact",
                   "estimated"
-                ]
+                ],
+                "totals_up_to": 10000
               },
               "write": {
                 "max_rows": 500,
@@ -3758,7 +3771,7 @@
             {
               "version": 2,
               "resource": "wire_parts",
-              "revision": "832ca4f818845f447a4bd617c19c264f",
+              "revision": "13904dff39e6687d0e769cdcd3018410",
               "key": [
                 "id"
               ],
@@ -3787,6 +3800,7 @@
                       "in",
                       "nin"
                     ],
+                    "indexed": true,
                     "writable": [
                       "create"
                     ]
@@ -3865,7 +3879,8 @@
                 "totals": [
                   "exact",
                   "estimated"
-                ]
+                ],
+                "totals_up_to": 10000
               },
               "write": {
                 "max_rows": 500,

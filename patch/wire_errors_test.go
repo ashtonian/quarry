@@ -64,7 +64,7 @@ func TestRelationRemoveNormalizesItsMembers(t *testing.T) {
 	require.EqualError(t, err, "[E2077] invalid value for path '/things' at index 0: element 0: expected a string, got a number")
 	parsed, err := parser.Parse([]byte(`[{"op":"remove","path":"/things","value":["a"]}]`))
 	require.NoError(t, err)
-	assert.Equal(t, []any{"a"}, parsed.Operations[0].Value)
+	assert.Equal(t, []any{"a"}, parsed.Operations()[0].Value)
 }
 
 // Every parse entry point refuses a nil schema with an error, never a panic.

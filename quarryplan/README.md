@@ -73,7 +73,8 @@ Each function takes the resource first, after `ctx` where there is one: `quarryp
 - **`*GetPlan`** holds `Rows`, `Keys` and `Include`.
 - **`IncludeQueries`** returns the statements that read the related keys a `ReadPlan` (a `*ListPlan` or a `*GetPlan`) includes, for the owner keys of its rows. A nil plan is an error.
 - **`Facets`** compiles a facets request into its `*filter.FacetQuery`.
-- **`ListQuery`** returns a `*filtersql.ListQuery` builder over the resource's schemas. It takes no `quarry.Scope`, so its statements carry no tenant, no live-rows condition and no policy: add them to the statement yourself ([list query options](../docs/reference/list-query.md#list-query-options)), or use `List`, which composes them.
+- **`Predicate`** returns the condition every list in a scope filters by, and its arguments, for a statement of the application's own: the tenant or the governance, live rows and the policies, exactly as `List` composes them. Its options (`PredicateOption`) place it: `PredicateStartParam` numbers its placeholders after the statement's own and `PredicateAlias` names the table as the statement does ([a statement of your own](../docs/guides/sqlc.md#a-statement-of-your-own-held-to-a-scope)).
+- **`ListQuery`** returns a `*filtersql.ListQuery` builder over the resource's schemas. It takes no `quarry.Scope`, so its statements carry no tenant, no live-rows condition and no policy: add them to the statement yourself ([list query options](../docs/reference/list-query.md#list-query-options)), or use `List` or `Predicate`, which compose them.
 
 ### Writes
 
@@ -121,6 +122,7 @@ A plan's `Args` are the request's values, bound as parameters, never formatted i
 | File | Responsibility |
 |------|----------------|
 | [`doc.go`](doc.go) | The package comment |
+| [`predicate.go`](predicate.go) | `Predicate`, `PredicateStartParam` and `PredicateAlias` |
 | [`resource.go`](resource.go) | `Columns`, `ColumnNames`, `ColumnSQLType` and `ListQuery` |
 | [`statement.go`](statement.go) | `Statement` and `Description`, and the conversion of the engine's statements |
 | [`list.go`](list.go) | `ListPlan`, `List`, `Count`, `Facets`, `Page`, `PagePointers`, `ReadPlan` and `IncludeQueries` |

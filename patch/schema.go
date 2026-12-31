@@ -513,6 +513,14 @@ type PatchOperation struct {
 	fromEmptiable [][]string
 }
 
+// copied is a copy of op whose Value is its own (copiedValue).
+func (op *PatchOperation) copied() *PatchOperation {
+	c := *op
+	c.Value = copiedValue(op.Value)
+	operation := &c
+	return operation
+}
+
 // appends reports whether op appends one element to a native array: an
 // array_append, or an add at the array's end.
 func (op *PatchOperation) appends() bool {
@@ -548,12 +556,13 @@ func (op *PatchOperation) columnSchema() *PathSchema {
 
 // ParsedPatch is a validated patch: what Parser.Parse and ParseOps make of a
 // JSON Patch document, and ParseMergePatch and ParseMergePatchMap of a merge
-// patch.
+// patch. Nothing changes it once it is parsed: its operations and its paths
+// are read through methods that return copies, so what a caller writes is
+// what the parser validated and a policy judged.
 type ParsedPatch struct {
-	Operations []*PatchOperation
-	// AffectedPaths are the paths the operations write, sorted and once each:
-	// a move's source included, a test's path not.
-	AffectedPaths []string
+	operations []*PatchOperation
+	// affected are the paths AffectedPaths returns.
+	affected []string
 
 	// schema is the schema the parser validated the patch against; a patch
 	// without one was not produced by a parser (ErrUnparsed).
@@ -568,6 +577,26 @@ type ParsedPatch struct {
 	findings []Finding
 }
 
+// Operations returns the operations the patch holds, in the order they
+// apply. Each is a copy with a value of its own, so changing one changes
+// nothing the patch writes. Two things in it are shared: its Schema
+// (PatchOperation.Schema), and what no copy can be made of, a value a server
+// gave of a type with unexported fields.
+func (p *ParsedPatch) Operations() []*PatchOperation {
+	operations := make([]*PatchOperation, len(p.operations))
+	for i, op := range p.operations {
+		operations[i] = op.copied()
+	}
+	return operations
+}
+
+// AffectedPaths returns the paths the operations write, sorted and once each:
+// a move's source included, a test's path not.
+func (p *ParsedPatch) AffectedPaths() []string {
+	paths := slices.Clone(p.affected)
+	return paths
+}
+
 // ParsedFor reports whether a parser validated the patch against schema: a
 // resource applies and compiles only the patches it parsed.
 func (p *ParsedPatch) ParsedFor(schema *PatchSchema) bool {
@@ -578,8 +607,8 @@ func (p *ParsedPatch) ParsedFor(schema *PatchSchema) bool {
 // AuditInfo returns a map of audit-relevant information.
 func (p *ParsedPatch) AuditInfo() map[string]any {
 	info := map[string]any{
-		"operation_count": len(p.Operations),
-		"affected_paths":  p.AffectedPaths,
+		"operation_count": len(p.operations),
+		"affected_paths":  p.AffectedPaths(),
 	}
 	if p.policy != nil {
 		info["forbidden_path_count"] = len(p.policy.forbidden)

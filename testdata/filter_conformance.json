@@ -3,7 +3,7 @@
     "conf_archived": {
       "version": 2,
       "resource": "conf_archived",
-      "revision": "a66459bd5b4a7153584d5da4cdc73e6d",
+      "revision": "d74819b5ccdc178263a00d8c8bbfe9c8",
       "key": [
         "id"
       ],
@@ -73,7 +73,8 @@
         "totals": [
           "exact",
           "estimated"
-        ]
+        ],
+        "totals_up_to": 10000
       },
       "write": {
         "max_rows": 500,
@@ -83,7 +84,7 @@
     "conf_bare": {
       "version": 2,
       "resource": "conf_bare",
-      "revision": "4106e421bfb74547d4bbef047eae13bc",
+      "revision": "3c68a79e3a20831a18f42ef7a10fb464",
       "key": [
         "id"
       ],
@@ -152,7 +153,8 @@
         "totals": [
           "exact",
           "estimated"
-        ]
+        ],
+        "totals_up_to": 10000
       },
       "write": {
         "max_rows": 500,
@@ -162,7 +164,7 @@
     "conf_entities": {
       "version": 2,
       "resource": "conf_entities",
-      "revision": "02398240d4b6b100f5c4f1920b850ddc",
+      "revision": "4372358acd05bbebaab891cac224b999",
       "key": [
         "id"
       ],
@@ -283,6 +285,7 @@
               "in",
               "nin"
             ],
+            "indexed": true,
             "writable": [
               "create"
             ]
@@ -761,8 +764,10 @@
           "exact",
           "estimated"
         ],
+        "totals_up_to": 10000,
         "max_groups": 100,
-        "max_aggregates": 8
+        "max_aggregates": 8,
+        "max_aggregated_rows": 100000
       },
       "write": {
         "max_rows": 500,
@@ -772,7 +777,7 @@
     "conf_estimated": {
       "version": 2,
       "resource": "conf_estimated",
-      "revision": "2e343d1ed6e37c3e808ee7ebbb173252",
+      "revision": "1684085259b12d5aac660617f3243648",
       "key": [
         "id"
       ],
@@ -840,7 +845,8 @@
         "deleted_rows": false,
         "totals": [
           "estimated"
-        ]
+        ],
+        "totals_up_to": 10000
       },
       "write": {
         "max_rows": 500,
@@ -850,7 +856,7 @@
     "owners": {
       "version": 2,
       "resource": "owners",
-      "revision": "5b970ccfa5d07d6b725a44bd0209ee87",
+      "revision": "92bb5e18e96eb2f8595ab7ced25fd7fe",
       "key": [
         "id"
       ],
@@ -874,6 +880,7 @@
               "eq",
               "in"
             ],
+            "indexed": true,
             "writable": [
               "create"
             ]
@@ -927,7 +934,8 @@
         "totals": [
           "exact",
           "estimated"
-        ]
+        ],
+        "totals_up_to": 10000
       },
       "write": {
         "max_rows": 500,
@@ -937,7 +945,7 @@
     "parts": {
       "version": 2,
       "resource": "parts",
-      "revision": "7d838859f739d86ca2982f79a9f1cbfd",
+      "revision": "716c9270b5a8c90bba819789153457aa",
       "key": [
         "id"
       ],
@@ -961,6 +969,7 @@
               "eq",
               "in"
             ],
+            "indexed": true,
             "writable": [
               "create"
             ]
@@ -1018,7 +1027,8 @@
         "totals": [
           "exact",
           "estimated"
-        ]
+        ],
+        "totals_up_to": 10000
       },
       "write": {
         "max_rows": 500,

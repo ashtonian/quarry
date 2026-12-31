@@ -1,7 +1,7 @@
 {
   "version": 2,
   "resource": "doc_entities",
-  "revision": "f86d497b714e48a44d70215d3d71df4e",
+  "revision": "d96b883552e0836d60a481bc6bfe3b49",
   "key": [
     "id"
   ],
@@ -30,6 +30,7 @@
           "in",
           "nin"
         ],
+        "indexed": true,
         "writable": [
           "create"
         ]
@@ -840,7 +841,8 @@
       "exact",
       "estimated"
     ],
-    "totals_up_to": 10000
+    "totals_up_to": 10000,
+    "max_aggregated_rows": 100000
   },
   "write": {
     "max_rows": 500,

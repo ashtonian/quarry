@@ -362,7 +362,7 @@ func TestReadExpr_RelationCycles(t *testing.T) {
 		req, err := groups.Table().ParseList(url.Values{filter.ParamFilter: {`{"accounts":{"$some":{"groups":{"$some":{"size":2}}}}}`}})
 		require.NoError(t, err)
 		_, err = quarryplan.List(groups.Table(), req, scope)
-		assert.ErrorContains(t, err, "field size is not a column of access_groups and cannot be filtered through a relation")
+		assert.ErrorContains(t, err, "field size is not a column of access_groups: a relation, or a statement that gives the table an alias, cannot filter by it")
 	}
 }
 

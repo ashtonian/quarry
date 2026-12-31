@@ -168,7 +168,8 @@ func writeTable(sb *strings.Builder, d Dialect, table, alias string) {
 // that are table's columns, or JSON paths into them, name alias instead.
 // SQL's unknown names no table and stays as it is. A field computed some
 // other way (a column mapper's expression, or one of computed), or raw
-// policy SQL, cannot be moved and is an error.
+// policy SQL, names table's columns itself, so it cannot be moved and is an
+// error.
 func rebaseNode(n *filter.FilterNode, table, alias string, computed columnExprs) (*filter.FilterNode, error) {
 	rebased, err := moveNode(n, fieldMove{
 		field: func(f *filter.FieldSchema) (*filter.FieldSchema, error) {
@@ -176,7 +177,7 @@ func rebaseNode(n *filter.FilterNode, table, alias string, computed columnExprs)
 			return field, err
 		},
 		rawSQL: func() error {
-			err := fmt.Errorf("raw SQL cannot be applied to the aliased relation table %s", alias)
+			err := fmt.Errorf("raw SQL names the columns of %s itself: a relation, or a statement that gives the table an alias, cannot apply it", table)
 			return err
 		},
 		moved: map[*filter.FieldSchema]*filter.FieldSchema{},
@@ -281,7 +282,7 @@ func rebaseField(f *filter.FieldSchema, table, alias string, computed columnExpr
 	switch {
 	case f.Path != nil:
 		if f.Path.Expr != "" || f.Path.Table != table {
-			err := fmt.Errorf("field %s is not a column of %s and cannot be filtered through a relation", f.ExternalName, table)
+			err := notMovable(f, table)
 			return nil, err
 		}
 		p := *f.Path
@@ -292,10 +293,16 @@ func rebaseField(f *filter.FieldSchema, table, alias string, computed columnExpr
 		stored, _ := storedColumn(f)
 		filterbase.OfField(&c).Stored = filterbase.Column(stored)
 	default:
-		err := fmt.Errorf("field %s is not a column of %s and cannot be filtered through a relation", f.ExternalName, table)
+		err := notMovable(f, table)
 		return nil, err
 	}
 	c.Table = alias
 	field := &c
 	return field, nil
+}
+
+// notMovable refuses f, whose expression names table's columns itself.
+func notMovable(f *filter.FieldSchema, table string) error {
+	err := fmt.Errorf("field %s is not a column of %s: a relation, or a statement that gives the table an alias, cannot filter by it", f.ExternalName, table)
+	return err
 }

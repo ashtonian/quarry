@@ -3530,6 +3530,7 @@
             "type": "array"
           },
           "facets": {
+            "description": "The fields whose counts the page carries in facets. A list that matches more than 100000 rows is refused with E2061.",
             "items": {
               "enum": [
                 "category",
@@ -3572,7 +3573,7 @@
             "type": "boolean"
           },
           "include_total": {
-            "description": "Counts the rows the list matches in page_info.total_count.",
+            "description": "Counts the rows the list matches in page_info.total_count. A count reads at most 10000 rows, so a counted total of 10000 means 10000 or more.",
             "enum": [
               "exact",
               "estimated"
@@ -4239,6 +4240,12 @@
               "$ref": "#/components/schemas/SchemaDocument.ExpandPathSchema"
             },
             "type": "object"
+          },
+          "max_aggregated_rows": {
+            "format": "int64",
+            "maximum": 9223372036854776000,
+            "minimum": -9223372036854776000,
+            "type": "integer"
           },
           "max_aggregates": {
             "format": "int64",
@@ -5555,7 +5562,7 @@
             }
           },
           {
-            "description": "Counts the rows the list matches in page_info.total_count.",
+            "description": "Counts the rows the list matches in page_info.total_count. A count reads at most 10000 rows, so a counted total of 10000 means 10000 or more.",
             "in": "query",
             "name": "include_total",
             "schema": {
@@ -5575,7 +5582,7 @@
             }
           },
           {
-            "description": "The fields whose counts the page carries in facets.",
+            "description": "The fields whose counts the page carries in facets. A list that matches more than 100000 rows is refused with E2061.",
             "explode": false,
             "in": "query",
             "name": "facets",

@@ -5,9 +5,7 @@ import (
 	"fmt"
 	"iter"
 	"reflect"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -23,10 +21,6 @@ import (
 
 // unknownSQL is how SQL writes its unknown (filter.OpUnknown).
 const unknownSQL = "NULL"
-
-// rawPlaceholderRe matches a `$N` positional placeholder as a whole token so a
-// renumber of `$1` never substring-corrupts a multi-digit `$10` / `$11`.
-var rawPlaceholderRe = regexp.MustCompile(`\$(\d+)`)
 
 // Dialect generates database-specific SQL: every piece of SQL whose form
 // differs between databases is a method of the dialect. Dialect's own
@@ -56,8 +50,7 @@ type Dialect interface {
 
 	// CTEMaterializeHint returns the dialect-specific hint string emitted
 	// after a facet query's "WITH quarry__base AS" so the planner does not inline a CTE referenced
-	// multiple times. Postgres returns " MATERIALIZED" (PG ≥ 12); SQLite
-	// returns "" (CTEs are always materialized).
+	// multiple times: " MATERIALIZED" on every dialect (PG ≥ 12, SQLite ≥ 3.35).
 	//
 	// Used by BuildFacetQuery when composing the single CTE + UNION ALL
 	// facet plan; the filter scan must happen exactly once.
@@ -162,6 +155,11 @@ type Dialect interface {
 	// an array column — and none when f holds no array. `$some` / `$none`,
 	// an array path's NULL tests and `$contains`, and list facets read it.
 	elementRows(f *filter.FieldSchema, alias string) string
+	// drivingJoin joins rows already bounded, on its left, to an indexed
+	// table, so the statement reads no more of the table than those rows
+	// name: the planner's own choice where it costs the join by statistics,
+	// and the written order where it does not.
+	drivingJoin() string
 	// objectElement is row alias's element as the document its element
 	// paths read, NULL for an element that is not an object.
 	objectElement(alias string) string
@@ -601,6 +599,7 @@ type SQLBuilderOption func(*sqlBuilderConfig)
 
 type sqlBuilderConfig struct {
 	startParam int
+	alias      string
 	scope      relationScope
 	related    relatedPolicies
 }
@@ -697,9 +696,18 @@ type rowTenant struct {
 // over is sc for a statement over schema's table: a row tenant names the
 // table's column, typed as schema declares it.
 func (sc relationScope) over(d Dialect, schema *filter.ResourceSchema) relationScope {
-	if sc.row.column != "" && schema != nil {
+	if schema == nil {
+		return sc
+	}
+	scope := sc.overAlias(d, schema, schema.Name)
+	return scope
+}
+
+// overAlias is over for a statement that reads schema's table by alias.
+func (sc relationScope) overAlias(d Dialect, schema *filter.ResourceSchema, alias string) relationScope {
+	if sc.row.column != "" {
 		sc.row.typ = tenantColumnType(schema, sc.row.column)
-		sc.row.expr = qualified(d, schema.Name, sc.row.column)
+		sc.row.expr = qualified(d, alias, sc.row.column)
 	}
 	return sc
 }
@@ -843,6 +851,17 @@ func WithStartParam(n int) SQLBuilderOption {
 	return sqlBuilderOption
 }
 
+// WithTableAlias has the predicate name the schema's table by alias, quoted,
+// for a statement that reads the table under one: FROM "items" AS x takes
+// WithTableAlias("x"). A relation's subquery correlates to that alias too, and
+// names its own tables apart from it. Raw SQL and a computed column name the
+// table's columns themselves, so a filter that holds either is an error from
+// Build under an alias. "" and the table's own name are no alias.
+func WithTableAlias(alias string) SQLBuilderOption {
+	sqlBuilderOption := func(c *sqlBuilderConfig) { c.alias = alias }
+	return sqlBuilderOption
+}
+
 // WithRelationScope scopes the relations the filter reaches
 // (RelationScope).
 func WithRelationScope(s RelationScope) SQLBuilderOption {
@@ -869,8 +888,11 @@ type SQLBuilder struct {
 	table      string
 	dialect    Dialect
 	startParam int
-	scope      relationScope
-	related    relatedPolicies
+	// alias is the name the statement reads schema's table by, "" for the
+	// table's own (WithTableAlias).
+	alias   string
+	scope   relationScope
+	related relatedPolicies
 	// depth and visible are a relation predicate's nesting and the table
 	// names its enclosing queries already use (buildRelated).
 	depth   int
@@ -931,6 +953,7 @@ func NewSQLBuilder(schema *filter.ResourceSchema, dialect Dialect, opts ...SQLBu
 		schema:     schema,
 		dialect:    dialect,
 		startParam: cfg.startParam,
+		alias:      cfg.alias,
 		scope:      cfg.scope.over(dialect, schema),
 		related:    cfg.related,
 	}
@@ -983,9 +1006,20 @@ func (b *SQLBuilder) build(ast *filter.FilterAST, exprs columnExprs) (*filter.SQ
 	root.exprs = exprs
 	root.related = b.related.at(time.Now().UTC())
 
+	filtered := ast.Root
+	if b.alias != "" && b.alias != b.schema.Name {
+		filtered, err = rebaseNode(ast.Root, b.schema.Name, b.alias, exprs)
+		if err != nil {
+			err = fmt.Errorf("the table under the alias %s: %w", b.alias, err)
+			return nil, err
+		}
+		root.scope = b.scope.overAlias(b.dialect, b.schema, b.alias)
+		root.schema, root.table = &filter.ResourceSchema{Name: b.alias}, b.schema.Name
+	}
+
 	s := &buildState{paramIndex: b.startParam, args: make([]any, 0, 8)}
 
-	where, err := root.buildNode(s, ast.Root)
+	where, err := root.buildNode(s, filtered)
 	if err != nil {
 		pe, ok := errors.AsType[*quarryerr.Error](err)
 		if ok {
@@ -1035,41 +1069,6 @@ func (b *SQLBuilder) buildNode(s *buildState, node *filter.FilterNode) (string, 
 		condition, err := b.buildCondition(s, node)
 		return condition, err
 	}
-}
-
-// buildRawSQL injects a pre-built SQL expression in parentheses, so it is one
-// operand of whatever joins it: a raw `a OR b` ANDed with the tenant floor
-// must not bind the floor to `a` alone. Its local `$N` placeholders are
-// renumbered to the builder's parameter indices, each bound to the matching
-// RawArgs entry.
-//
-// Each `$N` occurrence, left to right, gets its own parameter slot and its own
-// RawArgs[N-1] append, so the result is correct for numbered (`$K`) and
-// positional (`?`) dialects, repeated and out-of-order placeholders included.
-// rawPlaceholderRe matches whole tokens, so `$1` never matches inside `$10`.
-func (b *SQLBuilder) buildRawSQL(s *buildState, node *filter.FilterNode) (string, error) {
-	trimmed := strings.TrimSpace(node.RawSQL) // an empty predicate would admit every row
-	if trimmed == "" {
-		err := errors.New("filter: raw SQL node has no SQL")
-		return "", err
-	}
-	var rebuildErr error
-	out := rawPlaceholderRe.ReplaceAllStringFunc(node.RawSQL, func(tok string) string {
-		n, err := strconv.Atoi(tok[1:])
-		if err != nil || n < 1 || n > len(node.RawArgs) {
-			rebuildErr = fmt.Errorf("raw SQL placeholder %s out of range [1,%d]", tok, len(node.RawArgs))
-			return tok
-		}
-		idx := s.nextParam()
-		s.args = append(s.args, node.RawArgs[n-1])
-		repl := b.dialect.Placeholder(idx)
-		return repl
-	})
-	if rebuildErr != nil {
-		return "", rebuildErr
-	}
-	rawSQL := "(" + out + ")"
-	return rawSQL, nil
 }
 
 func (b *SQLBuilder) buildLogical(s *buildState, node *filter.FilterNode, joiner string) (string, error) {

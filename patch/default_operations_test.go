@@ -32,7 +32,7 @@ func TestGeneratedSchemaOperationLimit(t *testing.T) {
 			body := []byte("[" + strings.Repeat(operation+",", patch.DefaultMaxOperations-1) + operation + "]")
 			parsed, err := patch.NewParser(schema, nil).Parse(body)
 			require.NoError(t, err)
-			require.Len(t, parsed.Operations, patch.DefaultMaxOperations)
+			require.Len(t, parsed.Operations(), patch.DefaultMaxOperations)
 
 			over := []byte("[" + strings.Repeat(operation+",", patch.DefaultMaxOperations) + operation + "]")
 			_, err = patch.NewParser(schema, nil).Parse(over)

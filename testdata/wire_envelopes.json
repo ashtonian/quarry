@@ -385,6 +385,9 @@
     "$.list.deleted_rows": [
       "boolean"
     ],
+    "$.list.max_aggregated_rows": [
+      "number"
+    ],
     "$.list.max_aggregates": [
       "number"
     ],

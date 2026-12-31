@@ -82,7 +82,7 @@ What bounds a patch ([patch configuration](../docs/guides/patches.md#configurati
 - A patch by `MaxOperations` (`DefaultMaxOperations`).
 - A document's members (`ParseMembers`, `ParseCreateMembers`) by its schema alone.
 - A relation operation by `MaxRelationValues` (`DefaultMaxRelationValues`).
-- Every written value by `MaxDocumentDepth`.
+- Every written value by `MaxDocumentDepth`, one a `move` or `copy` places included.
 - Typed copies by `MaxPatchCopyBytes`.
 
 ## Dialects
@@ -150,6 +150,7 @@ See [policy](../docs/guides/policies.md#patch-policies) and [trust boundaries](.
 | `unfit.go` | `unfitError`: the refusal of a document that does not decode into its Go type |
 | `member_rules.go` | A typed document's member rules, compiled once per Go type (`rulesOf`, `documentRules`, `memberRule`) |
 | `member_schema.go` | `DocumentRulesOf`, `DocumentValue`, `DocumentMember`: a typed document's member rules on one write as the schema document publishes them, a fixed-size array's `Length` among them, each member's outcome left out resolved as a whole write resolves it (`memberRule.leftOut`), a type that holds itself described to its first recurrence |
+| `member_writes.go` | What a patch or an operation writes to one member: `WritesTo`, `MemberWrite`, `WriteKind` (`Write*`) |
 | `writes.go` | The paths an operation writes and reads, and the members a written value holds |
 | `errors.go` | E-codes |
 

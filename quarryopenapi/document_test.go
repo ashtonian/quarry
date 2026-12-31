@@ -525,7 +525,11 @@ func TestBuild_IncludeTotalOffersTheResourcesTotals(t *testing.T) {
 		enum  []any
 		bound string
 	}{
-		{name: "every total, counted whole", enum: []any{"exact", "estimated"}},
+		{
+			name: "every total, counted up to the default bound", enum: []any{"exact", "estimated"},
+			bound: "A count reads at most 10000 rows, so a counted total of 10000 means 10000 or more.",
+		},
+		{name: "every total, counted whole", opts: []quarry.Option{quarry.TotalsUnbounded()}, enum: []any{"exact", "estimated"}},
 		{
 			name: "estimated alone, counted up to a bound", opts: []quarry.Option{quarry.EstimatedTotalsOnly(), quarry.TotalsUpTo(1000)},
 			enum: []any{"estimated"}, bound: "A count reads at most 1000 rows, so a counted total of 1000 means 1000 or more.",

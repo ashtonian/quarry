@@ -3,6 +3,7 @@ package filtersql
 import (
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -190,25 +191,28 @@ func (lq *ListQuery) WithSearchSchema(schema *filter.SearchSchema) *ListQuery {
 type ListOption func(*listConfig)
 
 type listConfig struct {
-	filterJSON  string
-	filterAST   *filter.FilterAST
-	sortParam   string
-	sortResult  *filter.SortResult
-	cursor      string
-	offset      int
-	limit       int
-	maxLimit    int
-	policy      *filter.PolicyConstraints
-	now         time.Time
-	total       filter.Total
-	countUpTo   int64
-	facetFields []string
-	grouping    *filter.Grouping
-	searchQuery string
-	startParam  int
-	scope       relationScope
-	related     relatedPolicies
-	readBack    []string
+	filterJSON string
+	filterAST  *filter.FilterAST
+	sortParam  string
+	sortResult *filter.SortResult
+	cursor     string
+	offset     int
+	limit      int
+	maxLimit   int
+	policy     *filter.PolicyConstraints
+	now        time.Time
+	total      filter.Total
+	countUpTo  int64
+	// maxAggregated is ListMaxAggregatedRows' bound, where the option set one.
+	maxAggregated    int64
+	boundsAggregated bool
+	facetFields      []string
+	grouping         *filter.Grouping
+	searchQuery      string
+	startParam       int
+	scope            relationScope
+	related          relatedPolicies
+	readBack         []string
 }
 
 // ListFilter sets the JSON filter string.
@@ -301,6 +305,18 @@ func ListWithTotal(t filter.Total) ListOption {
 // is an error.
 func ListCountUpTo(n int64) ListOption {
 	listOption := func(c *listConfig) { c.countUpTo = n }
+	return listOption
+}
+
+// ListMaxAggregatedRows bounds at n the matched rows the facets and the groups
+// aggregate, each statement for itself. A statement reads at most n rows and
+// one more, whatever the population, and a population of more than n is
+// refused: scanning the statement's rows (ScanFacetUnion, GroupQuery.Scan) is
+// quarryerr.CodeQueryTooExpensive, its details naming n, and never the counts
+// of part of the population. An n below 1 is an error. Without the option the
+// statements read every matched row.
+func ListMaxAggregatedRows(n int64) ListOption {
+	listOption := func(c *listConfig) { c.maxAggregated, c.boundsAggregated = n, true }
 	return listOption
 }
 
@@ -406,14 +422,17 @@ type ComposedList struct {
 	total  filter.Total
 	// countUpTo is the most rows the count reads (ListCountUpTo); 0 counts
 	// every row.
-	countUpTo  int64
-	facets     []string
-	grouping   *filter.Grouping
-	scope      RelationScope
-	tenancy    relationScope
-	related    relatedPolicies
-	now        time.Time
-	startParam int
+	countUpTo int64
+	// maxAggregated is the most rows the facets and the groups aggregate
+	// (ListMaxAggregatedRows); 0 aggregates every row.
+	maxAggregated int64
+	facets        []string
+	grouping      *filter.Grouping
+	scope         RelationScope
+	tenancy       relationScope
+	related       relatedPolicies
+	now           time.Time
+	startParam    int
 	// readBack are the key columns a cursor's row is read back by
 	// (ListReadBack).
 	readBack []string
@@ -571,6 +590,11 @@ func (lq *ListQuery) Compose(opts ...ListOption) (*ComposedList, error) {
 		return nil, err
 	}
 
+	if cfg.boundsAggregated && (cfg.maxAggregated < 1 || cfg.maxAggregated == math.MaxInt64) {
+		err := fmt.Errorf("composing a list: at most %d aggregated rows: the bound must be at least 1 and below the greatest int64", cfg.maxAggregated)
+		return nil, err
+	}
+
 	if cfg.offset < 0 {
 		err := fmt.Errorf("composing a list: offset %d is negative", cfg.offset)
 		return nil, err
@@ -637,7 +661,7 @@ func (lq *ListQuery) Compose(opts ...ListOption) (*ComposedList, error) {
 
 	c := &ComposedList{
 		query: lq, ast: ast, sort: sortResult, keys: keys, limit: cfg.limit, offset: cfg.offset,
-		search: cfg.searchQuery, total: cfg.total, countUpTo: cfg.countUpTo, facets: slices.Clone(cfg.facetFields),
+		search: cfg.searchQuery, total: cfg.total, countUpTo: cfg.countUpTo, maxAggregated: cfg.maxAggregated, facets: slices.Clone(cfg.facetFields),
 		grouping: cfg.grouping.Clone(), tenancy: cfg.scope, related: related, now: now, startParam: cfg.startParam,
 		readBack: cfg.readBack,
 	}
@@ -655,6 +679,40 @@ func (lq *ListQuery) Compose(opts ...ListOption) (*ComposedList, error) {
 		c.token = token
 	}
 	return c, nil
+}
+
+// Placement is where an application's statement puts a predicate
+// (ComposedList.Predicate). The zero value is a statement that reads the
+// table by its name and binds nothing before the predicate.
+type Placement struct {
+	// StartParam is how many parameters the statement binds before the
+	// predicate's (WithStartParam): under 2 the first is $3, or ?3.
+	StartParam int
+	// Alias is the name the statement reads the table by (WithTableAlias).
+	Alias string
+}
+
+// Predicate compiles what every row of c satisfies, the filter with the
+// policy ANDed into it, for a statement of the application's own: a WHERE
+// condition and its arguments, without the search, the cursor's seek, the
+// order or the limit. It reaches related rows as c does (ListRelationScope),
+// and is 1=1 when c filters nothing.
+func (c *ComposedList) Predicate(d Dialect, at Placement) (*filter.SQLResult, error) {
+	lq := c.query
+	if d == nil {
+		err := fmt.Errorf("filter: predicate of %s: no dialect to compile for", lq.filterSchema.Name)
+		return nil, err
+	}
+	predicate, err := c.predicate(d, at, lq.filterSchema.ComputedSQL())
+	return predicate, err
+}
+
+// predicate is Predicate with the schema's computed columns read.
+func (c *ComposedList) predicate(d Dialect, at Placement, exprs columnExprs) (*filter.SQLResult, error) {
+	schema := c.query.filterSchema
+	builder := &SQLBuilder{schema: schema, dialect: d, startParam: at.StartParam, alias: at.Alias, scope: c.tenancy.over(d, schema), related: c.related}
+	predicate, err := builder.build(c.ast, exprs)
+	return predicate, err
 }
 
 // Compile renders c for dialect d: the page's fragment (WHERE … ORDER BY …
@@ -675,8 +733,7 @@ func (c *ComposedList) Compile(d Dialect) (*ListResult, error) {
 	// builder resolves its own.
 	exprs := lq.filterSchema.ComputedSQL()
 	search := columnExprs(exprs).search(lq.searchSchema)
-	builder := &SQLBuilder{schema: lq.filterSchema, dialect: d, startParam: c.startParam, scope: c.tenancy.over(d, lq.filterSchema), related: c.related}
-	filterSQL, err := builder.build(c.ast, exprs)
+	filterSQL, err := c.predicate(d, Placement{StartParam: c.startParam}, exprs)
 	if err != nil {
 		return nil, err
 	}
@@ -778,9 +835,7 @@ func (c *ComposedList) Compile(d Dialect) (*ListResult, error) {
 	// with their own arguments, independent of the main fragment's offset.
 	population := filterSQL
 	if c.startParam != 0 && (c.Count() || len(c.facets) > 0 || c.grouping != nil) {
-		populationBuilder := *builder
-		populationBuilder.startParam = 0
-		population, err = populationBuilder.build(c.ast, exprs)
+		population, err = c.predicate(d, Placement{}, exprs)
 		if err != nil {
 			return nil, err
 		}
@@ -815,7 +870,7 @@ func (c *ComposedList) Compile(d Dialect) (*ListResult, error) {
 		for i, f := range c.facets {
 			reqs[i] = FacetRequest{Field: f}
 		}
-		fq, err := buildFacetQuery(lq.filterSchema, d, popWhere, popArgs, reqs, facetConfig{scope: c.tenancy, related: c.related})
+		fq, err := buildFacetQuery(lq.filterSchema, d, popWhere, popArgs, reqs, facetConfig{scope: c.tenancy, related: c.related, maxRows: c.maxAggregated})
 		if err != nil {
 			return nil, err
 		}
@@ -823,7 +878,7 @@ func (c *ComposedList) Compile(d Dialect) (*ListResult, error) {
 	}
 
 	if c.grouping != nil {
-		groups, err := buildGroupQuery(lq.filterSchema, d, popWhere, popArgs, c.grouping)
+		groups, err := buildGroupQuery(lq.filterSchema, d, popWhere, popArgs, c.grouping, c.maxAggregated)
 		if err != nil {
 			return nil, err
 		}

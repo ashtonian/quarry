@@ -136,7 +136,7 @@ func TestDeterministicWildcardSelection(t *testing.T) {
 		if err != nil {
 			t.Fatalf("iteration %d: add on /config/lang rejected — nondeterministic wildcard pick: %v", i, err)
 		}
-		got := parsed.Operations[0].Schema.SQLColumn
+		got := parsed.Operations()[0].Schema.SQLColumn
 		if got != "config" {
 			t.Fatalf("iteration %d: matched %q; want config", i, got)
 		}

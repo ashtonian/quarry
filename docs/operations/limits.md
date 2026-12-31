@@ -8,11 +8,20 @@ Parser cost is a rejection heuristic, not a database execution-time estimate. Th
 
 It prices a filter's conditions alone ([what totals and facets cost](../guides/lists.md#totals)):
 
-- A total reads every matching row unless `quarry.TotalsUpTo` bounds it.
+- A total's count reads at most 10,000 rows (`quarry.DefaultTotalsUpTo`); `quarry.TotalsUpTo` sets another bound, and `quarry.TotalsUnbounded` counts every matching row.
 - `quarry.EstimatedTotalsOnly` refuses exact totals.
-- A facets request reads the matched population once and aggregates it once per facet, which nothing bounds.
+- A request's facets, and its groups, each read at most 100,000 matched rows and one more (`quarry.DefaultMaxAggregatedRows`, or `quarry.MaxAggregatedRows`). One that matches more is refused with E2061, so the client narrows its filter. Within the bound the rows are read once and aggregated once per facet.
 
-`indexed:"true"` describes an actual index you created; it does not create one or make a scan cheap. A filter on the resource's key costs as indexed without a tag, since a primary key is an index.
+A condition costs as indexed on a field whose column an index quarry knows of serves. The schema document's `indexed` says the same of each filter field, so a client can price a filter before it sends one. These fields count:
+
+- **Every column of the key**, however its field is tagged, since a primary key is an index.
+- **The first column of a declared `quarry.Unique`**, or its first beside the tenant column on a resource that has one, since a list there binds the tenant. The constraint's later columns count as they did before it.
+- **A field tagged `indexed:"true"`**, which describes an index you created and quarry is told of no other way. The tag creates no index and makes no scan cheap.
+
+These need the tag, where you created an index that serves them:
+
+- **A column of a `quarry.LiveUnique`.** Its index holds the live rows alone, so it serves no request with `include_deleted`, and a filter is priced the same whether or not its request reads deleted rows. Tag the field where an index serves the requests you take.
+- **A field a column mapper reads through an expression**, which an index on the column may not serve.
 
 Set limits deliberately for your endpoint. [Parser and generator options](../reference/parser-options.md) covers nesting, input size, filter condition/array sizes, pattern and search term length, written document depth, and cumulative copied-source bytes. List limits default to 50 with a maximum of 1000; patch schemas default to 50 operations. Keep database deadlines and resource limits independently of parser limits.
 

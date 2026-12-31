@@ -195,7 +195,7 @@ func ApplyPolicy(patch *ParsedPatch, pc *PatchPolicyConstraints, validators ...P
 		return nil
 	}
 	j := policyJudge{pc: pc, schema: patch.schema}
-	for i, op := range patch.Operations {
+	for i, op := range patch.operations {
 		at := position{index: i, indexed: patch.indexed}
 		err := j.holdOperation(op, at)
 		if err != nil {
@@ -213,9 +213,10 @@ func ApplyPolicy(patch *ParsedPatch, pc *PatchPolicyConstraints, validators ...P
 }
 
 // runValidator is validator v's verdict on op, the operation of its patch
-// at.
+// at. v is handed a copy: it judges what the patch writes and changes none
+// of it.
 func runValidator(v PatchValidator, op *PatchOperation, at position) error {
-	err := v(op)
+	err := v(op.copied())
 	if err == nil {
 		return nil
 	}

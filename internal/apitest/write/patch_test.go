@@ -34,8 +34,9 @@ func TestResource_ParsePatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(result.Operations) != 1 {
-		t.Errorf("expected 1 op, got %d", len(result.Operations))
+	operations := result.Operations()
+	if len(operations) != 1 {
+		t.Errorf("expected 1 op, got %d", len(operations))
 	}
 }
 
@@ -310,15 +311,15 @@ func TestValidateOperations_IsTheBodysPatch(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-// A ParsedPatch assembled by hand skipped validation: applying or compiling
-// it is an error, never a panic or a write.
-func TestHandBuiltPatchIsRefused(t *testing.T) {
+// A ParsedPatch no parser produced: applying or compiling it is an error,
+// never a panic or a write.
+func TestUnparsedPatchIsRefused(t *testing.T) {
 	p, err := quarry.New[sensor](fixture.OnSQLite, "sensors")
 	require.NoError(t, err)
-	byHand := &patch.ParsedPatch{Operations: []*patch.PatchOperation{{Op: patch.PatchOpReplace, Path: "/name", Value: "x"}}}
-	_, err = p.ApplyValidatedPatch(byHand, sensor{})
+	unparsed := &patch.ParsedPatch{}
+	_, err = p.ApplyValidatedPatch(unparsed, sensor{})
 	require.ErrorIs(t, err, quarry.ErrForeign)
-	_, err = quarryplan.Update(p.Table(), byHand, quarry.ByID("1"), quarry.Scope{})
+	_, err = quarryplan.Update(p.Table(), unparsed, quarry.ByID("1"), quarry.Scope{})
 	assert.ErrorIs(t, err, quarry.ErrForeign)
 }
 
@@ -684,7 +685,7 @@ func TestPatchShapes_WildcardTokens(t *testing.T) {
 	fixture.RequireCode(t, err, quarryerr.CodePatchFieldNotFound.String())
 	parsed, err := p.Table().ParsePatch([]byte(`[{"op":"add","path":"/meta/","value":1}]`))
 	require.NoError(t, err)
-	assert.True(t, slices.Contains(parsed.AffectedPaths, "/meta/"), parsed.AffectedPaths)
+	assert.True(t, slices.Contains(parsed.AffectedPaths(), "/meta/"), parsed.AffectedPaths())
 }
 
 // RFC 6902 §4.6 compares numbers by value: 1.0 equals 1, inside documents
@@ -797,7 +798,7 @@ func TestPatch_RemoveCarriesNoValue(t *testing.T) {
 	require.NoError(t, err)
 	parsed, err := docs.Table().ParsePatch([]byte(`[{"op":"remove","path":"/status","value":"active"}]`))
 	require.NoError(t, err)
-	assert.Nil(t, parsed.Operations[0].Value)
+	assert.Nil(t, parsed.Operations()[0].Value)
 
 	plan, err := quarryplan.Update(docs.Table(), parsed, quarry.ByID("1"), quarry.Scope{})
 	require.NoError(t, err)
@@ -976,8 +977,8 @@ func TestValidateOperations_TypedNilTimestamp(t *testing.T) {
 			require.NoError(t, parseErr)
 			wire, parseErr := p.Table().ParsePatch([]byte(`[{"op":"replace","path":"/at","value":null}]`))
 			require.NoError(t, parseErr)
-			assert.Nil(t, built.Operations[0].Value)
-			assert.Equal(t, wire.AffectedPaths, built.AffectedPaths)
+			assert.Nil(t, built.Operations()[0].Value)
+			assert.Equal(t, wire.AffectedPaths(), built.AffectedPaths())
 			for _, dialect := range []filtersql.Dialect{filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.SQLite()} {
 				builtSQL, sqlErr := patch.BuildPatchSQL(built, dialect)
 				require.NoError(t, sqlErr)
@@ -1010,7 +1011,7 @@ func TestValidateOperations_TypedNilTimestamp(t *testing.T) {
 	require.NoError(t, err)
 	cleared, err := server.Table().ValidateServerOperations([]patch.RawPatchOp{{Op: "replace", Path: "/rotated", Value: absent}})
 	require.NoError(t, err)
-	assert.Nil(t, cleared.Operations[0].Value)
+	assert.Nil(t, cleared.Operations()[0].Value)
 }
 
 func TestValidateOperations_TypedNilArrayElement(t *testing.T) {
@@ -1244,22 +1245,28 @@ func TestFilter_RejectsOutOfDomainNumbers(t *testing.T) {
 	fixture.RequireCode(t, err, quarryerr.CodeValueTypeMismatch.String())
 }
 
+// sealedCode is a text no Go value of it is read from: a parser takes the
+// text, which is what its column holds, and an apply cannot set the field.
+type sealedCode string
+
+func (*sealedCode) UnmarshalText([]byte) error { return errSealedCode }
+
+var errSealedCode = errors.New("a sealed code is never read")
+
 // A patch that fails part-way must not leave a pointer target half-written.
 func TestApplyValidatedPatch_PointerTargetUntouchedOnFailure(t *testing.T) {
-	p, err := quarry.New[*numericEntity](fixture.OnSQLite, "numeric_entities")
-	require.NoError(t, err)
-	parsed, err := p.Table().ParseMergePatch([]byte(`{"big": 5, "meta": {"a": 1}}`))
-	require.NoError(t, err)
-	// Force the second operation to fail at apply by retyping its value.
-	for _, op := range parsed.Operations {
-		if op.Path == "/meta" {
-			op.Value = "not an object"
-			op.Merge = false
-		}
+	type codedEntity struct {
+		ID   string     `json:"id"   db:"id"`
+		Big  int64      `json:"big"  db:"big"  quarry:"patch"`
+		Code sealedCode `json:"code" db:"code" quarry:"patch"`
 	}
-	original := &numericEntity{Big: 1}
+	p, err := quarry.New[*codedEntity](fixture.OnSQLite, "numeric_entities")
+	require.NoError(t, err)
+	parsed, err := p.Table().ParseMergePatch([]byte(`{"big": 5, "code": "x"}`))
+	require.NoError(t, err)
+	original := &codedEntity{Big: 1}
 	_, err = p.ApplyValidatedPatch(parsed, original)
-	require.Error(t, err)
+	require.ErrorIs(t, err, errSealedCode)
 	assert.Equal(t, int64(1), original.Big, "caller's struct must be unchanged after a failed patch")
 
 	ok, err := p.Table().ParseMergePatch([]byte(`{"big": 5}`))

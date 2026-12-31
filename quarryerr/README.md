@@ -115,7 +115,7 @@ None of these is an `*Error`. [Handle errors](../docs/guides/error-handling.md#f
 | File | Responsibility |
 |------|----------------|
 | [`doc.go`](doc.go) | The package comment |
-| [`code.go`](code.go) | The error codes and their message table; no application catalog dependency |
+| [`code.go`](code.go) | The error codes, and the class (`Class*`) and message of each; no application catalog dependency |
 | [`errors.go`](errors.go) | `Error`, `NewError` and its `ErrorOption`s, the `Detail*` keys |
 | [`violation.go`](violation.go) | `ConstraintError`, `ConstraintKind` and its constants, `ErrConflict`: a write's constraint violation, as every provider reports it |
 | [`failures.go`](failures.go) | `ErrUnsupported`, `UnsupportedError`, `StatementError`, `CatalogPanicError`, `DeclarationError`, `EnumMismatchError`, `BodyReadError`: the failures a resource's requests and a provider's catalog check return that are no request error, declared here so the root package, its providers and the packages between them (`internal/engine`, `internal/backend`, `internal/pgxconn`) share one type for `errors.As` |

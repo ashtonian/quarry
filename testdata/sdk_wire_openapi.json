@@ -649,7 +649,7 @@
           {
             "name": "include_total",
             "in": "query",
-            "description": "Counts the rows the list matches in page_info.total_count.",
+            "description": "Counts the rows the list matches in page_info.total_count. A count reads at most 10000 rows, so a counted total of 10000 means 10000 or more.",
             "schema": {
               "type": "string",
               "enum": [
@@ -661,7 +661,7 @@
           {
             "name": "facets",
             "in": "query",
-            "description": "The fields whose counts the page carries in facets.",
+            "description": "The fields whose counts the page carries in facets. A list that matches more than 100000 rows is refused with E2061.",
             "style": "form",
             "explode": false,
             "schema": {
@@ -674,7 +674,7 @@
           {
             "name": "group_by",
             "in": "query",
-            "description": "Up to 3 terms to group by, of name; a date or a timestamp by calendar unit in UTC (created_at:day; hour, day, week, month, quarter or year), a number by width (price:100).",
+            "description": "Up to 3 terms to group by, of name; a date or a timestamp by calendar unit in UTC (created_at:day; hour, day, week, month, quarter or year), a number by width (price:100). A list that matches more than 100000 rows is refused with E2061.",
             "style": "form",
             "explode": false,
             "schema": {
@@ -2014,7 +2014,7 @@
           {
             "name": "include_total",
             "in": "query",
-            "description": "Counts the rows the list matches in page_info.total_count.",
+            "description": "Counts the rows the list matches in page_info.total_count. A count reads at most 10000 rows, so a counted total of 10000 means 10000 or more.",
             "schema": {
               "type": "string",
               "enum": [
@@ -4737,6 +4737,12 @@
               "$ref": "#/components/schemas/SchemaDocument.ExpandPathSchema"
             }
           },
+          "max_aggregated_rows": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": -9223372036854775808,
+            "maximum": 9223372036854775807
+          },
           "max_aggregates": {
             "type": "integer",
             "format": "int64",
@@ -5742,6 +5748,7 @@
             }
           },
           "facets": {
+            "description": "The fields whose counts the page carries in facets. A list that matches more than 100000 rows is refused with E2061.",
             "type": "array",
             "items": {
               "type": "string"
@@ -5768,16 +5775,19 @@
             "$ref": "#/components/schemas/WireItemFilter"
           },
           "group_by": {
+            "description": "Up to 3 terms to group by, of name; a date or a timestamp by calendar unit in UTC (created_at:day; hour, day, week, month, quarter or year), a number by width (price:100). A list that matches more than 100000 rows is refused with E2061.",
             "type": "array",
             "items": {
               "type": "string"
             }
           },
           "group_limit": {
+            "description": "The most groups answered; above 100, that many.",
             "type": "integer",
             "minimum": 1
           },
           "group_sort": {
+            "description": "count, a group_by term or an aggregate to order groups by, each descending after a \"-\".",
             "type": "array",
             "items": {
               "type": "string"
@@ -5790,7 +5800,7 @@
             }
           },
           "include_total": {
-            "description": "Counts the rows the list matches in page_info.total_count.",
+            "description": "Counts the rows the list matches in page_info.total_count. A count reads at most 10000 rows, so a counted total of 10000 means 10000 or more.",
             "type": "string",
             "enum": [
               "exact",
@@ -6295,6 +6305,7 @@
             }
           },
           "facets": {
+            "description": "The fields whose counts the page carries in facets.",
             "type": "array",
             "items": {
               "type": "string"
@@ -6321,7 +6332,7 @@
             }
           },
           "include_total": {
-            "description": "Counts the rows the list matches in page_info.total_count.",
+            "description": "Counts the rows the list matches in page_info.total_count. A count reads at most 10000 rows, so a counted total of 10000 means 10000 or more.",
             "type": "string",
             "enum": [
               "exact",
@@ -6914,6 +6925,7 @@
             }
           },
           "facets": {
+            "description": "The fields whose counts the page carries in facets.",
             "type": "array",
             "items": {
               "type": "string"

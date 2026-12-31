@@ -890,9 +890,12 @@ func (b *builder) listBodySchema(r *resource) (*Schema, error) {
 		properties[filter.ParamFields] = maskEnum(r.doc.Mask.Fields, open)
 	}
 	if slices.Contains(r.doc.Operations, string(quarry.OperationFacets)) {
-		properties[filter.ParamFacets] = nameEnum(r.facetable(), open)
+		facets := nameEnum(r.facetable(), open)
+		facets.Description = facetsDescription(r)
+		properties[filter.ParamFacets] = facets
 	}
 	for _, param := range b.groupingParameters(r) {
+		param.schema.Description = param.description
 		properties[param.name] = param.schema
 	}
 	expandFields, err := b.expandFields(r)
@@ -959,13 +962,13 @@ func (b *builder) groupingParameters(r *resource) []groupingParameter {
 	aggregates := r.aggregates()
 	if len(groupable) > 0 {
 		terms := "Up to " + strconv.Itoa(filter.MaxGroupTerms) + " terms to group by, of " + strings.Join(groupable, ", ") +
-			"; a date or a timestamp by calendar unit in UTC (created_at:day; hour, day, week, month, quarter or year), a number by width (price:100)."
+			"; a date or a timestamp by calendar unit in UTC (created_at:day; hour, day, week, month, quarter or year), a number by width (price:100)." + aggregatedRowsBound(r)
 		params = append(params, groupingParameter{filter.ParamGroupBy, terms, &Schema{Type: Types{"array"}, Items: &Schema{Type: Types{"string"}}}})
 	}
 	if len(aggregates) > 0 {
 		schema := nameEnum(aggregates, b.open(r))
 		schema.MaxItems = &r.doc.List.MaxAggregates
-		params = append(params, groupingParameter{filter.ParamAggregate, "Aggregates over each group, or without group_by over every matched row.", schema})
+		params = append(params, groupingParameter{filter.ParamAggregate, "Aggregates over each group, or without group_by over every matched row." + aggregatedRowsBound(r), schema})
 	}
 	if len(groupable) == 0 {
 		return params

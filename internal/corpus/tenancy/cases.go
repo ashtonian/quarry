@@ -15,6 +15,7 @@ func Cases() []kit.Case {
 	cases := []kit.Case{
 		{Name: "PolicyServerFields", Covers: []kit.Capability{kit.FieldPolicies}, Run: policyServerFields},
 		{Name: "RawPolicy", Covers: []kit.Capability{kit.RawPolicies}, Run: rawPolicy},
+		{Name: "RawPolicy_QuotedDollarIsText", Covers: []kit.Capability{kit.RawPolicies}, Run: rawPolicyQuotedDollarIsText},
 
 		{Name: "Tenancy_EachDeclarationAnswersEachScope", Covers: []kit.Capability{kit.Tenants}, Run: tenancyEachDeclarationAnswersEachScope},
 		{Name: "Tenancy_GlobalHoldsItsRelationsToTheTenant", Covers: []kit.Capability{kit.Tenants, kit.Includes, kit.RelationFilters}, Run: tenancyGlobalHoldsItsRelationsToTheTenant},

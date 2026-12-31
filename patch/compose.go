@@ -254,9 +254,9 @@ func compose(p *ParsedPatch, cfg *patchSQLConfig) (*ComposedPatch, error) {
 	var (
 		columns   []string // first-touched order
 		columnOps = map[string][]*PatchOperation{}
-		index     = make(map[*PatchOperation]int, len(p.Operations))
+		index     = make(map[*PatchOperation]int, len(p.operations))
 	)
-	for i, op := range p.Operations {
+	for i, op := range p.operations {
 		index[op] = i
 		if op.Schema != nil && op.Schema.Relation != nil {
 			rop, err := buildRelationPatchOp(op)

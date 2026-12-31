@@ -479,6 +479,53 @@ func TestOnDisk_OneSnapshot(t *testing.T) {
 	}
 }
 
+// A get of more keys than one statement reads them all in one snapshot when
+// it asks for one (quarry.OneSnapshot): in WAL mode another writer commits
+// between two of its statements, and only a get without it reads the commit.
+func TestOnDisk_GetManyOneSnapshot(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		opts []quarry.GetOption
+		note string
+	}{
+		{"one snapshot", []quarry.GetOption{quarry.OneSnapshot()}, ""},
+		{"a snapshot per statement", nil, "written between"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := databaseFile(t)
+			db := quarrysql.HookedFileDB(t, path+"?_journal_mode=WAL&_busy_timeout=5000", 2)
+			createEntries(t, db)
+			p, err := quarrysql.New(t.Context(), db)
+			require.NoError(t, err)
+			entries := quarry.MustNew[entry](p, "entries", quarry.PageSize(1, 1))
+			require.NoError(t, p.Check(t.Context()))
+			other := otherHandle(t, path, "_busy_timeout=5000")
+			var reads int
+			var otherErr error
+			ctx := dbtest.OnStatement(t.Context(), func(ctx context.Context, query string) {
+				if !strings.HasPrefix(query, "SELECT") {
+					return
+				}
+				reads++
+				if reads == 2 {
+					_, otherErr = other.ExecContext(ctx, `UPDATE entries SET note = 'written between'`)
+				}
+			})
+			got, err := entries.GetMany(ctx, nil, []quarry.Key{{"b"}, {"a"}, {"missing"}}, quarry.Scope{}, tc.opts...)
+			require.NoError(t, err)
+			require.NoError(t, otherErr, "the other writer commits beside the get's read")
+
+			notes := map[string]string{}
+			for _, e := range got.Found {
+				notes[e.ID] = e.Note
+			}
+			assert.Equal(t, map[string]string{"b": "", "a": tc.note}, notes)
+			assert.Equal(t, []quarry.Key{{"missing"}}, got.Missing)
+			assert.Equal(t, 3, reads, "a statement for each page of one key")
+		})
+	}
+}
+
 // onlineBackup copies db's database to dst through SQLite's online backup
 // API, which modernc.org/sqlite's connection offers (NewBackup), behind
 // the wrappers Unwrap sees through (quarrysql.Connector).

@@ -513,6 +513,62 @@ func TestList_OneSnapshot(t *testing.T) {
 	}
 }
 
+// A get of more keys than one statement reads them all in one snapshot when
+// it asks for one (quarry.OneSnapshot). The writer holds product_labels, so
+// the include of the first statement's row waits, and with it the second
+// statement, sent in the same batch after it; the writer then renames that
+// statement's row and commits.
+func TestGetMany_OneSnapshot(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		opts   []quarry.GetOption
+		second string
+	}{
+		{name: "one snapshot", opts: []quarry.GetOption{quarry.OneSnapshot()}, second: "b"},
+		{name: "a snapshot per statement", second: "renamed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newCatalog(t)
+			ctx := testContext(t)
+			o := c.observed(t, 1)
+			products := quarry.MustNew[facetedProduct](provider(t, ctx, o.pool), "products",
+				quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"), quarry.PageSize(1, 1))
+			req, err := products.Table().ParseGet(url.Values{filter.ParamInclude: {"labels"}})
+			require.NoError(t, err)
+			keys := []quarry.Key{{c.ids["a"]}, {c.ids["b"]}}
+			// The pool's one connection prepares the get's statements now, as
+			// TestList_OneSnapshot's does.
+			_, err = products.GetMany(ctx, req, keys, c.scopeA, tc.opts...)
+			require.NoError(t, err)
+
+			writer, err := c.pool.Begin(ctx)
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = writer.Rollback(context.WithoutCancel(ctx)) })
+			_, err = writer.Exec(ctx, `LOCK TABLE product_labels IN ACCESS EXCLUSIVE MODE`)
+			require.NoError(t, err)
+			var got quarry.GetResult[facetedProduct]
+			done := make(chan error, 1)
+			go func() {
+				var err error
+				got, err = products.GetMany(ctx, req, keys, c.scopeA, tc.opts...)
+				done <- err
+			}()
+			o.await(t, ctx, c, "wait_event_type = 'Lock'", 1)
+			_, err = writer.Exec(ctx, `UPDATE products SET name = 'renamed' WHERE id = $1`, c.ids["b"])
+			require.NoError(t, err)
+			require.NoError(t, writer.Commit(ctx))
+			require.NoError(t, result(t, ctx, done))
+
+			names := make([]string, len(got.Found))
+			for i, p := range got.Found {
+				names[i] = p.Name
+			}
+			assert.Equal(t, []string{"a", tc.second}, names)
+			assert.Equal(t, []string{"blue", "red"}, got.Relations["labels"][c.ids["a"].String()])
+		})
+	}
+}
+
 // In a transaction the resource runs in, a list that asks for one snapshot
 // reads there when the transaction holds one for its life, at REPEATABLE
 // READ or SERIALIZABLE. At READ COMMITTED, the isolation Provider.Begin and

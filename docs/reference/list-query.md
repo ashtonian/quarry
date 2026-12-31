@@ -34,6 +34,7 @@ On CockroachDB, for a sort no index orders as the walk does (a nullable, float o
 | `ListLimit(n)` | int | `50` (`DefaultListLimit`) | Page size |
 | `ListMaxLimit(n)` | int | `1000` (`MaxListLimit`) | Upper bound on `ListLimit` |
 | `ListWithTotal(t)` | `Total` | `TotalNone` | `TotalExact` builds `CountSQL`; `TotalEstimated` builds `EstimateSQL` beside it where the dialect estimates. Another value is an error from `Build` |
+| `ListMaxAggregatedRows(n)` | `int64` | 0, every row | The facet statement and the group statement each read at most n of the matched rows and one more. Past n, `ScanFacetUnion` and `GroupQuery.Scan` return E2061 and no counts. An n below 1 or of `math.MaxInt64` is an error from `Compose` |
 | `ListCountUpTo(n)` | `int64` | 0, every row | `CountSQL` reads at most n of the matched rows (`ComposedList.CountUpTo`), so a population of n or more counts n, which `ComposedList.CountAtLeast` reports and `PageInfo.TotalCountAtLeast` carries. An n below 1, or no total, is an error from `Compose` |
 | `ListFacets(fields...)` | `...string` | none | Build the facet query |
 | `ListSearch(q)` | string | none | Search predicate in the schema's mode: substring, or stemmed full text when `SearchSchema.Language` is set (WHERE only, order unchanged); a query `CheckSearchQuery` refuses under the `ListQuery`'s filter config is the composition's error |
@@ -51,6 +52,7 @@ On CockroachDB, for a sort no index orders as the walk does (a nullable, float o
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `WithStartParam(n)` | int | `0` | First placeholder is `n+1` (e.g. after an UPDATE's SET arguments); negative is an error from `Build` |
+| `WithTableAlias(name)` | string | the table's name | The name the statement reads the table by: `FROM "items" AS x` takes `"x"`. A filter that holds raw SQL or a computed column is an error from `Build` under one |
 | `WithRelationScope(s)` | `RelationScope` | none | How the filter reaches related rows ([relation scope](../guides/related-rows.md#relation-scope)) |
 
 Facet, include, and flat-query options:

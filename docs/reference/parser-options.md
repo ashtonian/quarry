@@ -44,11 +44,11 @@ A parser built directly (`filter.NewFilterParser`, `patch.NewParser`) with a neg
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `WithSQLTableName(name)` | string | `PluralSnake(type name)` | Table name for the type |
+| `WithSQLTableName(name)` | string | `PluralSnake(type name)` | Table name for the type. A resource's table is the one `quarry.New` or `Define` is given, so its `ParserOptions` may not carry this option: they are refused |
 | `WithTableConvention(fn)` | `TableConvention` | `PluralSnake` | Table naming. `PluralSnake` and `PluralCamel` pluralize by the regular English rules (`Analysis` → `analyses`, `Quiz` → `quizzes`, `userIDs` → `user_ids`); name the table of an irregular noun (`Person`, `Leaf`, `Child`) with `WithSQLTableName` |
 | `WithColumnConvention(fn)` | `NamingConvention` | `SnakeCase` | Column naming when a field has no column tag |
 | `WithColumnMapper(m)` | `SQLColumnMapper` | none | Maps a field's column to the SQL expression that reads it. `MapColumn(table, column, type)` gets the column the `db` tag or the column convention names (the one patch writes), the same in every view of the field |
-| `WithColumnTypes(types)` | `map[string]SQLType` | none | Copied physical column declarations; authoritative JSON/native-array profile for filter, patch, sort and search schemas |
+| `WithColumnTypes(types)` | `map[string]SQLType` | none | Copied physical column declarations; authoritative JSON/native-array profile for filter, patch, sort and search schemas. A resource declares its own with [`quarry.ColumnType`](options.md), so its `ParserOptions` may not carry this option: they are refused |
 | `WithFieldNameTag(tag)` | string | `"json"` | Tag holding external field names |
 | `WithColumnTag(tag)` | string | `"db"` | Tag holding column names |
 | `WithSortMaxFields(n)` | int | `3` | Sort fields a request may name |

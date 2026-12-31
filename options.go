@@ -274,8 +274,10 @@ func ColumnType(column string, t core.SQLType) ResourceOption {
 	return option
 }
 
-// ParserOptions sets the parser's limits, clock, codec and schema generation
-// (core.With*).
+// ParserOptions sets the parser's limits, codec and schema generation
+// (core.With*). New refuses options that set what the resource declares
+// itself: its table's name, its columns' types (ColumnType) and its clock
+// (WithClock).
 func ParserOptions(opts ...core.Option) ResourceOption {
 	option := engine.ParserOptions(opts...)
 	return option

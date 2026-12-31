@@ -1203,16 +1203,8 @@ func (r *Core) pathSchemas(decls []filter.PathDecl) (*filter.ResourceSchema, *fi
 // the schemas T's struct tags declare, the create schema holding the key
 // columns a create body carries.
 func (r *Declared) generateSchemas(rc resourceConfig) error {
-	tableOptions := func(pc *core.ParserConfig) {
-		types := make(map[string]core.SQLType, len(rc.sqlTypes))
-		for _, declaration := range rc.sqlTypes {
-			types[declaration.column] = declaration.t
-		}
-		pc.GeneratorOpts = append(pc.GeneratorOpts, core.WithSQLTableName(r.Table), core.WithColumnTypes(types))
-	}
-	opts := slices.Concat(rc.parserOpts, []core.Option{tableOptions})
 	cfg := core.DefaultConfig()
-	for _, opt := range opts {
+	for _, opt := range rc.parserOpts {
 		opt(cfg)
 	}
 	err := cfg.Validate()
@@ -1224,7 +1216,16 @@ func (r *Declared) generateSchemas(rc resourceConfig) error {
 		err = errors.New("parser options set the clock, which is the resource's: give it to Bind (WithClock)")
 		return err
 	}
+	err = checkGeneratorOptions(cfg.GeneratorOpts)
+	if err != nil {
+		return err
+	}
+	types := make(map[string]core.SQLType, len(rc.sqlTypes))
+	for _, declaration := range rc.sqlTypes {
+		types[declaration.column] = declaration.t
+	}
 	cfg = cfg.Effective()
+	cfg.GeneratorOpts = append(slices.Clip(cfg.GeneratorOpts), core.WithSQLTableName(r.Table), core.WithColumnTypes(types))
 	gen := core.NewSchemaGenerator(cfg.GeneratorOpts...)
 	err = gen.CheckDeclaredRows(r.rowType)
 	if err != nil {
@@ -1238,6 +1239,26 @@ func (r *Declared) generateSchemas(rc resourceConfig) error {
 	r.FilterSchema, r.sortSchema, r.searchSchema = s.Filter, s.Sort, s.Search
 	r.PatchSchema, r.ServerPatchSchema, r.createSchema = s.Patch, s.ServerPatch, s.Create
 	r.Cfg, r.Gen, r.decoder = cfg, gen, cfg.Decoder()
+	return nil
+}
+
+// checkGeneratorOptions refuses, among the generator options an application's
+// parser options carry, one that declares what the resource declares itself:
+// the resource's own would take its place.
+func checkGeneratorOptions(opts []core.GeneratorOption) error {
+	var given core.GeneratorOptions
+	for _, opt := range opts {
+		opt(&given)
+	}
+	if given.SQLTableName != "" {
+		err := fmt.Errorf("parser options set the SQL table name %q (WithSQLTableName), which is the resource's: it is the table New or Define is given", given.SQLTableName)
+		return err
+	}
+	if len(given.ColumnTypes) > 0 {
+		columns := slices.Sorted(maps.Keys(given.ColumnTypes))
+		err := fmt.Errorf("parser options set the types of columns %s (WithColumnTypes), which are the resource's: declare each with quarry.ColumnType", quotedList(columns))
+		return err
+	}
 	return nil
 }
 

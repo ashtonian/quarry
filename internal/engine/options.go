@@ -280,7 +280,7 @@ func ColumnType(column string, t core.SQLType) ResourceOption {
 	return resourceOption
 }
 
-// ParserOptions sets the parser's limits, clock, codec and schema generation.
+// ParserOptions sets the parser's limits, codec and schema generation.
 func ParserOptions(opts ...core.Option) ResourceOption {
 	parserOptions := func(c *resourceConfig) { c.parserOpts = append(c.parserOpts, opts...) }
 	return parserOptions

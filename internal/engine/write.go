@@ -19,6 +19,12 @@ type (
 	UpdateOption interface{ applyUpdate(*UpdateConfig) }
 	// DeleteOption configures a delete: Delete and its build (BuildDelete).
 	DeleteOption interface{ applyDelete(*deleteConfig) }
+	// TargetOption configures every write of a target: an update, a restore
+	// and a delete.
+	TargetOption interface {
+		UpdateOption
+		DeleteOption
+	}
 	// WriteOption configures every write: a create, an update and a delete.
 	WriteOption interface {
 		CreateOption
@@ -64,6 +70,9 @@ type UpdateConfig struct {
 	writeConfig
 	increments    []string
 	skipUnchanged bool
+	requireAll    bool
+	// expect are what the call expects of the stored row, in the order given.
+	expect []Expectation
 	// Judges are the call's Judge options, in the order given.
 	Judges []Judge
 }
@@ -71,6 +80,8 @@ type UpdateConfig struct {
 type deleteConfig struct {
 	writeConfig
 	hard, requireAll bool
+	// expect are what the call expects of the stored row, in the order given.
+	expect []Expectation
 }
 
 // writeOption is an option every write takes.

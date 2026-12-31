@@ -14,14 +14,15 @@ Metrics, logs and traces of each request come from the `*http.Client` (`httpx.Wi
 
 - `*client.Error` with a code: the server refused the request ([error codes](../reference/error-codes.md)). A 422 names the field or operator; compare the request with the server's schema document (`Collection.Schema`).
 - `*client.Error` with a failure's code: the server failed the request, and no request is to blame ([failures](http-binding.md#failures-no-route-answers)).
-  - A 503 E2128 is a transaction the database aborted, which kept nothing: httpx's `retry.Transport` waits the `Retry-After` and sends again the requests it may replay, and a create, a patch or a restore is the caller's to send again.
+  - A 503 E2128 is a transaction the database aborted, which kept nothing: httpx's `retry.Transport` waits the `Retry-After` and sends again the requests it may replay, and a create, a patch or a restore is the caller's to send again, after the error's `RetryAfter`.
   - A 500 E2129 is a commit whose outcome is unknown: read the rows before sending a write again.
   - A 504 E2127 is the server's own deadline, which `retry.Transport` retries as it does a 503.
   - A 500 E2130 is a fault of the server; its log holds the cause.
 - `*client.Error` with a code and no `Status`: the client refused the request before sending it, under `WithWriteChecks` a write its schema document refuses. Its `Path` names the member; the server would answer the same code.
 - `*client.Error` without a code: the body was neither quarry's nor a coded problem. Its `Status` is the proxy's, load balancer's or handler's; check `BaseURL` and the route. A `Problem` on it is an `about:blank` problem without a `code` extension: the server's problem writer does not map quarry's codes ([RFC 9457 problem details](../guides/error-handling.md#rfc-9457-problem-details)).
 - `*ResponseError`, "the body is not JSON" or a member missing: the URL reached something other than a quarry route. Check `BaseURL`, `SchemaPrefix` and the collection path; its `URL` is the one sent.
-- A 405 or 501 without a code on a long list alone: something on the way does not take QUERY. Set `list_body_method` to `POST`.
+- A 414 or 431 without a code on a long list alone: a proxy takes a shorter URL than `max_url_length` (8,000 bytes by default). Set it below the proxy's limit.
+- A 405 or 501 without a code on a long list alone: something on the way does not take QUERY. Set `list_body_method` to `POST`. If it is `POST` already, the server routes no list body: route `POST {collection}/query`, or set `max_url_length` to `-1`.
 - `*ResponseError`, "a 301 redirect was followed as a GET without the QUERY's body": the `*http.Client`'s `CheckRedirect` let net/http change the request, which a build with a Go before 1.28 does after a 301 or 302. Point `BaseURL` at the address redirected to, or call `httpx.CheckQueryRedirect` in that policy.
 - `*ResponseError` wrapping `httpx.ErrResponseTooLarge`: lower the page size, narrow a field mask, or raise `max_response_bytes`.
 - `*SchemaResourceError`: the schema route answered another resource; set `WithSchemaName` to the registry name, or fix `SchemaPrefix`.

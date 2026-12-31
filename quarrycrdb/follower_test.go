@@ -87,8 +87,8 @@ func (recording) Begin(context.Context, backend.Request, time.Duration) (sqlexec
 	return nil, err
 }
 
-func (recording) Attempts(_ context.Context, op backend.Request, attempt func(backend.Request) (bool, error)) error {
-	_, err := attempt(op)
+func (recording) Attempts(_ context.Context, op backend.Request, attempt func(backend.Request) error) error {
+	err := attempt(op)
 	return err
 }
 

@@ -238,7 +238,7 @@ func insertReturnsTheRows(t *testing.T, engine kit.Engine) {
 		s, r, catalog := openWrites(t, b)
 		req := insertRequest(t, s, catalog, []any{"w3", "c", "three"}, []any{"w4", "d", "four"})
 		sink := newWrittenRows(req.Resource)
-		require.NoError(t, s.Exec.Insert(t.Context(), req, sink))
+		require.NoError(t, s.Exec.Insert(t.Context(), req, nil, sink))
 		assert.Equal(t, map[string]map[string]string{
 			"w3": {"id": "w3", "sku": "c", "name": "three"},
 			"w4": {"id": "w4", "sku": "d", "name": "four"},
@@ -247,7 +247,7 @@ func insertReturnsTheRows(t *testing.T, engine kit.Engine) {
 		assert.Equal(t, []string{"w1", "w2", "w3", "w4"}, storedIDs(t, r))
 
 		none := newWrittenRows(req.Resource)
-		require.NoError(t, s.Exec.Insert(t.Context(), insertRequest(t, s, catalog), none))
+		require.NoError(t, s.Exec.Insert(t.Context(), insertRequest(t, s, catalog), nil, none))
 		assert.Empty(t, none.first, "an insert of no rows runs nothing")
 	})
 }
@@ -276,7 +276,7 @@ func insertConflicts(t *testing.T, engine kit.Engine) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				req := insertRequest(t, s, catalog, tc.rows...)
-				err := s.Exec.Insert(t.Context(), req, newWrittenRows(req.Resource))
+				err := s.Exec.Insert(t.Context(), req, nil, newWrittenRows(req.Resource))
 				assert.Equal(t, tc.want, kit.ConflictOf(t, err, "insert"))
 				assert.Equal(t, []string{"w1", "w2"}, storedIDs(t, r), "nothing is written")
 			})
@@ -310,7 +310,7 @@ func insertChunksAtTheParameterBudget(t *testing.T, engine kit.Engine) {
 				req := insertRequest(t, s, catalog, rows...)
 				req.MaxParameters = tc.budget
 				sink := newWrittenRows(req.Resource)
-				require.NoError(t, s.Exec.Insert(t.Context(), req, sink))
+				require.NoError(t, s.Exec.Insert(t.Context(), req, nil, sink))
 				assert.Len(t, sink.rows, len(rows))
 				want := 1
 				if b.Engine == kit.SQLite {
@@ -360,9 +360,9 @@ func writesInTheCallersTransaction(t *testing.T, engine kit.Engine) {
 		in := s.Database.Join(tx)
 
 		first := insertRequest(t, s, catalog, []any{"w3", "c", "three"})
-		require.NoError(t, in.Insert(ctx, first, newWrittenRows(first.Resource)))
+		require.NoError(t, in.Insert(ctx, first, nil, newWrittenRows(first.Resource)))
 		held := insertRequest(t, s, catalog, []any{"w4", "c", "four"})
-		err = in.Insert(ctx, held, newWrittenRows(held.Resource))
+		err = in.Insert(ctx, held, nil, newWrittenRows(held.Resource))
 		want := kit.Conflict{Table: "write_items", Kind: quarryerr.ConstraintUnique, Constraint: writeSKU, Columns: []string{"sku"}, Index: 0}
 		assert.Equal(t, want, kit.ConflictOf(t, err, "insert"), "the value the transaction's own insert wrote")
 		del := deleteRequest(t, s, catalog, r, map[string]any{"id": "w1"}, "w1")
@@ -404,7 +404,7 @@ func deleteReturnsTheRows(t *testing.T, engine kit.Engine) {
 		assert.Empty(t, sink.rows, "a target of no rows deletes nothing")
 
 		req := insertRequest(t, s, catalog, []any{"w5", "a", "reused"})
-		require.NoError(t, s.Exec.Insert(ctx, req, newWrittenRows(req.Resource)), "a deleted row's unique value is free")
+		require.NoError(t, s.Exec.Insert(ctx, req, nil, newWrittenRows(req.Resource)), "a deleted row's unique value is free")
 	})
 }
 
@@ -596,7 +596,7 @@ func insertDatabaseKeys(t *testing.T, engine kit.Engine) {
 		req := backend.InsertRequest{Resource: s.Descriptor(t, "wk_serials"), Columns: []string{"name"}, Rows: [][]any{{"a"}, {"b"}, {"c"}}, Catalog: b.Catalog(t, s.DB)}
 		require.True(t, req.DatabaseKeys())
 		sink := newWrittenRows(req.Resource)
-		require.NoError(t, s.Exec.Insert(t.Context(), req, sink))
+		require.NoError(t, s.Exec.Insert(t.Context(), req, nil, sink))
 		require.Len(t, sink.rows, 3)
 		ids := map[string]bool{}
 		for i, at := range sink.requestRows() {
@@ -644,7 +644,7 @@ func insertStoresEveryKind(t *testing.T, engine kit.Engine) {
 			values[i] = stored
 		}
 		req := backend.InsertRequest{Resource: desc, Columns: columns, Rows: [][]any{values}, Catalog: b.Catalog(t, s.DB)}
-		require.NoError(t, s.Exec.Insert(t.Context(), req, newWrittenRows(desc)))
+		require.NoError(t, s.Exec.Insert(t.Context(), req, nil, newWrittenRows(desc)))
 		got := f.row(t)
 		for _, c := range f.table.Columns {
 			assert.Equal(t, want[c.Name], got[c.Name], "column %s", c.Name)
@@ -663,7 +663,7 @@ func writeStages(t *testing.T, engine kit.Engine) {
 		ctx := t.Context()
 
 		insert := insertRequest(t, s, catalog, []any{"w3", "c", "three"})
-		require.NoError(t, s.Exec.Insert(ctx, insert, newWrittenRows(insert.Resource)))
+		require.NoError(t, s.Exec.Insert(ctx, insert, nil, newWrittenRows(insert.Resource)))
 		stages := recorder.Take(t)
 		inserts := kit.StagesNamed(stages, quarry.OperationCreate, observe.StageInsert)
 		require.Len(t, inserts, 1)

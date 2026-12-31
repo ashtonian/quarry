@@ -3,17 +3,21 @@
 package quarrypgx_test
 
 import (
+	"context"
 	"database/sql"
 	"flag"
 	"maps"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/require"
 
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/corpus"
 	"github.com/ashtonian/quarry/internal/corpus/kit"
 	"github.com/ashtonian/quarry/internal/pgxconn/pgxtest"
@@ -38,8 +42,18 @@ func TestCorpus(t *testing.T) {
 // corpusEngine is this provider as the corpus and its workload run it.
 func corpusEngine() kit.Engine {
 	callerTx := pgxtest.CallerTx(quarrypgx.Tx)
-	engine := kit.Engine{Kind: kit.Postgres, Open: openCorpusDB, CallerTx: callerTx, SimpleQuery: pgxtest.SimpleQuery}
+	engine := kit.Engine{Kind: kit.Postgres, Open: openCorpusDB, CallerTx: callerTx, Exec: execIn, SimpleQuery: pgxtest.SimpleQuery}
 	return engine
+}
+
+// execIn runs stmt in tx as the application's own (kit.Engine.Exec).
+func execIn(ctx context.Context, tx *quarry.Tx, stmt string) error {
+	statements, err := quarrypgx.StatementsIn(tx)
+	if err != nil {
+		return err
+	}
+	_, err = statements.Exec(ctx, stmt)
+	return err
 }
 
 // readOnlyPool is a pool on the database and schema config names whose
@@ -90,6 +104,9 @@ func openCorpusDB(t testing.TB, v kit.Variant) (sqlexec.Config, *sql.DB) {
 	}
 	if v.RequireTenancy {
 		opts = append(opts, quarrypgx.RequireTenancy())
+	}
+	if v.Retries {
+		opts = append(opts, quarrypgx.Retries(core.RetryPolicy{MaxAttempts: 3, Backoff: time.Millisecond, MaxBackoff: time.Millisecond}))
 	}
 	if v.Reader {
 		reader := readOnlyPool(t, config)

@@ -221,6 +221,28 @@ func TestFollowerRead_ReadsOneSnapshot(t *testing.T) {
 	assert.Len(t, page.Items, 3, "a read outside it sees the row")
 }
 
+// The application's own statements in a follower read see the rows as of
+// its time, and CockroachDB refuses one that writes.
+func TestStatementsIn_AFollowerRead(t *testing.T) {
+	l := newLedger(t)
+	ctx := crdbtest.Context(t)
+	tx, err := quarrycrdb.FollowerRead(ctx, l.pool, time.Microsecond)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tx.Rollback(ctx) })
+	statements, err := quarrycrdb.StatementsIn(tx)
+	require.NoError(t, err)
+	_, err = l.pool.Exec(ctx, `DELETE FROM accounts`)
+	require.NoError(t, err)
+	var rows int
+	err = statements.QueryRow(ctx, `SELECT count(*) FROM accounts`).Scan(&rows)
+	require.NoError(t, err)
+	assert.Positive(t, rows, "rows deleted since are read")
+	_, err = statements.Exec(ctx, `DELETE FROM accounts`)
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	require.True(t, ok, "%v", err)
+	assert.Equal(t, "25006", pgErr.Code, "read_only_sql_transaction: %s", pgErr.Message)
+}
+
 // The configured staleness is how far back Database.FollowerRead reads: an
 // hour ago, the ledger's table did not exist, nor, on a server started since,
 // its database.

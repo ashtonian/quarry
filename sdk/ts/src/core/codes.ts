@@ -138,6 +138,10 @@ export const Code = {
   BodyMalformed: "E2137",
   /** 422: a value its column cannot hold. */
   ValueOutOfRange: "E2138",
+  /** 401: the request is not authenticated. */
+  Unauthenticated: "E2139",
+  /** 403: the request is not allowed. */
+  Forbidden: "E2140",
 } as const;
 
 /** A code quarry answers: one of {@link Code}'s values. */

@@ -483,6 +483,16 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			require.ErrorIs(t, failure, io.ErrUnexpectedEOF, "the failure comes back for the binding to report")
 			return res
 		},
+		quarryerr.CodeUnauthenticated: func() Response {
+			res, failure := Failure(t.Context(), Unauthenticated("Bearer", errors.New("no token")))
+			require.NoError(t, failure, "the request's fault is nothing to report")
+			return res
+		},
+		quarryerr.CodeForbidden: func() Response {
+			res, failure := Failure(t.Context(), Forbidden(errors.New("a viewer deletes nothing")))
+			require.NoError(t, failure, "the request's fault is nothing to report")
+			return res
+		},
 		quarryerr.CodeRequestCanceled: func() Response {
 			res, failure := Failure(cancelled(t), context.Canceled)
 			require.ErrorIs(t, failure, context.Canceled, "the failure comes back for the binding to report")
@@ -541,6 +551,8 @@ func TestStatus_HoldsEveryCodeToTheRule(t *testing.T) {
 			quarryerr.CodeInvalidUUID, quarryerr.CodeInvalidGeoCoords, quarryerr.CodeInvalidDistance, quarryerr.CodeInvalidGeoPolygon, quarryerr.CodeGeoNotSupported,
 		}},
 		{"a preference refused under handling=strict", http.StatusBadRequest, []quarryerr.Code{quarryerr.CodePreferenceRefused}},
+		{"no credential, or one that does not verify", http.StatusUnauthorized, []quarryerr.Code{quarryerr.CodeUnauthenticated}},
+		{"a request its principal may not make", http.StatusForbidden, []quarryerr.Code{quarryerr.CodeForbidden}},
 		{"nothing there by that name", http.StatusNotFound, []quarryerr.Code{quarryerr.CodeSchemaNotFound, quarryerr.CodeNotFound}},
 		{"a write the stored rows refuse", http.StatusConflict, []quarryerr.Code{
 			quarryerr.CodeStoredValueDiffers, quarryerr.CodeConflict, quarryerr.CodeReferenceViolated,
@@ -581,7 +593,8 @@ func TestStatus_HoldsEveryCodeToTheRule(t *testing.T) {
 }
 
 // The catalog is the grammars' codes and those of the verbs, schema
-// discovery, the protocol and the failures no request is to blame for,
+// discovery, the protocol, a scope function's refusals and the failures no
+// request is to blame for,
 // and none lists a code outside it.
 func TestCodes_TheGrammarsListTheCatalog(t *testing.T) {
 	catalog := quarryerr.Codes()
@@ -602,7 +615,8 @@ func TestCodes_TheGrammarsListTheCatalog(t *testing.T) {
 		quarryerr.CodeBodyIncomplete, quarryerr.CodeRequestCanceled, quarryerr.CodeDeadlineExceeded, quarryerr.CodeTransactionAborted,
 		quarryerr.CodeCommitUnknown, quarryerr.CodeInternal,
 	}
-	listed := slices.Concat(filter.Codes(), patch.Codes(), discovery, create, replace, bodies, store, protocol, failures)
+	scope := []quarryerr.Code{quarryerr.CodeUnauthenticated, quarryerr.CodeForbidden}
+	listed := slices.Concat(filter.Codes(), patch.Codes(), discovery, create, replace, bodies, store, protocol, failures, scope)
 	for _, code := range listed {
 		assert.Contains(t, catalog, code, "listed and not in the catalog")
 	}

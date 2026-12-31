@@ -16,10 +16,16 @@ export class ApiError extends Error {
   readonly problem: Problem | undefined;
   /** The entries of the problem's `errors` extension; empty otherwise. */
   readonly errors: readonly FieldError[];
+  /** How long, in milliseconds, the response's `Retry-After` asks to wait
+   *  before the request is sent again, 0 for a date already past. Undefined
+   *  when the response has none, or one that is neither seconds nor a date. A
+   *  browser hides the field of another origin's response unless its CORS
+   *  answer exposes it (`Access-Control-Expose-Headers: Retry-After, Date`). */
+  readonly retryAfter: number | undefined;
 
   /** `options.cause` is why the body was not read, as for a refused
    *  request's body past `maxResponseBytes` ({@link ResponseTooLargeError}). */
-  constructor(status: number, body: ErrorBody, problem?: Problem, options?: ErrorOptions) {
+  constructor(status: number, body: ErrorBody, problem?: Problem, options?: ErrorOptions & { retryAfter?: number | undefined }) {
     super(body.message, options);
     this.name = "ApiError";
     this.status = status;
@@ -27,6 +33,7 @@ export class ApiError extends Error {
     this.body = body;
     this.problem = problem;
     this.errors = problem ? problemFieldErrors(problem) : [];
+    this.retryAfter = options?.retryAfter;
   }
 }
 
@@ -35,13 +42,15 @@ export class ApiError extends Error {
  * empty 200), or one that is not JSON (a proxy's HTML page). `code` is `""`.
  */
 export class ResponseError extends ApiError {
-  /** The URL the response came from. */
+  /** The URL the request was sent to, without its query: a list's holds its
+   *  filter and search text, which a log of the error would keep. */
   readonly url: string;
 
   constructor(status: number, url: string, reason: string) {
-    super(status, { code: "", message: `HTTP ${String(status)} from ${url}: ${reason}` });
+    const path = url.replace(/[?#].*$/s, "");
+    super(status, { code: "", message: `HTTP ${String(status)} from ${path}: ${reason}` });
     this.name = "ResponseError";
-    this.url = url;
+    this.url = path;
   }
 }
 

@@ -545,6 +545,21 @@ func (t *Table) ServerCreateMap(values map[string]any) (*CreateRequest, error) {
 	return converted, err
 }
 
+// ServerCreateStruct is ServerCreateMap of the members a struct of the
+// caller's own encodes as JSON, each by its JSON name, so a create may leave
+// members out without naming them by string: a member its omitzero or
+// omitempty option leaves out is absent and takes its default, and a null is
+// stored as a create body's is. The Go client's create structs are of this shape, their optional
+// members a client.Nullable tagged omitzero. members is a struct or a pointer
+// to one, and each value is spelled as a create body spells it. What
+// ServerCreateMap refuses it refuses, with the same code and path; a member
+// that does not encode, one of text that is not UTF-8 included, is an error.
+func (t *Table) ServerCreateStruct(members any) (*CreateRequest, error) {
+	createRequest, err := engine.Of(t).ServerCreateStruct(members)
+	converted := (*CreateRequest)(createRequest)
+	return converted, err
+}
+
 // GetInput is a get request in transport-neutral form: the parameters
 // ParseGet reads from a query string, already split. ParseGetInput
 // validates it as ParseGet validates a query, with the same limits and
@@ -661,46 +676,57 @@ func (req *ReplaceRequest) Members() (json.RawMessage, error) {
 	return members, err
 }
 
-// ParseReplace validates body, one JSON object, as the replacement of one
-// row: what a get answers for it, every member by its JSON name.
+// ParseReplace validates body, one JSON object, as the replacement of one row:
+// what a get answers for it, every member by its JSON name.
 //
-// Each member a patch may replace (`quarry:"patch"` and the memberships
-// of Writable relations, unless their operations allow no replace) is held
-// to what a patch of its field takes, as a replace operation of the whole
-// member: a document is replaced, not merged, and a relation's memberships
-// become exactly the keys given, none for null, which a get answers for a
-// relation field it does not fill.
+// # Members the replace writes
 //
-// A member a response carries that the replace does not write — the key,
-// the tenant, a lifecycle column, a `quarry:"create"`, `"server"`,
-// computed or read-only field, a patch field whose operations allow no
-// replace (an append-only array's) — may be left out or carry the stored
-// value, which Replace compares under the row's lock (E2092 otherwise). A
-// member the resource stores no column of (a field the service fills) is
-// E2091, as in a create: there is no stored value to hold it to, as is a
-// member no response carries whose operations allow no replace. A member
-// no field has is E2076, as in a patch.
+// Each member a patch may replace (`quarry:"patch"` and the memberships of
+// Writable relations, unless their operations allow no replace) is held to what
+// a patch of its field takes, as a replace operation of the whole member: a
+// document is replaced, not merged, and a relation's memberships become exactly
+// the keys given, none for null, which a get answers for a relation field it
+// does not fill.
 //
 // A null for a nullable field whose operations allow no remove
 // (patch.PathSchema.RefusesClear) would clear what no patch may clear, so
-// Replace holds it to the stored row as well: it passes where the stored
-// value is NULL, so what a get answers goes back whole, and is E2064 where
-// one is stored.
+// Replace holds it to the stored row as well: it passes where the stored value
+// is NULL, so what a get answers goes back whole, and is E2064 where one is
+// stored.
 //
-// A writable member a response carries that the body leaves out is reset
-// at the replace: to its default (Default, GeneratedDefault), or NULL, and
-// a relation's memberships emptied. One that is required, or that declares
-// no default and whose field holds no NULL or allows no remove, is E2090.
-// A writable member no response carries — a Writable relation T has no
-// field of, a patch column the resource does not read (ReadColumns) — is
-// not part of what the client read, so leaving it out keeps it as stored.
+// # Members the replace does not write
 //
-// opts hold the replace as they hold a patch, the members it resets
-// included. One the body leaves out that the policy forbids
-// (patch.PatchPolicyConstraints.Forbids) keeps its stored value, a required
-// one too. Each other is judged as a replace operation of the value it is
-// reset to when the replace is composed, before any statement: one a value
-// constraint refuses is E2085, and one a validator refuses E2077.
+//   - A member a response carries that the replace does not write may be left out
+//     or carry the stored value, which Replace compares under the row's lock
+//     (E2092 otherwise): the key, the tenant, a lifecycle column, a
+//     `quarry:"create"`, `"server"`, computed or read-only field, a patch field
+//     whose operations allow no replace (an append-only array's).
+//   - A member the resource stores no column of (a field the service fills) is
+//     E2091, as in a create: there is no stored value to hold it to. So is a
+//     member no response carries whose operations allow no replace.
+//   - A member no field has is E2076, as in a patch.
+//
+// # Members the body leaves out
+//
+//   - A writable member a response carries is reset at the replace: to its
+//     default (Default, GeneratedDefault), or NULL, and a relation's
+//     memberships emptied.
+//   - One that is required, or that declares no default and whose field holds no
+//     NULL or allows no remove, is E2090.
+//   - A writable member no response carries is kept as stored, since it is not
+//     part of what the client read: a Writable relation T has no field of, a
+//     patch column the resource does not read (ReadColumns).
+//
+// # Under a policy or a validator
+//
+// opts hold the replace as they hold a patch, the members it resets included:
+//
+//   - One the body leaves out that the policy forbids
+//     (patch.PatchPolicyConstraints.Forbids) keeps its stored value, a required
+//     one too.
+//   - Each other is judged as a replace operation of the value it is reset to
+//     when the replace is composed, before any statement: one a value constraint
+//     refuses is E2085, and one a validator refuses E2077.
 func (t *Table) ParseReplace(body []byte, opts ...PatchOption) (*ReplaceRequest, error) {
 	replaceRequest, err := engine.Of(t).ParseReplace(body, opts...)
 	converted := (*ReplaceRequest)(replaceRequest)

@@ -393,6 +393,8 @@ func fieldRules(t *testing.T, items *quarry.Resource[fieldRuleItem]) map[quarrye
 		quarryerr.CodeTransactionAborted:   {noField: "a transaction the database aborted"},
 		quarryerr.CodeCommitUnknown:        {noField: "a commit whose outcome is unknown"},
 		quarryerr.CodeInternal:             {noField: "a failure of the server no request is to blame for"},
+		quarryerr.CodeUnauthenticated:      {noField: "who sent the request"},
+		quarryerr.CodeForbidden:            {noField: "what the request's principal may do"},
 		quarryerr.CodeRequiredMember: {requests: []fieldRequest{
 			{"create", create(`{"name":"a"}`), "id"},
 			{"batch row", createBatch(`[{"id":1},{"name":"a"}]`), "id"},

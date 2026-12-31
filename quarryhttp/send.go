@@ -84,7 +84,9 @@ func (b *Binding) send(w http.ResponseWriter, r *http.Request, res exchange.Resp
 // The application's error handler (WithErrorHandler) has the first word:
 // its own errors, such as its scope function's, are its to answer. What
 // it declines, and every such error of a binding without one, is answered
-// as exchange.Failure reads it: an error quarry codes by its code, the
+// as exchange.Failure reads it: an error quarry codes by its code, a scope
+// function's exchange.Unauthenticated (401 E2139 with WWW-Authenticate) and
+// exchange.Forbidden (403 E2140) among them, the
 // database's verdict on the request's transaction (500 E2129, or 503
 // E2128 with Retry-After), a request that was cancelled (499 E2126) or is
 // past its deadline (504 E2127), a body not received whole (400 E2125),

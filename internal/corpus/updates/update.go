@@ -417,6 +417,20 @@ func testUpdateBatchDatabase(t *testing.T, b kit.SQLBackend) {
 		assert.Equal(t, int64(3), row.Version, "row %d keeps its version", row.ID)
 	}
 	assert.ElementsMatch(t, []int64{3, 4}, unchanged, "3 already holds its patch; 4's patch is empty")
+	require.NotNil(t, res.Indexes)
+	named := func(positions []int) []int64 {
+		ids := make([]int64, len(positions))
+		for i, at := range positions {
+			ids[i] = kit.AsInt64(t, requests[at].Key[0])
+		}
+		return ids
+	}
+	changed := make([]int64, len(res.Changed))
+	for i, row := range res.Changed {
+		changed[i] = row.ID
+	}
+	assert.Equal(t, changed, named(res.Indexes.Changed), "each changed row's request")
+	assert.Equal(t, unchanged, named(res.Indexes.Unchanged), "each unchanged row's request")
 	assert.Zero(t, res.RelationRows)
 	for _, row := range b.TableRows(t, db, "batch_rows", "id", "version", "updated_at") {
 		id := kit.AsInt64(t, row[0])

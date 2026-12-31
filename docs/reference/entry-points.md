@@ -12,9 +12,9 @@ Each table names the entry points for a need and the guide that covers it. The [
 | Declare a resource without a database | `Define`, `MustDefine`, `Definition.Bind` with its `BindOption`s (`WithKeyGenerator`, `WithDefaultFunc`, `WithClock`) | [Rules for writes](../guides/write-rules.md) |
 | Read back the column of each role | `Definition.Declaration` with its `Declaration.Schema`, `Declaration.UpdatedAtColumnName` and the other role columns | [Rules for writes](../guides/write-rules.md) |
 | Declare who writes each field | The `patch`, `create`, `server` and `required` tag words | [Rules for writes](../guides/write-rules.md) |
-| Declare created rows' keys | `ClientKeys`, `GeneratedKeys`, `DatabaseKeys` | [Rules for writes](../guides/write-rules.md) |
+| Declare created rows' keys | `ClientKeys`, `GeneratedKeys` with `quarrybind.UUIDv7`, `DatabaseKeys` | [Rules for writes](../guides/write-rules.md) |
 | Declare lifecycle columns | `CreatedAt`, `UpdatedAt`, `VersionColumn` | [Rules for writes](../guides/write-rules.md) |
-| Declare defaults | `Default`, `GeneratedDefault`, `DatabaseDefault` | [Rules for writes](../guides/write-rules.md) |
+| Declare defaults | `Default`, `GeneratedDefault` with `quarrybind.WriteTime`, `DatabaseDefault` | [Rules for writes](../guides/write-rules.md) |
 | Declare unique constraints | `Unique` | [Rules for writes](../guides/write-rules.md) |
 | Declare row bounds | `WriteLimits` | [Rules for writes](../guides/write-rules.md) |
 | Declare the served verbs | `Operations` | [Rules for writes](../guides/write-rules.md) |
@@ -34,7 +34,7 @@ Each table names the entry points for a need and the guide that covers it. The [
 | Match related IDs or return relation memberships | Relation tags, `filtersql.BuildIncludeQuery` | [Pair tables](../guides/pair-tables.md) |
 | Filter, sort and facet typed members of JSON documents | `paths` / `storage` tags, struct member tags, `Resource.WithPaths` (per request: custom fields) | [JSON paths](../guides/json-documents.md#json-paths) |
 | Filter JSON arrays by their elements, every predicate on one element | `elements` tag or a slice-of-struct document; `$some`, `$none`, `$every` | [Array elements](../guides/json-documents.md#array-elements) |
-| Serve a list too large for a URL | `ParseListBody`, `ParseListRequest` (`QUERY {collection}` and `POST {collection}/query`), `WithMaxListBodySize`, `ListParams.Body` in `quarry/client`, the clients' opt-in `MaxURLLength`, `maxURLLength` and the `QUERY` or `POST` past it | [The same request as a POST body](http-requests.md#the-same-request-as-a-post-body) |
+| Serve a list too large for a URL | `ParseListBody`, `ParseListRequest` (`QUERY {collection}` and `POST {collection}/query`), `WithMaxListBodySize`, `ListParams.Body` in `quarry/client`, the clients' `MaxURLLength`, `maxURLLength` and the `POST` or `QUERY` past it | [The same request as a POST body](http-requests.md#the-same-request-as-a-post-body) |
 | Serve lists, facets and gets from a read replica, or a read-only pool of a SQLite file, and read what must follow a write on the writer | `quarrypgx.Reader` / `quarrycrdb.Reader` (`reader.dsn`), `quarrysql.Reader` (`reader_max_open_conns`); `quarry.Primary` | [Reader handles](providers.md#reader-handles) |
 | Parse an HTTP filter alone, including flat parameters | `Table.ParseRequestFilter` | [List and page rows](../guides/lists.md) |
 | List rows for the server itself: a filter of any size, as a map or a typed query | `ParseServerList` with a `ListInput`, `Resource.Query` | [The server's own lists](../guides/lists.md#the-servers-own-lists) |
@@ -46,17 +46,19 @@ Each table names the entry points for a need and the guide that covers it. The [
 
 | Need | Entry point | Guide |
 |---|---|---|
-| Serve a create endpoint: one row or a batch, composed with its defaults, key, tenant, stamps and relation pairs, held to the scope's policy | `ParseCreateRequest` (`ParseCreate`, `ParseCreateBatch`), `ServerCreate`, `ServerCreateMap`, `Create` (`CreateResult`), `quarryplan.Create` | [Creates](../guides/creates.md) |
+| Serve a create endpoint: one row or a batch, composed with its defaults, key, tenant, stamps and relation pairs, held to the scope's policy | `ParseCreateRequest` (`ParseCreate`, `ParseCreateBatch`), `ServerCreate`, `ServerCreateMap`, `ServerCreateStruct`, `Create` (`CreateResult`), `quarryplan.Create` | [Creates](../guides/creates.md) |
 | Upsert: write a create's rows that conflict on the key or a declared unique constraint into the existing rows, each member they name whole, or leave them as they stand. Each row's outcome is reported, under the scope the create's other rows are | `OnConflict`, `KeyConflict`, `SkipExisting`, `MergeExisting` (`MergeMembers`, `Revive`), `CreateResult.Updated`, `Existing` and `Indexes`; `?on_conflict=&resolution=` on the create route | [Resolving conflicts](../guides/creates.md#resolving-conflicts) |
-| Serve an update endpoint: patch rows scoped to tenant, live rows and policy | `ParsePatchRequest`, `ParseMergePatch` / `ParsePatch`, `Update` (`UpdateResult`) | [Update rows](../guides/updates.md) |
+| Serve an update endpoint: patch rows scoped to tenant, live rows and policy | `ParsePatchRequest`, `ParseMergePatch` / `ParsePatch`, `Update` (`UpdateResult`), `RequireAll` | [Update rows](../guides/updates.md) |
+| Update, delete or restore more of a filter's rows than one write takes, a committed group at a time | `Resource.Groups` (`Groups.Update`, `Groups.Delete`, `Groups.Restore`, `Groups.After`) | [Targets past the bound](../guides/updates.md#targets-past-the-bound) |
 | Write a row whole from a `PUT` body | `ParseReplaceRequest`, `Resource.Replace`, `ServerReplace`, `ServerReplaceMap`, `quarryplan.Replace` (`quarryplan.ReplacePlan`) | [Replaces](../guides/replaces.md) |
 | Delete rows by key or filter, soft or hard, with their pairs and what a has-many does to its related rows; bring soft-deleted rows back | `Resource.Delete`, `Hard`, `RequireAll`, `OnDelete`, `Resource.Restore`, `quarryplan.Delete`, `quarryplan.Restore` | [Deletes](../guides/deletes.md#deletes), [Restores](../guides/deletes.md#restores) |
 | Hold the rows a belongs-to names to exist, in the writer's tenant, on every provider, or declare one no foreign key holds | `BelongsTo`, `Unenforced`, `quarryerr.ConstraintError` | [References](../guides/relations.md#references) |
-| Write, stamp and count only the rows a patch changes, and tell unchanged from not found | `SkipUnchanged`, `UpdateResult.Changed` / `Unchanged` | [Skipping unchanged rows](../guides/updates.md#skipping-unchanged-rows) |
+| Write, stamp and count only the rows a patch changes, and tell unchanged from not found | `SkipUnchanged`, `UpdateResult.Changed` / `Unchanged` / `Missing` | [Skipping unchanged rows](../guides/updates.md#skipping-unchanged-rows) |
 | Validate the rows an update would leave, under their locks and before anything is written, and report every constraint a patch breaks and every member it would leave a typed document without | `Judge` (`JudgedRow`), `WithPatchFindings`, `ParsedPatch.Findings` | [Judging rows](../guides/updates.md#judging-rows), [keeping broken constraints](../guides/patch-validation.md#keeping-broken-constraints) |
-| Apply distinct column patches with per-key revision/policy fences in one transaction | `UpdateBatch`, `RowUpdate`, `WriteLimits`, `WithLimits` | [Varied update batches](../operations/concurrency.md#varied-native-update-batches) |
+| Write a row only while it holds the version, or the values, the caller read | `ExpectVersion`, `Expect` (`Expectation`) | [Expected values](../guides/write-concurrency.md#expected-values) |
+| Apply distinct column patches with per-key revision/policy fences in one transaction | `UpdateBatch` (`UpdateResult.Indexes`), `RowUpdate`, `WriteLimits`, `WithLimits` | [Varied update batches](../operations/concurrency.md#varied-native-update-batches) |
 | Merge fields or replace a JSON document | `ParseMergePatch`, `ParsePatch`, `patch.BuildPatchSQL` | [Patches](../guides/patches.md) |
-| Build a patch in code instead of a JSON body | `MergePatchMap`, `ServerMergePatchMap`, `ValidateOperations`, `ValidateServerOperations` | [Patches](../guides/patches.md) |
+| Build a patch in code instead of a JSON body | `MergePatchMap`, `ServerMergePatchMap`, `ServerPatchMap`, `ValidateOperations`, `ValidateServerOperations` | [Patches](../guides/patches.md) |
 | Apply a patch to an existing Go value | `ApplyValidatedPatch`, `ApplyPatch` | [Typed documents](../guides/typed-documents.md) |
 | Apply a patch to rows a store holds itself, deciding and refusing what the SQL update does | `patch.ComposePatch`, `ComposedPatch.Apply`, `corevalue.StorageValue` | [Composed updates](patch-sql.md#composed-updates) |
 
@@ -65,16 +67,19 @@ Each table names the entry points for a need and the guide that covers it. The [
 | Need | Entry point | Guide |
 |---|---|---|
 | Run quarry's statements in the application's transaction | `Provider.Begin`, `quarrysql.Tx`, `quarrypgx.Tx`, `quarrycrdb.Tx`, `Resource.In` | [Transactions](../guides/transactions.md) |
+| Send the application's own statements in a transaction quarry writes in | `quarrysql.StatementsIn`, `quarrypgx.StatementsIn`, `quarrycrdb.StatementsIn` | [Transactions](../guides/transactions.md#the-applications-own-statements) |
 | Read, decide and write without losing a concurrent writer's work | `Provider.Transact`, `ForUpdate`, `VersionColumn` | [Concurrent writes](../guides/write-concurrency.md) |
-| Use sqlc's generated queries beside quarry on one database: sqlc for the queries the application fixes, quarry for the ones a client shapes, one transaction where a write needs both | `quarrypgx.Tx` / `quarrysql.Tx` on the transaction sqlc's `New(tx)` runs on, `Resource.In`, commit through quarry's `Tx` | [sqlc](../guides/sqlc.md), [sqlc example](../../examples/sqlc/README.md) |
+| Use sqlc's generated queries beside quarry on one database: sqlc for the queries the application fixes, quarry for the ones a client shapes, one transaction where a write needs both | `StatementsIn(tx)` for sqlc's `New` in a transaction quarry began, or `quarrypgx.Tx` / `quarrysql.Tx` on the one sqlc's `New(tx)` runs on and `Resource.In`; commit through quarry's `Tx` | [sqlc](../guides/sqlc.md), [sqlc example](../../examples/sqlc/README.md) |
 
 ## Serve over HTTP
 
 | Need | Entry point | Guide |
 |---|---|---|
-| Serve a resource over HTTP: every verb it declares, entity-tags and conditional writes, `Prefer`, encodings beside JSON | `exchange.Routes` (`WithTagger` with `rowtag.Version` or `rowtag.Digest`, `RequirePreconditions`, `WithViews`, `WithPatchOptions`, `WithUpdateOptions`, `WithListOptions`), `quarryhttp.New`, `Binding.Mount`, `WithCodec`, `WithJSONEncoder` | [Serve over HTTP](../guides/serve-over-http.md), [HTTP routes](http-routes.md), [exchange](../../exchange/README.md), [quarryhttp](../../quarryhttp/README.md) |
+| Serve a resource over HTTP: every verb it declares, entity-tags and conditional writes, `Prefer`, encodings beside JSON | `exchange.Routes` (`WithTagger` with `rowtag.Version` or `rowtag.Digest`, `RequirePreconditions`, `WithViews`, `WithTransaction`, `WithPatchOptions`, `WithUpdateOptions`, `WithListOptions`), `quarryhttp.New`, `Binding.Mount`, `WithCodec`, `WithJSONEncoder` | [Serve over HTTP](../guides/serve-over-http.md), [HTTP routes](http-routes.md), [exchange](../../exchange/README.md), [quarryhttp](../../quarryhttp/README.md) |
 | Answer a request error | `exchange.Problem` (`exchange.Coded`, `exchange.Status`), sent with `quarryhttp`'s `Send` | [Handle errors](../guides/error-handling.md), [error codes](error-codes.md) |
 | Advertise capabilities to a UI/client | `exchange.NewSchemaRegistry`, `exchange.RegisterResource`, `exchange.SchemaRoutes`; each document's `revision` and `ETag` | [Schema routes](schema-routes.md), [schema discovery](../guides/schema-discovery.md) |
+| Commit an outbox or an audit row with each write a route makes | `exchange.WithTransaction`, `exchange.Written`, the provider's `StatementsIn` | [Serve over HTTP](../guides/serve-over-http.md#a-row-of-your-own-with-each-write) |
+| Write in a handler of your own and answer as the routes do | `exchange.Conditional`, `Tag`, `Created`, `Updated`, `Deleted`, `CheckPreferences` | [In a handler of your own](conditional-requests.md#in-a-handler-of-your-own) |
 | Advertise a request's view (a tenant's custom fields) | `exchange.RegisterResourceViews(registry, res, view)`, `SchemaForContext`, `exchange.WithViews(view)`, `EncodedSchemaForContext` | [Schema discovery](../guides/schema-discovery.md) |
 | Describe the routes as an OpenAPI 3.1 document, for client generators, gateways and validators | `quarryopenapi.Build` (`Resource`, `Schemas`, `Refusals`), `quarryopenapi.Handler` | [quarryopenapi](../../quarryopenapi/README.md), [example](../guides/example-server.md#openapi) |
 | Hold a binding for another router, or another encoding, to the contract | `exchangetest.Check`, `Record`, `Router`, `Handler`, `HexJSON` | [exchangetest](../../exchange/exchangetest/README.md) |

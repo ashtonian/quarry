@@ -323,5 +323,15 @@
     "code": "E2138",
     "status": 422,
     "message": "a value its column cannot hold"
+  },
+  {
+    "code": "E2139",
+    "status": 401,
+    "message": "the request is not authenticated"
+  },
+  {
+    "code": "E2140",
+    "status": 403,
+    "message": "the request is not allowed"
   }
 ]

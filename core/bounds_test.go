@@ -97,12 +97,13 @@ func TestBounds_CheckTheFieldType(t *testing.T) {
 		want   string
 	}{
 		{name: "length on a string", bounds: length, info: core.TypeInfo{Type: core.FieldTypeString}, typ: reflect.TypeFor[string]()},
+		{name: "length on bytes", bounds: length, info: core.TypeInfo{Type: core.FieldTypeBytes}, typ: reflect.TypeFor[[]byte]()},
 		{name: "length on strings", bounds: length, info: core.TypeInfo{Type: core.FieldTypeArray, Elem: core.FieldTypeString}, typ: reflect.TypeFor[[]string]()},
 		{name: "number on an int", bounds: number, info: core.TypeInfo{Type: core.FieldTypeInt, NumberKind: reflect.Int32}, typ: reflect.TypeFor[int32]()},
 		{name: "number on a float", bounds: number, info: core.TypeInfo{Type: core.FieldTypeFloat, NumberKind: reflect.Float64}, typ: reflect.TypeFor[float64]()},
 		{name: "number on a decimal", bounds: number, info: core.TypeInfo{Type: core.FieldTypeDecimal}, typ: reflect.TypeFor[decimal.Decimal]()},
 		{name: "number on ints", bounds: number, info: core.TypeInfo{Type: core.FieldTypeArray, Elem: core.FieldTypeInt, NumberKind: reflect.Int16}, typ: reflect.TypeFor[[]int16]()},
-		{name: "length on an int", bounds: length, info: core.TypeInfo{Type: core.FieldTypeInt}, typ: reflect.TypeFor[int](), want: "minlen and maxlen bound strings and arrays of strings, not int"},
+		{name: "length on an int", bounds: length, info: core.TypeInfo{Type: core.FieldTypeInt}, typ: reflect.TypeFor[int](), want: "minlen and maxlen bound strings, arrays of strings and bytes, not int"},
 		{name: "length on a document", bounds: length, info: core.TypeInfo{Type: core.FieldTypeJSON}, typ: reflect.TypeFor[map[string]any](), want: "not json"},
 		{name: "number on a string", bounds: number, info: core.TypeInfo{Type: core.FieldTypeString}, typ: reflect.TypeFor[string](), want: "min and max bound numbers and arrays of numbers, not string"},
 		{name: "number on uuids", bounds: number, info: core.TypeInfo{Type: core.FieldTypeArray, Elem: core.FieldTypeUUID}, typ: reflect.TypeFor[[][16]byte](), want: "not an array of uuid"},
@@ -110,7 +111,7 @@ func TestBounds_CheckTheFieldType(t *testing.T) {
 		{name: "element count on a list of structs", bounds: items, info: core.TypeInfo{Type: core.FieldTypeJSON}, typ: reflect.TypeFor[[]line]()},
 		{name: "element count on a list of decimals", bounds: items, info: core.TypeInfo{Type: core.FieldTypeJSON}, typ: reflect.TypeFor[[]decimal.Decimal]()},
 		{name: "element count on strings a JSON column holds", bounds: items, info: jsonb, typ: reflect.TypeFor[[]string]()},
-		{name: "length on strings a JSON column holds", bounds: length, info: jsonb, typ: reflect.TypeFor[[]string](), want: "minlen and maxlen bound strings and arrays of strings, not json"},
+		{name: "length on strings a JSON column holds", bounds: length, info: jsonb, typ: reflect.TypeFor[[]string](), want: "minlen and maxlen bound strings, arrays of strings and bytes, not json"},
 		{name: "element count on a string", bounds: items, info: core.TypeInfo{Type: core.FieldTypeString}, typ: reflect.TypeFor[string](), want: "minitems and maxitems bound arrays, not string"},
 		{name: "element count on a map", bounds: items, info: core.TypeInfo{Type: core.FieldTypeJSON}, typ: reflect.TypeFor[map[string]line](), want: "minitems and maxitems bound arrays, not json"},
 		{name: "element count on a list that writes its own JSON", bounds: items, info: core.TypeInfo{Type: core.FieldTypeJSON}, typ: reflect.TypeFor[codedList](), want: "minitems and maxitems bound arrays, not json"},
@@ -156,9 +157,12 @@ func TestBounds_CheckTheMemberType(t *testing.T) {
 		{name: "a list of lists", bounds: items, typ: reflect.TypeFor[[][]string]()},
 		{name: "a list of decimals", bounds: items, typ: reflect.TypeFor[[]decimal.Decimal]()},
 		{name: "a map", bounds: items, typ: reflect.TypeFor[map[string]line](), want: "minitems and maxitems bound arrays, not json"},
-		{name: "bytes", bounds: items, typ: reflect.TypeFor[[]byte](), want: "minitems and maxitems bound arrays, not any"},
+		{name: "bytes", bounds: items, typ: reflect.TypeFor[[]byte](), want: "minitems and maxitems bound arrays, not bytes"},
+		{name: "a length on bytes", bounds: core.Bounds{MaxLen: new(3)}, typ: reflect.TypeFor[*[]byte]()},
+		{name: "a length on an array of bytes", bounds: core.Bounds{MaxLen: new(3)}, typ: reflect.TypeFor[[4]byte](), want: "not any"},
+		{name: "a length on lists of bytes", bounds: core.Bounds{MaxLen: new(3)}, typ: reflect.TypeFor[[][]byte](), want: "not json"},
 		{name: "a list that writes its own JSON", bounds: items, typ: reflect.TypeFor[codedList](), want: "minitems and maxitems bound arrays, not json"},
-		{name: "a length on a list of structs", bounds: core.Bounds{MaxLen: new(3)}, typ: reflect.TypeFor[[]line](), want: "minlen and maxlen bound strings and arrays of strings, not json"},
+		{name: "a length on a list of structs", bounds: core.Bounds{MaxLen: new(3)}, typ: reflect.TypeFor[[]line](), want: "minlen and maxlen bound strings, arrays of strings and bytes, not json"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

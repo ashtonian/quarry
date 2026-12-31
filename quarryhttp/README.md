@@ -10,7 +10,7 @@ It owns the bytes: the encodings a client sends and accepts (JSON, and any codec
 binding, err := quarryhttp.New(
 	quarryhttp.WithQueryDiscovery(),
 	quarryhttp.WithCodec(msgpack.Codec), // github.com/ashtonian/pkg/httpx/codec/msgpack
-	quarryhttp.WithErrorHandler(s.unauthenticated),
+	quarryhttp.WithErrorHandler(s.shuttingDown),
 	quarryhttp.WithReporter(s.report),
 )
 // …
@@ -23,20 +23,19 @@ schemas, err := exchange.SchemaRoutes(registry)
 err = binding.Mount(mux, "/api", schemas)
 ```
 
-A route answers every request it refuses. An error it returns instead is answered by `Fail`: the application's error handler first, for the errors that are its own, and then the binding, as the failure it is ([failures](../docs/operations/http-binding.md#failures-no-route-answers)).
+A route answers every request it refuses. An error it returns instead is answered by `Fail`: the application's error handler first, for the errors that are its own, and then the binding, as the failure it is ([failures](../docs/operations/http-binding.md#failures-no-route-answers)). A scope function's `exchange.Unauthenticated` and `exchange.Forbidden` need no handler: the binding answers them 401 and 403.
 
 The handler reports whether it answered, so it names its own errors and declines the rest; a binding without one answers them all. Each failure the binding answers goes to the reporter under its code, with its cause, for the application to log as loudly as it matters:
 
 ```go
-// unauthenticated answers the scope function's error, the application's
-// own, and declines every other.
-func (s *server) unauthenticated(w http.ResponseWriter, r *http.Request, err error) bool {
-	if !errors.Is(err, errUnauthenticated) {
+// shuttingDown answers a request the server ended itself as it stopped, the
+// application's own error, and declines every other.
+func (s *server) shuttingDown(w http.ResponseWriter, r *http.Request, err error) bool {
+	if !errors.Is(context.Cause(r.Context()), errShuttingDown) {
 		return false
 	}
-	w.Header().Set("WWW-Authenticate", "Bearer")
-	body := client.Error{Code: "E4010", Message: "authentication required"}
-	s.binding.Send(w, r, exchange.Response{Status: http.StatusUnauthorized, Body: body})
+	body := client.Error{Code: "E5030", Message: "the server is shutting down"}
+	s.binding.Send(w, r, exchange.Response{Status: http.StatusServiceUnavailable, Body: body})
 	return true
 }
 
@@ -83,7 +82,7 @@ Put the request's deadline on its context (`r.WithContext`) before the binding's
 | `WithCodec(c)` | `Codec` | none: JSON alone | Adds an encoding beside JSON ([encodings](../docs/reference/http-encodings.md)). `New` rejects missing, wildcard or overlapping media types, including JSON and derived patch types |
 | `WithJSONEncoder(enc)` | `JSONEncoder` | `encoding/json`, as `json.Encoder` writes a value | Writes every answer sent in JSON, problems included ([another JSON encoder](../docs/reference/http-encodings.md#another-json-encoder)). `New` refuses nil |
 | `WithQueryDiscovery()` | `Option` | off | Register collection `OPTIONS` for [QUERY discovery](../docs/reference/http-requests.md#discovery) |
-| `WithErrorHandler(fn)` | `func(http.ResponseWriter, *http.Request, error) bool` | none: the binding answers every failure ([failures](../docs/operations/http-binding.md#failures-no-route-answers)) | Lets the application answer its own errors among those no route answers, such as its scope function's (an unauthenticated request, 401). `fn` returns true once it wrote the whole response, and false, nothing written, for an error that is not its own, which the binding then answers |
+| `WithErrorHandler(fn)` | `func(http.ResponseWriter, *http.Request, error) bool` | none: the binding answers every failure ([failures](../docs/operations/http-binding.md#failures-no-route-answers)) | Lets the application answer its own errors among those no route answers, its scope function's among them. Without it, `exchange.Unauthenticated` is 401 and `exchange.Forbidden` 403. `fn` returns true once it wrote the whole response, and false, nothing written, for an error that is not its own, which the binding then answers |
 | `WithReporter(fn)` | `func(*http.Request, error)` | none: dropped, the answers are the same | Reports what an answer could not carry. It runs on the request's goroutine, so it must be safe for concurrent use |
 
 The limits a request is read under are the routes': each `exchange.Route` states its `BodyLimit` from the resource's (`core.WithMaxListBodySize`, `core.WithMaxInputSize`; [parser options](../docs/reference/parser-options.md)).

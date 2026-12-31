@@ -33,10 +33,29 @@ func (r *Core) In(tx *Tx) (*Core, error) {
 		return nil, err
 	}
 	exec := r.provider.db.Join(tx.tx)
+	scoped := r.on(exec)
+	return scoped, nil
+}
+
+// on is the view of r that runs every request on exec, a transaction's.
+func (r *Core) on(exec sqlexec.Executor) *Core {
 	scoped := new(Core)
 	*scoped = *r
 	scoped.exec, scoped.reads, scoped.View, scoped.inTx = exec, exec, true, true
-	return scoped, nil
+	return scoped
+}
+
+// Atomically runs fn on r, scoped to a transaction (In), with all fn's
+// requests under one savepoint of it (sqlexec.Executor.Atomic): an error fn
+// returns undoes what each of them wrote and leaves the transaction as one
+// failed write does.
+func (r *Core) Atomically(ctx context.Context, fn func(ctx context.Context, in *Core) error) error {
+	err := r.exec.Atomic(ctx, r.Desc, r.provider.constraints(r.Table), func(ctx context.Context, exec sqlexec.Executor) error {
+		in := r.on(exec)
+		err := fn(ctx, in)
+		return err
+	})
+	return err
 }
 
 // joins refuses a transaction the resource cannot run in (In).
@@ -179,21 +198,13 @@ func (r *Core) listReads(list *backend.ListRequest, cfg listConfig) sqlexec.Exec
 	return reads
 }
 
-// getOptions applies opts to the list a get composed (applyGetConfig),
-// refusing a lock (ForUpdate) outside a transaction, and returns the
-// executor it reads on.
-func (r *Core) getOptions(list *backend.ListRequest, opts []GetOption) (sqlexec.Executor, error) {
-	cfg := getConfigOf(opts)
+// lockable refuses a lock (ForUpdate) outside a transaction.
+func (r *Core) lockable(cfg getConfig) error {
 	if cfg.lock && !r.inTx {
 		err := fmt.Errorf("quarry: %s: ForUpdate: %w", r.Table, ErrNoTransaction)
-		return sqlexec.Executor{}, err
+		return err
 	}
-	err := r.applyGetConfig(list, cfg)
-	if err != nil {
-		return sqlexec.Executor{}, err
-	}
-	reads := r.readsOn(cfg.listConfig)
-	return reads, nil
+	return nil
 }
 
 // getConfigOf is what opts, a get's options, set.
@@ -353,7 +364,7 @@ func (r *Core) lists(ctx context.Context, reads sqlexec.Executor, lists []compos
 			list.composed.Catalog = r.provider.typing()
 		}
 		sinks[i] = &listSink{r: r, list: list.composed, expand: list.expand}
-		runs[i] = sqlexec.ListRead{Request: list.composed, Sink: sinks[i]}
+		runs[i] = sqlexec.ListRead{Request: list.composed, Sink: sinks[i], Page: list.page}
 	}
 	err := reads.Lists(ctx, runs)
 	if err != nil {
@@ -419,7 +430,10 @@ func (r *Core) Update(ctx context.Context, p patch.Input, target Target, s Scope
 	if err != nil {
 		return RowsUpdate{}, err
 	}
-	sink := &updateSink{r: r, keys: len(req.Keys), pairs: r.newKeyPairs(keys), judge: r.judging(ctx, cfg, req.Options, onePatch(req.Patch))}
+	pairs := r.targetPairs(target, keys)
+	require := r.requiring(cfg.requireAll, "update", pairs)
+	req.RequireAll = require != nil
+	sink := &updateSink{r: r, keys: len(req.Keys), pairs: pairs, require: require, judge: r.judging(ctx, cfg, req.Options, onePatch(req.Patch))}
 	err = r.exec.Update(ctx, req, sink)
 	if err != nil {
 		err = refusedBy(err)
@@ -440,11 +454,11 @@ func (r *Core) UpdateBatch(ctx context.Context, rows []RowUpdate, s Scope, opts 
 	if err != nil {
 		return RowsUpdate{}, err
 	}
-	pairs, err := r.batchKeys(req)
+	sink, err := r.newBatchSink(req)
 	if err != nil {
 		return RowsUpdate{}, err
 	}
-	sink := &batchSink{r: r, pairs: pairs, judge: r.batchJudging(ctx, cfg, req, pairs)}
+	sink.judge = r.batchJudging(ctx, cfg, req, sink.pairs)
 	err = r.exec.UpdateBatch(ctx, req, sink)
 	if err != nil {
 		err = refusedBy(err)

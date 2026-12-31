@@ -704,7 +704,8 @@ type ValueSchema struct {
 	Nullable   bool     `json:"nullable,omitempty"`
 	EnumValues []string `json:"enum_values,omitempty"`
 	// MinLength and MaxLength bound a string path, or each element of an
-	// array path, in Unicode code points.
+	// array path, in Unicode code points, and a bytes path in the bytes its
+	// base64 text encodes.
 	MinLength *int `json:"min_length,omitempty"`
 	MaxLength *int `json:"max_length,omitempty"`
 	// Minimum and Maximum bound a number path, or each element of an array

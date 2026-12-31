@@ -34,32 +34,44 @@ func Fields[T any](row *T, fields ...core.FieldDeclaration) ResourceOption {
 }
 
 // PrimaryKey names the key's columns, in key order; the default is
-// core.DefaultPrimaryKey ("id") alone. The columns must be unique together
-// among the table's rows: every list ends its keyset with them, so pages
-// are stable over a non-unique sort, and an update by key (ByID, ByKey)
-// reaches the rows holding the key. Columns two rows share page one of the
-// rows out of every list and let an update by key change both, so
-// Provider.Check, or the resource's first request, refuses a key the schema
-// does not hold unique, with a *quarryerr.DeclarationError naming the unique
-// indexes it found: the key must hold every column of the table's primary
-// key, or of a unique constraint over every row whose columns are all NOT
-// NULL (UnverifiedKey for a resource that only reads). A key may include
-// the tenant column, as (tenant_id, sku) does. New refuses no column, a
-// column listed twice, and a column that is not one of T's, is computed
-// (ReadExpr), is not read (ReadColumns) or is the soft-delete column.
+// core.DefaultPrimaryKey ("id") alone. A key may include the tenant column, as
+// (tenant_id, sku) does.
 //
 // A key of several columns is a Key of a value per column (ByKey, ByKeys,
-// Table.Key), and a relation to or from the resource pairs a column
-// with each of them in key order (HasMany, BelongsTo, Through). A key
-// column is of any scalar type (core.IsKeyType) but an interval: a string,
-// UUID, integer, float, decimal, boolean, date, time of day, timestamp or
-// network value, or a pointer to or nullable wrapper (core.NullWrapperOf)
-// of one. Every statement compares it by value, as a filter
-// compares its type (a decimal stored as "1.50" is the key 1.5), and Go
-// tells keys apart by their canonical text (corevalue.KeyTextOf). A document,
-// array or geometry column has no equality to identify a row by, and an
-// interval none the backends share (core.ErrIntervalKey): New
-// refuses either as a key column.
+// Table.Key), and a relation to or from the resource pairs a column with each
+// of them in key order (HasMany, BelongsTo, Through).
+//
+// # Uniqueness
+//
+// The columns must be unique together among the table's rows. Every list ends
+// its keyset with them, so pages are stable over a non-unique sort, and an
+// update by key (ByID, ByKey) reaches the rows holding the key: columns two
+// rows share page one of the rows out of every list and let an update by key
+// change both.
+//
+// So Provider.Check, or the resource's first request, refuses a key the schema
+// does not hold unique, with a *quarryerr.DeclarationError naming the unique
+// indexes it found. The key must hold every column of the table's primary key,
+// or of a unique constraint over every row whose columns are all NOT NULL
+// (UnverifiedKey for a resource that only reads).
+//
+// # Key columns
+//
+// A key column is of any scalar type (core.IsKeyType) but an interval: a
+// string, UUID, integer, float, decimal, boolean, date, time of day, timestamp
+// or network value, or a pointer to or nullable wrapper (core.NullWrapperOf) of
+// one. Every statement compares it by value, as a filter compares its type (a
+// decimal stored as "1.50" is the key 1.5), and Go tells keys apart by their
+// canonical text (corevalue.KeyTextOf).
+//
+// New refuses:
+//
+//   - no column, and a column listed twice;
+//   - a column that is not one of T's, is computed (ReadExpr), is not read
+//     (ReadColumns) or is the soft-delete column;
+//   - a document, array or geometry column, which has no equality to identify a
+//     row by, and an interval, which has none the backends share
+//     (core.ErrIntervalKey).
 func PrimaryKey(columns ...string) ResourceOption {
 	option := engine.PrimaryKey(columns...)
 	return option
@@ -473,9 +485,10 @@ const (
 
 // KeyGenerator makes the keys of created rows (GeneratedKeys, and
 // ClientOrGeneratedKeys for a body that names none), given to Bind
-// (WithKeyGenerator). The application implements it, with the clock
-// and entropy it injects, so a test's keys are deterministic: UUIDv7 from
-// an injected clock, for example. quarry ships none.
+// (WithKeyGenerator). Package quarrybind has one of UUIDv7 keys; an
+// application with keys of another kind implements it, over the write's
+// instant (WriteTime) and the entropy it injects, so a test's keys are
+// deterministic.
 type KeyGenerator interface {
 	// NewKey returns a new row's key: a value for each key column but the
 	// tenant column, which the scope fills, in key order.

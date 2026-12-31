@@ -15,7 +15,8 @@ import (
 	"github.com/ashtonian/quarry/patch"
 )
 
-// Target names the rows an update changes: keys or a filter.
+// Target names the rows an update changes: keys or a filter. A walk's group
+// (groupWalk) has both, the keys it read held to the filter it read them by.
 type Target struct {
 	err    error
 	keys   []Key
@@ -76,14 +77,14 @@ func (t Target) empty() bool {
 	return empty
 }
 
-// bound is the filter a target of no keys selects its rows by, and limits'
-// MaxRows, the most of them it may hold; neither for a target of keys,
-// which writeTarget bounds itself.
+// bound is the filter target selects its rows by, nil for a target of keys
+// alone, and limits' MaxRows, the most of them a target of no keys may hold;
+// zero for one of keys, which writeTarget bounds itself.
 func (t Target) bound(limits Limits) (*filter.FilterAST, int) {
-	if len(t.keys) > 0 {
-		return nil, 0
-	}
 	ast := t.filter.AST()
+	if len(t.keys) > 0 {
+		return ast, 0
+	}
 	return ast, limits.MaxRows
 }
 
@@ -126,6 +127,12 @@ type UpdatePlan struct {
 	// when one reads more than MaxRows, before Owner writes, and rolls
 	// back.
 	MaxRows int
+	// Stale, set when the update expects something of its row (Expect,
+	// ExpectVersion), reads the row's key whatever the row holds. It runs
+	// when the first statement that reaches the row, Current or Owner,
+	// returned none: a row is StaleError, and no row a target the scope does
+	// not reach.
+	Stale *Statement
 
 	// compiled is the plan as internal/sqlplan compiled it, which judges
 	// Conflict's operations and holds the relation changes.
@@ -169,6 +176,16 @@ func (p *UpdatePlan) Conflict(locked []Key) (*Statement, error) {
 // E2077.
 func (p *UpdatePlan) ConflictError(unmet int64) error {
 	err := p.compiled.ConflictError(unmet)
+	return err
+}
+
+// StaleError is the update's failure where Stale returned a row: E2094. Nil
+// for a plan without Stale.
+func (p *UpdatePlan) StaleError() error {
+	if p.compiled == nil {
+		return nil
+	}
+	err := p.compiled.StaleError()
 	return err
 }
 
@@ -286,6 +303,7 @@ func (r *Core) updatePlan(compiled *sqlplan.Update, req backend.UpdateRequest) *
 		Writes:    compiled.Writes,
 		Assigns:   compiled.Assigns,
 		MaxRows:   compiled.MaxRows,
+		Stale:     (*Statement)(compiled.Stale),
 		compiled:  compiled,
 		table:     r.Table,
 		operation: req.Op(),
@@ -329,7 +347,7 @@ func (r *Core) composeUpdate(body patch.Input, target Target, s Scope, cfg Updat
 		return backend.UpdateRequest{}, keyTarget{}, err
 	}
 	targetFilter, maxRows := target.bound(limits)
-	req, err := r.composeUpdateOf(p, keys.Keys, targetFilter, maxRows, scope, options)
+	req, err := r.composeUpdateOf(p, keys.Keys, targetFilter, maxRows, scope, options, cfg.expect)
 	if err != nil {
 		return backend.UpdateRequest{}, keyTarget{}, err
 	}
@@ -366,15 +384,24 @@ func (r *Core) writeTarget(target Target, call Limits) (Limits, error) {
 }
 
 // composeUpdateOf is the update of p, with options, over the rows of keys,
-// or of targetFilter bounded at maxRows, under scope: the WHERE's filter
-// (updateFilter), the scope its relations are reached under, and the
-// catalog its statements are typed by (composeList).
-func (r *Core) composeUpdateOf(p *patch.ParsedPatch, keys []Key, targetFilter *filter.FilterAST, maxRows int, scope updateScope, options backend.UpdateOptions) (backend.UpdateRequest, error) {
+// or of targetFilter bounded at maxRows, under scope: the WHERE it keeps
+// (keptRowOf), or its filter (updateFilter) narrowed to a row that holds expect
+// (expecting), the scope its relations are reached under, and the catalog its
+// statements are typed by (composeList).
+func (r *Core) composeUpdateOf(p *patch.ParsedPatch, keys []Key, targetFilter *filter.FilterAST, maxRows int, scope updateScope, options backend.UpdateOptions, expect []Expectation) (backend.UpdateRequest, error) {
+	req := backend.UpdateRequest{Resource: r.Desc, Keys: keys, Relations: scope.relations(), Patch: p, Options: options, MaxRows: maxRows, Catalog: r.provider.typing(), Constraints: r.provider.constraints(r.Table)}
+	req.WhereSQL = r.keptRowOf(keys, targetFilter, scope, expect)
+	if req.WhereSQL != nil {
+		return req, nil
+	}
 	where, err := r.updateFilter(keys, targetFilter, scope)
 	if err != nil {
 		return backend.UpdateRequest{}, err
 	}
-	req := backend.UpdateRequest{Resource: r.Desc, Where: where, Keys: keys, Relations: scope.relations(), Patch: p, Options: options, MaxRows: maxRows, Catalog: r.provider.typing(), Constraints: r.provider.constraints(r.Table)}
+	req.Where, req.Expected, err = r.expecting(where, keys, expect, scope.now)
+	if err != nil {
+		return backend.UpdateRequest{}, err
+	}
 	return req, nil
 }
 
@@ -402,6 +429,24 @@ func (r *Core) unchangedRows(changed, current RowSlice) (RowSlice, error) {
 		if !ok {
 			out.push(row)
 		}
+	}
+	return out, nil
+}
+
+// positionsOf are the positions of rows, each by its key; nil for no row.
+func (r *Core) positionsOf(rows RowSlice, positions map[string]int) ([]int, error) {
+	var out []int
+	for i := range rows.Len() {
+		id, err := r.rowKey(rows.at(i))
+		if err != nil {
+			return nil, err
+		}
+		at, ok := positions[id]
+		if !ok {
+			err = fmt.Errorf("quarry: %s: the update batch returned a row it did not name", r.Table)
+			return nil, err
+		}
+		out = append(out, at)
 	}
 	return out, nil
 }
@@ -586,6 +631,7 @@ type RowUpdate struct {
 	Key    Key
 	Patch  *patch.ParsedPatch
 	Policy *filter.PolicyConstraints
+	Expect []Expectation
 }
 
 // UpdateBatchPlan is a batch of row updates compiled for its provider.
@@ -600,11 +646,14 @@ type UpdateBatchChunk struct {
 	Keys    []Key
 	Current Statement
 	Owner   *Statement
+	// Stale reads the keys of the chunk's rows that state an expectation
+	// (RowUpdate.Expect), whatever they hold; nil when none does.
+	Stale *Statement
 }
 
-// batchKeys are the keys of req, an update batch's, to pair its targets with:
+// newBatchSink keeps the rows of req, an update batch's, paired with its keys:
 // the batch holds each once (composeBatch).
-func (r *Core) batchKeys(req backend.UpdateBatchRequest) (*keyPairs, error) {
+func (r *Core) newBatchSink(req backend.UpdateBatchRequest) (*batchSink, error) {
 	keys := make([]Key, len(req.Rows))
 	for i, row := range req.Rows {
 		keys[i] = row.Key
@@ -613,8 +662,12 @@ func (r *Core) batchKeys(req backend.UpdateBatchRequest) (*keyPairs, error) {
 	if err != nil {
 		return nil, err
 	}
-	pairs := r.newKeyPairs(target)
-	return pairs, nil
+	at := make([]int, len(target.Keys))
+	for i, named := range target.named {
+		at[i] = req.Rows[named].At
+	}
+	sink := &batchSink{r: r, pairs: r.newKeyPairs(target), at: at}
+	return sink, nil
 }
 
 // BuildUpdateBatch compiles distinct column patches as one batch.
@@ -635,7 +688,7 @@ func (a *Resource) BuildUpdateBatch(rows []RowUpdate, scope Scope, opts ...Updat
 	}
 	plan := &UpdateBatchPlan{Chunks: make([]UpdateBatchChunk, len(compiled.Chunks)), table: r.Table}
 	for i, chunk := range compiled.Chunks {
-		plan.Chunks[i] = UpdateBatchChunk{Keys: chunk.Keys, Current: Statement(chunk.Current), Owner: (*Statement)(chunk.Owner)}
+		plan.Chunks[i] = UpdateBatchChunk{Keys: chunk.Keys, Current: Statement(chunk.Current), Owner: (*Statement)(chunk.Owner), Stale: (*Statement)(chunk.Stale)}
 	}
 	return plan, nil
 }
@@ -649,6 +702,10 @@ func (a *Resource) BuildUpdateBatch(rows []RowUpdate, scope Scope, opts ...Updat
 func (r *Core) composeBatch(rows []RowUpdate, scope Scope, cfg UpdateConfig) (backend.UpdateBatchRequest, error) {
 	limits, err := r.limits(cfg.limits)
 	if err != nil {
+		return backend.UpdateBatchRequest{}, err
+	}
+	if len(cfg.expect) > 0 {
+		err = fmt.Errorf("quarry: %s: an expected value is one row's, and an update batch's call names every row: give each row its own (RowUpdate.Expect)", r.Table)
 		return backend.UpdateBatchRequest{}, err
 	}
 	if len(rows) > limits.MaxRows {
@@ -714,11 +771,16 @@ func (r *Core) composeBatch(rows []RowUpdate, scope Scope, cfg UpdateConfig) (ba
 	for i, row := range ordered {
 		rowScope := common
 		rowScope.policy = updateRowPolicy(common.policy, row.Policy)
-		where, err := r.updateFilter([]Key{row.Key}, nil, rowScope)
+		reach, err := r.updateFilter([]Key{row.Key}, nil, rowScope)
 		if err != nil {
 			return backend.UpdateBatchRequest{}, err
 		}
-		batch[i] = backend.BatchRow{Key: row.Key, Patch: row.Patch, Where: where, At: row.at}
+		where, expected, err := r.expectingOf(reach, row.Expect, common.now)
+		if err != nil {
+			err = fmt.Errorf("quarry: %s: update batch row %d: %w", r.Table, row.at, err)
+			return backend.UpdateBatchRequest{}, err
+		}
+		batch[i] = backend.BatchRow{Key: row.Key, Patch: row.Patch, Where: where, Expected: expected, At: row.at}
 	}
 	req := backend.UpdateBatchRequest{Resource: r.Desc, Rows: batch, Relations: common.relations(), MaxParameters: limits.MaxParameters, Options: options, Catalog: r.provider.typing(), Constraints: r.provider.constraints(r.Table)}
 	return req, nil

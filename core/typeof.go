@@ -283,6 +283,23 @@ func MemberTypeOf(t reflect.Type) TypeInfo {
 	return memberTypeOf
 }
 
+// DocumentTypeOf is MemberTypeOf as a member's bounds and its schema document
+// read it: the bytes a document holds as their base64 text are
+// FieldTypeBytes, so a length bound counts them.
+func DocumentTypeOf(t reflect.Type) TypeInfo {
+	info := MemberTypeOf(t)
+	if info.Type != FieldTypeAny {
+		return info
+	}
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if writesBase64(t) && !isValuer(t) {
+		info.Type = FieldTypeBytes
+	}
+	return info
+}
+
 // scalarType maps the scalar Go types; pointers are not stripped.
 func scalarType(t reflect.Type) (FieldType, bool) {
 	ft, ok := valueTypes[t]

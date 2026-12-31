@@ -73,7 +73,7 @@ A number an `any` receives in an answer, a row's `map[string]any` among them, is
 
 ### Large lists
 
-Proxies and load balancers cap URL length, commonly at 8 or 16 KB, below what a filter may hold. Past `quarryclient.Config.MaxURLLength` a list, a page of a walk or a facets request is its JSON body instead, by `quarryclient.Config.ListBodyMethod`:
+Proxies and load balancers cap URL length, commonly at 8 or 16 KB, below what a filter may hold. Past `quarryclient.Config.MaxURLLength`, 8,000 bytes by default, a list, a page of a walk or a facets request is its JSON body instead, by `quarryclient.Config.ListBodyMethod`:
 
 - `POST {collection}/query`, the default, passes what passes any POST.
 - `QUERY {collection}` is safe and idempotent by its method, so httpx's `retry.Transport` sends it again as it does a GET. Every proxy on the way must pass the method and its body, so try it on your deployment first ([HTTP QUERY](http-requests.md#http-query)).

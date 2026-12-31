@@ -103,8 +103,11 @@ const (
 	// rule held to the schema's foreign key.
 	DeleteRules Capability = "A has-many's rows restricted, cascaded, set to NULL or left (`quarry.OnDelete`)"
 	// Restores is soft-deleted rows brought back.
-	Restores        Capability = "Soft-deleted rows brought back, live rows left unchanged (`Resource.Restore`)"
-	MergePatch      Capability = "Merge Patch"
+	Restores   Capability = "Soft-deleted rows brought back, live rows left unchanged (`Resource.Restore`)"
+	MergePatch Capability = "Merge Patch"
+	// ServerPatches is a patch the server makes of a map, each member it names
+	// written whole.
+	ServerPatches   Capability = "The server's patches of whole members (`Table.ServerPatchMap`)"
 	DocumentMembers Capability = "Document members (`/attrs/color`)"
 	RelationWrites  Capability = "Relation membership changes"
 	Batches         Capability = "Batches (`Resource.UpdateBatch`)"
@@ -141,9 +144,19 @@ const (
 	ApplicationTx Capability = "The application's own (`quarrysql.Tx`, `quarrypgx.Tx`, `quarrycrdb.Tx`)"
 	LockingReads  Capability = "Locking reads (`quarry.ForUpdate`)"
 	Transact      Capability = "Transactions run again on a serialization failure (`Provider.Transact`)"
+	// ApplicationWrites is the application's own statement committed with
+	// what a route, or its own handler, writes.
+	ApplicationWrites Capability = "A route's write beside the application's statements (`exchange.WithTransaction`, `StatementsIn`)"
 	// RowTags is a row's state named for its ETag: alike for every read
 	// of one state on every provider, and by the keys the scope relates.
 	RowTags Capability = "Row tags (`rowtag.Version`, `rowtag.Digest`, an application's `exchange.Tagger`)"
+	// ExpectedValues is a write of one key held, by its own statement, to
+	// the values its caller read.
+	ExpectedValues Capability = "Writes held to a version or a column's value (`quarry.ExpectVersion`, `quarry.Expect`, `RowUpdate.Expect`)"
+	// GroupedWrites is a write of a filter's rows walked in bounded groups.
+	GroupedWrites Capability = "Writes of a filter's rows in bounded groups (`quarry.Groups`)"
+	// RequiredKeys is a write of keys refused whole when one names no row.
+	RequiredKeys Capability = "Writes refused when a key names no row (`quarry.RequireAll`)"
 	// ConditionalWrites is a write held to the If-Match and If-None-Match
 	// its request names, against the state it replaces.
 	ConditionalWrites Capability = "Writes under `If-Match` and `If-None-Match` (`exchange.Conditional`)"
@@ -271,6 +284,7 @@ func CapabilityTables() []CapabilityTable {
 		{Name: "capabilities-updates", Header: "Update", Rows: append(patches, []CapabilityRow{
 			{Capability: MergePatch},
 			{Capability: DocumentMembers},
+			{Capability: ServerPatches},
 			{Capability: RelationWrites},
 			{Capability: Batches},
 			{Capability: SkipUnchanged},
@@ -298,9 +312,13 @@ func CapabilityTables() []CapabilityTable {
 			{Capability: ApplicationTx},
 			{Capability: LockingReads},
 			{Capability: Transact},
+			{Capability: ApplicationWrites},
 		}},
 		{Name: "capabilities-conditions", Header: "Condition", Rows: []CapabilityRow{
 			{Capability: RowTags},
+			{Capability: ExpectedValues},
+			{Capability: RequiredKeys},
+			{Capability: GroupedWrites},
 			{Capability: ConditionalWrites},
 		}},
 		{Name: "capabilities-sql", Header: "Operation", Rows: []CapabilityRow{

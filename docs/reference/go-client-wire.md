@@ -91,7 +91,7 @@ A member whose Go type is a number is that number: declare a struct field of the
 
 A struct that embeds an answer takes its methods, so encoding/json reads and writes it as that answer and leaves the struct's own members alone. Hold the answer in a named field, or decode the body into the answer and then into a struct of the members beside it.
 
-`DecodeErrorResponse(ErrorResponse{Status, ContentType, URL, Body})` reads any non-2xx answer:
+`DecodeErrorResponse(ErrorResponse{Status, Header, Received, URL, Body})` reads any non-2xx answer:
 
 - A body in quarry's shape (a JSON object whose `code` and `message` are strings) fills the `*Error`'s `Code`, `Message`, `Path`, `Index` and `Details`. `path`, `index` and `details` are read one by one, so a member of another JSON type is left out and the code and message are kept.
 - An RFC 9457 problem document is kept as `Problem`, with the object entries of its `errors` extension as `FieldErrors`:
@@ -100,9 +100,10 @@ A struct that embeds an answer takes its methods, so encoding/json reads and wri
   - `Type` is `about:blank` when absent or empty, a standard member of the wrong JSON type is dropped, as RFC 9457 requires, and every other member is kept in `Extensions` as sent.
   - `Problem.Status` is advisory and never replaces `client.Error.Status`.
   - A problem not also in quarry's shape takes `Code` from its `code` extension, else its `Type` (none for `about:blank`), and `Message` from its `detail`, else its `title`.
-- Anything else (a proxy's page, an empty body, other JSON) leaves the `*Error` the status alone, with no `Code`.
+- Anything else (a proxy's page, an empty body, other JSON) leaves the `*Error` no `Code` and no message.
+- `Retry-After`, whatever the body is, becomes `RetryAfter`: its seconds, or the time from the answer to its date, 0 for one already past. The answer's time is `Date` in `Header`, else `Received`. A field that is missing, repeated or neither form leaves it nil.
 
-`DecodeError(status, body)` is `DecodeErrorResponse` of an answer whose `Content-Type` and URL are unknown: a problem is recognized by its members and its URIs stay as sent. The TypeScript SDK reads every body alike, and both replay [`testdata/error_bodies.json`](../../testdata/error_bodies.json) ([RFC 9457 problem details](../guides/error-handling.md#rfc-9457-problem-details)).
+`DecodeError(status, body)` is `DecodeErrorResponse` of an answer whose header and URL are unknown: a problem is recognized by its members, its URIs stay as sent and `RetryAfter` is nil. The TypeScript SDK reads every answer alike, and both replay [`testdata/error_bodies.json`](../../testdata/error_bodies.json) ([RFC 9457 problem details](../guides/error-handling.md#rfc-9457-problem-details)).
 
 Match the `*Error` with `errors.As`, and its code with `errors.Is`: a `Code` is an `errors.Is` target. The `Code*` constants are the codes quarry answers ([error codes](error-codes.md)), named as quarry's core package names them; an application answers codes of its own beside them, which arrive as a `Code` with no constant. A batch's `Failure.Code` from quarry's routes is `CodeNotFound` (E2101).
 

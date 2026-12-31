@@ -24,7 +24,7 @@ The application's error handler (`quarryhttp.WithErrorHandler`) has the first wo
 | A body that was not received whole (`*quarryerr.BodyReadError`) | 400 E2125 |
 | Any other error | 500 E2130 |
 
-What a client does with each is in [handle errors](../guides/error-handling.md#failures). An error quarry codes, in a chain the error handler declined, is answered as its problem (`exchange.Problem`).
+What a client does with each is in [handle errors](../guides/error-handling.md#failures). An error quarry codes, in a chain the error handler declined, is answered as its problem (`exchange.Problem`). A scope function's `exchange.Unauthenticated` is 401 E2139 with its challenge as `WWW-Authenticate`, and its `exchange.Forbidden` 403 E2140. Neither is reported, since the request is to blame: a server that watches them logs them where it returns them.
 
 - **The database's verdict comes first** because it holds whatever else ended the request. A COMMIT settles past the request's deadline and its client's leaving (the provider's `settle_timeout`), so a commit whose outcome is unknown often ends after the deadline, and answering it as a timeout would invite a client to repeat a write that may have been applied.
 - **Why work stopped is read from the request's context,** not from the error's text, which differs by driver: put the request's deadline on its context before the binding's handler runs.
@@ -36,7 +36,7 @@ What a client does with each is in [handle errors](../guides/error-handling.md#f
 
 ## What the error handler receives
 
-Every error no route answers, before the binding answers it. Answer the application's own, such as the scope function's, and return false for the rest. A handler that returns true for an error it did not write an answer to leaves the client an empty 200.
+Every error no route answers, before the binding answers it. Answer the application's own and return false for the rest. The scope function's come here first too, `exchange.Unauthenticated` and `exchange.Forbidden` among them, for an application that writes those answers itself. A handler that returns true for an error it did not write an answer to leaves the client an empty 200.
 
 ## What the reporter receives
 

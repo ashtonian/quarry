@@ -11,6 +11,7 @@ A resource's key is the columns `quarry.PrimaryKey` names, in key order: `"id"` 
 | A row's key | `Table.Key(item)` is a `quarry.Key` of one value | A `quarry.Key` of a value per column, in key order |
 | Updates | `ByID(id)`, `ByIDs(ids...)`, or `ByKey` / `ByKeys` with one-value keys | `ByKey(k)`, `ByKeys(ks...)`; a key of another length than the key is `ErrKeyInvalid`, naming both lengths. One key compiles to the AND of its columns' equalities, a set of keys to the row value of the columns `IN` the set, bound as one parameter whatever its size |
 | Update batches | `RowUpdate.Key`: one-value keys | `RowUpdate.Key`: a value per column; rows lock in key order, column by column |
+| Keys the server makes | `quarrybind.UUIDv7(rand.Reader)` makes a text or UUID key that orders as its writes do ([generating UUIDv7 keys](write-rules.md#generating-uuidv7-keys)), a key beside the tenant column among them | The application's own `quarry.KeyGenerator`: `NewKey` returns a value for each key column but the tenant column |
 | Relations | Each correlation is one column | Each correlation pairs a column with each key column, by position ([keys of several columns](relations.md#keys-of-several-columns)); a request names a related row by its key without the tenant column ([keys that hold the tenant](relations.md#keys-that-hold-the-tenant)) |
 | Schema document | `"key": ["id"]` | `"key": ["warehouse_id", "sku"]` |
 

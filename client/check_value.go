@@ -1,6 +1,7 @@
 package client
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -127,6 +128,19 @@ func constraintRefusals(at string, value any, schema *ValueSchema) []*Error {
 	return refusals
 }
 
+// lengthRefusals are the length bounds of schema a value of length units
+// breaks.
+func lengthRefusals(at string, length int, units string, schema *ValueSchema) []*Error {
+	var refusals []*Error
+	if schema.MinLength != nil && length < *schema.MinLength {
+		refusals = append(refusals, brokenConstraint(at, "minlen", strconv.Itoa(*schema.MinLength), "%d %s, at least %d are needed", length, units, *schema.MinLength))
+	}
+	if schema.MaxLength != nil && length > *schema.MaxLength {
+		refusals = append(refusals, brokenConstraint(at, "maxlen", strconv.Itoa(*schema.MaxLength), "%d %s, at most %d are taken", length, units, *schema.MaxLength))
+	}
+	return refusals
+}
+
 // tagRefusals are the enum and bounds of schema that value, of dataType,
 // breaks.
 func tagRefusals(at string, value any, dataType string, schema *ValueSchema) []*Error {
@@ -138,12 +152,16 @@ func tagRefusals(at string, value any, dataType string, schema *ValueSchema) []*
 	}
 	if dataType == dataTypeString && isText {
 		length := utf8.RuneCountInString(text)
-		if schema.MinLength != nil && length < *schema.MinLength {
-			refusals = append(refusals, brokenConstraint(at, "minlen", strconv.Itoa(*schema.MinLength), "%d characters, at least %d are needed", length, *schema.MinLength))
+		refusals = append(refusals, lengthRefusals(at, length, "characters", schema)...)
+		return refusals
+	}
+	if dataType == dataTypeBytes && isText {
+		raw, err := base64.StdEncoding.DecodeString(text)
+		if err != nil {
+			// The server judges the spelling.
+			return refusals
 		}
-		if schema.MaxLength != nil && length > *schema.MaxLength {
-			refusals = append(refusals, brokenConstraint(at, "maxlen", strconv.Itoa(*schema.MaxLength), "%d characters, at most %d are taken", length, *schema.MaxLength))
-		}
+		refusals = append(refusals, lengthRefusals(at, len(raw), "bytes", schema)...)
 		return refusals
 	}
 	if schema.Minimum != "" {

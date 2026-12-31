@@ -1,6 +1,6 @@
 # Concurrent writes
 
-Three tools keep concurrent writers from losing each other's work, each on every provider.
+Four tools keep concurrent writers from losing each other's work, each on every provider.
 
 ## Version columns
 
@@ -10,9 +10,29 @@ Three tools keep concurrent writers from losing each other's work, each on every
 - A row a `SkipUnchanged` write leaves, and a membership write that moves no membership, keep their version.
 - The column is an integer that holds no NULL, and no call increments or stamps it (`Increment` and `Stamp` of it are refused).
 
-A server compares the version a client read with the row's, in the transaction that writes it after a get with `ForUpdate`, so a client that read a stale row is refused instead of overwriting the newer one. Over HTTP the item routes do this for an `If-Match` (`exchange.Conditional`), with `rowtag.Version` naming each row's state by its version ([conditional requests](../reference/conditional-requests.md)).
+A write that expects the version its client read ([expected values](#expected-values)) is refused once another writer has moved it, instead of overwriting the newer row. Over HTTP the item routes do this for an `If-Match`, with `rowtag.Version` naming each row's state by its version ([conditional requests](../reference/conditional-requests.md)).
 
 A membership is part of that state: a write that adds or removes one moves the row's version and its `UpdatedAt` stamp, by the strictly increasing rule a column write stamps by ([update stamps](lifecycle-columns.md#update-stamps)). So a client that read the row before another writer moved its memberships is refused too, whichever column its ETag reads.
+
+## Expected values
+
+`quarry.ExpectVersion(version)` holds a write of one key to the version its caller read, and `quarry.Expect(column, value)` to the value of any column the resource reads. The comparison is part of the write's own `WHERE`, so a row that matches is written by the statements the write sends without it, and no other writer comes between the two:
+
+```go
+_, err := devices.Update(ctx, patch, quarry.ByID(id), scope, quarry.ExpectVersion(read.Version))
+if errors.Is(err, quarryerr.CodePreconditionFailed) {
+	// another writer changed the row: read it again, and decide again
+}
+```
+
+- **What takes one.** `Update`, `Replace`, `Restore` and `Delete`, soft or hard, take expectations as options, and `UpdateBatch` takes each row's in `RowUpdate.Expect`. A write takes several, and its row must hold them all.
+- **A row that holds something else** is E2094 (`quarryerr.CodePreconditionFailed`, an `*quarryerr.Error`), and nothing is written. A batch's names the rows by their position in the call, in `Details[quarryerr.DetailRows]`.
+- **A key the scope reaches no row of** is reported as it is without an expectation: absent, another tenant's or refused by `Scope.Policy`, it is never E2094. A batch with such a key is `ErrUpdateBatchTargets`, whatever its other rows hold.
+- **Its cost.** Nothing while the row matches. A write that reached no row reads the key once more, in the same transaction (the `stale` stage), to tell the two apart.
+- **NULL.** `Expect(column, nil)` expects a column without a value, as a claim of a row nobody owns does.
+- **Refused before any statement:** an expectation on a filter's target, on a target of several keys or among an `UpdateBatch`'s own options; `ExpectVersion` on a resource without a version column; a column the resource does not read.
+
+Use an expectation when what the caller read decides the write. When the write must read the row to decide, such as a patch computed from its current value, lock it first (below).
 
 ## Locking reads
 

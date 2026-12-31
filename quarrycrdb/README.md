@@ -5,6 +5,7 @@ quarry's CockroachDB provider, a module of its own: `github.com/ashtonian/quarry
 - `Open` opens a pgx pool on a CockroachDB cluster from `Config`, with the limits its settings give, and returns the provider on it (`Database`).
 - `New` opens a `*quarry.Provider` over a `*pgxpool.Pool` the application opened itself.
 - `Tx` wraps a transaction of the application's own for a resource to run in (`Resource.In`).
+- `StatementsIn` sends the application's own statements in a transaction quarry writes in, or in a follower read.
 - `FollowerRead` begins a read-only transaction at a snapshot a little in the past, which the replicas nearest the client serve.
 
 Every resource built on the provider (`quarry.New`) compiles for `filtersql.Cockroach` and runs its lists, facets, queries and updates on that pool, the statements of each step in one pgx batch.
@@ -54,6 +55,7 @@ p, err := quarrycrdb.New(ctx, pool)                  // checks the server is Coc
 | Run quarry's writes in the application's transaction | `Tx` | [Transactions and retries](../docs/reference/cockroachdb.md#transactions-and-retries) |
 | Let configuration choose the provider | `Choice`, `Name` | [`quarryprovider`](../quarryprovider/README.md) |
 | Bound how often an aborted transaction runs again | `Retries`, `DefaultMaxAttempts` | [Transactions and retries](../docs/reference/cockroachdb.md#transactions-and-retries) |
+| Send the application's own statements, or sqlc's, in a transaction quarry writes in | `StatementsIn`, `Statements` | [The application's own statements](../docs/guides/transactions.md#the-applications-own-statements) |
 | Read a snapshot a little in the past from the nearest replica | `FollowerRead`, `Database.FollowerRead` | [Follower reads](../docs/reference/cockroachdb.md#follower-reads) |
 | Read on another pool | `Reader`, `reader.dsn` | [Reader](../docs/reference/cockroachdb.md#reader) |
 | Compile SQL for `filtersql.Cockroach` outside a provider | `ReadCatalog`, `Querier` | [Catalog check and parameter types](../docs/reference/cockroachdb.md#catalog-check-and-parameter-types) |
@@ -186,6 +188,7 @@ Every pgx `QueryExecMode` runs the plans, as on [PostgreSQL](../docs/reference/p
 | `export_test.go` | `NewBackend`: the provider's `sqlexec.Config`, which the corpus opens the provider from and drives below the root package |
 | `imports_test.go` | No HTTP stack linked (`net/http`) |
 | `follower.go` | `FollowerRead`: the `AS OF SYSTEM TIME` transaction, which refuses every write where each enters a transaction (`sqlexec.Conn`'s `Transact`) |
+| `statements_in.go` | `StatementsIn`, `Statements`: the application's own statements in a transaction of the provider, a follower read included |
 | `follower_test.go` | Every write verb in a follower read, a create's `OnConflict` included, refused with nothing sent, over a transport that records what the executor sends; its reads still served |
 | `catalog.go` | `ReadCatalog` and `Querier`: the catalog check's read (`pgxconn.QueryCatalog`) for SQL an application compiles for `filtersql.Cockroach` itself |
 | `snapshot_integration_test.go` | One-snapshot lists, the cases listed below the table |

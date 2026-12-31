@@ -13,7 +13,7 @@ if err != nil {
 	   built before any statement; or a *StatementError, the database's: the row and membership
 	   changes are rolled back together */
 }
-if len(res.Changed)+len(res.Unchanged) == 0 { /* not found */ }
+if len(res.Missing) > 0 { /* not found */ }
 // res.Changed: the rows the update wrote, their columns or their memberships.
 // res.Unchanged: the rows it left. res.RelationRows: the junction rows it
 // deleted and inserted.
@@ -25,7 +25,9 @@ if len(res.Changed)+len(res.Unchanged) == 0 { /* not found */ }
 
 - `Changed` holds the target rows the update wrote: their columns, or their memberships ([membership writes](#membership-writes)).
 - `Unchanged` holds the rows it left: every row of an empty patch, every row of a relation-only patch whose memberships it moved none of, and under `SkipUnchanged` the rows the patch already described.
+- `Missing` holds the target's keys that named no row the update reaches, in the target's order: no row, or one outside the tenant, the live rows or the policy. A filter target names no key, so it has none.
 - `RelationRows` counts the junction rows the relation statements deleted and inserted.
+- `Indexes` ties an `UpdateBatch`'s rows to its requests. A batch returns its rows in key order, whatever order the call gave, so `res.Indexes.Changed[i]` is the position in the call's `[]RowUpdate` of the request that named `res.Changed[i]`, and `res.Indexes.Unchanged[i]` that of `res.Unchanged[i]`. It is nil for every other update, which has one target.
 
 How it runs:
 
@@ -44,6 +46,8 @@ How it runs:
 | `Increment(column)` | Set the integer `column` to one more than it holds on every row the update writes — a counter the server moves; `RETURNING` reports the moved value. Repeat for each counter; composes with the stamps. A lifecycle column is refused |
 | `WithLimits(l)` | Bound the call's rows, over the resource's `WriteLimits` limit by limit: a target naming more keys than `l.MaxRows`, or a filter matching more rows, fails with `ErrTooManyRows` and writes nothing, as does a patch whose relation operations name more junction rows over the target than `l.MaxPairs` (E2098) ([write limits](write-rules.md#write-limits)) |
 | `SkipUnchanged()` | Update only the target rows the patch's columns change, so a row the patch leaves as it is keeps its stamp and counters and `RETURNING` omits it; `plan.Current` reads every target row. See [Skipping unchanged rows](#skipping-unchanged-rows) |
+| `ExpectVersion(version)`, `Expect(column, value)` | Update the row of one key only while it holds the version, or the value, the caller read; one that holds another is E2094 and nothing is written ([expected values](write-concurrency.md#expected-values)) |
+| `RequireAll()` | Refuse a target of keys when the scope reaches no row of one, such as another tenant's: `ErrNotFound`, naming the caller's index of the first, and nothing is written. Without it the rest are written. A filter names no key, so it is never refused. The builds refuse the option. See [Missing keys](#missing-keys) |
 | `Judge(fn)` | Call `fn` with every target row, as it stands and as the patch leaves it, under the row locks and before anything is written; its error stops the update and is returned as it is. `fn` must not use the resource's provider. The builds refuse it. See [Judging rows](#judging-rows) |
 | `Scope.Governance`, `Scope.IncludeDeleted` | Refused with `ErrWriteScope`: an update reaches only its own tenant's live rows |
 
@@ -52,7 +56,45 @@ More on two of those rows:
 - The targets: `ByID` and `ByIDs` name a one-column key's values; `ByKey` and `ByKeys` name `quarry.Key`s, a value per key column, and a key of another length is `ErrKeyInvalid` naming both.
 - `Stamp(column, at)`: a stamp of the resource's `UpdatedAt` column replaces its [update stamp](lifecycle-columns.md#update-stamps) for the call, an earlier time than the row's stamp included.
 
-The options are typed by the writes they apply to: `Stamp`, `StampSQL` and `WithLimits` are `WriteOption`s, which every write takes, and `Increment` and `SkipUnchanged` are `UpdateOption`s, which `Update`, `UpdateBatch`, `quarryplan.Update` and `quarryplan.UpdateBatch` take; a `CreateOption` or `DeleteOption` configures only its own verb. The compiler refuses an option a call does not take.
+The options are typed by the writes they apply to: `Stamp`, `StampSQL` and `WithLimits` are `WriteOption`s, which every write takes, and `Increment` and `SkipUnchanged` are `UpdateOption`s, which `Update`, `UpdateBatch`, `quarryplan.Update` and `quarryplan.UpdateBatch` take; `RequireAll` is a `TargetOption`, which `Update`, `Restore` and `Delete` take; an `Expectation` (`Expect`, `ExpectVersion`) is an `UpdateOption` and a `DeleteOption`; a `CreateOption` or `DeleteOption` configures only its own verb. The compiler refuses an option a call does not take.
+
+### Missing keys
+
+A key the scope reaches no row of, since no row has it, another tenant's does or the policy hides it, is in neither `Changed` nor `Unchanged`, and the update writes the rest. `quarry.RequireAll()` refuses the update instead:
+
+```go
+res, err := products.Update(ctx, parsed, quarry.ByIDs("p1", "p2"), scope, quarry.RequireAll())
+if errors.Is(err, quarry.ErrNotFound) { /* one of the two is missing, and neither was written */ }
+```
+
+- An update of one key sends nothing more: a missing key's update writes nothing, so its own statement tells.
+- An update of several keys judges the keys its first statement locked, before it writes and before `Judge` runs. On SQLite, which otherwise locks nothing there, that is one more read of the keys (`lock`).
+- `UpdateBatch` and `Replace` need no option: a batch of a missing key is `ErrUpdateBatchTargets`, and a replace of one `ErrNotFound`.
+
+### Targets past the bound
+
+`Resource.Groups` writes a filter's rows a bounded group at a time, for a target with no ceiling to put in `WriteLimits`:
+
+```go
+var last quarry.Key // nil starts at the first row
+for group, err := range products.Groups().After(last).Update(ctx, parsed, quarry.ByFilter(f), scope) {
+	if err != nil {
+		return err // the groups before are written: start again after last
+	}
+	last = group.Last
+	// group.Changed, group.Unchanged: this group's rows, as Update returns them.
+}
+```
+
+**It is not atomic.** Each group is a write in a transaction of its own, so a failure leaves the groups before it written, and a reader sees some written and others not. A write that must be whole stays one `Update` under a `MaxRows` that holds it. In a caller's transaction ([`In`](transactions.md)) each group runs under a savepoint, and all of them are kept or lost with the transaction.
+
+- **Its order.** The walk goes through the rows by key. A group is the next `MaxRows` rows (`WithLimits`), or fewer where `MaxPairs` bounds a patch of memberships, and the next starts after its last key. An update that leaves its rows matching therefore writes each once and ends.
+- **What a group writes.** Its keys are read first (`page`, under `quarry.OperationList`, on the writer), then written under the filter, the tenant and the policy again. A row that stopped matching in between is left, so a group can be reported with fewer rows than it read, or none. A row that starts to match behind the walk is not visited.
+- **What applies to each group.** The scope and the options, as to one write. `Judge` is handed each group's rows, and the clock is read again for each. `RequireAll` refuses nothing, since a filter names no key.
+- **What is refused.** A target of keys, an expected value, and whatever one write of the target is refused for but its size, before anything is read.
+- **An error** is the range's last value. Leaving the range stops the walk before its next group. A group that fails with `ErrCommitUnknown` may have been written: starting after the last key writes it again.
+
+`Groups` has `Delete` and `Restore` too ([deletes](deletes.md#deletes-past-the-bound)).
 
 ## Lifecycle, key and stamp columns
 
@@ -258,7 +300,7 @@ The routes take both options for each request: `exchange.WithPatchOptions` the p
 | Changes relations only | `SELECT <columns> … WHERE …` plus the dialect's row lock (`FOR UPDATE` on PostgreSQL), so two replacements of one relation cannot interleave their delete and insert | true | false |
 | Empty | `SELECT <columns> … WHERE …` — a scoped read | false | false |
 
-For a successful single-key update, check both `Changed` and `Unchanged`. If both are empty, the scope reached no row. An unchanged match is a success. For example, setting the current price with `SkipUnchanged` can return no row from `Owner` even though `Current` found the product. If the same patch adds a new tag, the membership change puts the product in `Changed`.
+For a successful single-key update, check both `Changed` and `Unchanged`, or pass [`RequireAll`](#missing-keys). If both are empty, the scope reached no row. An unchanged match is a success. For example, setting the current price with `SkipUnchanged` can return no row from `Owner` even though `Current` found the product. If the same patch adds a new tag, the membership change puts the product in `Changed`.
 
 The plan's other statements:
 
@@ -279,6 +321,8 @@ An application that runs the plan itself runs, in one transaction:
 4. When `HasRelations` reports any, `plan.Relations(owners)` for the keys (`Table.Key`) of those rows, changed then unchanged, each statement's affected rows the junction rows it deleted or inserted.
 5. `plan.Touch(owners)` for the unchanged rows whose memberships the relation statements moved, which the update wrote after all ([membership writes](#membership-writes)).
 6. `plan.Reread(owners)`, once for the changed rows and once for the unchanged, whose rows replace the ones read before.
+
+A plan with `Stale`, one that expects something of its row (`quarry.Expect`), runs it when its first statement, `Current` or else `Owner`, returned no row: a row `Stale` returns is the update's failure, `plan.StaleError()`, and none is a key the scope does not reach. `Describe` leaves it out, since an update whose row holds what it expects never runs it.
 
 `Touch` and `Reread` are nil when there is nothing to run. Render each unchanged row's relation statements on their own, so their affected rows say whether its memberships moved. A filter target holding more rows than `plan.MaxRows` is refused before `Owner` runs; `MaxRows` is the call's `Limits.MaxRows`, or fewer when the patch's relation operations would pass `Limits.MaxPairs` over that many rows.
 

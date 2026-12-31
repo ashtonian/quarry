@@ -37,9 +37,9 @@ const abortedRetryAfter = "1"
 // nil beside a request's refusal. A nil err is answered as ErrNoError, a
 // failure.
 //
-// An application answers its own errors, such as its scope function's,
-// before it calls Failure, which reads every error it does not know as the
-// server's.
+// An application answers its own errors, such as one its scope function
+// returns that is neither Unauthenticated nor Forbidden, before it calls
+// Failure, which reads every error it does not know as the server's.
 func Failure(ctx context.Context, err error) (Response, error) {
 	problem, unanswered := Problem(err)
 	if problem.Status != 0 {

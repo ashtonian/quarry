@@ -116,12 +116,17 @@ const (
 	StageInclude StageName = "include"
 	// StageExpand reads an expanded relation's related rows; the stage's
 	// Relation names the relation.
-	StageExpand    StageName = "expand"
-	StageQuery     StageName = "query"
-	StageCurrent   StageName = "current"
-	StageConflict  StageName = "conflict"
-	StageLock      StageName = "lock"
-	StageOwner     StageName = "owner"
+	StageExpand   StageName = "expand"
+	StageQuery    StageName = "query"
+	StageCurrent  StageName = "current"
+	StageConflict StageName = "conflict"
+	StageLock     StageName = "lock"
+	StageOwner    StageName = "owner"
+	// StageStale reads the key of a row a write expected a value of
+	// (quarry.Expect, quarry.ExpectVersion) and did not reach: a row it
+	// returns holds something else, which fails the write (E2094). It runs on
+	// that path alone.
+	StageStale     StageName = "stale"
 	StageRelations StageName = "relations"
 	// StageTouch writes the rows whose memberships an update moved and
 	// whose columns it did not write: their UpdatedAt stamp, their version

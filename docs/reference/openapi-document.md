@@ -34,6 +34,7 @@ The default OpenAPI 3.1.1 document declares `QUERY` in `x-oai-additionalOperatio
 - **Refusals.** Each status a route answers, from quarry's codes (`exchange.Status`) and the application's `Refusals`, is a component response named for the verb and status (`Create409`, `Get404`) that the routes of that verb share.
   - Its body is the shared `Problem` with `code` narrowed to the status's codes, which the response's description lists with their messages.
   - `Code` enumerates every quarry code.
+  - A scope function's 401 E2139 and 403 E2140 are the application's to state with `Refusals`, the 401 with its `WWW-Authenticate`: the route table does not say what a scope function refuses.
   - A route that reads a body answers a body in another media type 415 E2123, whose response states the fields exchange lists the accepted types in: `Accept`, and `Accept-Patch` for a patch or `Accept-Post` for a create or a list query.
 - **Failures.** Each operation also documents the failures a binding answers for it (`exchange.Failure`, `quarryhttp`'s `Fail`), in the same component responses. They are documented whatever the application's error handler does: one that answers such an error itself, in place of the binding, states its own answer with `Refusals`. The failures:
   - Every route 500 E2130.
@@ -84,6 +85,7 @@ A component's name changes when its Go type is renamed or its `TypeName` is, and
 - **JSON only.** The document describes the JSON encoding. A codec a binding adds (`quarryhttp.WithCodec`, MessagePack) carries the same data model but is not described.
 - **Problems are `application/json`,** quarry's `client.Error`, not RFC 9457 `application/problem+json`.
 - **Path parameters are strings.** A key column's text, which the route parses as its column's type (`Table.ParseKey`); text the column cannot hold is a 404, as it names no row.
+- **A byte field's length is its base64 text's.** `minlen` and `maxlen` count decoded bytes, which JSON Schema cannot, so the document states the lengths of the base64 text those many bytes have. Base64 spells one to three bytes in the same four characters, so a value up to two bytes outside a bound can satisfy the document; the server refuses it (E2077).
 - **`page_size` has no maximum.** The server clamps a larger page size to the list's maximum (the resource's, or the one `exchange.WithListOptions` bounds it to) rather than refusing it, and the description says so. The default is the route's (`exchange.Route.PageSize`).
 - **Read shapes require no member,** since a field mask may drop any.
 - **A view resource is open.** Its filter, `sort`, `facets` and `fields` admit what a request's view may declare, which no static document can enumerate; its schema document (`getSchema`) states the view a request sees.

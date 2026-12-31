@@ -125,8 +125,8 @@ func (d database) Begin(ctx context.Context, op backend.Request, _ time.Duration
 // Attempts runs attempt once: SQLite's writer transaction holds every
 // other writer off, so no transaction is aborted to keep them
 // serializable (sqlexec.DB.Attempts).
-func (d database) Attempts(_ context.Context, op backend.Request, attempt func(op backend.Request) (again bool, err error)) error {
-	_, err := attempt(op)
+func (d database) Attempts(_ context.Context, op backend.Request, attempt func(op backend.Request) error) error {
+	err := attempt(op)
 	return err
 }
 
@@ -136,19 +136,27 @@ func (d database) Attempts(_ context.Context, op backend.Request, attempt func(o
 type ownTransaction struct {
 	// conn is nil once the transaction is settled.
 	conn *sql.Conn
-	// held is the transaction on conn as its statements reach it.
+	// held is the transaction on conn as its statements reach it: once the
+	// transaction is settled, it refuses them with sql.ErrTxDone.
 	held *held
 }
 
-// open is the transaction as its statements run in it, or, once it is
-// settled, one that refuses them.
+// open is the transaction as its statements run in it.
 func (t *ownTransaction) open() openTx {
-	if t.conn == nil {
-		refusing := openTx{q: settled{}}
-		return refusing
-	}
 	running := openTx{q: t.held, held: t.held}
 	return running
+}
+
+// settled is the connection the transaction held, let go of: its
+// statements are refused from here on as a settled *sql.Tx refuses them,
+// and what the application still reads on the connection is closed, since
+// the connection's Close waits for it.
+func (t *ownTransaction) settled() *sql.Conn {
+	conn := t.conn
+	t.conn = nil
+	t.held.ended = sql.ErrTxDone
+	t.held.finish()
+	return conn
 }
 
 func (t *ownTransaction) Send(ctx context.Context, op backend.Request, steps ...sqlexec.Step) error {
@@ -156,7 +164,13 @@ func (t *ownTransaction) Send(ctx context.Context, op backend.Request, steps ...
 	return err
 }
 
+// Transact looks first, in a transaction the application sends statements of
+// its own in (StatementsIn), whether one ended it, as transaction.Transact
+// does.
 func (t *ownTransaction) Transact(ctx context.Context, op backend.Request, settle time.Duration, violated func(backend.Violation) error, apply func(sqlexec.Conn, backend.Request) error) error {
+	if t.held.shared {
+		t.held.look(ctx, errEndedOutside)
+	}
 	err := t.open().Transact(ctx, op, settle, violated, apply)
 	return err
 }
@@ -170,14 +184,17 @@ func (t *ownTransaction) Commit(ctx context.Context) error {
 	if t.conn == nil {
 		return sql.ErrTxDone
 	}
-	conn := t.conn
-	t.conn = nil
+	if t.held.shared {
+		t.held.look(ctx, errEndedOutside)
+	}
+	ended := t.held.ended
+	conn := t.settled()
 	// Close fails only on a second close: commit discarded conn.
 	defer func() { _ = conn.Close() }()
-	if t.held.ended != nil {
+	if ended != nil {
 		// Nothing is kept; the connection goes back outside any transaction.
 		_ = rollback(ctx, conn)
-		return t.held.ended
+		return ended
 	}
 	err := commit(ctx, conn)
 	err = sqlexec.Violated(backend.CommitViolation, err, violation)
@@ -188,24 +205,11 @@ func (t *ownTransaction) Rollback(ctx context.Context) error {
 	if t.conn == nil {
 		return nil
 	}
-	conn := t.conn
-	t.conn = nil
+	conn := t.settled()
 	// Close fails only on a second close: rollback discarded conn.
 	defer func() { _ = conn.Close() }()
 	err := rollback(ctx, conn)
 	return err
-}
-
-// settled is the querier of a settled transaction: it refuses every
-// statement with sql.ErrTxDone, as a settled *sql.Tx does.
-type settled struct{}
-
-func (settled) QueryContext(context.Context, string, ...any) (*sql.Rows, error) {
-	return nil, sql.ErrTxDone
-}
-
-func (settled) ExecContext(context.Context, string, ...any) (sql.Result, error) {
-	return nil, sql.ErrTxDone
 }
 
 // held is a transaction an application holds across requests, as their
@@ -220,10 +224,34 @@ type held struct {
 	// ended: quarry.ErrTransactionRolledBack, what ended it the cause. It is
 	// nil while the transaction is not known to have ended.
 	ended error
+	// shared is set once the application sends statements of its own in a
+	// transaction the provider began (StatementsIn): one can end it with no
+	// failure held sees, at a row it reads or in a statement it prepared.
+	shared bool
+	// unread close what the application's statements read in such a
+	// transaction, as many as it sent, until the transaction settles.
+	unread []func() error
+}
+
+// reads keeps closed, which closes what one of the application's statements
+// reads, for finish.
+func (h *held) reads(closed func() error) {
+	if h.shared {
+		h.unread = append(h.unread, closed)
+	}
+}
+
+// finish closes what the application left unread. A close reports what its
+// read met, which was the application's to look at.
+func (h *held) finish() {
+	for _, closed := range h.unread {
+		_ = closed()
+	}
+	h.unread = nil
 }
 
 // errEndedOutside is the cause of a transaction ended by a statement quarry
-// did not send.
+// did not see fail.
 var errEndedOutside = errors.New("no transaction is open: a statement the application sent in it ended it")
 
 // failed is err, the failure of a statement sent to the transaction, or the

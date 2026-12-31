@@ -230,6 +230,17 @@ func readPreferences(req Request, write bool) preferences {
 	return p
 }
 
+// CheckPreferences refuses req, a write a handler of the application's own
+// serves, when its Prefer asks for handling=strict and holds a preference a
+// write does not apply: E2102, as a route refuses it. Call it before the
+// write runs, since its answer (Created, Updated, Deleted) comes too late to
+// refuse; Conditional calls it.
+func CheckPreferences(req Request) error {
+	p := readPreferences(req, true)
+	err := p.check()
+	return err
+}
+
 // check refuses, under handling=strict, a request whose preferences hold
 // one quarry does not recognise or the route cannot apply: E2102 naming
 // them. Without it they are ignored (RFC 7240 §2).

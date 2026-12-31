@@ -50,7 +50,7 @@ HTTP and database deadlines bound active work.
 ### Rejected requests
 
 - Without `auth.signing_key` the server starts, logs a WARN, and refuses every `/api` request.
-- A request without a bearer token, or with one that does not verify or has expired, is 401 `E4010` with a `WWW-Authenticate: Bearer` challenge.
+- A request without a bearer token, or with one that does not verify or has expired, is 401 `E2139` with a `WWW-Authenticate: Bearer` challenge.
 - Invalid requests return quarry E-codes.
 - A create, replace or patch writing a path its role may not is 422 `E2084`.
 - A create body that leaves out a required member is 422 `E2090`, and one naming a member quarry writes (`version`, `created_at`, `deleted_at`) 422 `E2091`.

@@ -41,7 +41,13 @@ type bodyCorpus struct {
 // those it accepts for more than the member's one spelling the schema
 // states.
 func TestBodySchemas_HoldTheConformanceCorpora(t *testing.T) {
+	const (
+		paddedText = "bytes past or under their bound whose base64 text is as long as the text of as many as it admits"
+		brokenText = "base64 text across a line break, which the decoder skips"
+	)
 	wholeBeyond := map[string]string{
+		"err_byte_maxlen_in_text_of_as_many_characters": paddedText,
+		"err_byte_minlen":                                 paddedText,
 		"err_document_member_decimal_max":                 "a decimal's text past its declared maximum",
 		"err_document_member_decimal_scale":               "a decimal with more digits after the point than its scale",
 		"err_document_member_quoted_bound_past_2_53":      "an integer's text past its declared maximum",
@@ -53,6 +59,7 @@ func TestBodySchemas_HoldTheConformanceCorpora(t *testing.T) {
 		"err_document_member_sent_twice":                  "a member sent under two names, which a JSON Schema reads as two members",
 	}
 	wholeRespelled := map[string]string{
+		"byte_bounds_across_a_line_break":        brokenText,
 		"document_member_named_in_another_case":  "encoding/json reads a member's name in any case",
 		"document_member_null_takes_the_default": "null for a member that holds none is the member left out",
 		"document_fixed_array_null_is_left_out":  "null for a member that holds none is the member left out",
@@ -75,15 +82,18 @@ func TestBodySchemas_HoldTheConformanceCorpora(t *testing.T) {
 		{
 			name: "merge patch", corpus: "patch_conformance.json", body: (*builder).mergePatchSchema,
 			beyondShape: map[string]string{
-				"err_quoted_past_int64":      "an integer's text past int64",
-				"err_quoted_bound_past_2_53": "an integer's text past its declared maximum",
-				"err_decimal_beyond_digits":  "a decimal's text past 1000 digits",
-				"err_decimal_max_exact":      "a decimal's text past its declared maximum",
-				"err_decimal_min":            "a decimal's text under its declared minimum",
-				"err_decimal_scale":          "a decimal with more digits after the point than its column's scale",
-				"err_decimal_precision":      "a decimal with more digits than its column's precision",
-				"err_too_many_operations":    "more members than a patch's operations, counted through a document",
+				"err_quoted_past_int64":                         "an integer's text past int64",
+				"err_quoted_bound_past_2_53":                    "an integer's text past its declared maximum",
+				"err_decimal_beyond_digits":                     "a decimal's text past 1000 digits",
+				"err_decimal_max_exact":                         "a decimal's text past its declared maximum",
+				"err_decimal_min":                               "a decimal's text under its declared minimum",
+				"err_decimal_scale":                             "a decimal with more digits after the point than its column's scale",
+				"err_decimal_precision":                         "a decimal with more digits than its column's precision",
+				"err_too_many_operations":                       "more members than a patch's operations, counted through a document",
+				"err_byte_maxlen_in_text_of_as_many_characters": paddedText,
+				"err_byte_minlen":                               paddedText,
 			},
+			respelled: map[string]string{"byte_bounds_across_a_line_break": brokenText},
 		},
 	}
 	for _, tt := range tests {

@@ -633,7 +633,7 @@ func (u *upsertRun) insertOrder() []int {
 func (u *upsertRun) insert(ctx context.Context, exec sqlexec.Executor, positions []int) ([]int, error) {
 	part := u.composed.subset(positions)
 	sink := newCreateSink(u.r, part)
-	err := exec.Insert(ctx, part.req, sink)
+	err := exec.Insert(ctx, part.req, part.form, sink)
 	if err != nil {
 		u.insertRefused = true
 		reindex(err, positions)
@@ -855,11 +855,10 @@ func (u *upsertRun) mergeBatch(ctx context.Context, exec sqlexec.Executor, batch
 	if err != nil {
 		return err
 	}
-	pairs, err := u.r.batchKeys(req)
+	sink, err := u.r.newBatchSink(req)
 	if err != nil {
 		return err
 	}
-	sink := &batchSink{r: u.r, pairs: pairs}
 	err = exec.UpdateBatch(ctx, req, sink)
 	if err != nil {
 		return err

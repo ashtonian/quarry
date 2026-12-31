@@ -12,7 +12,6 @@ import (
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/backend"
-	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/internal/sqlplan"
 )
 
@@ -37,6 +36,12 @@ type GetInput struct {
 type GetRequest struct {
 	// list is the request as a list of one row reads it.
 	list *ListRequest
+}
+
+// plain reports a request for the row alone: no mask, include or expansion.
+func (req *GetRequest) plain() bool {
+	plain := len(req.list.fields) == 0 && len(req.list.include) == 0 && len(req.list.expand) == 0
+	return plain
 }
 
 // Include names the relation fields whose related keys the row carries.
@@ -260,23 +265,12 @@ func (r *Core) Get(ctx context.Context, req *GetRequest, keys []Key, s Scope, op
 	if partial && req != nil && len(req.list.fields) > 0 {
 		mask = NewFieldMask(req.list.fields, req.list.members)
 	}
-	now := r.Cfg.Now()
-	var reads sqlexec.Executor
-	var lists []composedList
-	for statement := range slices.Chunk(target.Keys, r.getKeys(req)) {
-		list, listErr := r.composeGetOf(req, statement, s, now)
-		if listErr != nil {
-			return GetRead{}, listErr
-		}
-		reads, err = r.getOptions(&list.composed, opts)
-		if err != nil {
-			return GetRead{}, err
-		}
-		if mask != nil {
-			list.composed.Columns = r.maskColumns(req.list.fields, list.composed.List.Plan())
-		}
-		lists = append(lists, list)
+	cfg := getConfigOf(opts)
+	lists, err := r.composeGets(req, target, s, cfg, mask)
+	if err != nil {
+		return GetRead{}, err
 	}
+	reads := r.readsOn(cfg.listConfig)
 	pages, err := r.lists(ctx, reads, lists)
 	if err != nil {
 		return GetRead{}, err
@@ -526,6 +520,8 @@ type keyTarget struct {
 	// its key in Keys.
 	named []int
 	of    []int
+	// given are the caller's keys, as it gave them.
+	given []Key
 }
 
 // keyTarget is keys, a get's, an update's or a delete's, as the database
@@ -539,7 +535,7 @@ func (r *Core) keyTarget(keys []Key, what string) (keyTarget, error) {
 		return keyTarget{}, nil
 	}
 	kc := r.keyColumns()
-	target := keyTarget{Keys: make([]Key, 0, len(keys)), ids: make([]string, 0, len(keys)), named: make([]int, 0, len(keys)), of: make([]int, len(keys))}
+	target := keyTarget{Keys: make([]Key, 0, len(keys)), ids: make([]string, 0, len(keys)), named: make([]int, 0, len(keys)), of: make([]int, len(keys)), given: keys}
 	seen := make(map[string]int, len(keys))
 	for i, key := range keys {
 		normalized, err := kc.requested(key)
@@ -576,6 +572,48 @@ func (r *Core) keyTarget(keys []Key, what string) (keyTarget, error) {
 type composedList struct {
 	composed backend.ListRequest
 	expand   []listExpansion
+	// page is its one statement, for a get that keeps it (keptGetOf); nil for
+	// a list the executor compiles.
+	page *sqlplan.Statement
+}
+
+// composeGets composes the statements of req's get of target, which holds a
+// key, under s, cfg and mask: the one its resource keeps (keptGetOf), or one
+// for each page of its keys. It refuses a lock (ForUpdate) outside a
+// transaction.
+func (r *Core) composeGets(req *GetRequest, target keyTarget, s Scope, cfg getConfig, mask *FieldMask) ([]composedList, error) {
+	if len(target.Keys) == 1 {
+		list, kept, err := r.keptGetOf(req, target.Keys[0], s, cfg)
+		if err != nil {
+			return nil, err
+		}
+		if kept {
+			err = r.lockable(cfg)
+			lists := []composedList{list}
+			return lists, err
+		}
+	}
+	now := r.Cfg.Now()
+	var lists []composedList
+	for statement := range slices.Chunk(target.Keys, r.getKeys(req)) {
+		list, err := r.composeGetOf(req, statement, s, now)
+		if err != nil {
+			return nil, err
+		}
+		err = r.lockable(cfg)
+		if err != nil {
+			return nil, err
+		}
+		err = r.applyGetConfig(&list.composed, cfg)
+		if err != nil {
+			return nil, err
+		}
+		if mask != nil {
+			list.composed.Columns = r.maskColumns(req.list.fields, list.composed.List.Plan())
+		}
+		lists = append(lists, list)
+	}
+	return lists, nil
 }
 
 // getTarget is keys, a get's by req, which another resource's request is

@@ -9,6 +9,7 @@ Every error code quarry answers a request with, its HTTP status and its message.
 Each code has one status, by this rule:
 
 - **A refusal HTTP has a status for** is answered with it:
+  - 401: the request is not authenticated. 403: its principal may not make it.
   - 404: no such schema, or no such row in the request's scope.
   - 409: the stored rows refuse the write, a held member, a unique value or a reference.
   - 412: a precondition fails. 428: a required one is missing.
@@ -66,7 +67,7 @@ The last three are 5xx. A code quarry does not define has no class.
 | E2091 | 422 | request | A create body names a member a create does not take from a client: a server, read-only, tenant, lifecycle or computed field, or the key under `GeneratedKeys` or `DatabaseKeys`; a replace body names a member the resource stores no column of |
 | E2092 | 409 | request | A replace body carries a member the replace does not write (the key, the tenant, a lifecycle, `create`, `server`, computed or read-only field) with a value other than the stored one, or, for the key, the one the replace is addressed by; nothing is written |
 | E2093 | 409 | request | A write the key or a declared `Unique` refuses: the value is held by another row (`quarry.ErrConflict`). `details.key` or `details.constraint` names which, `details.members` the members that gave its values, and `index` the row of a create's batch; for one member, `details.field` and `path` name it too |
-| E2094 | 412 | request | `If-Match` names no tag the row has, or `If-None-Match: *` names a row that exists; nothing is written ([conditional requests](conditional-requests.md)) |
+| E2094 | 412 | request | `If-Match` names no tag the row has, or `If-None-Match: *` names a row that exists ([conditional requests](conditional-requests.md)); or a store verb's row does not hold what `quarry.Expect` or `quarry.ExpectVersion` states, a batch's `details.rows` naming each by position ([expected values](../guides/write-concurrency.md#expected-values)). Nothing is written |
 | E2095 | 428 | request | A write of an existing row without `If-Match` on routes built with `exchange.RequirePreconditions`: a replace, patch or delete, a batch among them, or a create with `resolution=merge`. `details.header` is `If-Match`, and a batch's or a merge's `details.route` the item route, which takes a row's `ETag` |
 | E2096 | 422 | request | A create batch of more rows than its `MaxRows` (`WriteLimits`); also matches `quarry.ErrTooManyRows` |
 | E2097 | 422 | request | Two rows of a create batch share a key, or the values of a declared `Unique` (NULLs distinct), or spell one value of the conflict target two ways; `details.rows` names both |
@@ -100,6 +101,8 @@ The last three are 5xx. A code quarry does not define has no class.
 | E2136 | 413 | request | A request body over its limit: a create, replace or patch over `MaxInputSize` (1 MiB when that is unlimited), or a list body over `MaxListBodySize` |
 | E2137 | 400 | request | A request body that does not parse in its media type: text that is not JSON, a member named twice, invalid UTF-8, data after the document, or nothing at all; or a body its codec does not decode |
 | E2138 | 422 | request | A write gives a column a value it cannot hold: a string longer than its length, or a number outside its range, on PostgreSQL and CockroachDB. `details.members` names the members that gave it; for one, `details.field` and `path` do too. `index` is the batch row where the provider can tell. A value the server fills a column with is the server's, and stays the store's error |
+| E2139 | 401 | request | The request is not authenticated |
+| E2140 | 403 | request | The request is not allowed |
 
 <!-- END rendered error-codes -->
 

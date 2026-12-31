@@ -58,9 +58,10 @@ func (r *Resource[T]) ServerReplace(row T) (*ReplaceRequest, error) {
 // locked, before anything is written: one that differs is E2092 and
 // nothing is written. A key column's may hold the value key gives it, which
 // may be another spelling of the stored one. A key the scope reaches no row
-// of is ErrNotFound: a replace never creates a row. A conditional replace
-// runs in the caller's own transaction after a get with ForUpdate
-// (Provider.Transact).
+// of is ErrNotFound: a replace never creates a row. A replace that holds
+// only for the row as the caller read it takes ExpectVersion or Expect; one
+// that must read the row to decide runs in the caller's own transaction after
+// a get with ForUpdate (Provider.Transact).
 func (r *Resource[T]) Replace(ctx context.Context, req *ReplaceRequest, key Key, s Scope, opts ...UpdateOption) (UpdateResult[T], error) {
 	replaced, err := engine.Of(r.table).Core.Replace(ctx, (*engine.ReplaceRequest)(req), key, engine.Scope(s), opts)
 	if err != nil {
@@ -73,8 +74,8 @@ func (r *Resource[T]) Replace(ctx context.Context, req *ReplaceRequest, key Key,
 // Update composes p for target under scope s, as quarryplan.Update does,
 // applies it, and reports the target rows as the update left them: split
 // into the rows whose columns it wrote and the rows it left, with how many
-// junction rows its membership changes touched. Neither split holding a row
-// means the target is not found.
+// junction rows its membership changes touched. A key the scope reaches no row
+// of is Missing, and the rest are written, unless RequireAll.
 //
 // The update runs in one transaction, or under a savepoint of the one the
 // resource is scoped to (In), settled only once every row has scanned: an
@@ -85,6 +86,8 @@ func (r *Resource[T]) Replace(ctx context.Context, req *ReplaceRequest, key Key,
 // one batch. A document conflict (E2077) rolls back the update even if
 // Owner ran. A ByFilter target exceeding MaxRows returns ErrTooManyRows
 // and rolls back. Too many explicit keys are refused before execution.
+// With ExpectVersion or Expect, the row of a one-key target that holds
+// something else is E2094, and nothing is written.
 //
 // Membership changes apply to matched rows, including those whose scalar
 // values were unchanged. A membership change moves the row to Changed.
@@ -105,11 +108,11 @@ func (r *Resource[T]) Update(ctx context.Context, p patch.Input, target Target, 
 // On a SQL provider every chunk's Current goes first, locking its targets in
 // key order, and each chunk's rows must be exactly its keys, as the key's
 // columns compare them, each key's a row of its own
-// (ErrUpdateBatchTargets otherwise, and nothing is written); then, with
-// Judge, the application's function over every chunk's rows; every Owner
-// then goes. The result holds as Changed the rows the owners wrote, chunk by
-// chunk, and as Unchanged the locked rows a SkipUnchanged owner left as they
-// were.
+// (ErrUpdateBatchTargets otherwise, and nothing is written), each holding
+// what its RowUpdate.Expect states (E2094 otherwise); then, with Judge, the
+// application's function over every chunk's rows; every Owner then goes. The
+// result holds as Changed the rows the owners wrote, chunk by chunk, and as
+// Unchanged the locked rows a SkipUnchanged owner left as they were.
 func (r *Resource[T]) UpdateBatch(ctx context.Context, rows []RowUpdate, s Scope, opts ...UpdateOption) (UpdateResult[T], error) {
 	updated, err := engine.Of(r.table).Core.UpdateBatch(ctx, engineRowUpdates(rows), engine.Scope(s), opts)
 	if err != nil {
@@ -141,47 +144,66 @@ type CreateResult[T any] struct {
 // scoped to (In): an error means nothing it wrote is kept, unless
 // errors.Is(err, ErrCommitUnknown).
 //
-// Each row is composed before anything runs: the members its request
-// names, then each member it leaves out that has a default (Default, or
-// GeneratedDefault's DefaultFunc called with ctx), then the key (the
-// request's under ClientKeys, KeyGenerator.NewKey(ctx)'s under
-// GeneratedKeys, under ClientOrGeneratedKeys the request's or, for a
-// request that names none, KeyGenerator.NewKey(ctx)'s, the database's
-// under DatabaseKeys), the tenant from
-// s.Tenant, the CreatedAt and UpdatedAt columns at the resource clock's
-// time (or a call's Stamp), and NULL for every other column, the
-// soft-delete column included. The clock is read once for every row, and
-// the DefaultFuncs and the KeyGenerator read that instant from their
-// context (WriteTime). A tenant-scoped resource needs s.Tenant
-// (ErrTenantRequired), which its tenant column must hold
-// (ErrTenantInvalid), and one that declares neither TenantColumn nor
-// Global refuses it (ErrTenantUnbound); Governance or IncludeDeleted is
-// ErrWriteScope, since
-// a create writes its tenant's live rows. A request another resource
-// parsed is ErrForeign.
+// # What each row holds
 //
-// Refused before any statement: more rows than MaxRows (Limits) is E2096,
-// which also matches ErrTooManyRows; two rows with one key, or with the
-// values of one declared Unique (NULLs distinct), are E2097, its details
-// naming both rows. A key or a unique value the table already holds, or
-// another of the rows does in a spelling its column holds equal ("abc" and
-// "ABC" under a case-insensitive one), is a *quarryerr.ConstraintError
-// matching ErrConflict.
+// Each row is composed before anything runs, of these in turn:
+//
+//   - The members its request names.
+//   - Each member it leaves out that has a default: Default's value, or that
+//     of GeneratedDefault's DefaultFunc, called with ctx.
+//   - The key: the request's under ClientKeys, KeyGenerator.NewKey(ctx)'s under
+//     GeneratedKeys, and the database's under DatabaseKeys. Under
+//     ClientOrGeneratedKeys it is the request's, or KeyGenerator.NewKey(ctx)'s
+//     for a request that names none.
+//   - The tenant, from s.Tenant.
+//   - The CreatedAt and UpdatedAt columns, at the resource clock's time or a
+//     call's Stamp.
+//   - NULL for every other column, the soft-delete column included.
+//
+// The clock is read once for every row, and the DefaultFuncs and the
+// KeyGenerator read that instant from their context (WriteTime).
+//
+// # What it refuses
+//
+// Before any statement:
+//
+//   - A tenant-scoped resource's create without s.Tenant (ErrTenantRequired), or
+//     with one its tenant column cannot hold (ErrTenantInvalid), and a tenant
+//     given to a resource that declares neither TenantColumn nor Global
+//     (ErrTenantUnbound).
+//   - Governance or IncludeDeleted in s (ErrWriteScope), since a create writes
+//     its tenant's live rows.
+//   - A request another resource parsed (ErrForeign).
+//   - More rows than MaxRows (Limits): E2096, which also matches
+//     ErrTooManyRows.
+//   - Two rows with one key, or with the values of one declared Unique (NULLs
+//     distinct): E2097, its details naming both rows.
+//
+// By the database, a key or a unique value the table already holds, or another
+// of the rows does in a spelling its column holds equal ("abc" and "ABC" under
+// a case-insensitive one): a *quarryerr.ConstraintError matching ErrConflict.
 //
 // Under a policy (s.Policy), the rows are read back once their pairs are
-// written, in the create's transaction, under the floor and the policy a
-// list in s reads: a row that read does not return is E2085, naming the
-// first, and nothing is kept. A create therefore makes only rows its scope
-// then lists, whatever the policy reaches: memberships, raw SQL, relation
-// predicates over the pairs the create wrote, columns the database fills.
+// written, in the create's transaction, under the floor and the policy a list
+// in s reads. A row that read does not return is E2085, naming the first, and
+// nothing is kept. A create therefore makes only rows its scope then lists,
+// whatever the policy reaches: memberships, raw SQL, relation predicates over
+// the pairs the create wrote, columns the database fills.
 //
-// On a SQL provider the rows go in chunks of at most MaxParameters
-// parameters (Limits), each one INSERT … RETURNING: one statement for
-// every row on PostgreSQL and CockroachDB, whose chunk binds one document.
-// Then each Writable many-to-many relation the rows name targets of
-// writes their pairs, one statement for every row's, a target the scope
-// may not relate skipped as a membership add skips it, and a resource with
-// computed columns (ReadExpr) reads its rows again.
+// # The statements it runs
+//
+// On a SQL provider:
+//
+//   - The rows go in chunks of at most MaxParameters parameters (Limits), each
+//     one INSERT … RETURNING. On PostgreSQL and CockroachDB a chunk binds one
+//     document, so one statement writes every row.
+//   - Under DatabaseKeys, CockroachDB and SQLite insert one row a statement:
+//     their RETURNING promises no order that would tell which row took which
+//     key. PostgreSQL's does.
+//   - Then each Writable many-to-many relation the rows name targets of writes
+//     their pairs, one statement for every row's. A target the scope may not
+//     relate is skipped, as a membership add skips it.
+//   - A resource with computed columns (ReadExpr) reads its rows again.
 func (r *Resource[T]) Create(ctx context.Context, rows []*CreateRequest, s Scope, opts ...CreateOption) (CreateResult[T], error) {
 	created, err := engine.Of(r.table).Core.Create(ctx, engineCreateRequests(rows), engine.Scope(s), opts)
 	if err != nil {
@@ -256,8 +278,8 @@ func ByFilter(f *filter.ParsedFilter) Target {
 
 // UpdateResult is what Update and UpdateBatch report: the target rows the
 // scope admits, as the update left them, split by whether it wrote them,
-// and how many junction rows its membership changes touched. No row in
-// either means the target is not found.
+// the keys that reached none, and how many junction rows its membership
+// changes touched.
 type UpdateResult[T any] struct {
 	// Changed are the rows the update wrote, stamped and counted: those
 	// whose columns it wrote, and those whose relation memberships it
@@ -270,9 +292,25 @@ type UpdateResult[T any] struct {
 	// or relation operations that add held memberships and remove absent
 	// ones).
 	Unchanged []T
+	// Missing are the keys of a key target, as given and each once, that
+	// name no row the scope reaches: another tenant's, one the policy
+	// refuses, one deleted already, or none. A filter target names no key,
+	// so none is missing, and UpdateBatch refuses a batch with one
+	// (ErrUpdateBatchTargets).
+	Missing []Key
 	// RelationRows is how many junction rows the relation statements
 	// deleted and inserted: zero when no membership changed.
 	RelationRows int64
+	// Indexes are the positions of UpdateBatch's rows; nil for Update.
+	Indexes *UpdateIndexes
+}
+
+// UpdateIndexes are the positions among an UpdateBatch's rows of the rows of
+// its result: Changed[i] is the position of the RowUpdate that named
+// UpdateResult.Changed[i], and Unchanged those of UpdateResult.Unchanged. A
+// result is in key order, so they ascend only where the batch's keys did.
+type UpdateIndexes struct {
+	Changed, Unchanged []int
 }
 
 // RowUpdate narrows one row's key, a value per key column in key order, to
@@ -281,6 +319,12 @@ type RowUpdate struct {
 	Key    Key
 	Patch  *patch.ParsedPatch
 	Policy *filter.PolicyConstraints
+	// Expect is what the stored row must hold for the batch to write it
+	// (Expect, ExpectVersion). A row that holds something else fails the
+	// batch with E2094, whose details name the positions of the rows that do
+	// (quarryerr.DetailRows), unless a key of the batch reaches no row, which
+	// is ErrUpdateBatchTargets.
+	Expect []Expectation
 }
 
 // engineRowUpdates converts rows element by element: a slice of one struct
@@ -305,10 +349,12 @@ func Hard() DeleteOption {
 	return option
 }
 
-// RequireAll refuses a delete of keys one of which names no row the scope
-// reaches: ErrNotFound, and nothing is deleted. A filter target names no
-// key, so it is never refused.
-func RequireAll() DeleteOption {
+// RequireAll refuses an update, a restore or a delete of keys one of which
+// names no row the scope reaches, such as one the tenant or the policy hides:
+// ErrNotFound, naming the caller's index of the first, and nothing is
+// written. A filter target names no key, so it is never refused. An update
+// batch and a replace refuse such a key without it.
+func RequireAll() TargetOption {
 	option := engine.RequireAll()
 	return option
 }
@@ -346,15 +392,23 @@ type DeleteResult[T any] struct {
 // fails the delete with ErrTooManyRows, and nothing is deleted; a target
 // naming more keys than MaxRows is refused before anything runs. A key
 // target's keys the scope reaches no row of are Missing, and the rest are
-// deleted, unless RequireAll. The zero Target is ErrNoTarget, Governance
+// deleted, unless RequireAll. With ExpectVersion or Expect, the row of a
+// one-key target that holds something else is E2094, and nothing is
+// deleted. The zero Target is ErrNoTarget, Governance
 // ErrWriteScope, and IncludeDeleted on a soft delete ErrWriteScope.
 func (r *Resource[T]) Delete(ctx context.Context, target Target, s Scope, opts ...DeleteOption) (DeleteResult[T], error) {
 	deleted, err := engine.Of(r.table).Core.Delete(ctx, target, engine.Scope(s), opts)
 	if err != nil {
 		return DeleteResult[T]{}, err
 	}
-	res := DeleteResult[T]{Deleted: engine.TypedRows[T](deleted.Deleted), Missing: deleted.Missing, RelationRows: deleted.RelationRows}
+	res := typedDelete[T](deleted)
 	return res, nil
+}
+
+// typedDelete is d with its rows typed.
+func typedDelete[T any](d engine.RowsDelete) DeleteResult[T] {
+	res := DeleteResult[T]{Deleted: engine.TypedRows[T](d.Deleted), Missing: d.Missing, RelationRows: d.RelationRows}
+	return res
 }
 
 // Restore brings target's soft-deleted rows back under scope s: the update
@@ -366,10 +420,12 @@ func (r *Resource[T]) Delete(ctx context.Context, target Target, s Scope, opts .
 // s.Policy, which judges each row as it stands, and the relations' rows,
 // which stay live. A live target row is Unchanged and keeps its stamps
 // and version, as SkipUnchanged leaves a row. A ByFilter target that
-// matches more rows than its MaxRows fails it with ErrTooManyRows. A
-// resource without a deleted column refuses it (ErrUnsupported); the zero
-// Target is ErrNoTarget, and Governance ErrWriteScope. Neither split
-// holding a row means the target is not found.
+// matches more rows than its MaxRows fails it with ErrTooManyRows. With
+// ExpectVersion or Expect, the row of a one-key target that holds something
+// else is E2094, and nothing is written. A resource without a deleted column
+// refuses it (ErrUnsupported); the zero Target is ErrNoTarget, and Governance
+// ErrWriteScope. A key of no row is Missing, and the rest are restored, unless
+// RequireAll.
 func (r *Resource[T]) Restore(ctx context.Context, target Target, s Scope, opts ...UpdateOption) (UpdateResult[T], error) {
 	restored, err := engine.Of(r.table).Core.Restore(ctx, target, engine.Scope(s), opts)
 	if err != nil {
@@ -409,44 +465,60 @@ type JudgedRow[T any] struct {
 }
 
 // Judge holds the rows an update writes to fn before it writes any: every
-// target row the scope admits, as it stands and as the patch would leave
-// it, the ones the patch leaves unchanged included. An error from fn stops
-// the update, which writes nothing, and is returned as fn returned it. Fn
-// is called once, with every row of a filter's target or of a batch, in no
-// set order (JudgedRow.Key names each), and not at all when the target
-// holds no row. Each Judge adds a function; they run in the order given,
-// and the first to refuse ends it. T is the resource's row type, and any
-// other is refused before a statement runs.
+// target row the scope admits, as it stands and as the patch would leave it,
+// the ones the patch leaves unchanged included. An error from fn stops the
+// update, which writes nothing, and is returned as fn returned it.
 //
-// It applies to Update, UpdateBatch, Replace and Restore. An UpdateBatch's
-// chunks are all read and judged before the first is written, so a refused
-// row of the last leaves nothing to undo. The builds (quarryplan.Update,
-// quarryplan.UpdateBatch, quarryplan.Replace, quarryplan.Restore) refuse it,
-// since the caller runs their statements and nothing would call fn.
+// It applies to Update, UpdateBatch, Replace and Restore. The builds
+// (quarryplan.Update, quarryplan.UpdateBatch, quarryplan.Replace,
+// quarryplan.Restore) refuse it, since the caller runs their statements and
+// nothing would call fn. T is the resource's row type, and any other is refused
+// before a statement runs.
 //
-// With Judge an update takes a patch parsed with findings
-// (WithPatchFindings), which fn then decides: nothing else refuses them,
-// but for two kinds that stay refused after fn accepts the rows, with the
-// finding's own error. They are a null for a column that holds none
-// (patch.Finding.Null) and a member of a typed document that the patch could
-// leave as the type never writes it (patch.Finding.Member): Patched holds
-// the document the patch leaves, a missing member at its zero value, so fn
-// can answer for it first.
+// # How fn is called
 //
-// Fn runs inside the update's transaction, with its target rows locked. It
-// must be quick, and must not use the resource's provider: a request of its
-// own waits for a connection or a lock this update holds. What it needs
-// from the database, read before the update. When the provider runs an
-// update again after a serialization failure (core.RetryPolicy), fn is
-// called again, with the rows as the new attempt read them, so it must do
-// nothing another call would repeat. A refused update is never run again,
-// whatever fn's error wraps. Inside Provider.Transact the error is the
-// application's own to return, under Transact's rule.
+//   - Once, with every row of a filter's target or of a batch, in no set order
+//     (JudgedRow.Key names each), and not at all when the target holds no row.
+//   - With an UpdateBatch's chunks all read before the first is written, so a
+//     refused row of the last leaves nothing to undo.
+//   - After the functions of the Judges given before it: each Judge adds one,
+//     and the first to refuse ends the update.
+//   - Again, with the rows as the new attempt read them, when the provider runs
+//     an update again after a serialization failure (core.RetryPolicy). A
+//     refused update is never run again, whatever fn's error wraps.
+//
+// # What fn must hold to
+//
+// Fn runs inside the update's transaction, with its target rows locked:
+//
+//   - It must be quick.
+//   - It must not use the resource's provider: a request of its own waits for a
+//     connection or a lock this update holds. What it needs from the database,
+//     read before the update.
+//   - It must do nothing another call would repeat, since a retried update calls
+//     it again.
+//
+// Inside Provider.Transact the error is the application's own to return, under
+// Transact's rule.
+//
+// # With a patch's findings
+//
+// With Judge an update takes a patch parsed with findings (WithPatchFindings),
+// which fn then decides: nothing else refuses them, but for two kinds that stay
+// refused after fn accepts the rows, with the finding's own error:
+//
+//   - a null for a column that holds none (patch.Finding.Null);
+//   - a member of a typed document that the patch could leave as the type never
+//     writes it (patch.Finding.Member). Patched holds the document the patch
+//     leaves, a missing member at its zero value, so fn can answer for it
+//     first.
+//
+// # What it costs
 //
 // An update that already reads its targets apart from writing them
 // (SkipUnchanged, a patch of document members, a filter's or several keys'
-// target, a batch) sends no statement more for it; a one-key update sends
-// one, the locking read (quarryplan.UpdatePlan.Current).
+// target, a batch) sends no statement more for it. A one-key update sends one,
+// the locking read (quarryplan.UpdatePlan.Current).
 func Judge[T any](fn func(ctx context.Context, rows []JudgedRow[T]) error) UpdateOption {
 	j := engine.Judge{Row: reflect.TypeFor[T]()}
 	if fn != nil {
@@ -468,7 +540,10 @@ func Judge[T any](fn func(ctx context.Context, rows []JudgedRow[T]) error) Updat
 // typedUpdate is u as the UpdateResult of T its typed entry point
 // returns.
 func typedUpdate[T any](u engine.RowsUpdate) UpdateResult[T] {
-	res := UpdateResult[T]{Changed: engine.TypedRows[T](u.Changed), Unchanged: engine.TypedRows[T](u.Unchanged), RelationRows: u.RelationRows}
+	res := UpdateResult[T]{
+		Changed: engine.TypedRows[T](u.Changed), Unchanged: engine.TypedRows[T](u.Unchanged), Missing: u.Missing,
+		RelationRows: u.RelationRows, Indexes: (*UpdateIndexes)(u.Indexes),
+	}
 	return res
 }
 
@@ -570,6 +645,9 @@ type (
 	// WriteOption configures every write: a create, an update and a
 	// delete.
 	WriteOption = engine.WriteOption
+	// TargetOption configures every write of a target: Update, Restore and
+	// Delete (RequireAll).
+	TargetOption = engine.TargetOption
 )
 
 // Stamp sets column to at on every row the write writes: an update's
@@ -608,6 +686,43 @@ func WithLimits(l Limits) WriteOption {
 func Increment(column string) UpdateOption {
 	option := engine.Increment(column)
 	return option
+}
+
+// Expectation is a value the stored row must hold for a write of one key to
+// write it (Expect, ExpectVersion): an option of Update, Replace, Restore and
+// Delete, or one row's of an UpdateBatch (RowUpdate.Expect).
+//
+// It is part of the write's own WHERE, so a row that holds it is written by
+// the statements the write sends without it, and no other writer comes
+// between the comparison and the write. A row that holds something else is
+// E2094 (quarryerr.CodePreconditionFailed, a 412 through quarry/exchange) and
+// nothing is written: read the row again, and decide again. Only then does the
+// write send one statement more, a read that tells such a row from a key the
+// scope reaches no row of, which is reported as it is without an expectation;
+// a row s.Policy hides is one of those. A write takes several, and its row
+// must hold them all.
+//
+// An expectation is one row's: a filter's target, a target of several keys and
+// an UpdateBatch's own options refuse it before any statement.
+type Expectation = engine.Expectation
+
+// ExpectVersion expects the resource's version column (VersionColumn) to hold
+// version, as the caller read it: no write has changed the row since. A
+// resource without one refuses it; expect the value of another column that
+// every write of the row moves (Expect).
+func ExpectVersion(version int64) Expectation {
+	expectation := engine.ExpectVersion(version)
+	return expectation
+}
+
+// Expect expects column, one the resource reads, to hold value as the database
+// compares them: an update stamp, a revision the application counts, the owner
+// a transfer takes the row from. A nil value, a nil pointer or a
+// driver.Valuer of nil expects NULL. A column the resource does not read and
+// a value the column's type does not hold are refused before any statement.
+func Expect(column string, value any) Expectation {
+	expectation := engine.Expect(column, value)
+	return expectation
 }
 
 // SkipUnchanged updates only the target rows the patch's columns change: the

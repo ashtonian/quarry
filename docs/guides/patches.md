@@ -59,6 +59,10 @@ A server that builds a patch need not encode JSON to parse it back.
   - Null removes, null being what encoding/json writes as null: `nil` or a nil pointer, map or slice, at any depth.
 - `ValidateOperations([]patch.RawPatchOp{...})` validates JSON Patch operations as `ParsePatch` does.
 - `ServerMergePatchMap` and `ValidateServerOperations` do the same against the server patch schema, for the server's own writes.
+- `ServerPatchMap(map[string]any{...})` is the server's patch that writes each member it names whole and leaves the rest:
+  - A nested map replaces the document its field holds, where `ServerMergePatchMap` merges it in. Over a stored `{"a":0,"b":2}`, `{"spec": {"a": 1}}` stores `{"a":1}` through `ServerPatchMap` and `{"a":1,"b":2}` through `ServerMergePatchMap`.
+  - `nil` clears the field, as a patch's null does, and ends a relation's memberships.
+  - Each value is held to what a JSON Patch `replace` of its field is, and a refusal names the member's path with no index.
 
 A `patch.ParsedPatch` holds what its parser validated and nothing changes it afterwards. `Operations()` and `AffectedPaths()` return copies, so changing one changes nothing the patch writes: to write something else, parse another patch.
 

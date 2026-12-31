@@ -125,7 +125,8 @@ Each code is defined once, as a row of the `quarryerr.Code` table (`quarryerr.Co
 - `filter.Codes()` and `patch.Codes()`, which list the codes their grammars raise.
 - The verbs' refusals (E2090–E2093, E2096–E2101: `quarryerr.CodeConflict` and the others `exchange.Coded` answers).
 - Schema discovery's E2078, E2120 and E2121 (`quarryerr.CodeSchemaNotFound`, `quarryerr.CodeSchemaEncodingFailed`, `quarryerr.CodeSchemaViewFailed`).
-- The contract's E2094, E2095 and E2102 (`quarryerr.CodePreconditionFailed`, `quarryerr.CodePreconditionRequired`, `quarryerr.CodePreferenceRefused`).
+- E2094 (`quarryerr.CodePreconditionFailed`): a write whose row is not in the state its `If-Match` names, or a store verb's `quarry.Expect` or `quarry.ExpectVersion` states ([expected values](write-concurrency.md#expected-values)).
+- The contract's E2095 and E2102 (`quarryerr.CodePreconditionRequired`, `quarryerr.CodePreferenceRefused`).
 
 A limit both grammars enforce, such as E2074, is one value. The package imports no application error catalog. Consumers can map these values when registering their own catalog.
 
@@ -144,7 +145,7 @@ A request can fail with no fault in it: the database aborts its transaction, its
 
 The database's verdict on the transaction is read first, so a 500 E2129 or a 503 E2128 is answered even when the request's deadline has passed. A `COMMIT` settles past the deadline, and answering an unknown outcome as a timeout would invite a client to repeat a write that may have been applied. An application answers its own errors before these, such as an unauthenticated request's 401, with codes of its own.
 
-`quarryclient` behind httpx's `retry.Transport` sends again the requests it may replay after a 503, waiting its `Retry-After`, and after a 504 ([retries](../operations/go-client.md#state-retries-and-telemetry)); the TypeScript SDK does not retry, and a caller's `fetch` wrapper decides.
+`quarryclient` behind httpx's `retry.Transport` sends again the requests it may replay after a 503, waiting its `Retry-After`, and after a 504 ([retries](../operations/go-client.md#state-retries-and-telemetry)); the TypeScript SDK does not retry, and a caller's `fetch` wrapper decides. A caller that sends a refused request again itself waits the error's `RetryAfter` (`client.Error`) or `retryAfter` (`ApiError`, in milliseconds), which is absent when the answer asks for no wait.
 
 ## RFC 9457 problem details
 

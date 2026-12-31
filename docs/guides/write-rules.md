@@ -10,7 +10,7 @@ A field is written one way, named by one word of its `quarry` tag, and the schem
 |---|---|---|
 | `patch` | A client's create, replace and update (`ParseMergePatch`, `ParsePatch`) | `["create", "replace", "update"]` |
 | `create` | A client's create alone: the value a row is created with, never changed by a request after | `["create"]` |
-| `server` | The server alone (`ParseServerMergePatch`, `ServerMergePatchMap`), never a request | none |
+| `server` | The server alone (`ParseServerMergePatch`, `ServerMergePatchMap`, `ServerPatchMap`), never a request | none |
 | none | No write: the database's, or quarry's (below) | none |
 
 Two writability words on one field fail schema generation.
@@ -57,11 +57,25 @@ One option says where a created row's key comes from, served as the document's `
 
 More on two of those options:
 
-- `quarry.GeneratedKeys()`: the application implements the `quarry.KeyGenerator` with the clock and entropy it injects, such as a UUIDv7 from an injected clock, so tests get deterministic keys; quarry ships none. `Bind` refuses the definition without a generator, and a nil one.
+- `quarry.GeneratedKeys()`: `quarrybind.UUIDv7(rand.Reader)` makes UUIDv7 keys that order as the instants of their writes do ([generating UUIDv7 keys](#generating-uuidv7-keys)). For keys of another kind the application implements the `quarry.KeyGenerator`. `Bind` refuses the definition without a generator, and a nil one.
 - `quarry.ClientOrGeneratedKeys()`:
   - A key the body names is the row's, as under `ClientKeys`.
   - A row whose body names none takes the generator's, as under `GeneratedKeys`, so `Bind` needs one (`WithKeyGenerator(g)`).
   - One batch may mix both ([a key the client names or the server makes](creates.md#a-key-the-client-names-or-the-server-makes)).
+
+### Generating UUIDv7 keys
+
+[`quarrybind.UUIDv7(entropy)`](../../quarrybind/README.md) makes the keys of a resource whose key is one text or UUID column, beside its tenant column where it has one:
+
+```go
+events, err := quarry.MustDefine[Event]("events", quarry.GeneratedKeys()).
+	Bind(provider, quarry.WithClock(clock.Now), quarry.WithKeyGenerator(quarrybind.UUIDv7(rand.Reader)))
+```
+
+- **Order.** A key holds the instant its write read the resource clock at, to 1/4096 of a millisecond, so rows order by key as their writes' instants do, and a new row goes to the end of the key's index. The rows of one batch share an instant, so among themselves they are in no order. Neither are writes within the same 1/4096 of a millisecond, nor writes of servers whose clocks differ by more than the time between them.
+- **Entropy.** The other 62 bits come from `entropy`: `crypto/rand.Reader` in a service. Concurrent writes read it at once, so another reader must be safe for concurrent use.
+- **Tests.** A fixed clock (`quarry.WithClock`) and a fixed `entropy` give fixed keys.
+- **Failures.** An instant a UUIDv7 cannot hold, before 1970 or past the year 10889, and an `entropy` that fails or ends, fail the write before anything is stored.
 
 ## Defaults
 
@@ -103,16 +117,11 @@ A write reads the clock once and gives every `DefaultFunc` and `KeyGenerator` ca
 A default that stamps "now" reads it rather than a clock of its own, so a created row's `submitted_at` and `created_at` agree on every provider, at whatever precision the columns store:
 
 ```go
-submitted := func(ctx context.Context) (any, error) {
-	at, ok := quarry.WriteTime(ctx)
-	if !ok {
-		return nil, errors.New("submitted_at: no write's instant in the context")
-	}
-	return at, nil
-}
 samples, err := quarry.MustDefine[Sample]("samples", quarry.CreatedAt("created_at"), quarry.GeneratedDefault("submitted_at")).
-	Bind(provider, quarry.WithClock(clock.Now), quarry.WithDefaultFunc("submitted_at", submitted))
+	Bind(provider, quarry.WithClock(clock.Now), quarry.WithDefaultFunc("submitted_at", quarrybind.WriteTime))
 ```
+
+`quarrybind.WriteTime` is that default. One computed from the instant, such as a due date a week on, calls `quarry.WriteTime(ctx)` itself.
 
 ### Which columns take a default
 
@@ -206,7 +215,7 @@ A declared constraint is a create's conflict target (`quarry.OnConflict`, [resol
 
 - An update batch of more rows, a key target naming more keys, or a filter matching more rows fails with `quarry.ErrTooManyRows` and writes nothing.
 - A create batch of more rows is E2096, which matches `ErrTooManyRows` ([creates](creates.md)).
-- A filter's reads stop one row past the bound (`LIMIT MaxRows+1`), so the refusal costs at most that many rows.
+- A filter's reads stop one row past the bound (`LIMIT MaxRows+1`), so the refusal costs at most that many rows. `Resource.Groups` writes such a target in groups of `MaxRows`, not atomically ([targets past the bound](updates.md#targets-past-the-bound)).
 
 `MaxParameters` is the most parameters one statement of a create or an update batch binds, which chunks it.
 

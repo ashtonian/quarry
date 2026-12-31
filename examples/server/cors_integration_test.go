@@ -25,7 +25,7 @@ func allowOrigin(origin string, next http.Handler) http.Handler {
 			return
 		}
 		w.Header().Set("Access-Control-Allow-Origin", origin)
-		w.Header().Set("Access-Control-Expose-Headers", "Accept-Query, ETag")
+		w.Header().Set("Access-Control-Expose-Headers", "Accept-Query, ETag, Retry-After, Date")
 		asked := r.Header.Get("Access-Control-Request-Method")
 		if r.Method == http.MethodOptions && asked != "" {
 			w.Header().Set("Access-Control-Allow-Methods", "GET, QUERY, POST")

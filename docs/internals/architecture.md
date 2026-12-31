@@ -25,7 +25,7 @@ flowchart LR
 - **A resource:** `Define` declares a resource with no provider and `Definition.Bind` builds it on one, `New` doing both.
 - **Related resources:** a `Model` relates definitions and `Model.Bind` builds them together.
 - **Requests:** `ParseList`, `List`, `ListPartial`, `Facets`, `ParseGet`, `Get`, `GetPartial`, `GetMany`, `ParseCreateRequest`, `ServerCreate`, `Create`, `ParseReplaceRequest`, `ServerReplace`, `Replace`, `ParsePatchRequest`, `Update`, `UpdateBatch`, `Delete`, `Restore`, `quarryplan.QueryStatement` and the filter/patch methods serve requests.
-- **Transactions:** `In` runs a resource in a transaction (`Provider.Begin`, or the application's own through `quarrysql.Tx` / `quarrypgx.Tx` / `quarrycrdb.Tx`).
+- **Transactions:** `In` runs a resource in a transaction (`Provider.Begin`, or the application's own through `quarrysql.Tx` / `quarrypgx.Tx` / `quarrycrdb.Tx`), and each provider's `StatementsIn` sends the application's statements in it. A route's write runs in the application's transaction under `exchange.WithTransaction`.
 - **HTTP:** `exchange.Routes` and `exchange.SchemaRoutes` build a resource's route table and the discovery routes, which a binding (`quarryhttp` on `net/http`) mounts ([HTTP routes](../reference/http-routes.md)).
 
 ## Exit points
@@ -37,4 +37,5 @@ flowchart LR
 
 - `Resource` composes each request through `core`, `filter` and `patch`, with the floor, policy, keyset, cursor and target merged in, at one instant. It hands the request to the executor of the provider it was built on, and scans the rows the executor hands back into `T`.
 - The providers share one executor, which compiles the composed request to the provider's dialect and sends the statements. The public builders (`quarryplan.List`, `quarryplan.Update`, …) return the same compiled statements.
+- `Resource` keeps the statements that depend on its declaration alone: a get of one key, the condition of a write of one key, and a create's insert (`internal/engine/kept.go`, `internal/sqlplan/kept.go`). Each is compiled once by the compiler that would compile it for the call, for values that stand for the call's. It is kept only when every argument is one of those values, and composed on every call otherwise. The set is fixed and [its bound stated](../operations/limits.md#what-a-resource-keeps); nothing a client chooses is a key of it.
 - The compiler packages import no application code. The application owns the database handle under the provider, its schema, authorization and scope.

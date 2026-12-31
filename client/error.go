@@ -5,6 +5,7 @@ import (
 	"encoding/json/jsontext"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // Code is a parse error code, the code member of the error body a quarry
@@ -88,6 +89,8 @@ const (
 	CodeBodyTooLarge           Code = "E2136"
 	CodeBodyMalformed          Code = "E2137"
 	CodeValueOutOfRange        Code = "E2138"
+	CodeUnauthenticated        Code = "E2139"
+	CodeForbidden              Code = "E2140"
 )
 
 // Error is a refused request: the HTTP status and the error body a quarry
@@ -110,6 +113,10 @@ type Error struct {
 	Problem *Problem `json:"-"`
 	// FieldErrors are the entries of the problem's errors extension.
 	FieldErrors []FieldError `json:"-"`
+	// RetryAfter is how long the answer's Retry-After asks a client to wait
+	// before it sends the request again, 0 for a date already past; nil when
+	// the answer has none, or one that is neither seconds nor a date.
+	RetryAfter *time.Duration `json:"-"`
 }
 
 // UnmarshalJSONFrom decodes quarry's error body, a number in Details as the
@@ -124,9 +131,14 @@ func (e *Error) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 // reads it.
 type ErrorResponse struct {
 	Status int
-	// ContentType is the answer's Content-Type field: application/problem+json
-	// makes its body a problem document whatever its members.
-	ContentType string
+	// Header is the answer's header, an http.Header. A Content-Type of
+	// application/problem+json makes the body a problem document whatever its
+	// members, and Retry-After is Error.RetryAfter.
+	Header map[string][]string
+	// Received is when the answer arrived. A Retry-After that is a date is
+	// measured from the header's Date, the server's own clock, and from
+	// Received where there is none; without either it is left unread.
+	Received time.Time
 	// URL is the URL that answered, which a problem's relative type and
 	// instance resolve against without its credentials, query and
 	// fragment; empty leaves them as sent.
@@ -135,9 +147,9 @@ type ErrorResponse struct {
 }
 
 // DecodeError reads the answer to a refused request from its HTTP status
-// and body alone: DecodeErrorResponse of an answer whose Content-Type and
-// URL are unknown, so a problem document is recognized by its members and
-// its URIs stay as sent.
+// and body alone: DecodeErrorResponse of an answer whose header and URL are
+// unknown, so a problem document is recognized by its members, its URIs stay
+// as sent and RetryAfter is nil.
 func DecodeError(status int, body []byte) *Error {
 	refused := DecodeErrorResponse(ErrorResponse{Status: status, Body: body})
 	return refused
@@ -155,17 +167,22 @@ func DecodeError(status int, body []byte) *Error {
 // proxy's HTML page, an empty one, another JSON document) leaves the Error
 // the status alone, with no Code. The optional members are read one by
 // one, so a path, index or details of another JSON type is left out rather
-// than losing the code. The TypeScript SDK reads the same bodies alike:
+// than losing the code. The TypeScript SDK reads the same answers alike:
 // both replay quarry's testdata/error_bodies.json.
 func DecodeErrorResponse(r ErrorResponse) *Error {
 	refused := &Error{Status: r.Status}
+	wait, asked := retryAfter(r.Header, r.Received)
+	if asked {
+		refused.RetryAfter = &wait
+	}
 	var members map[string]json.RawMessage
 	err := json.Unmarshal(r.Body, &members)
 	// null decodes to a nil map without an error.
 	if err != nil || members == nil {
 		return refused
 	}
-	if isProblem(r.ContentType, members) {
+	contentType := onlyValue(r.Header, "Content-Type")
+	if isProblem(contentType, members) {
 		refused.Problem = readProblem(members, r.URL)
 		refused.FieldErrors = problemFieldErrors(refused.Problem)
 	}

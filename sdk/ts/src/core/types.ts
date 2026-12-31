@@ -150,8 +150,8 @@ export interface ListRequestOptions extends RequestOptions {
    *  collection itself. quarry's routes serve all three (Go
    *  `exchange.Routes`; a server of its own reads the body with
    *  `Table.ParseListPost`), and each answers the same page. Any other
-   *  method is a `RangeError` before sending. Unset, a list is a GET unless
-   *  `ClientConfig.maxURLLength` is set and its URL would be longer, and
-   *  then a `ClientConfig.listBodyMethod`. */
+   *  method is a `RangeError` before sending. Unset, a list is a GET up to
+   *  `ClientConfig.maxURLLength`, and past it a
+   *  `ClientConfig.listBodyMethod`. */
   method?: "GET" | "POST" | "QUERY";
 }

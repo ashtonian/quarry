@@ -180,16 +180,16 @@ func (d *Database) Begin(ctx context.Context, attempt int) (Transaction, error) 
 }
 
 // Attempts runs attempt, an application's transaction from its Begin to
-// its end (quarry.Provider.Transact), again while attempt says another run
-// may pass, under the policy the database runs its own transactions again
-// by (CockroachDB's retry policy, DB.Attempts), each run handed its number
+// its end (quarry.Provider.Transact), again after a serialization failure
+// under the policy the database runs its own transactions again by
+// (CockroachDB's retry policy, DB.Attempts), each run handed its number
 // from 1; a database with none runs it once. Its stages and attempts are
 // reported as a transaction's.
-func (d *Database) Attempts(ctx context.Context, attempt func(n int) (again bool, err error)) error {
+func (d *Database) Attempts(ctx context.Context, attempt func(n int) error) error {
 	op := d.writer.request("", observe.OperationTransaction)
-	err := d.db.Attempts(ctx, op, func(op backend.Request) (bool, error) {
-		again, err := attempt(op.Attempt)
-		return again, err
+	err := d.db.Attempts(ctx, op, func(op backend.Request) error {
+		err := attempt(op.Attempt)
+		return err
 	})
 	return err
 }
@@ -345,6 +345,11 @@ func NewTransaction(tx Tx) Transaction {
 	wrapped := Transaction{tx: tx, attempt: 1}
 	return wrapped
 }
+
+// Transport is the transaction as its transport holds it, for the provider
+// package that began or wrapped it to send an application's own statements
+// in (quarrypgx.StatementsIn).
+func (t Transaction) Transport() Tx { return t.tx }
 
 // request is the transaction's own request, whose stages are its commit
 // and rollback.

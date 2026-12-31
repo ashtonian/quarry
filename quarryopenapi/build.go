@@ -50,7 +50,8 @@ const (
 type Refusal struct {
 	// Status is the refusal's HTTP status, 400 to 599.
 	Status int
-	// Code is the problem's code: an application's own, such as E4010.
+	// Code is the problem's code: an application's own, or one of quarry's
+	// the application chooses to answer, such as quarryerr.CodeForbidden.
 	Code string
 	// Message describes the refusal in the operation's documentation.
 	Message string

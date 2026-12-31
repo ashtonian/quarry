@@ -255,10 +255,20 @@ func (c *catalog) answerTables(subject string, flights map[string]*catalogFlight
 // (catalog.columns): what the reads so far found, nil for a provider that
 // reads no catalog.
 func (p *Provider) typing() core.Catalog {
+	columns := p.published()
+	if columns == nil {
+		return nil
+	}
+	return *columns
+}
+
+// published is typing's catalog as its reads publish it, a new one each; nil
+// for a provider without one.
+func (p *Provider) published() *core.Catalog {
 	if p.catalog == nil {
 		return nil
 	}
-	columns := *p.catalog.columns.Load()
+	columns := p.catalog.columns.Load()
 	return columns
 }
 

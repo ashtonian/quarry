@@ -69,9 +69,10 @@ The isolation check (`SELECT current_setting('transaction_isolation')`) leads th
 
 - `Changed`, the target rows whose columns the update wrote, stamped and counted.
 - `Unchanged`, the target rows it left — every row of a plan that assigns no column (an empty patch reads its targets, a relation-only patch locks them) and, under `SkipUnchanged`, the rows the patch already described.
+- `Missing`, the target's keys that named no row the update reaches.
 - `RelationRows`, the junction rows its membership changes deleted and inserted, zero when none changed.
 
-Emit a per-row event for `Changed` and a membership event when `RelationRows` is not zero. No row in either slice means not found.
+Emit a per-row event for `Changed` and a membership event when `RelationRows` is not zero.
 
 Every write runs:
 
@@ -106,7 +107,7 @@ By default the provider runs each transaction once (`DefaultMaxAttempts`, `max_a
 |---|---|---|---|
 | A write in a transaction of its own (`Create`, `Replace`, `Update`, `UpdateBatch`, `Delete`, `Restore`, on a pool) | Run again from its `acquire`, on a connection and in a transaction of its own, after `40001` or `40P01` at any statement or at its `COMMIT`, up to `max_attempts`, after a jittered wait; never after a `COMMIT` whose outcome is unknown, as the write may have been applied | Nothing of an aborted attempt | [`TestRetries_RunAnAbortedWriteAgainToSuccess`, `TestRetries_StopAtTheirBound`, `TestOpen_TakesTheRetryPolicyFromItsConfig`](../../quarrypgx/retry_integration_test.go) |
 | A one-snapshot list on a pool (`List` with `quarry.OneSnapshot`) | Run again after an abort at any statement or its `COMMIT`, and after a `COMMIT` whose outcome is unknown, which leaves only its reads unconfirmed | Nothing: the list writes nothing, and the next attempt reads into an empty page | The transport's verdicts ([`TestDB_AttemptsReportWhetherEachMayRunAgain`](../../internal/pgxconn/again_test.go)); the retry on CockroachDB ([`TestList_OneSnapshotRetriesSerializationFailures`](../../quarrycrdb/snapshot_integration_test.go)) |
-| An application's function run by `quarry.Provider.Transact` | Run again whole, from its `begin`, in a new transaction | Nothing of an aborted run: the function must do nothing outside its transaction that another run would repeat | [`TestRetries_RunTheApplicationsTransactionWholeOrNotAtAll`](../../quarrypgx/retry_integration_test.go) |
+| An application's function run by `quarry.Provider.Transact` | Run again whole, from its `begin`, in a new transaction, whether quarry's statement was aborted or the application's own (`quarrypgx.StatementsIn`) | Nothing of an aborted run: the function must do nothing outside its transaction that another run would repeat | [`TestRetries_RunTheApplicationsTransactionWholeOrNotAtAll`](../../quarrypgx/retry_integration_test.go) |
 | A write in a transaction the application holds (`Tx`, `Provider.Begin`) | Returned at once as `quarry.ErrSerialization`; never run again | The application's transaction is the unit to roll back and run again | [`TestRetries_RunTheApplicationsTransactionWholeOrNotAtAll`](../../quarrypgx/retry_integration_test.go) |
 
 On the first row the result is the committed attempt's, and an observer sees each attempt's stages under its number. Once the attempts run out the error says how many ran (`quarrypgx: 3 attempts: …`).

@@ -13,8 +13,10 @@ How the routes `exchange.Routes` builds name a row's state with an entity-tag, h
   - **A get that answers related rows** (`_relations` or `_expanded`, from `include` or `expand`) sends a tag that names them too: the row's tag, `;related=`, and a digest of what the body carries of its relations, as in `"7;related=jH17UA_5TYULzha1vbQMdg"`. It is 304 only while the row and those related rows are unchanged, whichever tagger names the row.
   - Either tag holds a write: `If-Match` and `If-None-Match` on a write read the row's part and leave the digest out, so a change to a related row alone fails no write of the row. On a get they are compared with the whole tag that get sends.
   - A tagger's own tag may not end in `;related=` and 22 base64url characters. One that does is the tagger's error, answered as the next point says.
-  - A row the tagger fails to name is a 500 E2130, and the tagger's error goes to the binding's reporter. A one-row write under a tagger runs in a transaction of its own (`quarry.Provider.Transact`), with or without a precondition, and the row it leaves is tagged there before it commits, so the failure undoes the write. A batch sends no tag, so it writes a row whatever the tagger makes of it.
-- **Writes.** A one-row replace, patch or delete under `If-Match` or `If-None-Match` runs through `exchange.Conditional`: in a transaction of its own (`quarry.Provider.Transact`) it reads the row with `quarry.ForUpdate` and what the tagger reads, holds the preconditions to the row's tag, and only then writes.
+  - A row the tagger fails to name is a 500 E2130, and the tagger's error goes to the binding's reporter. A one-row write under a tagger runs in a transaction (`quarry.Provider.Transact`, or the application's under [`exchange.WithTransaction`](../guides/serve-over-http.md#a-row-of-your-own-with-each-write)), with or without a precondition, and the row it leaves is tagged there before it commits, so the failure undoes the write. A batch sends no tag, so it writes a row whatever the tagger makes of it.
+- **Writes.** A one-row replace, patch or delete under `If-Match` or `If-None-Match` runs in a transaction (`quarry.Provider.Transact`, or the application's under `exchange.WithTransaction`), which holds the row to them in one of two ways. The answers are the same.
+  - **By the write's own statement,** when `If-Match` is one strong tag, no `If-None-Match` comes with it, and the tagger is an `exchange.Expecter`, as `rowtag.Version` is: the tag stands for a value of the row's columns, and the write expects it (`quarry.Expect`, [expected values](../guides/write-concurrency.md#expected-values)). Nothing is read first.
+  - **By a locking read first,** for everything else: `*`, a list of tags, `If-None-Match`, or any other tagger. The row is read with `quarry.ForUpdate` and what the tagger reads, its tag compared, and only then written, as `exchange.Conditional` does.
   - No other writer changes the row between the comparison and the write: of writers that all name one state, one writes and every other is 412 E2094, nothing written.
   - A key the scope reaches no row with is 404 E2101, as without the precondition (RFC 9110 §13.2.1).
 - **Required preconditions.** Under `exchange.RequirePreconditions` every write of an existing row carries `If-Match`, or is refused with 428 E2095 and nothing written. The header names the state the client read, or is `*` to write whatever state the row is in, so no client overwrites a change it has not seen without saying so. `Route.RequiresPrecondition` is true for each route below but the restore's:
@@ -29,8 +31,43 @@ How the routes `exchange.Routes` builds name a row's state with an entity-tag, h
 
 Preconditions are evaluated in RFC 9110 §13.2.2's order: `If-Match` by strong comparison, then `If-None-Match` by weak comparison.
 
-- **In a handler of your own.** `exchange.Tag` gives the tag of a row a write left, in the write's transaction, and `exchange.Conditional` is the building block for an application's own conditional write.
-- **Taggers.** [`exchange/rowtag`](../../exchange/rowtag/README.md) holds two (`rowtag.Version`, `rowtag.Digest`). An application that already versions or tags its rows returns its own, so the tags its clients and caches hold stay valid.
+[`exchange/rowtag`](../../exchange/rowtag/README.md) holds two taggers (`rowtag.Version`, `rowtag.Digest`). An application that already versions or tags its rows returns its own, so the tags its clients and caches hold stay valid.
+
+## In a handler of your own
+
+`exchange.Conditional` runs a one-row write of the application's under the request's `If-Match` and `If-None-Match`, in a transaction (`quarry.Provider.Transact`), with or without either field. Its function is given the transaction and the resource bound to it:
+
+```go
+written, err := exchange.Conditional(ctx, devices, key, scope, req, digest,
+	func(ctx context.Context, tx *quarry.Tx, in *quarry.Resource[Device]) (retired, error) {
+		result, err := in.Update(ctx, retire, quarry.ByKey(key), scope)
+		if err != nil {
+			return retired{}, err
+		}
+		if len(result.Missing) > 0 {
+			return retired{}, quarry.ErrNotFound
+		}
+		statements, err := quarrypgx.StatementsIn(tx)
+		if err != nil {
+			return retired{}, err
+		}
+		err = insertOutbox(ctx, statements, result.Changed)
+		if err != nil {
+			return retired{}, err
+		}
+		etag, err := exchange.Tag(ctx, in, scope, digest, result.Changed[0])
+		return retired{result: result, etag: etag}, err
+	})
+if err != nil {
+	return answerError(err) // exchange.Problem, then exchange.Failure
+}
+answer, err := exchange.Updated(req, devices, written.result, written.etag)
+```
+
+- **What it writes commits together:** through `in`, through another resource bound to `tx` (`quarry.Resource.In`), and by the application's own statements (the provider's [`StatementsIn`](../guides/transactions.md#the-applications-own-statements)). The function's error undoes all of it.
+- **It may run more than once**, each time in a new transaction, as `Transact` runs a function again after a serialization failure.
+- **`exchange.Created`, `Updated` and `Deleted` answer as the routes do:** the status, `Location`, `ETag`, the rows or none under `Prefer: return=minimal`, and a batch's missing keys under `failed`.
+- **`exchange.CheckPreferences(req)`** is the 400 E2102 of a preference `handling=strict` refuses. `Conditional` checks before its transaction begins. A handler that writes without it checks before it writes.
 
 ## Preferences
 

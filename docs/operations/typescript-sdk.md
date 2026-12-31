@@ -9,14 +9,15 @@ What the [TypeScript SDK](../../sdk/ts/README.md) does under failure and load: w
 - A `ResponseTooLargeError` is a body past `maxResponseBytes`: lower the page size, narrow a field mask, or raise the bound.
 - An `InexactNumberError` names a number past what a JavaScript number holds (`err.pointer`, `err.text`). Set `exactIntegers` if the schema document types the member as a 64-bit integer; otherwise have the server carry it as a string, `json:",string"` on a scalar field ([integers past 2^53](../guides/typescript-rows.md#integers-past-253)). If the call was a write, it was performed: read the row instead of retrying.
 - A `SchemaResourceError` means `schemaPrefix` or the resource's registry name points at another resource's document.
-- A 414 from a proxy on a long filter means the list needs `maxURLLength` set, so it goes as a body.
+- A 414 or 431 from a proxy on a long filter means the proxy takes a shorter URL than `maxURLLength` (8,000 characters by default): set it below the proxy's limit, so the list goes as a body.
+- A 404 or 405 without a code on a long filter alone means the server routes no list body: route `POST {collection}/query`, or set `maxURLLength` to `Infinity`.
 - A 405 or 501 without a code on a `QUERY`, or in a browser a `TypeError`, means something on the way does not take the method: allow it there ([large filters](../guides/typescript-queries.md#large-filters)), or set `listBodyMethod` to `"POST"`.
 - An `UnencodableValueError` names the member (`err.pointer`): for a `NonFiniteNumberError`, find the arithmetic that produced `NaN` or an infinity; for an invalid `Date`, the text it was parsed from; send `null` where a removal is meant.
 - A `ResponseError` from `listAll` naming `end_cursor` is a server whose cursors do not advance.
 - A validating call refused for a field the server has just added to the view: check that the server's schema route serves the view the list route parses with (one view function for both), and that the client's requests carry what picks it. A client whose user or tenant changed needs `invalidateSchemas()`.
 - A 412 E2094 is a row another write moved since its tag was read: get it again, reapply the change and send the new `etag`.
 - A 428 E2095 is a server that requires `If-Match` on every write of an existing row. Send the row's tag as `ifMatch`. `patchMany` and `deleteMany` name no one row's state, so give them `ifMatch: "*"` to write the rows whatever their state, or write each row by its key with its tag.
-- An `etag` or `location` absent in a browser though the server sends it: the server's CORS policy does not list `ETag` and `Location` in `Access-Control-Expose-Headers`.
+- An `etag` or `location` absent in a browser though the server sends it: the server's CORS policy does not list `ETag` and `Location` in `Access-Control-Expose-Headers`. An `ApiError.retryAfter` absent there needs `Retry-After`, and `Date`.
 - A write with `ifMatch` refused at its preflight: `Access-Control-Allow-Headers` does not name `If-Match`.
 - A `ResponseError` with status 204 from `request` means the route answers no body: pass `response: "none"` and type the call `request<undefined>`.
 - A `request` that reaches the wrong URL: compare `ResponseError.url` or the 404's route with the binding's `path` and `key`; a dynamic segment of `path` needs `encodeURIComponent`, which the `key` segments already have.
@@ -42,7 +43,7 @@ The SDK makes one attempt. A retrying `fetch` wrapper must pass `init.signal` to
 - **Wildcard writes.** `If-Match: *` accepts any current version. If a patch sets the price to 32, its reply is lost, and another writer sets 42, repeating the patch with `*` writes 32 again. Treat unconditional writes, wildcard batches and restores as unsafe to replay without an application guarantee.
 - **Creates.** Repeating an ordinary insert with the same client key can give 409 E2093 while that key is occupied. Check the stored row against the intended write. A generated key can create a second row. With `onConflict`, merge can update the row again and skip can return an existing row.
 - **Unknown outcome.** After a lost reply, a timeout or 500 E2129, read the current state from the primary and reconcile it with the intended change. If the state cannot establish whether a side effect occurred, use an application endpoint that durably deduplicates the operation by an idempotency key and returns its recorded outcome. A header alone provides no such guarantee.
-- **Server refusals.** A 503 E2128 means the transaction aborted. Respect `Retry-After`. A 504 E2127 reports the server deadline. See [HTTP failures](http-binding.md#failures-no-route-answers).
+- **Server refusals.** A 503 E2128 means the transaction aborted. Wait `err.retryAfter` milliseconds and send the request again. A 504 E2127 reports the server deadline. See [HTTP failures](http-binding.md#failures-no-route-answers).
 
 ## Connections
 

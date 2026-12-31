@@ -58,7 +58,7 @@ type Upload struct {
 ```
 
 - **On the wire** a value is standard base64 text with padding, as encoding/json writes a `[]byte`: `{"digest":"AP8Q"}` stores the three bytes `00 FF 10`. Any other value, an array of numbers included, is refused with E2077 before anything is written. OpenAPI documents it as a string whose `contentEncoding` is `base64`.
-- **A patch** takes `replace`, and `remove` or a merge null where the column is nullable. A validator receives the decoded `[]byte`, not its text, and a policy's `AllowedValues` and `DeniedValues` list values as a `[]byte` or as base64 text. The `enum`, `minlen` and `maxlen` tags, which bound strings, do not apply.
+- **A patch** takes `replace`, and `remove` or a merge null where the column is nullable. A validator receives the decoded `[]byte`, not its text, and a policy's `AllowedValues` and `DeniedValues` list values as a `[]byte` or as base64 text. The `minlen` and `maxlen` tags bound the number of decoded bytes on every write (E2077, as a string's length), and `enum` does not apply.
 - **A filter** tests it for NULL only (`$null`, `$not_null`, `$exists`). It is not sortable, facetable or a key.
 - **In a `json` or `jsonb` column** on PostgreSQL or CockroachDB, and in one declared JSON with `quarry.ColumnType(column, core.SQLJSONB)` on any provider, it is a JSON string of the base64 text (`"AP8Q"`), which a read decodes. Use `json.RawMessage` for a column whose JSON the field should hold as it is.
 - **In a column of text** on PostgreSQL or CockroachDB it is the text the bytes spell; bytes that are not UTF-8 are the write's error. SQLite holds the bytes as a BLOB whatever type the column declares.

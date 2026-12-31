@@ -27,7 +27,7 @@ routes, err := exchange.Routes(res, scopeOf, exchange.WithTagger(byVersion))
 | Reads beside the row | Nothing | Each `Writable` relation's keys (`quarry.IncludeKeys`), for every tag it gives |
 | A key deleted and created again | Starts again at 1, so a tag of the row the key held before matches the new row's | Told from its predecessor |
 
-- **`Version`:** every write that changes the row, its memberships of `Writable` relations included, moves the version. A write's answer is tagged from the row it returned, with no read. Where keys are reused, tag with `Digest`.
+- **`Version`:** every write that changes the row, its memberships of `Writable` relations included, moves the version. A write's answer is tagged from the row it returned, with no read, and a one-row write under an `If-Match` of one tag compares the version in its own statement, with no read before it (`exchange.Expecter`). Where keys are reused, tag with `Digest`.
 - **`Digest`:** the hash is of every column a get answers and of the sorted related keys of each `Writable` many-to-many the scope may relate.
   - Server fields are included unless `ExcludeServerFields`. Each column is hashed as the column holds it, so values it holds equal digest alike.
   - Two reads of one state name it alike on every provider.

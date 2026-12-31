@@ -24,6 +24,10 @@ type DeletePlan struct {
 	// MaxRows is the most rows a quarry.ByFilter target may hold
 	// (quarry.Limits), zero for a target of keys.
 	MaxRows int
+	// Stale is UpdatePlan.Stale of a hard delete, run when Lock, or Owner of
+	// a plan without it, returned no row. Nil for a soft delete, whose
+	// statements are Soft's.
+	Stale *Statement
 
 	// inner is the engine's plan this was built from: the state the
 	// exported fields do not carry.
@@ -39,6 +43,7 @@ func deletePlan(e *engine.DeletePlan) *DeletePlan {
 		Soft:    updatePlan(e.Soft),
 		Lock:    (*Statement)(e.Lock),
 		MaxRows: e.MaxRows,
+		Stale:   (*Statement)(e.Stale),
 		inner:   e,
 	}
 	return p
@@ -57,6 +62,7 @@ func (p *DeletePlan) enginePlan() *engine.DeletePlan {
 	e.Soft = p.Soft.enginePlan()
 	e.Lock = (*engine.Statement)(p.Lock)
 	e.MaxRows = p.MaxRows
+	e.Stale = (*engine.Statement)(p.Stale)
 	return e
 }
 
@@ -68,6 +74,14 @@ func (p *DeletePlan) enginePlan() *engine.DeletePlan {
 func (p *DeletePlan) Describe() Description {
 	description := Description(p.enginePlan().Describe())
 	return description
+}
+
+// StaleError is the delete's failure where Stale, a soft delete's Soft.Stale,
+// returned a row: E2094, as quarry.Resource.Delete reports it. Nil for a plan
+// that expects nothing.
+func (p *DeletePlan) StaleError() error {
+	err := p.enginePlan().StaleError()
+	return err
 }
 
 // Reread reads the rows of locked as the resource's Columns, before Pairs

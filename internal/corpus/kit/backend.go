@@ -80,6 +80,10 @@ type Engine struct {
 	// transaction is rolled back after fn unless fn settled it, and fn's
 	// error is returned.
 	CallerTx func(ctx context.Context, conn *sql.Conn, fn func(tx *quarry.Tx, query func(stmt string) ([]string, error)) error) error
+	// Exec runs a statement of the application's own in tx, whichever of
+	// the provider's transactions it is (quarrysql.StatementsIn,
+	// quarrypgx.StatementsIn, quarrycrdb.StatementsIn).
+	Exec func(ctx context.Context, tx *quarry.Tx, stmt string) error
 	// SimpleQuery runs query over PostgreSQL's simple protocol on conn and
 	// returns the first column of each row as text: args written into the
 	// text as literals by the driver, or, with none, the text as written,
@@ -128,6 +132,10 @@ type Variant struct {
 	// (quarrysql.SkipCatalogCheck, quarrypgx.SkipCatalogCheck,
 	// quarrycrdb.SkipCatalogCheck).
 	SkipCatalogCheck bool
+	// Retries opens PostgreSQL's provider with a policy that runs a
+	// transaction again (quarrypgx.Retries), as CockroachDB's has by
+	// default.
+	Retries bool
 	// RequireTenancy opens a provider that refuses a resource declaring
 	// neither TenantColumn nor Global (quarrysql.RequireTenancy,
 	// quarrypgx.RequireTenancy, quarrycrdb.RequireTenancy).
@@ -397,6 +405,13 @@ func OnePooledConnection() SQLBackendOption {
 func CatalogTimeout(d time.Duration) SQLBackendOption {
 	option := func(b *SQLBackend) { b.Variant.CatalogTimeout = d }
 	return option
+}
+
+// Retries opens PostgreSQL's provider with a policy that runs a transaction
+// again after a serialization failure (Variant.Retries).
+func Retries() SQLBackendOption {
+	retries := On(Postgres, func(b *SQLBackend) { b.Variant.Retries = true })
+	return retries
 }
 
 // Hooked opens SQLite through the driver that reports each statement to the

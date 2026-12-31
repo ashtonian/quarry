@@ -794,7 +794,7 @@ func TestUpdate_ChangesTheScopesTargetsAndTheirRelations(t *testing.T) {
 
 	none, err := c.products.Update(ctx, mergePatch(t, c.products, `{"price":1}`), quarry.ByID(c.ids["a"]), quarry.Scope{Tenant: c.tenantB.String()})
 	require.NoError(t, err)
-	assert.Zero(t, none, "another tenant updates nothing")
+	assert.Equal(t, quarry.UpdateResult[product]{Missing: []quarry.Key{{c.ids["a"]}}}, none, "another tenant updates nothing")
 }
 
 // versioned reads products with a version and a stamp the server moves.
@@ -907,7 +907,8 @@ func TestUpdate_SkipUnchanged(t *testing.T) {
 				require.NoError(t, c.pool.QueryRow(ctx, `SELECT version FROM products WHERE id = $1`, c.ids["a"]).Scan(&version))
 				assert.Equal(t, int64(2), version, "the stored unchanged row was not written")
 
-				assert.Zero(t, guarded(t, ctx, c, r, `{"price":50}`, quarry.ByID(c.ids["g"])), "another tenant's row is not found")
+				foreign := guarded(t, ctx, c, r, `{"price":50}`, quarry.ByID(c.ids["g"]))
+				assert.Equal(t, quarry.UpdateResult[versioned]{Missing: []quarry.Key{{c.ids["g"]}}}, foreign, "another tenant's row is not found")
 			})
 			t.Run("columns alone", func(t *testing.T) {
 				c, ctx, r := setup(t)

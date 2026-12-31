@@ -174,13 +174,25 @@ func (d DB) attempts(ctx context.Context, op backend.Request, again func(error) 
 
 // Attempts runs attempt under the retry (Config.Retry), or once without
 // one (sqlexec.DB.Attempts).
-func (d DB) Attempts(ctx context.Context, op backend.Request, attempt func(op backend.Request) (again bool, err error)) error {
-	if d.cfg.Retry == nil {
-		_, err := attempt(op)
+func (d DB) Attempts(ctx context.Context, op backend.Request, attempt func(op backend.Request) error) error {
+	run := func(op backend.Request) error {
+		err := attempt(op)
+		if errors.Is(err, backend.ErrSerialization) {
+			return err
+		}
+		err = classify(err)
 		return err
 	}
-	err := d.cfg.Retry(ctx, op, attempt)
+	err := d.attempts(ctx, op, transactAgain, run)
 	return err
+}
+
+// transactAgain reports whether an application's transaction whose attempt
+// failed with err may run again: after a serialization failure, unless its
+// COMMIT's outcome is unknown.
+func transactAgain(err error) bool {
+	ok := errors.Is(err, backend.ErrSerialization) && !errors.Is(err, backend.ErrCommitUnknown)
+	return ok
 }
 
 // writeAgain reports whether a write's attempt that failed with err may

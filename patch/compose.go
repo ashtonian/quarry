@@ -254,10 +254,8 @@ func compose(p *ParsedPatch, cfg *patchSQLConfig) (*ComposedPatch, error) {
 	var (
 		columns   []string // first-touched order
 		columnOps = map[string][]*PatchOperation{}
-		index     = make(map[*PatchOperation]int, len(p.operations))
 	)
-	for i, op := range p.operations {
-		index[op] = i
+	for _, op := range p.operations {
 		if op.Schema != nil && op.Schema.Relation != nil {
 			rop, err := buildRelationPatchOp(op)
 			if err != nil {
@@ -291,7 +289,7 @@ func compose(p *ParsedPatch, cfg *patchSQLConfig) (*ComposedPatch, error) {
 		}
 		columnOps[col] = append(columnOps[col], op)
 	}
-	f := &folder{index: index, catalog: cfg.catalog}
+	f := &folder{operations: p.operations, catalog: cfg.catalog}
 	for _, col := range columns {
 		ch, err := f.column(col, columnOps[col])
 		if err != nil {
@@ -341,15 +339,29 @@ func composeStamps(cfg *patchSQLConfig) []stampedColumn {
 	return stamps
 }
 
-// folder folds each column's operations: index is each operation's index
-// in the patch, and preconditions are the member operations' the stored
-// rows decide.
+// folder folds each column's operations: operations are the patch's, and
+// preconditions are the member operations' the stored rows decide.
 type folder struct {
-	index         map[*PatchOperation]int
+	operations []*PatchOperation
+	// positions are operations' positions in the patch, which preconditions
+	// alone name (position).
+	positions     map[*PatchOperation]int
 	preconditions []Precondition
 	// catalog is what the database's catalog declares of the columns, by
 	// name (WithCatalogColumns).
 	catalog map[string]core.CatalogColumn
+}
+
+// position is op's position in the patch.
+func (f *folder) position(op *PatchOperation) int {
+	if f.positions == nil {
+		f.positions = make(map[*PatchOperation]int, len(f.operations))
+		for i, operation := range f.operations {
+			f.positions[operation] = i
+		}
+	}
+	position := f.positions[op]
+	return position
 }
 
 // columnType is the type of the column col whose field schema declares, as
@@ -405,7 +417,7 @@ func (f *folder) column(col string, ops []*PatchOperation) (*columnChange, error
 		if ops[0].wholeRefusal != nil {
 			// Where the column holds no document the merge would write its
 			// object whole, which is refused: the row must hold one.
-			need := Precondition{Op: f.index[ops[0]], Path: ops[0].Path, Column: col, refusal: ops[0].wholeRefusal}
+			need := Precondition{Op: f.position(ops[0]), Path: ops[0].Path, Column: col, refusal: ops[0].wholeRefusal}
 			f.preconditions = append(f.preconditions, need)
 		}
 		for _, absent := range ops[0].absent {
@@ -414,7 +426,7 @@ func (f *folder) column(col string, ops []*PatchOperation) (*columnChange, error
 				continue
 			}
 			// So below it: the row must hold the object the merge merges into.
-			need := Precondition{Op: f.index[ops[0]], Path: ops[0].Path, Column: col, Member: absent.member, refusal: refusal}
+			need := Precondition{Op: f.position(ops[0]), Path: ops[0].Path, Column: col, Member: absent.member, refusal: refusal}
 			f.preconditions = append(f.preconditions, need)
 		}
 		return merged, nil
@@ -731,7 +743,7 @@ func (d *documentFold) drop(op *PatchOperation) {
 
 // need is the precondition op, a member operation, has of the document.
 func (d *documentFold) need(op *PatchOperation, member []string) Precondition {
-	need := Precondition{Op: d.f.index[op], Path: op.Path, Column: d.col, Member: member, Exists: op.Op != PatchOpAdd}
+	need := Precondition{Op: d.f.position(op), Path: op.Path, Column: d.col, Member: member, Exists: op.Op != PatchOpAdd}
 	return need
 }
 

@@ -55,7 +55,7 @@ const subLimit = 4
 //	go test -tags=unit -run TestEmitExpandConformance ./internal/engine/ -update
 const expandConformancePath = "../../testdata/expand_conformance.json"
 
-var updateExpandConformance = flag.Bool("update", false, "rewrite testdata/expand_conformance.json from the server's verdicts") //nolint:gochecknoglobals // a test flag
+var updateRecorded = flag.Bool("update", false, "rewrite the recorded files the run tests compare with: testdata/expand_conformance.json, internal/engine/testdata/statements.json") //nolint:gochecknoglobals // a test flag
 
 // expandList is a resource's list bounds, as its schema document states
 // them.
@@ -280,7 +280,7 @@ func TestEmitExpandConformance(t *testing.T) {
 	got, err := json.MarshalIndent(corpus, "", "  ")
 	require.NoError(t, err)
 	got = append(got, '\n')
-	if *updateExpandConformance {
+	if *updateRecorded {
 		require.NoError(t, os.WriteFile(expandConformancePath, got, 0o644))
 	}
 	want, err := os.ReadFile(expandConformancePath)

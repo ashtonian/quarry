@@ -59,6 +59,9 @@ type Core struct {
 	// doc caches the schema document of the resource's schemas
 	// (SchemaRegistry.EncodedSchemaForContext).
 	doc *DocumentCache
+	// kept are the statements it compiles once, shared by the views In makes
+	// and nil on a WithPaths view, whose schema is its own.
+	kept *keptStatements
 	// check is the resource's check against its database's catalog
 	// (Provider.Check), shared by its views; nil on a provider without
 	// one.
@@ -1161,7 +1164,7 @@ func (r *Core) WithPaths(decls []filter.PathDecl) (*Core, error) {
 	}
 	view := new(Core)
 	*view = *r
-	view.FilterSchema, view.sortSchema, view.View = fs, ss, true
+	view.FilterSchema, view.sortSchema, view.View, view.kept = fs, ss, true, nil
 	view.doc = NewDocumentCache()
 	desc := *r.Desc
 	desc.Schema = fs

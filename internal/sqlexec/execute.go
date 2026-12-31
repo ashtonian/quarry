@@ -24,6 +24,9 @@ import (
 type ListRead struct {
 	Request backend.ListRequest
 	Sink    backend.ListSink
+	// Page is the list's one statement, for a caller that holds it compiled
+	// (sqlplan.Kept); nil compiles Request.
+	Page *sqlplan.Statement
 }
 
 // List runs one list (Lists).
@@ -103,6 +106,10 @@ type listStages struct {
 
 func (e Executor) listStages(list ListRead) (*listStages, error) {
 	req, sink := list.Request, list.Sink
+	if list.Page != nil {
+		page := &listStages{e: e, req: req, sink: sink, first: []Step{rowsStep(observe.StagePage, *list.Page, sink.Page)}}
+		return page, nil
+	}
 	plan, err := sqlplan.CompileList(e.dialect, req)
 	if err != nil {
 		return nil, err
@@ -812,12 +819,13 @@ func refuseStaleRows(ctx context.Context, tx Conn, op backend.Request, req backe
 // one (backend.InsertRequest.Admit), the insert refused before it commits
 // unless every row is read back (backend.InsertSink.Admitted); otherwise
 // for a resource whose computed columns may read the pairs. An insert of
-// no rows sends nothing.
-func (e Executor) Insert(ctx context.Context, req backend.InsertRequest, sink backend.InsertSink) error {
+// no rows sends nothing. form is the insert's where the caller holds it, nil
+// to compile it (sqlplan.CompileInsert).
+func (e Executor) Insert(ctx context.Context, req backend.InsertRequest, form *sqlplan.InsertForm, sink backend.InsertSink) error {
 	if len(req.Rows) == 0 {
 		return nil
 	}
-	plan, err := sqlplan.CompileInsert(e.dialect, req)
+	plan, err := sqlplan.CompileInsert(e.dialect, req, form)
 	if err != nil {
 		return err
 	}

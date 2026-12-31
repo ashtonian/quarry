@@ -198,21 +198,13 @@ func (r *Core) listReads(list *backend.ListRequest, cfg listConfig) sqlexec.Exec
 	return reads
 }
 
-// getOptions applies opts to the list a get composed (applyGetConfig),
-// refusing a lock (ForUpdate) outside a transaction, and returns the
-// executor it reads on.
-func (r *Core) getOptions(list *backend.ListRequest, opts []GetOption) (sqlexec.Executor, error) {
-	cfg := getConfigOf(opts)
+// lockable refuses a lock (ForUpdate) outside a transaction.
+func (r *Core) lockable(cfg getConfig) error {
 	if cfg.lock && !r.inTx {
 		err := fmt.Errorf("quarry: %s: ForUpdate: %w", r.Table, ErrNoTransaction)
-		return sqlexec.Executor{}, err
+		return err
 	}
-	err := r.applyGetConfig(list, cfg)
-	if err != nil {
-		return sqlexec.Executor{}, err
-	}
-	reads := r.readsOn(cfg.listConfig)
-	return reads, nil
+	return nil
 }
 
 // getConfigOf is what opts, a get's options, set.
@@ -372,7 +364,7 @@ func (r *Core) lists(ctx context.Context, reads sqlexec.Executor, lists []compos
 			list.composed.Catalog = r.provider.typing()
 		}
 		sinks[i] = &listSink{r: r, list: list.composed, expand: list.expand}
-		runs[i] = sqlexec.ListRead{Request: list.composed, Sink: sinks[i]}
+		runs[i] = sqlexec.ListRead{Request: list.composed, Sink: sinks[i], Page: list.page}
 	}
 	err := reads.Lists(ctx, runs)
 	if err != nil {

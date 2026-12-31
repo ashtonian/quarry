@@ -619,7 +619,7 @@ func (u *upsertRun) insertOrder() []int {
 func (u *upsertRun) insert(ctx context.Context, exec sqlexec.Executor, positions []int) ([]int, error) {
 	part := u.composed.subset(positions)
 	sink := newCreateSink(u.r, part)
-	err := exec.Insert(ctx, part.req, sink)
+	err := exec.Insert(ctx, part.req, part.form, sink)
 	if err != nil {
 		reindex(err, positions)
 		return nil, err

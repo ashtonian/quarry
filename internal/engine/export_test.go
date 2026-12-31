@@ -220,3 +220,64 @@ func ExpansionName(e listExpansion) string {
 func ExpansionPerOwner(e listExpansion) int {
 	return e.perOwner
 }
+
+// Composing is c composing every statement on each call: it keeps none.
+func Composing(c *Core) *Core {
+	composing := new(Core)
+	*composing = *c
+	composing.kept = nil
+	return composing
+}
+
+// KeptGet is the statement c keeps for a get of key under s, locking its row
+// when lock holds, and whether it keeps one.
+func KeptGet(c *Core, key Key, s Scope, lock bool) (*sqlplan.Statement, bool, error) {
+	target, err := c.keyTarget([]Key{key}, "get key")
+	if err != nil {
+		return nil, false, err
+	}
+	cfg := getConfig{lock: lock}
+	list, kept, err := c.keptGetOf(nil, target.Keys[0], s, cfg)
+	return list.page, kept, err
+}
+
+// KeptRow reports whether c keeps the WHERE of a write of the row of key under
+// s.
+func KeptRow(c *Core, key Key, s Scope) (bool, error) {
+	target, err := c.keyTarget([]Key{key}, "target key")
+	if err != nil {
+		return false, err
+	}
+	scope, err := c.bindWriteScope(s, c.Cfg.Now())
+	if err != nil {
+		return false, err
+	}
+	where := c.keptRowOf(target.Keys, nil, scope, nil)
+	kept := where != nil
+	return kept, nil
+}
+
+// KeptCount is the number of statements c keeps, and KeptMost the most any
+// resource can.
+func KeptCount(c *Core) int {
+	count := 0
+	for i := range c.kept.gets {
+		get := c.kept.gets[i].Load()
+		if get != nil {
+			count++
+		}
+	}
+	for i := range c.kept.rows {
+		row := c.kept.rows[i].Load()
+		if row != nil {
+			count++
+		}
+	}
+	insert := c.kept.insert.Load()
+	if insert != nil {
+		count++
+	}
+	return count
+}
+
+const KeptMost = getShapes + rowShapes + 1

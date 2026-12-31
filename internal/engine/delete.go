@@ -323,11 +323,7 @@ func (r *Core) composeSoftDelete(keys []Key, targetFilter *filter.FilterAST, max
 	if err != nil {
 		return backend.UpdateRequest{}, err
 	}
-	req, err := r.composeUpdateOf(none, keys, targetFilter, maxRows, scope, options)
-	if err != nil {
-		return backend.UpdateRequest{}, err
-	}
-	req.Where, req.Expected, err = r.expecting(req.Where, keys, cfg.expect, scope.now)
+	req, err := r.composeUpdateOf(none, keys, targetFilter, maxRows, scope, options, cfg.expect)
 	if err != nil {
 		return backend.UpdateRequest{}, err
 	}
@@ -367,11 +363,7 @@ func (r *Core) composeRestore(target Target, s Scope, cfg UpdateConfig) (backend
 		return backend.UpdateRequest{}, keyTarget{}, err
 	}
 	targetFilter, maxRows := target.bound(limits)
-	req, err := r.composeUpdateOf(none, keys.Keys, targetFilter, maxRows, scope, options)
-	if err != nil {
-		return backend.UpdateRequest{}, keyTarget{}, err
-	}
-	req.Where, req.Expected, err = r.expecting(req.Where, keys.Keys, cfg.expect, scope.now)
+	req, err := r.composeUpdateOf(none, keys.Keys, targetFilter, maxRows, scope, options, cfg.expect)
 	if err != nil {
 		return backend.UpdateRequest{}, keyTarget{}, err
 	}

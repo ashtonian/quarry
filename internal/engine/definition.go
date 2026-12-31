@@ -70,7 +70,9 @@ type Declared struct {
 	// PK are the key columns, in key order, keyOption the option that
 	// declared them, as a refusal names it, and keyUnverified reports
 	// UnverifiedKey.
-	PK            []string
+	PK []string
+	// keyTypes are the types of PK's columns, in its order (keyColumns).
+	keyTypes      []core.TypeInfo
 	keyOption     string
 	keyUnverified bool
 	tenant        string
@@ -487,12 +489,17 @@ func (r *Declared) resolveReads(cfg resourceConfig, walk *core.StructFields) err
 }
 
 // resolveStorage resolves the database type each column is stored as
-// (sqlTypes) and refuses a read column no row scan can fill.
+// (sqlTypes), the key's among them (keyTypes), and refuses a read column no
+// row scan can fill.
 func (r *Declared) resolveStorage(cfg resourceConfig) error {
 	var err error
 	r.sqlTypes, err = sqlTypes(cfg, r.tableColumns, r.Gen, r.columnFields)
 	if err != nil {
 		return err
+	}
+	r.keyTypes = make([]core.TypeInfo, len(r.PK))
+	for i, column := range r.PK {
+		r.keyTypes[i] = r.columnTypeInfo(column)
 	}
 	err = r.checkScannable()
 	if err != nil {
@@ -579,6 +586,7 @@ func (d *Declared) Bind(p *Provider, given bindConfig, filterSchema *filter.Reso
 		expansions: map[string]*expansion{},
 		tenantNode: node,
 		doc:        NewDocumentCache(),
+		kept:       new(keptStatements),
 		provider:   p,
 		dialect:    p.dialect,
 		exec:       p.db.Writer(),

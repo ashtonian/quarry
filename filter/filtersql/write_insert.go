@@ -13,14 +13,15 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/canonical"
+	"github.com/ashtonian/quarry/internal/dialect"
 )
 
 // InsertRows binds one JSON array. Each row carries the values read
 // through the table type and, for columns the resource or the catalog
 // declares JSON, the documents to store verbatim. The SQL is independent
 // of the batch size.
-func (d postgresDialect) InsertRows(table string, columns []string, types []core.TypeInfo, rows [][]any, exprs []string, bind func(any) string) (string, error) {
-	insertRows, err := pgInsertRows(d, table, columns, types, rows, exprs, bind)
+func (d postgresDialect) InsertRows(table string, columns []string, types []core.TypeInfo, exprs []string) (dialect.InsertRows, error) {
+	insertRows, err := newPGInsertRows(d, table, columns, types, exprs)
 	return insertRows, err
 }
 
@@ -33,8 +34,8 @@ func (postgresDialect) ReturnsInsertOrder() bool { return true }
 
 // InsertRows is postgresDialect.InsertRows: CockroachDB reads the same
 // SQL.
-func (d cockroachDialect) InsertRows(table string, columns []string, types []core.TypeInfo, rows [][]any, exprs []string, bind func(any) string) (string, error) {
-	insertRows, err := pgInsertRows(d, table, columns, types, rows, exprs, bind)
+func (d cockroachDialect) InsertRows(table string, columns []string, types []core.TypeInfo, exprs []string) (dialect.InsertRows, error) {
+	insertRows, err := newPGInsertRows(d, table, columns, types, exprs)
 	return insertRows, err
 }
 
@@ -45,6 +46,15 @@ func (cockroachDialect) InsertParams(int, int) int { return 1 }
 // ranges and promises no order of the rows RETURNING reports.
 func (cockroachDialect) ReturnsInsertOrder() bool { return false }
 
+// pgInsertRows is the SELECT reading one document of any number of rows.
+type pgInsertRows struct {
+	source  string
+	columns int
+	// records are the columns read through the table type, and documents
+	// those read from an object of their own.
+	records, documents []insertMember
+}
+
 // json_populate_recordset turns a JSON null into SQL NULL. CockroachDB
 // also interprets a JSON string as the text of another document, so "s"
 // is no JSON and "{\"a\":1}" an object. Keep every column the resource or
@@ -54,18 +64,18 @@ func (cockroachDialect) ReturnsInsertOrder() bool { return false }
 // other write stores it. The text a type writes itself for an array
 // column ({1,2}, or {}, which is JSON too) is read from there with ->>,
 // since an array is populated from a JSON array's elements.
-func pgInsertRows(d postgresFamily, table string, columns []string, types []core.TypeInfo, rows [][]any, exprs []string, bind func(any) string) (string, error) {
+func newPGInsertRows(d postgresFamily, table string, columns []string, types []core.TypeInfo, exprs []string) (*pgInsertRows, error) {
 	var records, documents []insertMember
 	selected := make([]string, len(columns), len(columns)+len(exprs))
 	for j, column := range columns {
 		declared, err := d.insertedColumn(table, column)
 		if err != nil {
 			err = fmt.Errorf("column %s: %w", column, err)
-			return "", err
+			return nil, err
 		}
 		name, err := json.Marshal(column)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		member := insertMember{index: j, column: column, name: name, kind: types[j].StoredIn(declared), text: textTypeName(declared.Base), binary: declared.Base == "bytea"}
 		declaredJSON := member.kind.SQLType.IsJSON()
@@ -86,44 +96,52 @@ func pgInsertRows(d postgresFamily, table string, columns []string, types []core
 		records = append(records, member)
 		selected[j] = "rec." + d.QuoteIdent(column)
 	}
-	var doc strings.Builder
-	doc.WriteByte('[')
-	for i, row := range rows {
-		if len(row) != len(columns) {
-			err := fmt.Errorf("insert row %d holds %d values for %d columns", i, len(row), len(columns))
-			return "", err
-		}
-		if i > 0 {
-			doc.WriteByte(',')
-		}
-		if len(documents) != 0 {
-			doc.WriteByte('[')
-		}
-		err := writeInsertObject(&doc, row, records, false)
-		if err != nil {
-			err = fmt.Errorf("insert row %d: %w", i, err)
-			return "", err
-		}
-		if len(documents) != 0 {
-			doc.WriteByte(',')
-			err = writeInsertObject(&doc, row, documents, true)
-			if err != nil {
-				err = fmt.Errorf("insert row %d: %w", i, err)
-				return "", err
-			}
-			doc.WriteByte(']')
-		}
-	}
-	doc.WriteByte(']')
 	selected = append(selected, exprs...)
-	param := bind(doc.String()) + "::json"
+	param := d.Placeholder(1) + "::json"
 	rowType := "NULL::" + quoteTable(d, table)
 	from := "json_populate_recordset(" + rowType + ", " + param + ") AS rec"
 	if len(documents) != 0 {
 		from = "json_array_elements(" + param + ") AS src(doc) CROSS JOIN LATERAL json_populate_record(" + rowType + ", src.doc -> 0) AS rec"
 	}
 	source := "SELECT " + strings.Join(selected, ", ") + " FROM " + from
-	return source, nil
+	insertRows := &pgInsertRows{source: source, columns: len(columns), records: records, documents: documents}
+	return insertRows, nil
+}
+
+func (p *pgInsertRows) SQL(int) string { return p.source }
+
+func (p *pgInsertRows) Args(rows [][]any) ([]any, error) {
+	var doc strings.Builder
+	doc.WriteByte('[')
+	for i, row := range rows {
+		if len(row) != p.columns {
+			err := fmt.Errorf("insert row %d holds %d values for %d columns", i, len(row), p.columns)
+			return nil, err
+		}
+		if i > 0 {
+			doc.WriteByte(',')
+		}
+		if len(p.documents) != 0 {
+			doc.WriteByte('[')
+		}
+		err := writeInsertObject(&doc, row, p.records, false)
+		if err != nil {
+			err = fmt.Errorf("insert row %d: %w", i, err)
+			return nil, err
+		}
+		if len(p.documents) != 0 {
+			doc.WriteByte(',')
+			err = writeInsertObject(&doc, row, p.documents, true)
+			if err != nil {
+				err = fmt.Errorf("insert row %d: %w", i, err)
+				return nil, err
+			}
+			doc.WriteByte(']')
+		}
+	}
+	doc.WriteByte(']')
+	args := []any{doc.String()}
+	return args, nil
 }
 
 type insertMember struct {
@@ -415,36 +433,60 @@ func textTypeName(base string) bool {
 	return false
 }
 
-// InsertRows renders rows as a VALUES list, a parameter per value, then
-// exprs. Each value is in its storage form already, so it is bound as
-// MarshalValue binds that form: as it is, but a document or an array in the
-// one text of its value (canonical.Stored).
-func (d sqliteDialect) InsertRows(_ string, columns []string, types []core.TypeInfo, rows [][]any, exprs []string, bind func(any) string) (string, error) {
+// InsertRows is a VALUES list, a parameter per value, then exprs. Each value
+// is in its storage form already, so it is bound as MarshalValue binds that
+// form: as it is, but a document or an array in the one text of its value
+// (canonical.Stored).
+func (d sqliteDialect) InsertRows(_ string, _ []string, types []core.TypeInfo, exprs []string) (dialect.InsertRows, error) {
+	insertRows := &sqliteInsertRows{dialect: d, types: types, exprs: exprs}
+	return insertRows, nil
+}
+
+// sqliteInsertRows is the VALUES list of rows of a value per type.
+type sqliteInsertRows struct {
+	dialect sqliteDialect
+	types   []core.TypeInfo
+	exprs   []string
+}
+
+func (v *sqliteInsertRows) SQL(rows int) string {
 	var b strings.Builder
 	b.WriteString("VALUES ")
-	for i, row := range rows {
-		if len(row) != len(columns) {
-			err := fmt.Errorf("insert row %d holds %d values for %d columns", i, len(row), len(columns))
-			return "", err
-		}
+	param := 0
+	for i := range rows {
 		if i > 0 {
 			b.WriteString(", ")
 		}
 		b.WriteByte('(')
-		for j, stored := range row {
+		for j := range v.types {
 			if j > 0 {
 				b.WriteString(", ")
 			}
-			value := canonical.Stored(types[j], stored)
-			b.WriteString(bind(value))
+			param++
+			b.WriteString(v.dialect.Placeholder(param))
 		}
-		for _, expr := range exprs {
+		for _, expr := range v.exprs {
 			b.WriteString(", " + expr)
 		}
 		b.WriteByte(')')
 	}
 	values := b.String()
-	return values, nil
+	return values
+}
+
+func (v *sqliteInsertRows) Args(rows [][]any) ([]any, error) {
+	args := make([]any, 0, len(rows)*len(v.types))
+	for i, row := range rows {
+		if len(row) != len(v.types) {
+			err := fmt.Errorf("insert row %d holds %d values for %d columns", i, len(row), len(v.types))
+			return nil, err
+		}
+		for j, stored := range row {
+			value := canonical.Stored(v.types[j], stored)
+			args = append(args, value)
+		}
+	}
+	return args, nil
 }
 
 // InsertParams is a parameter per value.

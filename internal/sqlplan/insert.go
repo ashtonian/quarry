@@ -9,6 +9,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/sqlwrite"
 	"github.com/ashtonian/quarry/patch"
 )
@@ -27,18 +28,26 @@ type InsertChunk struct {
 	Statement
 }
 
-// CompileInsert compiles req for d: INSERT INTO the table (req.Columns,
-// then the req.Stamps columns), the rows as the dialect reads them back
-// (sqlwrite.Dialect.InsertRows), each stamped by the stamps' expressions,
-// then, for an insert that skips conflicts (req.SkipConflicts), ON
-// CONFLICT (its columns) DO NOTHING, RETURNING the resource's Columns. Rows are chunked so that no statement
-// binds more than req.MaxParameters parameters (the dialect's budget when
-// zero): on PostgreSQL and CockroachDB a chunk binds one document, so
-// every row is one statement. Where the database fills the keys
-// (backend.InsertRequest.DatabaseKeys) on a database whose RETURNING keeps
-// no order (sqlwrite.Dialect.ReturnsInsertOrder), each row is a statement of
-// its own, so its returned row is told apart by the statement it is.
-func CompileInsert(untyped filtersql.Dialect, req backend.InsertRequest) (*Insert, error) {
+// InsertForm is an insert compiled for its resource, its columns, its stamps
+// and its conflict columns, before any of its rows is known: INSERT INTO the
+// table (req.Columns, then the req.Stamps columns), the rows as the dialect
+// reads them back (sqlwrite.Dialect.InsertRows), each stamped by the stamps'
+// expressions, then, for an insert that skips conflicts (req.SkipConflicts),
+// ON CONFLICT (its columns) DO NOTHING, RETURNING the resource's Columns. It
+// is immutable and safe for concurrent use.
+type InsertForm struct {
+	dialect sqlwrite.Dialect
+	table   string
+	columns int
+	rows    dialect.InsertRows
+	// head and tail are the statement around the rows, and one the whole
+	// statement of one row, which most inserts are.
+	head, tail, one string
+}
+
+// CompileInsertForm compiles req for d but for its rows, which it does not
+// read.
+func CompileInsertForm(untyped filtersql.Dialect, req backend.InsertRequest) (*InsertForm, error) {
 	res := req.Resource
 	typed, err := Typed(untyped, req.Catalog, res)
 	if err != nil {
@@ -65,45 +74,82 @@ func CompileInsert(untyped filtersql.Dialect, req backend.InsertRequest) (*Inser
 	if err != nil {
 		return nil, err
 	}
-	budget := req.MaxParameters
-	if budget == 0 {
-		budget = d.MaxParams()
-	}
-	perRow := req.DatabaseKeys() && !d.ReturnsInsertOrder()
 	quoted := make([]string, 0, len(req.Columns)+len(stamped))
 	for _, column := range slices.Concat(req.Columns, stamped) {
 		quoted = append(quoted, d.QuoteIdent(column))
 	}
-	head := "INSERT INTO " + d.QuoteIdent(res.Table) + " (" + strings.Join(quoted, ", ") + ") "
 	tail, err := onConflict(d, res, req.SkipConflicts)
 	if err != nil {
 		return nil, err
 	}
-	tail += " RETURNING " + res.SQL.Projection
+	rows, err := d.InsertRows(res.Table, req.Columns, types, exprs)
+	if err != nil {
+		err = fmt.Errorf("quarry: %s: %w", res.Table, err)
+		return nil, err
+	}
+	form := &InsertForm{
+		dialect: d, table: res.Table, columns: len(req.Columns), rows: rows,
+		head: "INSERT INTO " + d.QuoteIdent(res.Table) + " (" + strings.Join(quoted, ", ") + ") ",
+		tail: tail + " RETURNING " + res.SQL.Projection,
+	}
+	form.one = form.sql(1)
+	return form, nil
+}
+
+func (f *InsertForm) sql(rows int) string {
+	sql := f.head + f.rows.SQL(rows) + f.tail
+	return sql
+}
+
+// Insert is req, whose form f is, compiled for its rows. They are chunked so
+// that no statement binds more than req.MaxParameters parameters (the
+// dialect's budget when zero): on PostgreSQL and CockroachDB a chunk binds
+// one document, so every row is one statement. Where the database fills the
+// keys (backend.InsertRequest.DatabaseKeys) on a database whose RETURNING
+// keeps no order (sqlwrite.Dialect.ReturnsInsertOrder), each row is a
+// statement of its own, so its returned row is told apart by the statement it
+// is.
+func (f *InsertForm) Insert(req backend.InsertRequest) (*Insert, error) {
+	budget := req.MaxParameters
+	if budget == 0 {
+		budget = f.dialect.MaxParams()
+	}
+	perRow := req.DatabaseKeys() && !f.dialect.ReturnsInsertOrder()
 	plan := &Insert{}
 	for first := 0; first < len(req.Rows); {
-		n := chunkRows(d, len(req.Columns), len(req.Rows)-first, budget, perRow)
+		n := chunkRows(f.dialect, f.columns, len(req.Rows)-first, budget, perRow)
 		if n == 0 {
-			err = fmt.Errorf("quarry: %s: one row of %d columns exceeds the parameter budget of %d", res.Table, len(req.Columns), budget)
+			err := fmt.Errorf("quarry: %s: one row of %d columns exceeds the parameter budget of %d", f.table, f.columns, budget)
 			return nil, err
 		}
-		var args []any
-		bind := func(v any) string {
-			args = append(args, v)
-			placeholder := d.Placeholder(len(args))
-			return placeholder
-		}
-		var rows string
-		rows, err = d.InsertRows(res.Table, req.Columns, types, req.Rows[first:first+n], exprs, bind)
+		args, err := f.rows.Args(req.Rows[first : first+n])
 		if err != nil {
-			err = fmt.Errorf("quarry: %s: %w", res.Table, err)
+			err = fmt.Errorf("quarry: %s: %w", f.table, err)
 			return nil, err
 		}
-		chunk := InsertChunk{First: first, Rows: n, Statement: Statement{SQL: head + rows + tail, Args: args}}
+		sql := f.one
+		if n > 1 {
+			sql = f.sql(n)
+		}
+		chunk := InsertChunk{First: first, Rows: n, Statement: Statement{SQL: sql, Args: args}}
 		plan.Chunks = append(plan.Chunks, chunk)
 		first += n
 	}
 	return plan, nil
+}
+
+// CompileInsert compiles req for d in form, its form where the caller holds it
+// (CompileInsertForm) and nil to compile it.
+func CompileInsert(untyped filtersql.Dialect, req backend.InsertRequest, form *InsertForm) (*Insert, error) {
+	if form == nil {
+		compiled, err := CompileInsertForm(untyped, req)
+		if err != nil {
+			return nil, err
+		}
+		form = compiled
+	}
+	plan, err := form.Insert(req)
+	return plan, err
 }
 
 // onConflict is the clause of an insert that skips the rows conflicting on

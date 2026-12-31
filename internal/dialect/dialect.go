@@ -348,3 +348,15 @@ func quoteIdent(name string) string {
 	ident := `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
 	return ident
 }
+
+// InsertRows is what an INSERT writes, rendered for the columns it writes
+// before any of its rows is known: one dialect's form of the rows
+// (sqlwrite.Dialect.InsertRows). Its parameters are the statement's first.
+// It is immutable and safe for concurrent use.
+type InsertRows interface {
+	// SQL is the source of rows rows.
+	SQL(rows int) string
+	// Args are the parameters SQL(len(rows)) binds for rows, each a value
+	// per column in its storage form (corevalue.StorageValue).
+	Args(rows [][]any) ([]any, error)
+}

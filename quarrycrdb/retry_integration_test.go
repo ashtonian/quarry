@@ -485,7 +485,7 @@ func TestInsertAndDelete_RetrySerializationFailuresToSuccess(t *testing.T) {
 			insert := backend.InsertRequest{Resource: res, Columns: []string{"id", "balance"}, Rows: [][]any{{"c", int64(30)}, {"d", int64(40)}}, Catalog: catalog}
 			inserted := &keptKeys{}
 			injected.arm(2)
-			err = db.Insert(ctx, insert, inserted)
+			err = db.Insert(ctx, insert, nil, inserted)
 			require.NoError(t, err)
 			assert.Equal(t, int64(3), injected.sent.begins.Load(), "two aborted attempts, then the one that committed")
 			assert.Equal(t, 2, inserted.resets)

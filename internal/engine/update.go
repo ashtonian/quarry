@@ -347,11 +347,7 @@ func (r *Core) composeUpdate(body patch.Input, target Target, s Scope, cfg Updat
 		return backend.UpdateRequest{}, keyTarget{}, err
 	}
 	targetFilter, maxRows := target.bound(limits)
-	req, err := r.composeUpdateOf(p, keys.Keys, targetFilter, maxRows, scope, options)
-	if err != nil {
-		return backend.UpdateRequest{}, keyTarget{}, err
-	}
-	req.Where, req.Expected, err = r.expecting(req.Where, keys.Keys, cfg.expect, scope.now)
+	req, err := r.composeUpdateOf(p, keys.Keys, targetFilter, maxRows, scope, options, cfg.expect)
 	if err != nil {
 		return backend.UpdateRequest{}, keyTarget{}, err
 	}
@@ -388,15 +384,24 @@ func (r *Core) writeTarget(target Target, call Limits) (Limits, error) {
 }
 
 // composeUpdateOf is the update of p, with options, over the rows of keys,
-// or of targetFilter bounded at maxRows, under scope: the WHERE's filter
-// (updateFilter), the scope its relations are reached under, and the
-// catalog its statements are typed by (composeList).
-func (r *Core) composeUpdateOf(p *patch.ParsedPatch, keys []Key, targetFilter *filter.FilterAST, maxRows int, scope updateScope, options backend.UpdateOptions) (backend.UpdateRequest, error) {
+// or of targetFilter bounded at maxRows, under scope: the WHERE it keeps
+// (keptRowOf), or its filter (updateFilter) narrowed to a row that holds expect
+// (expecting), the scope its relations are reached under, and the catalog its
+// statements are typed by (composeList).
+func (r *Core) composeUpdateOf(p *patch.ParsedPatch, keys []Key, targetFilter *filter.FilterAST, maxRows int, scope updateScope, options backend.UpdateOptions, expect []Expectation) (backend.UpdateRequest, error) {
+	req := backend.UpdateRequest{Resource: r.Desc, Keys: keys, Relations: scope.relations(), Patch: p, Options: options, MaxRows: maxRows, Catalog: r.provider.typing(), KeyConstraint: r.provider.keyConstraint(r.Table)}
+	req.WhereSQL = r.keptRowOf(keys, targetFilter, scope, expect)
+	if req.WhereSQL != nil {
+		return req, nil
+	}
 	where, err := r.updateFilter(keys, targetFilter, scope)
 	if err != nil {
 		return backend.UpdateRequest{}, err
 	}
-	req := backend.UpdateRequest{Resource: r.Desc, Where: where, Keys: keys, Relations: scope.relations(), Patch: p, Options: options, MaxRows: maxRows, Catalog: r.provider.typing(), KeyConstraint: r.provider.keyConstraint(r.Table)}
+	req.Where, req.Expected, err = r.expecting(where, keys, expect, scope.now)
+	if err != nil {
+		return backend.UpdateRequest{}, err
+	}
 	return req, nil
 }
 

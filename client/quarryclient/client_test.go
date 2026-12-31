@@ -18,6 +18,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/ashtonian/pkg/httpx"
@@ -89,7 +90,6 @@ func TestNewAPI_RefusesAnAPIItCannotReach(t *testing.T) {
 		{"a backslash in the schema prefix", Config{BaseURL: "https://example.com", SchemaPrefix: `meta\..\x`}, "no backslash"},
 		{"a query in the schema prefix", Config{BaseURL: "https://example.com", SchemaPrefix: "meta?x"}, "query or fragment"},
 		{"a control character in the schema prefix", Config{BaseURL: "https://example.com", SchemaPrefix: "meta\tx"}, `control character, and byte 4 is '\t'`},
-		{"a negative URL bound", Config{BaseURL: "https://example.com", MaxURLLength: -1}, "negative"},
 		{"a list body method quarry does not serve", Config{BaseURL: "https://example.com", ListBodyMethod: http.MethodPut}, `"PUT" is neither POST nor QUERY`},
 		{"a list body method in another case", Config{BaseURL: "https://example.com", ListBodyMethod: "query"}, `"query" is neither POST nor QUERY`},
 		{"a negative body bound", Config{BaseURL: "https://example.com", MaxResponseBytes: -1}, "negative"},
@@ -1069,13 +1069,13 @@ func TestClient_ALongListIsItsBodyByTheConfiguredMethod(t *testing.T) {
 				q, err := call.params.Untyped().Values()
 				must(t, err)
 				limit := len(srv.URL + "/devices?" + q.Encode())
-				for _, bound := range []int{0, limit, limit - 1} {
+				for _, bound := range []int{-1, limit, limit - 1} {
 					devices := newClient[device, device, devicePatch](t, newAPI(t, srv, Config{MaxURLLength: bound, ListBodyMethod: method}), "devices")
 					must(t, call.send(devices))
 				}
 				sent := rec.sent()
 				get := recorded{http.MethodGet, "/devices", q.Encode(), "", ""}
-				check(t, get, sent[0], "no bound")
+				check(t, get, sent[0], "a negative bound")
 				check(t, get, sent[1], "a URL at the bound")
 				body, err := call.params.Untyped().Body()
 				must(t, err)
@@ -1084,6 +1084,77 @@ func TestClient_ALongListIsItsBodyByTheConfiguredMethod(t *testing.T) {
 				checkJSON(t, call.body, sent[2].body)
 			})
 		}
+	}
+}
+
+// A client whose Config leaves MaxURLLength out sends a list as a GET up to
+// 8,000 bytes of URL and as a body past them; a negative length keeps a
+// longer one a GET.
+func TestClient_ListURLLengthDefaults(t *testing.T) {
+	srv, rec := serve(t, answer(http.StatusOK, jsonMediaType, `{"items":[],"page_info":{"has_next_page":false}}`))
+	list := func(cfg Config, search string) {
+		devices := newClient[device, device, devicePatch](t, newAPI(t, srv, cfg), "devices")
+		_, err := devices.List(t.Context(), client.ListParams[device]{Search: search})
+		must(t, err)
+	}
+	unsearched := len(srv.URL + "/devices?search=")
+	longest := strings.Repeat("a", 8000-unsearched)
+	list(Config{}, longest)
+	list(Config{}, longest+"a")
+	list(Config{MaxURLLength: -1}, longest+"a")
+	sent := rec.sent()
+	check(t, 3, len(sent))
+	check(t, recorded{http.MethodGet, "/devices", "search=" + longest, "", ""}, sent[0], "a URL of 8,000 bytes")
+	check(t, recorded{http.MethodPost, "/devices/query", "", jsonMediaType, `{"search":"` + longest + `a"}`}, sent[1], "a URL past them")
+	check(t, recorded{http.MethodGet, "/devices", "search=" + longest + "a", "", ""}, sent[2], "a negative length")
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (send roundTrip) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := send(r)
+	return resp, err
+}
+
+// A refused request's error holds how long its answer asks to wait, a date
+// measured from when the answer arrived where it has no Date.
+func TestClient_ErrorHoldsRetryAfter(t *testing.T) {
+	second, minute := time.Second, time.Minute
+	for _, tt := range []struct {
+		name       string
+		retryAfter func() string
+		want       *time.Duration
+	}{
+		{"seconds", func() string { return "1" }, &second},
+		{"a date", func() string {
+			at := time.Now().Add(minute).UTC()
+			date := at.Format(http.TimeFormat)
+			return date
+		}, &minute},
+		{"none", func() string { return "" }, nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				aborted := roundTrip(func(r *http.Request) (*http.Response, error) {
+					w := httptest.NewRecorder()
+					field := tt.retryAfter()
+					if field != "" {
+						w.Header().Set("Retry-After", field)
+					}
+					answer(http.StatusServiceUnavailable, jsonMediaType, `{"code":"E2128","message":"m"}`)(w, r)
+					resp := w.Result()
+					return resp, nil
+				})
+				api, err := NewAPI(Config{BaseURL: "https://api.example.com"}, &http.Client{Transport: aborted, Timeout: time.Second})
+				must(t, err)
+				devices := newClient[device, device, devicePatch](t, api, "devices")
+				_, err = devices.Get(t.Context(), Key{"d1"}, client.GetParams{})
+				checkErrorIs(t, err, client.CodeTransactionAborted)
+				refused, ok := errors.AsType[*client.Error](err)
+				check(t, true, ok)
+				checkDeep(t, tt.want, refused.RetryAfter)
+			})
+		})
 	}
 }
 

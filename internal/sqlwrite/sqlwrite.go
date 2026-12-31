@@ -19,6 +19,7 @@ import (
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter/filtersql"
+	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/jsonmerge"
 )
 
@@ -31,7 +32,9 @@ import (
 //
 // Every method that binds takes bind, which appends one argument and
 // returns its placeholder; a method binds in the order its SQL reads, so
-// SQL text and arguments are built together and cannot disagree. A member
+// SQL text and arguments are built together and cannot disagree. InsertRows
+// binds none: an insert's text is the same for any rows, so its form gives
+// the text and the arguments of rows apart (dialect.InsertRows). A member
 // is a JSON Pointer's tokens below the column, each an object member's
 // name, never an array index, and valid UTF-8 without U+0000, which
 // neither database holds in text: patch.ParsePatch refuses a path holding
@@ -149,15 +152,13 @@ type Dialect interface {
 	// their own targets, which a create writes.
 	RelationPairRows(rel *core.RelationSchema, pairs []core.Key, tenant *core.PairTenant, bind func(any) string) (core.PairRows, error)
 
-	// InsertRows renders what an INSERT INTO table (columns, then a
-	// column per exprs) writes: rows, each a value per column of the type
-	// types names, in its storage form (corevalue.StorageValue, as a patch
-	// writes it), then exprs, expressions the database evaluates for every
-	// row alike (the server's trusted SQL, such as NOW()), as a SELECT
-	// reading one bound document (PostgreSQL, CockroachDB), whose text
-	// names the columns alone, or a VALUES list of a parameter per value
-	// (SQLite).
-	InsertRows(table string, columns []string, types []core.TypeInfo, rows [][]any, exprs []string, bind func(any) string) (string, error)
+	// InsertRows is what an INSERT INTO table (columns, then a column per
+	// exprs) writes, its text the same whatever the rows hold: rows of a
+	// value per column of the type types names, then exprs, expressions the
+	// database evaluates for every row alike (the server's trusted SQL,
+	// such as NOW()), as a SELECT reading one bound document (PostgreSQL,
+	// CockroachDB), or a VALUES list of a parameter per value (SQLite).
+	InsertRows(table string, columns []string, types []core.TypeInfo, exprs []string) (dialect.InsertRows, error)
 	// InsertParams is how many parameters InsertRows binds for rows rows
 	// of columns columns.
 	InsertParams(columns, rows int) int

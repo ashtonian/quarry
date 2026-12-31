@@ -192,7 +192,7 @@ func judgeRefusalWritesNothing(t *testing.T, engine kit.Engine) {
 			judged := &kit.Judgments[judgedItem]{Err: errors.New("called")}
 			res, err := r.Update(ctx, rename, quarry.ByID("absent"), t1, quarry.Judge(judged.Judge))
 			require.NoError(t, err)
-			assert.Empty(t, res)
+			assert.Equal(t, quarry.UpdateResult[judgedItem]{Missing: []quarry.Key{{"absent"}}}, res)
 			assert.Empty(t, judged.Calls)
 		})
 

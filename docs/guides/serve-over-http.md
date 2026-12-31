@@ -4,6 +4,32 @@ How to serve a resource over HTTP: the routes `exchange.Routes` builds and `quar
 
 `exchange.Routes(devices, scopeOf)` builds the routes of every verb the resource declares (`quarry.Operations`), each run under the scope `scopeOf` gives the request, and a binding mounts them: `quarryhttp` on a `ServeMux` ([HTTP routes](../reference/http-routes.md)). Each route is the steps below, which a handler of the application's own takes the same way.
 
+## Who may do what
+
+`scopeOf` runs before a route reads anything else of its request, and decides three things: who the request is from, whether they may use its verb, and which rows it reaches.
+
+```go
+func scopeOf(ctx context.Context, req exchange.Request) (quarry.Scope, error) {
+	p, ok := principalOf(ctx)
+	if !ok {
+		return quarry.Scope{}, exchange.Unauthenticated(`Bearer realm="devices"`, errNoToken) // 401 E2139
+	}
+	if !p.may(req.Operation) {
+		return quarry.Scope{}, exchange.Forbidden(errRole) // 403 E2140
+	}
+	scope := quarry.Scope{Tenant: p.Tenant}
+	return scope, nil
+}
+```
+
+- **`req.Operation`** is the route's (`quarry.OperationList`, `quarry.OperationCreate` and the rest). Decide by it and not by the method: a create and a list sent as a body are both a `POST`.
+- **The challenge** is the 401's `WWW-Authenticate`, which HTTP requires. Say in it what a client may act on, such as `error="invalid_token"`.
+- **The cause** stays on the server. The client reads the code's message alone, so log the cause where you return it.
+- **A write's fields** are a policy's to refuse, not a verb's: give it with `exchange.WithPatchOptions`, whose function is told the operation too and may return `Forbidden`.
+- **Middleware** that authenticates before any route answers the same way: `binding.Fail(w, r, exchange.Unauthenticated(challenge, err))`.
+
+The schema routes call no scope function: guard them with middleware where a schema is not public.
+
 ## Serving lists
 
 1. The route decodes the query string (`exchange.ParseQuery`). For GET it calls `devices.Table().ParseList`. For QUERY on the collection and POST to `{collection}/query` it calls `devices.Table().ParseListRequest` with the query, content type and body. Both paths validate filters, sort, cursor, page size, total, facets and includes.
@@ -34,8 +60,7 @@ Its `quarry.UpdateResult` holds the target rows as the update left them:
 
 - `Changed`: the rows whose columns it wrote.
 - `Unchanged`: the rows it left — every row of an empty or relation-only patch, and under `quarry.SkipUnchanged()` the rows the patch already described ([Skipping unchanged rows](updates.md#skipping-unchanged-rows)).
-
-Neither holding a row means not found.
+- `Missing`: the target's keys that reached no row, which the route answers 404, or a batch under `failed`.
 
 A patch that changes relations runs the owner statement and the membership changes for the rows it matched in one transaction (a savepoint in the resource's transaction, under `In`), and `RelationRows` counts the junction rows they deleted and inserted. `devices.UpdateBatch(ctx, rows, scope, limits)` applies a [varied batch](../operations/concurrency.md#varied-native-update-batches) in one transaction.
 
@@ -47,6 +72,36 @@ The other write routes read their body as the update route does, bounded by the 
 - **Replace**, `PUT /api/devices/{id}` with the row whole: `devices.Table().ParseReplaceRequest(contentType, body)`, then `devices.Replace(ctx, req, key, scope)`, which writes every member the body writes and resets every member it leaves out. A member the replace holds (the key, the lifecycle columns, a read-only or create-only field) may be left out, or carry its stored value; another value is 409 E2092.
 - **Delete**, `DELETE /api/devices/{id}` or the batch's `id[]`: `devices.Delete(ctx, target, scope)`, which stamps the deleted column on a resource that declares `DeletedColumn` and removes the rows otherwise, with their pairs.
 - **Restore**, `POST /api/devices/{id}/restore`: `devices.Restore(ctx, quarry.ByKey(key), scope)`, which clears the deleted column.
+
+## A row of your own with each write
+
+`exchange.WithTransaction(fn)` runs every write of a resource's routes in a transaction `fn` begins, so an outbox or an audit row commits with the rows it tells of, or not at all. `fn` is given the request and the write, calls the write in its transaction, and adds its own statements before it commits:
+
+```go
+routes, err := exchange.Routes(devices, scopeOf,
+	exchange.WithTagger(digest),
+	exchange.WithTransaction(func(ctx context.Context, req exchange.Request, write exchange.WriteFunc[Device]) error {
+		return provider.Transact(ctx, func(ctx context.Context, tx *quarry.Tx) error {
+			written, err := write(ctx, tx)
+			if err != nil {
+				return err
+			}
+			statements, err := quarrypgx.StatementsIn(tx)
+			if err != nil {
+				return err
+			}
+			return insertOutbox(ctx, statements, written)
+		})
+	}))
+```
+
+- **What `fn` is given.** `exchange.Written` holds the operation, the scope and the rows the verb returns (`Create`, `Update` or `Delete`), whatever the client's `Prefer` asks the answer to hold. A batch is one write with all of its rows and its missing keys.
+- **What runs in it.** The comparison of `If-Match` under the row's lock, the write, the read that tags the row it leaves and `fn`'s statements share the one transaction. No write of the routes begins another. A request refused before it writes, and a read, call no `fn`.
+- **An error keeps nothing.** One quarry codes is answered as its problem (a `quarryerr.NewError(quarryerr.CodeForbidden, "")` is a 403), and any other goes to the application as every route's does ([failures](../operations/http-binding.md#failures-no-route-answers)). The client reads a success only once `fn` returned nil.
+- **It may run more than once.** `Provider.Transact` runs its function again after a serialization failure: on CockroachDB by default, on PostgreSQL under `quarrypgx.Retries`. Each run is given the rows that run wrote. Send no message from inside it: send it from the outbox, or once `Transact` has returned.
+- **A transaction of the driver's.** `fn` may begin its own instead, wrap it (`quarrypgx.Tx`, `quarrysql.Tx`, `quarrycrdb.Tx`) and commit it. Nothing runs that one again.
+
+A handler outside the route table writes the same way with `exchange.Conditional`, which gives its function the transaction and the resource bound to it, and answers as the routes do with `exchange.Created`, `Updated` and `Deleted` ([in a handler of your own](../reference/conditional-requests.md#in-a-handler-of-your-own)).
 
 ## Errors from failed statements
 
@@ -83,7 +138,7 @@ A route returns each unanswered, and the binding answers the request for it ([fa
    Send a 415's `ResponseHeader.Accepted` as `All` yields it, with the types your encodings read as the route's added to `Media`.
 2. Call `route.Serve`:
    - An answer with no error is sent.
-   - An error with no answer is one no route answers. The application answers its own (its scope function's 401 or 403), and `exchange.Failure(ctx, err)` answers the rest, returning the failure to report beside its answer.
+   - An error with no answer is one no route answers. The application answers its own, and `exchange.Failure(ctx, err)` answers the rest, a scope function's `Unauthenticated` and `Forbidden` among them, returning the failure to report beside its answer.
    - An answer and an error is a server failure the route answered without disclosing it, to send and report.
 3. Encode the body, as `encoding/json` writes it, or as it is for `exchange.JSONText`. One that does not encode is the application's failure to answer, with none of the response's header fields. Then send the `exchange.Response`: the contract's header fields (`ResponseHeader.All()`), the status and the body.
    - A binding that offers several encodings picks the one `Accept` prefers with `exchange.Negotiate`.

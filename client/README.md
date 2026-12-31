@@ -146,6 +146,7 @@ The module builds requests and decodes answers; it sends nothing, so timeouts an
 | `numbers.go` | `Unmarshal`, `ExactNumbers`: the decode every answer shares, which keeps the digits of a number an `any` receives |
 | `answer.go` | `FacetsAnswer`, `CreateAnswer`, `CreateIndexes`, `PatchAnswer`, `DeleteAnswer`, `Failure`: the facets and write answers |
 | `error.go` | `Code` and the `Code*` constants, `Error`, `ErrorResponse`, `DecodeErrorResponse`, `DecodeError`: a refused request |
+| `retry_after.go` | `Error.RetryAfter`: how a refused request's `Retry-After` is read |
 | `problem.go` | `Problem`, `FieldError`, `ProblemMediaType`: an RFC 9457 problem document, the rule that recognizes one and how it is read |
 | `schema.go` | `Schema`, `SchemaList`, `SchemaVersion`, `SchemaVersionError` and the section types: the schema document; `Schema.ExpandPerItem` |
 | `check.go` | `Schema.CheckCreate`, `CheckReplace`, `CheckMergePatch`, `CheckJSONPatch`: a write's members and operations in the server's order |

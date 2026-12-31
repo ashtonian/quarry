@@ -68,7 +68,7 @@ func main() {
 }
 
 func run(ctx context.Context) error {
-	cfg := quarryclient.Config{BaseURL: "https://api.example.com/api", MaxURLLength: 4096}
+	cfg := quarryclient.Config{BaseURL: "https://api.example.com/api"}
 
 	// The transport carries the credentials, retries and deadlines.
 	var lifecycle httpx.Lifecycle
@@ -181,8 +181,8 @@ func run(ctx context.Context) error {
 |---|---|---|---|
 | `base_url` | string | required | The quarry server's API: an `http` or `https` origin and path prefix (`https://api.example.com/api`), with no query, fragment or credentials; every collection's path is below it |
 | `schema_prefix` | string | `""` | Path below `base_url` of the schema routes (`{prefix}/schemas/{name}`, `{prefix}/schemas`); empty, they are beside the collections |
-| `max_url_length` | int | `0` | Longest list URL, in bytes, sent as a GET; a longer list is sent as a JSON body by `list_body_method`. `0` sends every list as a GET, `1` every list as a body |
-| `list_body_method` | string | `POST` | Method of a list past `max_url_length`: `POST`, to `{collection}/query`, or `QUERY` ([RFC 10008](https://www.rfc-editor.org/rfc/rfc10008.html)), to the collection itself; `exchange.Routes` serves both. It has no effect while `max_url_length` is `0` |
+| `max_url_length` | int | `8000` | Longest list URL, in bytes, sent as a GET; a longer list is sent as a JSON body by `list_body_method`. `1` sends every list as a body, a negative value every list as a GET, and `0` is the default |
+| `list_body_method` | string | `POST` | Method of a list past `max_url_length`: `POST`, to `{collection}/query`, or `QUERY` ([RFC 10008](https://www.rfc-editor.org/rfc/rfc10008.html)), to the collection itself; `exchange.Routes` serves both |
 | `max_response_bytes` | int64 | `10485760` | Largest answer body a call reads, error bodies included; `0` is `httpx.DefaultMaxResponseBytes` (10 MiB) |
 
 `NewAPI` refuses:
@@ -209,7 +209,7 @@ More on `WithWriteChecks`:
 
 ## When it fails
 
-- **`*client.Error` with a code.** The server refused the request, or failed it: the code says which ([when a call fails](../../docs/operations/go-client.md#when-a-call-fails)).
+- **`*client.Error` with a code.** The server refused the request, or failed it: the code says which ([when a call fails](../../docs/operations/go-client.md#when-a-call-fails)). Its `RetryAfter` is how long the answer asks to wait before another try, nil when it does not ask.
 - **`*client.Error` with a code and no `Status`.** The client refused the write before sending it, under `WithWriteChecks`.
 - **`*client.Error` without a code, or a `*ResponseError`.** Something other than a quarry route answered: check `base_url`, `schema_prefix` and the collection path.
 - **A 405 or 501 on a long list alone.** Something on the way does not take QUERY: set `list_body_method` to `POST`.

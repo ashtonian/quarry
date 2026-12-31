@@ -13,7 +13,7 @@ if err != nil {
 	   built before any statement; or a *StatementError, the database's: the row and membership
 	   changes are rolled back together */
 }
-if len(res.Changed)+len(res.Unchanged) == 0 { /* not found */ }
+if len(res.Missing) > 0 { /* not found */ }
 // res.Changed: the rows the update wrote, their columns or their memberships.
 // res.Unchanged: the rows it left. res.RelationRows: the junction rows it
 // deleted and inserted.
@@ -25,6 +25,7 @@ if len(res.Changed)+len(res.Unchanged) == 0 { /* not found */ }
 
 - `Changed` holds the target rows the update wrote: their columns, or their memberships ([membership writes](#membership-writes)).
 - `Unchanged` holds the rows it left: every row of an empty patch, every row of a relation-only patch whose memberships it moved none of, and under `SkipUnchanged` the rows the patch already described.
+- `Missing` holds the target's keys that named no row the update reaches, in the target's order: no row, or one outside the tenant, the live rows or the policy. A filter target names no key, so it has none.
 - `RelationRows` counts the junction rows the relation statements deleted and inserted.
 - `Indexes` ties an `UpdateBatch`'s rows to its requests. A batch returns its rows in key order, whatever order the call gave, so `res.Indexes.Changed[i]` is the position in the call's `[]RowUpdate` of the request that named `res.Changed[i]`, and `res.Indexes.Unchanged[i]` that of `res.Unchanged[i]`. It is nil for every other update, which has one target.
 

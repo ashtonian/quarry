@@ -43,10 +43,7 @@ type keyColumns struct {
 }
 
 func (r *Declared) keyColumns() keyColumns {
-	kc := keyColumns{names: r.PK, types: make([]core.TypeInfo, len(r.PK))}
-	for i, column := range r.PK {
-		kc.types[i] = r.columnTypeInfo(column)
-	}
+	kc := keyColumns{names: r.PK, types: r.keyTypes}
 	return kc
 }
 

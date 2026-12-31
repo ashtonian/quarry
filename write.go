@@ -75,8 +75,7 @@ func (r *Resource[T]) Replace(ctx context.Context, req *ReplaceRequest, key Key,
 // applies it, and reports the target rows as the update left them: split
 // into the rows whose columns it wrote and the rows it left, with how many
 // junction rows its membership changes touched. A key the scope reaches no row
-// of is in neither split, and the rest are written, unless RequireAll.
-// Neither split holding a row means the target is not found.
+// of is Missing, and the rest are written, unless RequireAll.
 //
 // The update runs in one transaction, or under a savepoint of the one the
 // resource is scoped to (In), settled only once every row has scanned: an
@@ -279,8 +278,8 @@ func ByFilter(f *filter.ParsedFilter) Target {
 
 // UpdateResult is what Update and UpdateBatch report: the target rows the
 // scope admits, as the update left them, split by whether it wrote them,
-// and how many junction rows its membership changes touched. No row in
-// either means the target is not found.
+// the keys that reached none, and how many junction rows its membership
+// changes touched.
 type UpdateResult[T any] struct {
 	// Changed are the rows the update wrote, stamped and counted: those
 	// whose columns it wrote, and those whose relation memberships it
@@ -293,6 +292,12 @@ type UpdateResult[T any] struct {
 	// or relation operations that add held memberships and remove absent
 	// ones).
 	Unchanged []T
+	// Missing are the keys of a key target, as given and each once, that
+	// name no row the scope reaches: another tenant's, one the policy
+	// refuses, one deleted already, or none. A filter target names no key,
+	// so none is missing, and UpdateBatch refuses a batch with one
+	// (ErrUpdateBatchTargets).
+	Missing []Key
 	// RelationRows is how many junction rows the relation statements
 	// deleted and inserted: zero when no membership changed.
 	RelationRows int64
@@ -419,9 +424,8 @@ func typedDelete[T any](d engine.RowsDelete) DeleteResult[T] {
 // ExpectVersion or Expect, the row of a one-key target that holds something
 // else is E2094, and nothing is written. A resource without a deleted column
 // refuses it (ErrUnsupported); the zero Target is ErrNoTarget, and Governance
-// ErrWriteScope. A key of no row is in neither split, and the rest are
-// restored, unless RequireAll. Neither split holding a row means the target is
-// not found.
+// ErrWriteScope. A key of no row is Missing, and the rest are restored, unless
+// RequireAll.
 func (r *Resource[T]) Restore(ctx context.Context, target Target, s Scope, opts ...UpdateOption) (UpdateResult[T], error) {
 	restored, err := engine.Of(r.table).Core.Restore(ctx, target, engine.Scope(s), opts)
 	if err != nil {
@@ -537,7 +541,7 @@ func Judge[T any](fn func(ctx context.Context, rows []JudgedRow[T]) error) Updat
 // returns.
 func typedUpdate[T any](u engine.RowsUpdate) UpdateResult[T] {
 	res := UpdateResult[T]{
-		Changed: engine.TypedRows[T](u.Changed), Unchanged: engine.TypedRows[T](u.Unchanged),
+		Changed: engine.TypedRows[T](u.Changed), Unchanged: engine.TypedRows[T](u.Unchanged), Missing: u.Missing,
 		RelationRows: u.RelationRows, Indexes: (*UpdateIndexes)(u.Indexes),
 	}
 	return res

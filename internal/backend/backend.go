@@ -436,6 +436,11 @@ type UpdateRequest struct {
 	// Where selects the target rows: the floor a list in the same scope
 	// reads (the tenant, live rows, the policy), ANDed with the target.
 	Where *filter.FilterAST
+	// WhereSQL is Where compiled, for an update whose resource keeps it
+	// compiled: the condition, its placeholders after offset ones, and its
+	// arguments. Where is then nil, and where WhereSQL is nil the executor
+	// compiles Where.
+	WhereSQL func(offset int) (string, []any, error)
 	// Expected is what Where holds the row of a one-key target to beyond
 	// the target itself, nil for an update that expects nothing.
 	Expected *Expectation

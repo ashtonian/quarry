@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -21,6 +22,11 @@ type Header interface {
 // Request is what a binding read from one HTTP request, as exchange reads
 // it: nothing here is trusted.
 type Request struct {
+	// Operation is the operation of the route serving the request
+	// (Route.Operation). The route sets it before it calls the scope
+	// function, the PatchOptionsFunc and the UpdateOptionsFunc: a binding
+	// leaves it empty.
+	Operation quarry.Operation
 	// Method is the request's method: GET, QUERY, POST, PUT, PATCH or DELETE.
 	Method string
 	// Collection is the path the client addressed the resource's collection
@@ -98,6 +104,9 @@ type ResponseHeader struct {
 	// RetryAfter is how long a client is to wait before it sends the
 	// request again, in seconds (RFC 9110 §10.2.3): a 503's (E2128).
 	RetryAfter string
+	// WWWAuthenticate is the challenges a 401's client may answer (RFC 9110
+	// §11.6.1): an E2139's (Unauthenticated).
+	WWWAuthenticate string
 	// Vary names the request fields the answer depends on, beside those a
 	// binding adds (Accept, when it speaks several encodings). It is read,
 	// never written, since answers share it.
@@ -163,6 +172,7 @@ func (h ResponseHeader) All() iter.Seq2[string, string] {
 			{"Preference-Applied", h.PreferenceApplied},
 			{"Cache-Control", h.CacheControl},
 			{"Retry-After", h.RetryAfter},
+			{"WWW-Authenticate", h.WWWAuthenticate},
 		} {
 			if field.value != "" && !yield(field.name, field.value) {
 				return

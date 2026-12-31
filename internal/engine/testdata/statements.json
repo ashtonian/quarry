@@ -1,0 +1,1194 @@
+{
+  "cockroachdb": {
+    "tenant": {
+      "create": [
+        {
+          "sql": "INSERT INTO \"stock_lines\" (\"warehouse\", \"number\", \"tenant_id\", \"name\", \"note\", \"quantity\", \"spec\", \"version\", \"created_at\", \"updated_at\", \"deleted_at\") SELECT rec.\"warehouse\", rec.\"number\", rec.\"tenant_id\", rec.\"name\", rec.\"note\", rec.\"quantity\", src.doc -\u003e 1 -\u003e 'spec', rec.\"version\", rec.\"created_at\", rec.\"updated_at\", rec.\"deleted_at\" FROM json_array_elements($1::json) AS src(doc) CROSS JOIN LATERAL json_populate_record(NULL::\"stock_lines\", src.doc -\u003e 0) AS rec RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string [[{\"warehouse\":\"north\",\"number\":\"7\",\"tenant_id\":\"acme\",\"name\":\"bolt\",\"note\":null,\"quantity\":\"1\",\"version\":\"1\",\"created_at\":\"2026-01-02T12:00:00.000000000Z\",\"updated_at\":\"2026-01-02T12:00:00.000000000Z\",\"deleted_at\":null},{\"spec\":{\"size\":9007199254740993}}]]"
+          ]
+        }
+      ],
+      "create two": [
+        {
+          "sql": "INSERT INTO \"stock_lines\" (\"warehouse\", \"number\", \"tenant_id\", \"name\", \"note\", \"quantity\", \"spec\", \"version\", \"created_at\", \"updated_at\", \"deleted_at\") SELECT rec.\"warehouse\", rec.\"number\", rec.\"tenant_id\", rec.\"name\", rec.\"note\", rec.\"quantity\", src.doc -\u003e 1 -\u003e 'spec', rec.\"version\", rec.\"created_at\", rec.\"updated_at\", rec.\"deleted_at\" FROM json_array_elements($1::json) AS src(doc) CROSS JOIN LATERAL json_populate_record(NULL::\"stock_lines\", src.doc -\u003e 0) AS rec RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string [[{\"warehouse\":\"north\",\"number\":\"7\",\"tenant_id\":\"acme\",\"name\":\"bolt\",\"note\":null,\"quantity\":\"1\",\"version\":\"1\",\"created_at\":\"2026-01-02T12:00:00.000000000Z\",\"updated_at\":\"2026-01-02T12:00:00.000000000Z\",\"deleted_at\":null},{\"spec\":{\"size\":9007199254740993}}],[{\"warehouse\":\"south\",\"number\":\"8\",\"tenant_id\":\"acme\",\"name\":\"nut\",\"note\":null,\"quantity\":\"2\",\"version\":\"1\",\"created_at\":\"2026-01-02T12:00:00.000000000Z\",\"updated_at\":\"2026-01-02T12:00:00.000000000Z\",\"deleted_at\":null},{\"spec\":{}}]]"
+          ]
+        }
+      ],
+      "get": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\" = $2 AND \"stock_lines\".\"number\" = $3)) ORDER BY (\"stock_lines\".\"warehouse\")::STRING ASC, \"stock_lines\".\"number\" ASC LIMIT 2",
+          "args": [
+            "string acme",
+            "string north",
+            "string 7"
+          ]
+        }
+      ],
+      "get for update": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\" = $2 AND \"stock_lines\".\"number\" = $3)) ORDER BY (\"stock_lines\".\"warehouse\")::STRING ASC, \"stock_lines\".\"number\" ASC LIMIT 2 FOR UPDATE",
+          "args": [
+            "string acme",
+            "string north",
+            "string 7"
+          ]
+        }
+      ],
+      "get two": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($2, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\"))) ORDER BY (\"stock_lines\".\"warehouse\")::STRING ASC, \"stock_lines\".\"number\" ASC LIMIT 3",
+          "args": [
+            "string acme",
+            "string {north,south}",
+            "string {7,8}"
+          ]
+        }
+      ],
+      "get, deleted rows included": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE (\"stock_lines\".\"tenant_id\" = $1 AND (\"stock_lines\".\"warehouse\" = $2 AND \"stock_lines\".\"number\" = $3)) ORDER BY (\"stock_lines\".\"warehouse\")::STRING ASC, \"stock_lines\".\"number\" ASC LIMIT 2",
+          "args": [
+            "string acme",
+            "string north",
+            "string 7"
+          ]
+        }
+      ],
+      "list": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"name\" LIKE $1 AND \"stock_lines\".\"quantity\" \u003e $2) AND (\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL)) ORDER BY \"stock_lines\".\"created_at\" DESC, (\"stock_lines\".\"warehouse\")::STRING DESC, \"stock_lines\".\"number\" DESC LIMIT 51",
+          "args": [
+            "string %bolt%",
+            "string 3",
+            "string acme"
+          ]
+        }
+      ],
+      "list, counted": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"name\" LIKE $1 AND \"stock_lines\".\"quantity\" \u003e $2) AND (\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL)) ORDER BY \"stock_lines\".\"created_at\" DESC, (\"stock_lines\".\"warehouse\")::STRING DESC, \"stock_lines\".\"number\" DESC LIMIT 51",
+          "args": [
+            "string %bolt%",
+            "string 3",
+            "string acme"
+          ]
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT 1 FROM \"stock_lines\" WHERE ((\"stock_lines\".\"name\" LIKE $1 AND \"stock_lines\".\"quantity\" \u003e $2) AND (\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL)) LIMIT 10000) AS bounded",
+          "args": [
+            "string %bolt%",
+            "string 3",
+            "string acme"
+          ]
+        }
+      ],
+      "update": [
+        {
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\" = $4 AND \"stock_lines\".\"number\" = $5)) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string washer",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string acme",
+            "string north",
+            "string 7"
+          ]
+        }
+      ],
+      "update by filter": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\" FROM \"stock_lines\" WHERE (\"stock_lines\".\"name\" = $1 AND (\"stock_lines\".\"tenant_id\" = $2 AND \"stock_lines\".\"deleted_at\" IS NULL)) ORDER BY (\"stock_lines\".\"warehouse\")::STRING, \"stock_lines\".\"number\" LIMIT 501 FOR UPDATE",
+          "args": [
+            "string bolt",
+            "string acme"
+          ]
+        },
+        {
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE (\"stock_lines\".\"name\" = $3 AND (\"stock_lines\".\"tenant_id\" = $4 AND \"stock_lines\".\"deleted_at\" IS NULL)) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($5, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($6, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string washer",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string bolt",
+            "string acme",
+            "string {north}",
+            "string {7}"
+          ]
+        }
+      ],
+      "update of several members": [
+        {
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"note\" = NULL, \"quantity\" = $2, \"spec\" = (COALESCE(jsonb_path_query_first(\"spec\"::jsonb, 'strict $ ? (@.type() == \"object\")'), '{}'::jsonb) || $3::jsonb), \"updated_at\" = GREATEST($4, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $5 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\" = $6 AND \"stock_lines\".\"number\" = $7)) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string washer",
+            "string 12",
+            "string {\"size\":2}",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string acme",
+            "string north",
+            "string 7"
+          ]
+        }
+      ],
+      "update of two": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($2, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\"))) ORDER BY (\"stock_lines\".\"warehouse\")::STRING, \"stock_lines\".\"number\" FOR UPDATE",
+          "args": [
+            "string acme",
+            "string {north,south}",
+            "string {7,8}"
+          ]
+        },
+        {
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($4, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($5, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\"))) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($6, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($7, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string washer",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string acme",
+            "string {north,south}",
+            "string {7,8}",
+            "string {north}",
+            "string {7}"
+          ]
+        }
+      ],
+      "update, unchanged rows skipped": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\" = $2 AND \"stock_lines\".\"number\" = $3)) FOR UPDATE",
+          "args": [
+            "string acme",
+            "string north",
+            "string 7"
+          ]
+        },
+        {
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\" = $4 AND \"stock_lines\".\"number\" = $5)) AND ((\"name\" IS DISTINCT FROM $1 OR \"name\"::text COLLATE \"C\" IS DISTINCT FROM ($1)::text)) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($6, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($7, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string washer",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string acme",
+            "string north",
+            "string 7",
+            "string {north}",
+            "string {7}"
+          ]
+        }
+      ]
+    },
+    "tenant and policy": {
+      "create": [
+        {
+          "sql": "INSERT INTO \"stock_lines\" (\"warehouse\", \"number\", \"tenant_id\", \"name\", \"note\", \"quantity\", \"spec\", \"version\", \"created_at\", \"updated_at\", \"deleted_at\") SELECT rec.\"warehouse\", rec.\"number\", rec.\"tenant_id\", rec.\"name\", rec.\"note\", rec.\"quantity\", src.doc -\u003e 1 -\u003e 'spec', rec.\"version\", rec.\"created_at\", rec.\"updated_at\", rec.\"deleted_at\" FROM json_array_elements($1::json) AS src(doc) CROSS JOIN LATERAL json_populate_record(NULL::\"stock_lines\", src.doc -\u003e 0) AS rec RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string [[{\"warehouse\":\"north\",\"number\":\"7\",\"tenant_id\":\"acme\",\"name\":\"bolt\",\"note\":null,\"quantity\":\"1\",\"version\":\"1\",\"created_at\":\"2026-01-02T12:00:00.000000000Z\",\"updated_at\":\"2026-01-02T12:00:00.000000000Z\",\"deleted_at\":null},{\"spec\":{\"size\":9007199254740993}}]]"
+          ]
+        },
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE (((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $2) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($4, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")))",
+          "args": [
+            "string acme",
+            "string 1",
+            "string {north}",
+            "string {7}"
+          ]
+        }
+      ],
+      "create two": [
+        {
+          "sql": "INSERT INTO \"stock_lines\" (\"warehouse\", \"number\", \"tenant_id\", \"name\", \"note\", \"quantity\", \"spec\", \"version\", \"created_at\", \"updated_at\", \"deleted_at\") SELECT rec.\"warehouse\", rec.\"number\", rec.\"tenant_id\", rec.\"name\", rec.\"note\", rec.\"quantity\", src.doc -\u003e 1 -\u003e 'spec', rec.\"version\", rec.\"created_at\", rec.\"updated_at\", rec.\"deleted_at\" FROM json_array_elements($1::json) AS src(doc) CROSS JOIN LATERAL json_populate_record(NULL::\"stock_lines\", src.doc -\u003e 0) AS rec RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string [[{\"warehouse\":\"north\",\"number\":\"7\",\"tenant_id\":\"acme\",\"name\":\"bolt\",\"note\":null,\"quantity\":\"1\",\"version\":\"1\",\"created_at\":\"2026-01-02T12:00:00.000000000Z\",\"updated_at\":\"2026-01-02T12:00:00.000000000Z\",\"deleted_at\":null},{\"spec\":{\"size\":9007199254740993}}],[{\"warehouse\":\"south\",\"number\":\"8\",\"tenant_id\":\"acme\",\"name\":\"nut\",\"note\":null,\"quantity\":\"2\",\"version\":\"1\",\"created_at\":\"2026-01-02T12:00:00.000000000Z\",\"updated_at\":\"2026-01-02T12:00:00.000000000Z\",\"deleted_at\":null},{\"spec\":{}}]]"
+          ]
+        },
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE (((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $2) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($4, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")))",
+          "args": [
+            "string acme",
+            "string 1",
+            "string {north}",
+            "string {7}"
+          ]
+        }
+      ],
+      "get": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $2 AND (\"stock_lines\".\"warehouse\" = $3 AND \"stock_lines\".\"number\" = $4)) ORDER BY (\"stock_lines\".\"warehouse\")::STRING ASC, \"stock_lines\".\"number\" ASC LIMIT 2",
+          "args": [
+            "string acme",
+            "string 1",
+            "string north",
+            "string 7"
+          ]
+        }
+      ],
+      "get for update": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $2 AND (\"stock_lines\".\"warehouse\" = $3 AND \"stock_lines\".\"number\" = $4)) ORDER BY (\"stock_lines\".\"warehouse\")::STRING ASC, \"stock_lines\".\"number\" ASC LIMIT 2 FOR UPDATE",
+          "args": [
+            "string acme",
+            "string 1",
+            "string north",
+            "string 7"
+          ]
+        }
+      ],
+      "get two": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $2 AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($4, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\"))) ORDER BY (\"stock_lines\".\"warehouse\")::STRING ASC, \"stock_lines\".\"number\" ASC LIMIT 3",
+          "args": [
+            "string acme",
+            "string 1",
+            "string {north,south}",
+            "string {7,8}"
+          ]
+        }
+      ],
+      "get, deleted rows included": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE (\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"quantity\" \u003e= $2 AND (\"stock_lines\".\"warehouse\" = $3 AND \"stock_lines\".\"number\" = $4)) ORDER BY (\"stock_lines\".\"warehouse\")::STRING ASC, \"stock_lines\".\"number\" ASC LIMIT 2",
+          "args": [
+            "string acme",
+            "string 1",
+            "string north",
+            "string 7"
+          ]
+        }
+      ],
+      "list": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"name\" LIKE $1 AND \"stock_lines\".\"quantity\" \u003e $2) AND ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $4)) ORDER BY \"stock_lines\".\"created_at\" DESC, (\"stock_lines\".\"warehouse\")::STRING DESC, \"stock_lines\".\"number\" DESC LIMIT 51",
+          "args": [
+            "string %bolt%",
+            "string 3",
+            "string acme",
+            "string 1"
+          ]
+        }
+      ],
+      "list, counted": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"name\" LIKE $1 AND \"stock_lines\".\"quantity\" \u003e $2) AND ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $4)) ORDER BY \"stock_lines\".\"created_at\" DESC, (\"stock_lines\".\"warehouse\")::STRING DESC, \"stock_lines\".\"number\" DESC LIMIT 51",
+          "args": [
+            "string %bolt%",
+            "string 3",
+            "string acme",
+            "string 1"
+          ]
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT 1 FROM \"stock_lines\" WHERE ((\"stock_lines\".\"name\" LIKE $1 AND \"stock_lines\".\"quantity\" \u003e $2) AND ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $4)) LIMIT 10000) AS bounded",
+          "args": [
+            "string %bolt%",
+            "string 3",
+            "string acme",
+            "string 1"
+          ]
+        }
+      ],
+      "update": [
+        {
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $4 AND (\"stock_lines\".\"warehouse\" = $5 AND \"stock_lines\".\"number\" = $6)) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string washer",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string acme",
+            "string 1",
+            "string north",
+            "string 7"
+          ]
+        }
+      ],
+      "update by filter": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\" FROM \"stock_lines\" WHERE (\"stock_lines\".\"name\" = $1 AND ((\"stock_lines\".\"tenant_id\" = $2 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $3)) ORDER BY (\"stock_lines\".\"warehouse\")::STRING, \"stock_lines\".\"number\" LIMIT 501 FOR UPDATE",
+          "args": [
+            "string bolt",
+            "string acme",
+            "string 1"
+          ]
+        },
+        {
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE (\"stock_lines\".\"name\" = $3 AND ((\"stock_lines\".\"tenant_id\" = $4 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $5)) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($6, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($7, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string washer",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string bolt",
+            "string acme",
+            "string 1",
+            "string {north}",
+            "string {7}"
+          ]
+        }
+      ],
+      "update of several members": [
+        {
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"note\" = NULL, \"quantity\" = $2, \"spec\" = (COALESCE(jsonb_path_query_first(\"spec\"::jsonb, 'strict $ ? (@.type() == \"object\")'), '{}'::jsonb) || $3::jsonb), \"updated_at\" = GREATEST($4, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $5 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $6 AND (\"stock_lines\".\"warehouse\" = $7 AND \"stock_lines\".\"number\" = $8)) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string washer",
+            "string 12",
+            "string {\"size\":2}",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string acme",
+            "string 1",
+            "string north",
+            "string 7"
+          ]
+        }
+      ],
+      "update of two": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $2 AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($4, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\"))) ORDER BY (\"stock_lines\".\"warehouse\")::STRING, \"stock_lines\".\"number\" FOR UPDATE",
+          "args": [
+            "string acme",
+            "string 1",
+            "string {north,south}",
+            "string {7,8}"
+          ]
+        },
+        {
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $4 AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($5, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($6, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\"))) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($7, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($8, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string washer",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string acme",
+            "string 1",
+            "string {north,south}",
+            "string {7,8}",
+            "string {north}",
+            "string {7}"
+          ]
+        }
+      ],
+      "update, unchanged rows skipped": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $2 AND (\"stock_lines\".\"warehouse\" = $3 AND \"stock_lines\".\"number\" = $4)) FOR UPDATE",
+          "args": [
+            "string acme",
+            "string 1",
+            "string north",
+            "string 7"
+          ]
+        },
+        {
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $4 AND (\"stock_lines\".\"warehouse\" = $5 AND \"stock_lines\".\"number\" = $6)) AND ((\"name\" IS DISTINCT FROM $1 OR \"name\"::text COLLATE \"C\" IS DISTINCT FROM ($1)::text)) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($7, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($8, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string washer",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string acme",
+            "string 1",
+            "string north",
+            "string 7",
+            "string {north}",
+            "string {7}"
+          ]
+        }
+      ]
+    }
+  },
+  "postgres": {
+    "tenant": {
+      "create": [
+        {
+          "sql": "INSERT INTO \"stock_lines\" (\"warehouse\", \"number\", \"tenant_id\", \"name\", \"note\", \"quantity\", \"spec\", \"version\", \"created_at\", \"updated_at\", \"deleted_at\") SELECT rec.\"warehouse\", rec.\"number\", rec.\"tenant_id\", rec.\"name\", rec.\"note\", rec.\"quantity\", src.doc -\u003e 1 -\u003e 'spec', rec.\"version\", rec.\"created_at\", rec.\"updated_at\", rec.\"deleted_at\" FROM json_array_elements($1::json) AS src(doc) CROSS JOIN LATERAL json_populate_record(NULL::\"stock_lines\", src.doc -\u003e 0) AS rec RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string [[{\"warehouse\":\"north\",\"number\":\"7\",\"tenant_id\":\"acme\",\"name\":\"bolt\",\"note\":null,\"quantity\":\"1\",\"version\":\"1\",\"created_at\":\"2026-01-02T12:00:00.000000000Z\",\"updated_at\":\"2026-01-02T12:00:00.000000000Z\",\"deleted_at\":null},{\"spec\":{\"size\":9007199254740993}}]]"
+          ]
+        }
+      ],
+      "create two": [
+        {
+          "sql": "INSERT INTO \"stock_lines\" (\"warehouse\", \"number\", \"tenant_id\", \"name\", \"note\", \"quantity\", \"spec\", \"version\", \"created_at\", \"updated_at\", \"deleted_at\") SELECT rec.\"warehouse\", rec.\"number\", rec.\"tenant_id\", rec.\"name\", rec.\"note\", rec.\"quantity\", src.doc -\u003e 1 -\u003e 'spec', rec.\"version\", rec.\"created_at\", rec.\"updated_at\", rec.\"deleted_at\" FROM json_array_elements($1::json) AS src(doc) CROSS JOIN LATERAL json_populate_record(NULL::\"stock_lines\", src.doc -\u003e 0) AS rec RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string [[{\"warehouse\":\"north\",\"number\":\"7\",\"tenant_id\":\"acme\",\"name\":\"bolt\",\"note\":null,\"quantity\":\"1\",\"version\":\"1\",\"created_at\":\"2026-01-02T12:00:00.000000000Z\",\"updated_at\":\"2026-01-02T12:00:00.000000000Z\",\"deleted_at\":null},{\"spec\":{\"size\":9007199254740993}}],[{\"warehouse\":\"south\",\"number\":\"8\",\"tenant_id\":\"acme\",\"name\":\"nut\",\"note\":null,\"quantity\":\"2\",\"version\":\"1\",\"created_at\":\"2026-01-02T12:00:00.000000000Z\",\"updated_at\":\"2026-01-02T12:00:00.000000000Z\",\"deleted_at\":null},{\"spec\":{}}]]"
+          ]
+        }
+      ],
+      "get": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\" = $2 AND \"stock_lines\".\"number\" = $3)) ORDER BY \"stock_lines\".\"warehouse\" COLLATE pg_c_utf8 ASC, \"stock_lines\".\"number\" ASC LIMIT 2",
+          "args": [
+            "string acme",
+            "string north",
+            "string 7"
+          ]
+        }
+      ],
+      "get for update": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\" = $2 AND \"stock_lines\".\"number\" = $3)) ORDER BY \"stock_lines\".\"warehouse\" COLLATE pg_c_utf8 ASC, \"stock_lines\".\"number\" ASC LIMIT 2 FOR UPDATE",
+          "args": [
+            "string acme",
+            "string north",
+            "string 7"
+          ]
+        }
+      ],
+      "get two": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($2, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\"))) ORDER BY \"stock_lines\".\"warehouse\" COLLATE pg_c_utf8 ASC, \"stock_lines\".\"number\" ASC LIMIT 3",
+          "args": [
+            "string acme",
+            "string {north,south}",
+            "string {7,8}"
+          ]
+        }
+      ],
+      "get, deleted rows included": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE (\"stock_lines\".\"tenant_id\" = $1 AND (\"stock_lines\".\"warehouse\" = $2 AND \"stock_lines\".\"number\" = $3)) ORDER BY \"stock_lines\".\"warehouse\" COLLATE pg_c_utf8 ASC, \"stock_lines\".\"number\" ASC LIMIT 2",
+          "args": [
+            "string acme",
+            "string north",
+            "string 7"
+          ]
+        }
+      ],
+      "list": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"name\" LIKE $1 ESCAPE '\\' AND \"stock_lines\".\"quantity\" \u003e $2) AND (\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL)) ORDER BY \"stock_lines\".\"created_at\" DESC, \"stock_lines\".\"warehouse\" COLLATE pg_c_utf8 DESC, \"stock_lines\".\"number\" DESC LIMIT 51",
+          "args": [
+            "string %bolt%",
+            "string 3",
+            "string acme"
+          ]
+        }
+      ],
+      "list, counted": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"name\" LIKE $1 ESCAPE '\\' AND \"stock_lines\".\"quantity\" \u003e $2) AND (\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL)) ORDER BY \"stock_lines\".\"created_at\" DESC, \"stock_lines\".\"warehouse\" COLLATE pg_c_utf8 DESC, \"stock_lines\".\"number\" DESC LIMIT 51",
+          "args": [
+            "string %bolt%",
+            "string 3",
+            "string acme"
+          ]
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT 1 FROM \"stock_lines\" WHERE ((\"stock_lines\".\"name\" LIKE $1 ESCAPE '\\' AND \"stock_lines\".\"quantity\" \u003e $2) AND (\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL)) LIMIT 10000) AS bounded",
+          "args": [
+            "string %bolt%",
+            "string 3",
+            "string acme"
+          ]
+        }
+      ],
+      "update": [
+        {
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\" = $4 AND \"stock_lines\".\"number\" = $5)) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string washer",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string acme",
+            "string north",
+            "string 7"
+          ]
+        }
+      ],
+      "update by filter": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\" FROM \"stock_lines\" WHERE (\"stock_lines\".\"name\" = $1 AND (\"stock_lines\".\"tenant_id\" = $2 AND \"stock_lines\".\"deleted_at\" IS NULL)) ORDER BY \"stock_lines\".\"warehouse\" COLLATE pg_c_utf8, \"stock_lines\".\"number\" LIMIT 501 FOR UPDATE",
+          "args": [
+            "string bolt",
+            "string acme"
+          ]
+        },
+        {
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE (\"stock_lines\".\"name\" = $3 AND (\"stock_lines\".\"tenant_id\" = $4 AND \"stock_lines\".\"deleted_at\" IS NULL)) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($5, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($6, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string washer",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string bolt",
+            "string acme",
+            "string {north}",
+            "string {7}"
+          ]
+        }
+      ],
+      "update of several members": [
+        {
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"note\" = NULL, \"quantity\" = $2, \"spec\" = (COALESCE(jsonb_path_query_first(\"spec\"::jsonb, 'strict $ ? (@.type() == \"object\")'), '{}'::jsonb) || $3::jsonb), \"updated_at\" = GREATEST($4, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $5 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\" = $6 AND \"stock_lines\".\"number\" = $7)) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string washer",
+            "string 12",
+            "string {\"size\":2}",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string acme",
+            "string north",
+            "string 7"
+          ]
+        }
+      ],
+      "update of two": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($2, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\"))) ORDER BY \"stock_lines\".\"warehouse\" COLLATE pg_c_utf8, \"stock_lines\".\"number\" FOR UPDATE",
+          "args": [
+            "string acme",
+            "string {north,south}",
+            "string {7,8}"
+          ]
+        },
+        {
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($4, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($5, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\"))) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($6, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($7, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string washer",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string acme",
+            "string {north,south}",
+            "string {7,8}",
+            "string {north}",
+            "string {7}"
+          ]
+        }
+      ],
+      "update, unchanged rows skipped": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\" = $2 AND \"stock_lines\".\"number\" = $3)) FOR UPDATE",
+          "args": [
+            "string acme",
+            "string north",
+            "string 7"
+          ]
+        },
+        {
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\" = $4 AND \"stock_lines\".\"number\" = $5)) AND ((\"name\" IS DISTINCT FROM $1 OR \"name\"::text COLLATE \"C\" IS DISTINCT FROM ($1)::text)) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($6, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($7, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string washer",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string acme",
+            "string north",
+            "string 7",
+            "string {north}",
+            "string {7}"
+          ]
+        }
+      ]
+    },
+    "tenant and policy": {
+      "create": [
+        {
+          "sql": "INSERT INTO \"stock_lines\" (\"warehouse\", \"number\", \"tenant_id\", \"name\", \"note\", \"quantity\", \"spec\", \"version\", \"created_at\", \"updated_at\", \"deleted_at\") SELECT rec.\"warehouse\", rec.\"number\", rec.\"tenant_id\", rec.\"name\", rec.\"note\", rec.\"quantity\", src.doc -\u003e 1 -\u003e 'spec', rec.\"version\", rec.\"created_at\", rec.\"updated_at\", rec.\"deleted_at\" FROM json_array_elements($1::json) AS src(doc) CROSS JOIN LATERAL json_populate_record(NULL::\"stock_lines\", src.doc -\u003e 0) AS rec RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string [[{\"warehouse\":\"north\",\"number\":\"7\",\"tenant_id\":\"acme\",\"name\":\"bolt\",\"note\":null,\"quantity\":\"1\",\"version\":\"1\",\"created_at\":\"2026-01-02T12:00:00.000000000Z\",\"updated_at\":\"2026-01-02T12:00:00.000000000Z\",\"deleted_at\":null},{\"spec\":{\"size\":9007199254740993}}]]"
+          ]
+        },
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE (((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $2) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($4, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")))",
+          "args": [
+            "string acme",
+            "string 1",
+            "string {north}",
+            "string {7}"
+          ]
+        }
+      ],
+      "create two": [
+        {
+          "sql": "INSERT INTO \"stock_lines\" (\"warehouse\", \"number\", \"tenant_id\", \"name\", \"note\", \"quantity\", \"spec\", \"version\", \"created_at\", \"updated_at\", \"deleted_at\") SELECT rec.\"warehouse\", rec.\"number\", rec.\"tenant_id\", rec.\"name\", rec.\"note\", rec.\"quantity\", src.doc -\u003e 1 -\u003e 'spec', rec.\"version\", rec.\"created_at\", rec.\"updated_at\", rec.\"deleted_at\" FROM json_array_elements($1::json) AS src(doc) CROSS JOIN LATERAL json_populate_record(NULL::\"stock_lines\", src.doc -\u003e 0) AS rec RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string [[{\"warehouse\":\"north\",\"number\":\"7\",\"tenant_id\":\"acme\",\"name\":\"bolt\",\"note\":null,\"quantity\":\"1\",\"version\":\"1\",\"created_at\":\"2026-01-02T12:00:00.000000000Z\",\"updated_at\":\"2026-01-02T12:00:00.000000000Z\",\"deleted_at\":null},{\"spec\":{\"size\":9007199254740993}}],[{\"warehouse\":\"south\",\"number\":\"8\",\"tenant_id\":\"acme\",\"name\":\"nut\",\"note\":null,\"quantity\":\"2\",\"version\":\"1\",\"created_at\":\"2026-01-02T12:00:00.000000000Z\",\"updated_at\":\"2026-01-02T12:00:00.000000000Z\",\"deleted_at\":null},{\"spec\":{}}]]"
+          ]
+        },
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE (((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $2) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($4, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")))",
+          "args": [
+            "string acme",
+            "string 1",
+            "string {north}",
+            "string {7}"
+          ]
+        }
+      ],
+      "get": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $2 AND (\"stock_lines\".\"warehouse\" = $3 AND \"stock_lines\".\"number\" = $4)) ORDER BY \"stock_lines\".\"warehouse\" COLLATE pg_c_utf8 ASC, \"stock_lines\".\"number\" ASC LIMIT 2",
+          "args": [
+            "string acme",
+            "string 1",
+            "string north",
+            "string 7"
+          ]
+        }
+      ],
+      "get for update": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $2 AND (\"stock_lines\".\"warehouse\" = $3 AND \"stock_lines\".\"number\" = $4)) ORDER BY \"stock_lines\".\"warehouse\" COLLATE pg_c_utf8 ASC, \"stock_lines\".\"number\" ASC LIMIT 2 FOR UPDATE",
+          "args": [
+            "string acme",
+            "string 1",
+            "string north",
+            "string 7"
+          ]
+        }
+      ],
+      "get two": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $2 AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($4, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\"))) ORDER BY \"stock_lines\".\"warehouse\" COLLATE pg_c_utf8 ASC, \"stock_lines\".\"number\" ASC LIMIT 3",
+          "args": [
+            "string acme",
+            "string 1",
+            "string {north,south}",
+            "string {7,8}"
+          ]
+        }
+      ],
+      "get, deleted rows included": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE (\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"quantity\" \u003e= $2 AND (\"stock_lines\".\"warehouse\" = $3 AND \"stock_lines\".\"number\" = $4)) ORDER BY \"stock_lines\".\"warehouse\" COLLATE pg_c_utf8 ASC, \"stock_lines\".\"number\" ASC LIMIT 2",
+          "args": [
+            "string acme",
+            "string 1",
+            "string north",
+            "string 7"
+          ]
+        }
+      ],
+      "list": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"name\" LIKE $1 ESCAPE '\\' AND \"stock_lines\".\"quantity\" \u003e $2) AND ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $4)) ORDER BY \"stock_lines\".\"created_at\" DESC, \"stock_lines\".\"warehouse\" COLLATE pg_c_utf8 DESC, \"stock_lines\".\"number\" DESC LIMIT 51",
+          "args": [
+            "string %bolt%",
+            "string 3",
+            "string acme",
+            "string 1"
+          ]
+        }
+      ],
+      "list, counted": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"name\" LIKE $1 ESCAPE '\\' AND \"stock_lines\".\"quantity\" \u003e $2) AND ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $4)) ORDER BY \"stock_lines\".\"created_at\" DESC, \"stock_lines\".\"warehouse\" COLLATE pg_c_utf8 DESC, \"stock_lines\".\"number\" DESC LIMIT 51",
+          "args": [
+            "string %bolt%",
+            "string 3",
+            "string acme",
+            "string 1"
+          ]
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT 1 FROM \"stock_lines\" WHERE ((\"stock_lines\".\"name\" LIKE $1 ESCAPE '\\' AND \"stock_lines\".\"quantity\" \u003e $2) AND ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $4)) LIMIT 10000) AS bounded",
+          "args": [
+            "string %bolt%",
+            "string 3",
+            "string acme",
+            "string 1"
+          ]
+        }
+      ],
+      "update": [
+        {
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $4 AND (\"stock_lines\".\"warehouse\" = $5 AND \"stock_lines\".\"number\" = $6)) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string washer",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string acme",
+            "string 1",
+            "string north",
+            "string 7"
+          ]
+        }
+      ],
+      "update by filter": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\" FROM \"stock_lines\" WHERE (\"stock_lines\".\"name\" = $1 AND ((\"stock_lines\".\"tenant_id\" = $2 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $3)) ORDER BY \"stock_lines\".\"warehouse\" COLLATE pg_c_utf8, \"stock_lines\".\"number\" LIMIT 501 FOR UPDATE",
+          "args": [
+            "string bolt",
+            "string acme",
+            "string 1"
+          ]
+        },
+        {
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE (\"stock_lines\".\"name\" = $3 AND ((\"stock_lines\".\"tenant_id\" = $4 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $5)) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($6, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($7, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string washer",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string bolt",
+            "string acme",
+            "string 1",
+            "string {north}",
+            "string {7}"
+          ]
+        }
+      ],
+      "update of several members": [
+        {
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"note\" = NULL, \"quantity\" = $2, \"spec\" = (COALESCE(jsonb_path_query_first(\"spec\"::jsonb, 'strict $ ? (@.type() == \"object\")'), '{}'::jsonb) || $3::jsonb), \"updated_at\" = GREATEST($4, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $5 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $6 AND (\"stock_lines\".\"warehouse\" = $7 AND \"stock_lines\".\"number\" = $8)) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string washer",
+            "string 12",
+            "string {\"size\":2}",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string acme",
+            "string 1",
+            "string north",
+            "string 7"
+          ]
+        }
+      ],
+      "update of two": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $2 AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($4, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\"))) ORDER BY \"stock_lines\".\"warehouse\" COLLATE pg_c_utf8, \"stock_lines\".\"number\" FOR UPDATE",
+          "args": [
+            "string acme",
+            "string 1",
+            "string {north,south}",
+            "string {7,8}"
+          ]
+        },
+        {
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $4 AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($5, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($6, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\"))) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($7, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($8, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string washer",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string acme",
+            "string 1",
+            "string {north,south}",
+            "string {7,8}",
+            "string {north}",
+            "string {7}"
+          ]
+        }
+      ],
+      "update, unchanged rows skipped": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $2 AND (\"stock_lines\".\"warehouse\" = $3 AND \"stock_lines\".\"number\" = $4)) FOR UPDATE",
+          "args": [
+            "string acme",
+            "string 1",
+            "string north",
+            "string 7"
+          ]
+        },
+        {
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $4 AND (\"stock_lines\".\"warehouse\" = $5 AND \"stock_lines\".\"number\" = $6)) AND ((\"name\" IS DISTINCT FROM $1 OR \"name\"::text COLLATE \"C\" IS DISTINCT FROM ($1)::text)) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($7, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($8, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string washer",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string acme",
+            "string 1",
+            "string north",
+            "string 7",
+            "string {north}",
+            "string {7}"
+          ]
+        }
+      ]
+    }
+  },
+  "sqlite": {
+    "tenant": {
+      "create": [
+        {
+          "sql": "INSERT INTO \"stock_lines\" (\"warehouse\", \"number\", \"tenant_id\", \"name\", \"note\", \"quantity\", \"spec\", \"version\", \"created_at\", \"updated_at\", \"deleted_at\") VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string north",
+            "int64 7",
+            "string acme",
+            "string bolt",
+            "\u003cnil\u003e \u003cnil\u003e",
+            "int64 1",
+            "string {\"size\":9007199254740993}",
+            "int64 1",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "\u003cnil\u003e \u003cnil\u003e"
+          ]
+        }
+      ],
+      "create two": [
+        {
+          "sql": "INSERT INTO \"stock_lines\" (\"warehouse\", \"number\", \"tenant_id\", \"name\", \"note\", \"quantity\", \"spec\", \"version\", \"created_at\", \"updated_at\", \"deleted_at\") VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11), (?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string north",
+            "int64 7",
+            "string acme",
+            "string bolt",
+            "\u003cnil\u003e \u003cnil\u003e",
+            "int64 1",
+            "string {\"size\":9007199254740993}",
+            "int64 1",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "\u003cnil\u003e \u003cnil\u003e",
+            "string south",
+            "int64 8",
+            "string acme",
+            "string nut",
+            "\u003cnil\u003e \u003cnil\u003e",
+            "int64 2",
+            "string {}",
+            "int64 1",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "\u003cnil\u003e \u003cnil\u003e"
+          ]
+        }
+      ],
+      "get": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = ?1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\" = ?2 AND \"stock_lines\".\"number\" = ?3)) ORDER BY \"stock_lines\".\"warehouse\" COLLATE BINARY ASC, \"stock_lines\".\"number\" ASC LIMIT 2",
+          "args": [
+            "string acme",
+            "string north",
+            "int64 7"
+          ]
+        }
+      ],
+      "get for update": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = ?1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\" = ?2 AND \"stock_lines\".\"number\" = ?3)) ORDER BY \"stock_lines\".\"warehouse\" COLLATE BINARY ASC, \"stock_lines\".\"number\" ASC LIMIT 2",
+          "args": [
+            "string acme",
+            "string north",
+            "int64 7"
+          ]
+        }
+      ],
+      "get two": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = ?1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?2))) ORDER BY \"stock_lines\".\"warehouse\" COLLATE BINARY ASC, \"stock_lines\".\"number\" ASC LIMIT 3",
+          "args": [
+            "string acme",
+            "string [[\"north\",7],[\"south\",8]]"
+          ]
+        }
+      ],
+      "get, deleted rows included": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE (\"stock_lines\".\"tenant_id\" = ?1 AND (\"stock_lines\".\"warehouse\" = ?2 AND \"stock_lines\".\"number\" = ?3)) ORDER BY \"stock_lines\".\"warehouse\" COLLATE BINARY ASC, \"stock_lines\".\"number\" ASC LIMIT 2",
+          "args": [
+            "string acme",
+            "string north",
+            "int64 7"
+          ]
+        }
+      ],
+      "list": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((instr(\"stock_lines\".\"name\", ?1) \u003e 0 AND \"stock_lines\".\"quantity\" \u003e ?2) AND (\"stock_lines\".\"tenant_id\" = ?3 AND \"stock_lines\".\"deleted_at\" IS NULL)) ORDER BY \"stock_lines\".\"created_at\" DESC, \"stock_lines\".\"warehouse\" COLLATE BINARY DESC, \"stock_lines\".\"number\" DESC LIMIT 51",
+          "args": [
+            "string bolt",
+            "int64 3",
+            "string acme"
+          ]
+        }
+      ],
+      "list, counted": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((instr(\"stock_lines\".\"name\", ?1) \u003e 0 AND \"stock_lines\".\"quantity\" \u003e ?2) AND (\"stock_lines\".\"tenant_id\" = ?3 AND \"stock_lines\".\"deleted_at\" IS NULL)) ORDER BY \"stock_lines\".\"created_at\" DESC, \"stock_lines\".\"warehouse\" COLLATE BINARY DESC, \"stock_lines\".\"number\" DESC LIMIT 51",
+          "args": [
+            "string bolt",
+            "int64 3",
+            "string acme"
+          ]
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT 1 FROM \"stock_lines\" WHERE ((instr(\"stock_lines\".\"name\", ?1) \u003e 0 AND \"stock_lines\".\"quantity\" \u003e ?2) AND (\"stock_lines\".\"tenant_id\" = ?3 AND \"stock_lines\".\"deleted_at\" IS NULL)) LIMIT 10000) AS bounded",
+          "args": [
+            "string bolt",
+            "int64 3",
+            "string acme"
+          ]
+        }
+      ],
+      "update": [
+        {
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = ?1, \"updated_at\" = quarry_stamp(?2, \"updated_at\", 1), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = ?3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\" = ?4 AND \"stock_lines\".\"number\" = ?5)) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string washer",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string acme",
+            "string north",
+            "int64 7"
+          ]
+        }
+      ],
+      "update by filter": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\" FROM \"stock_lines\" WHERE (\"stock_lines\".\"name\" = ?1 AND (\"stock_lines\".\"tenant_id\" = ?2 AND \"stock_lines\".\"deleted_at\" IS NULL)) LIMIT 501",
+          "args": [
+            "string bolt",
+            "string acme"
+          ]
+        },
+        {
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = ?1, \"updated_at\" = quarry_stamp(?2, \"updated_at\", 1), \"version\" = \"version\" + 1 WHERE (\"stock_lines\".\"name\" = ?3 AND (\"stock_lines\".\"tenant_id\" = ?4 AND \"stock_lines\".\"deleted_at\" IS NULL)) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?5)) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string washer",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string bolt",
+            "string acme",
+            "string [[\"north\",7]]"
+          ]
+        }
+      ],
+      "update of several members": [
+        {
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = ?1, \"note\" = NULL, \"quantity\" = ?2, \"spec\" = parse_canonical(json_patch(COALESCE(\"spec\", '{}'), ?3), 'document'), \"updated_at\" = quarry_stamp(?4, \"updated_at\", 1), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = ?5 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\" = ?6 AND \"stock_lines\".\"number\" = ?7)) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string washer",
+            "int64 12",
+            "string {\"size\":2}",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string acme",
+            "string north",
+            "int64 7"
+          ]
+        }
+      ],
+      "update of two": [
+        {
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = ?1, \"updated_at\" = quarry_stamp(?2, \"updated_at\", 1), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = ?3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?4))) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string washer",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string acme",
+            "string [[\"north\",7],[\"south\",8]]"
+          ]
+        }
+      ],
+      "update, unchanged rows skipped": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = ?1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\" = ?2 AND \"stock_lines\".\"number\" = ?3))",
+          "args": [
+            "string acme",
+            "string north",
+            "int64 7"
+          ]
+        },
+        {
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = ?1, \"updated_at\" = quarry_stamp(?2, \"updated_at\", 1), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = ?3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\" = ?4 AND \"stock_lines\".\"number\" = ?5)) AND (\"name\" COLLATE BINARY IS NOT ?1) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?6)) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string washer",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string acme",
+            "string north",
+            "int64 7",
+            "string [[\"north\",7]]"
+          ]
+        }
+      ]
+    },
+    "tenant and policy": {
+      "create": [
+        {
+          "sql": "INSERT INTO \"stock_lines\" (\"warehouse\", \"number\", \"tenant_id\", \"name\", \"note\", \"quantity\", \"spec\", \"version\", \"created_at\", \"updated_at\", \"deleted_at\") VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string north",
+            "int64 7",
+            "string acme",
+            "string bolt",
+            "\u003cnil\u003e \u003cnil\u003e",
+            "int64 1",
+            "string {\"size\":9007199254740993}",
+            "int64 1",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "\u003cnil\u003e \u003cnil\u003e"
+          ]
+        },
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE (((\"stock_lines\".\"tenant_id\" = ?1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= ?2) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?3)))",
+          "args": [
+            "string acme",
+            "int64 1",
+            "string [[\"north\",7]]"
+          ]
+        }
+      ],
+      "create two": [
+        {
+          "sql": "INSERT INTO \"stock_lines\" (\"warehouse\", \"number\", \"tenant_id\", \"name\", \"note\", \"quantity\", \"spec\", \"version\", \"created_at\", \"updated_at\", \"deleted_at\") VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11), (?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string north",
+            "int64 7",
+            "string acme",
+            "string bolt",
+            "\u003cnil\u003e \u003cnil\u003e",
+            "int64 1",
+            "string {\"size\":9007199254740993}",
+            "int64 1",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "\u003cnil\u003e \u003cnil\u003e",
+            "string south",
+            "int64 8",
+            "string acme",
+            "string nut",
+            "\u003cnil\u003e \u003cnil\u003e",
+            "int64 2",
+            "string {}",
+            "int64 1",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "\u003cnil\u003e \u003cnil\u003e"
+          ]
+        },
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE (((\"stock_lines\".\"tenant_id\" = ?1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= ?2) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?3)))",
+          "args": [
+            "string acme",
+            "int64 1",
+            "string [[\"north\",7]]"
+          ]
+        }
+      ],
+      "get": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = ?1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= ?2 AND (\"stock_lines\".\"warehouse\" = ?3 AND \"stock_lines\".\"number\" = ?4)) ORDER BY \"stock_lines\".\"warehouse\" COLLATE BINARY ASC, \"stock_lines\".\"number\" ASC LIMIT 2",
+          "args": [
+            "string acme",
+            "int64 1",
+            "string north",
+            "int64 7"
+          ]
+        }
+      ],
+      "get for update": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = ?1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= ?2 AND (\"stock_lines\".\"warehouse\" = ?3 AND \"stock_lines\".\"number\" = ?4)) ORDER BY \"stock_lines\".\"warehouse\" COLLATE BINARY ASC, \"stock_lines\".\"number\" ASC LIMIT 2",
+          "args": [
+            "string acme",
+            "int64 1",
+            "string north",
+            "int64 7"
+          ]
+        }
+      ],
+      "get two": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = ?1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= ?2 AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?3))) ORDER BY \"stock_lines\".\"warehouse\" COLLATE BINARY ASC, \"stock_lines\".\"number\" ASC LIMIT 3",
+          "args": [
+            "string acme",
+            "int64 1",
+            "string [[\"north\",7],[\"south\",8]]"
+          ]
+        }
+      ],
+      "get, deleted rows included": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE (\"stock_lines\".\"tenant_id\" = ?1 AND \"stock_lines\".\"quantity\" \u003e= ?2 AND (\"stock_lines\".\"warehouse\" = ?3 AND \"stock_lines\".\"number\" = ?4)) ORDER BY \"stock_lines\".\"warehouse\" COLLATE BINARY ASC, \"stock_lines\".\"number\" ASC LIMIT 2",
+          "args": [
+            "string acme",
+            "int64 1",
+            "string north",
+            "int64 7"
+          ]
+        }
+      ],
+      "list": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((instr(\"stock_lines\".\"name\", ?1) \u003e 0 AND \"stock_lines\".\"quantity\" \u003e ?2) AND ((\"stock_lines\".\"tenant_id\" = ?3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= ?4)) ORDER BY \"stock_lines\".\"created_at\" DESC, \"stock_lines\".\"warehouse\" COLLATE BINARY DESC, \"stock_lines\".\"number\" DESC LIMIT 51",
+          "args": [
+            "string bolt",
+            "int64 3",
+            "string acme",
+            "int64 1"
+          ]
+        }
+      ],
+      "list, counted": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((instr(\"stock_lines\".\"name\", ?1) \u003e 0 AND \"stock_lines\".\"quantity\" \u003e ?2) AND ((\"stock_lines\".\"tenant_id\" = ?3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= ?4)) ORDER BY \"stock_lines\".\"created_at\" DESC, \"stock_lines\".\"warehouse\" COLLATE BINARY DESC, \"stock_lines\".\"number\" DESC LIMIT 51",
+          "args": [
+            "string bolt",
+            "int64 3",
+            "string acme",
+            "int64 1"
+          ]
+        },
+        {
+          "sql": "SELECT COUNT(*) FROM (SELECT 1 FROM \"stock_lines\" WHERE ((instr(\"stock_lines\".\"name\", ?1) \u003e 0 AND \"stock_lines\".\"quantity\" \u003e ?2) AND ((\"stock_lines\".\"tenant_id\" = ?3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= ?4)) LIMIT 10000) AS bounded",
+          "args": [
+            "string bolt",
+            "int64 3",
+            "string acme",
+            "int64 1"
+          ]
+        }
+      ],
+      "update": [
+        {
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = ?1, \"updated_at\" = quarry_stamp(?2, \"updated_at\", 1), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = ?3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= ?4 AND (\"stock_lines\".\"warehouse\" = ?5 AND \"stock_lines\".\"number\" = ?6)) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string washer",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string acme",
+            "int64 1",
+            "string north",
+            "int64 7"
+          ]
+        }
+      ],
+      "update by filter": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\" FROM \"stock_lines\" WHERE (\"stock_lines\".\"name\" = ?1 AND ((\"stock_lines\".\"tenant_id\" = ?2 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= ?3)) LIMIT 501",
+          "args": [
+            "string bolt",
+            "string acme",
+            "int64 1"
+          ]
+        },
+        {
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = ?1, \"updated_at\" = quarry_stamp(?2, \"updated_at\", 1), \"version\" = \"version\" + 1 WHERE (\"stock_lines\".\"name\" = ?3 AND ((\"stock_lines\".\"tenant_id\" = ?4 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= ?5)) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?6)) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string washer",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string bolt",
+            "string acme",
+            "int64 1",
+            "string [[\"north\",7]]"
+          ]
+        }
+      ],
+      "update of several members": [
+        {
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = ?1, \"note\" = NULL, \"quantity\" = ?2, \"spec\" = parse_canonical(json_patch(COALESCE(\"spec\", '{}'), ?3), 'document'), \"updated_at\" = quarry_stamp(?4, \"updated_at\", 1), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = ?5 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= ?6 AND (\"stock_lines\".\"warehouse\" = ?7 AND \"stock_lines\".\"number\" = ?8)) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string washer",
+            "int64 12",
+            "string {\"size\":2}",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string acme",
+            "int64 1",
+            "string north",
+            "int64 7"
+          ]
+        }
+      ],
+      "update of two": [
+        {
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = ?1, \"updated_at\" = quarry_stamp(?2, \"updated_at\", 1), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = ?3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= ?4 AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?5))) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string washer",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string acme",
+            "int64 1",
+            "string [[\"north\",7],[\"south\",8]]"
+          ]
+        }
+      ],
+      "update, unchanged rows skipped": [
+        {
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = ?1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= ?2 AND (\"stock_lines\".\"warehouse\" = ?3 AND \"stock_lines\".\"number\" = ?4))",
+          "args": [
+            "string acme",
+            "int64 1",
+            "string north",
+            "int64 7"
+          ]
+        },
+        {
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = ?1, \"updated_at\" = quarry_stamp(?2, \"updated_at\", 1), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = ?3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= ?4 AND (\"stock_lines\".\"warehouse\" = ?5 AND \"stock_lines\".\"number\" = ?6)) AND (\"name\" COLLATE BINARY IS NOT ?1) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?7)) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "args": [
+            "string washer",
+            "string 2026-01-02T12:00:00.000000000Z",
+            "string acme",
+            "int64 1",
+            "string north",
+            "int64 7",
+            "string [[\"north\",7]]"
+          ]
+        }
+      ]
+    }
+  }
+}

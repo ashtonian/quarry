@@ -71,6 +71,8 @@ var statuses = map[string]int{ //nolint:gochecknoglobals // the status table, re
 	"E2131": 422, // the database resolves no conflict on the conflict target
 	"E2136": 413, // the request body is over its limit
 	"E2137": 400, // the request body does not parse in its media type
+	"E2139": 401, // the request is not authenticated
+	"E2140": 403, // the request is not allowed
 }
 
 // statusUnprocessable is the status of a code the table does not hold.
@@ -79,7 +81,9 @@ const statusUnprocessable = 422
 // Status is the HTTP status a code is answered with: one per code, by one
 // rule, which docs/reference/error-codes.md states for a client.
 //
-//   - A refusal HTTP has a status for is answered with it: 404 for a schema
+//   - A refusal HTTP has a status for is answered with it: 401 for a request
+//     that is not authenticated and 403 for one its principal may not make,
+//     404 for a schema
 //     the registry lacks or a row the scope does not reach, 409 for a write
 //     the stored rows refuse (a held member, a unique value, a reference),
 //     412 for a precondition that fails and 428 for a required one missing,

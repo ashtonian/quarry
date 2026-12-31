@@ -76,6 +76,16 @@ func (m keyMatch) missing() []int {
 	return missing
 }
 
+// missed are the keys of target that selected no row, as its caller gave
+// them, each once.
+func (m keyMatch) missed(target keyTarget) []Key {
+	var missed []Key
+	for _, i := range m.missing() {
+		missed = append(missed, target.given[target.named[i]])
+	}
+	return missed
+}
+
 // pair gives each of the target's keys its row of rows, the keys of the rows
 // the request reached. When a key has no row under its own text and a key
 // column may hold two texts equal (Core.loose), it asks compare, once, which

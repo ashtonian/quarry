@@ -222,11 +222,10 @@ A filter travels in the list URL, and the proxies, CDNs and load balancers in fr
 
 The same list request can instead travel as a JSON body, in a `POST` to the collection's `/query` or in a [`QUERY`](../reference/http-requests.md#http-query) of the collection itself. Go `exchange.Routes` serves both beside the list route (`Table.ParseListPost`); `POST /{resource}` is the create route.
 
-The client sends every list as a `GET` until you opt in, because a server that does not route the body answers 404 or 405. Once the server routes it:
+The client sends a list as a `GET` while its URL is at most 8,000 characters, under the 8 KB cap, and past that as a `POST` body. `maxURLLength` moves the bound and `listBodyMethod` picks the method. An application that serves its list route by hand and routes no body answers 404 or 405: set `maxURLLength` to `Infinity` for it, which keeps every list a `GET`.
 
 ```typescript
-// Every list whose URL would pass 2000 characters is sent as a body, by POST
-// unless listBodyMethod is "QUERY".
+// Every list whose URL would pass 2000 characters is sent as a QUERY's body.
 const client = createClient({ baseURL: "https://api.example.com", maxURLLength: 2000, listBodyMethod: "QUERY" });
 const products = client.resource<Product>("products");
 

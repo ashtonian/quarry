@@ -3,6 +3,7 @@
 package filtersql_test
 
 import (
+	"fmt"
 	"math"
 	"testing"
 	"time"
@@ -24,6 +25,30 @@ func insertDialects(t *testing.T, catalog core.Catalog) []sqlwrite.Dialect {
 	return dialects
 }
 
+// insertedRows are rows as d inserts them: the source an INSERT INTO table reads
+// them from, and the one document it binds.
+func insertedRows(d sqlwrite.Dialect, table string, columns []string, types []core.TypeInfo, rows [][]any) (source, document string, err error) {
+	inserted, err := d.InsertRows(table, columns, types, nil)
+	if err != nil {
+		return "", "", err
+	}
+	args, err := inserted.Args(rows)
+	if err != nil {
+		return "", "", err
+	}
+	if len(args) != 1 {
+		err = fmt.Errorf("the rows bind %d parameters, not one document", len(args))
+		return "", "", err
+	}
+	document, ok := args[0].(string)
+	if !ok {
+		err = fmt.Errorf("the rows bind as %T, not a document's text", args[0])
+		return "", "", err
+	}
+	source = inserted.SQL(len(rows))
+	return source, document, nil
+}
+
 // An insert's document refuses what it cannot carry, naming the row and the
 // column: a row of another width than the columns, bytes (what a Valuer
 // stores, corevalue.StorageValue) that are no JSON text for a document, bytes
@@ -39,7 +64,6 @@ func TestInsertRows_RefusesWhatTheDocumentCannotCarry(t *testing.T) {
 	text := core.TypeInfo{Type: core.FieldTypeString}
 	integer := core.TypeInfo{Type: core.FieldTypeInt}
 	document := core.TypeInfo{Type: core.FieldTypeObject}
-	bind := func(any) string { return "$1" }
 	for _, d := range insertDialects(t, catalog) {
 		t.Run(d.Name(), func(t *testing.T) {
 			for _, tt := range []struct {
@@ -76,7 +100,7 @@ func TestInsertRows_RefusesWhatTheDocumentCannotCarry(t *testing.T) {
 				},
 			} {
 				t.Run(tt.name, func(t *testing.T) {
-					_, err := d.InsertRows(tt.table, tt.columns, tt.types, tt.rows, nil, bind)
+					_, _, err := insertedRows(d, tt.table, tt.columns, tt.types, tt.rows)
 					require.Error(t, err)
 					assert.ErrorContains(t, err, tt.want)
 				})
@@ -86,7 +110,7 @@ func TestInsertRows_RefusesWhatTheDocumentCannotCarry(t *testing.T) {
 	t.Run("text of no encoding for a column of text", func(t *testing.T) {
 		for _, d := range catalogDialects(t, catalog) {
 			for _, stored := range []any{"\xff", []byte{0xff}} {
-				_, err := d.InsertRows("items", []string{"id", "blob"}, []core.TypeInfo{text, document}, [][]any{{"a", stored}}, nil, bind)
+				_, _, err := insertedRows(d, "items", []string{"id", "blob"}, []core.TypeInfo{text, document}, [][]any{{"a", stored}})
 				require.Error(t, err, d.Name())
 				assert.EqualError(t, err, "insert row 0: column blob: the stored text is not valid UTF-8, which no column of text holds", d.Name())
 			}
@@ -95,7 +119,7 @@ func TestInsertRows_RefusesWhatTheDocumentCannotCarry(t *testing.T) {
 	t.Run("a table CockroachDB's catalog lacks", func(t *testing.T) {
 		d, err := sqlwrite.Of(filtersql.Cockroach(filtersql.CockroachConfig{}).WithCatalog(catalog))
 		require.NoError(t, err)
-		_, err = d.InsertRows("absent", []string{"id"}, []core.TypeInfo{text}, [][]any{{"a"}}, nil, bind)
+		_, _, err = insertedRows(d, "absent", []string{"id"}, []core.TypeInfo{text}, [][]any{{"a"}})
 		require.ErrorIs(t, err, core.ErrCatalogUnchecked)
 		assert.ErrorContains(t, err, "column id: ")
 	})
@@ -129,16 +153,8 @@ func TestInsertRows_WritesEachStorageForm(t *testing.T) {
 	rows := [][]any{{`{"a":1}`, []byte(`{"b":2}`), `["x","y"]`, `[1,2]`, []byte{0, 1}, nil}}
 	insert := func(t *testing.T, d sqlwrite.Dialect, columns []string, types []core.TypeInfo, rows [][]any) string {
 		t.Helper()
-		var bound []any
-		bind := func(v any) string {
-			bound = append(bound, v)
-			return "$1"
-		}
-		_, err := d.InsertRows("docs", columns, types, rows, nil, bind)
+		_, doc, err := insertedRows(d, "docs", columns, types, rows)
 		require.NoError(t, err)
-		require.Len(t, bound, 1)
-		doc, ok := bound[0].(string)
-		require.True(t, ok, "the rows bind as one document")
 		return doc
 	}
 	for _, d := range catalogDialects(t, catalog) {
@@ -167,12 +183,7 @@ func TestInsertRows_ReadsEachJSONColumnAsItsDocument(t *testing.T) {
 	types := []core.TypeInfo{{Type: core.FieldTypeJSON}, {Type: core.FieldTypeJSON, SQLType: core.SQLJSONB}, {Type: core.FieldTypeJSON}}
 	rows := [][]any{{`"s"`, `"s"`, `"{\"a\":1}"`}, {`null`, `null`, `null`}, {nil, nil, nil}}
 	for _, d := range catalogDialects(t, catalog) {
-		var doc string
-		bind := func(v any) string {
-			doc, _ = v.(string)
-			return "$1"
-		}
-		query, err := d.InsertRows("docs", columns, types, rows, nil, bind)
+		query, doc, err := insertedRows(d, "docs", columns, types, rows)
 		require.NoError(t, err)
 		for _, column := range columns {
 			assert.Contains(t, query, "src.doc -> 1 -> '"+column+"'", d.Name())
@@ -219,12 +230,7 @@ func TestInsertRows_WritesADocumentsTextToAColumnOfText(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			for column := range catalog["docs"] {
 				insert := func(d sqlwrite.Dialect) string {
-					var doc string
-					bind := func(v any) string {
-						doc, _ = v.(string)
-						return "$1"
-					}
-					_, err := d.InsertRows("docs", []string{column}, []core.TypeInfo{tt.kind}, [][]any{{tt.stored}}, nil, bind)
+					_, doc, err := insertedRows(d, "docs", []string{column}, []core.TypeInfo{tt.kind}, [][]any{{tt.stored}})
 					require.NoError(t, err)
 					return doc
 				}
@@ -251,12 +257,7 @@ func TestInsertRows_WritesAnArrayOfText(t *testing.T) {
 	for _, base := range []string{"text[]", "character varying[]", "character[]"} {
 		catalog := core.Catalog{"docs": {"tags": {Type: base, Base: base}}}
 		for _, d := range catalogDialects(t, catalog) {
-			var doc string
-			bind := func(v any) string {
-				doc, _ = v.(string)
-				return "$1"
-			}
-			_, err := d.InsertRows("docs", []string{"tags"}, []core.TypeInfo{{Type: core.FieldTypeArray, Elem: core.FieldTypeString}}, [][]any{{`["x"]`}}, nil, bind)
+			_, doc, err := insertedRows(d, "docs", []string{"tags"}, []core.TypeInfo{{Type: core.FieldTypeArray, Elem: core.FieldTypeString}}, [][]any{{`["x"]`}})
 			require.NoError(t, err)
 			assert.JSONEq(t, `[{"tags":["x"]}]`, doc, "%s, %s", d.Name(), base)
 		}
@@ -277,21 +278,16 @@ func TestInsertRows_CastsTheTextATypeWritesToAnArray(t *testing.T) {
 	} {
 		catalog := core.Catalog{"docs": {"held": {Type: "held_domain", Domain: true, Base: tt.base}}}
 		for _, d := range catalogDialects(t, catalog) {
-			var doc string
-			bind := func(v any) string {
-				doc, _ = v.(string)
-				return "$1"
-			}
-			insert := func(kind core.TypeInfo, stored any) string {
-				query, err := d.InsertRows("docs", []string{"held"}, []core.TypeInfo{kind}, [][]any{{stored}}, nil, bind)
+			insert := func(kind core.TypeInfo, stored any) (query, doc string) {
+				query, doc, err := insertedRows(d, "docs", []string{"held"}, []core.TypeInfo{kind}, [][]any{{stored}})
 				require.NoError(t, err)
-				return query
+				return query, doc
 			}
-			query := insert(written, "{}")
+			query, doc := insert(written, "{}")
 			assert.Equal(t, `[[{},{"held":"{}"}]]`, doc, "%s, %s", d.Name(), tt.base)
 			assert.Contains(t, query, "SELECT (src.doc -> 1 ->> 'held')::"+tt.cast+" FROM ", "%s, %s", d.Name(), tt.base)
-			insert(core.TypeInfo{Type: core.FieldTypeArray, Elem: core.FieldTypeString, Valuer: true}, `["1"]`)
-			assert.JSONEq(t, `[{"held":["1"]}]`, doc, "%s, %s", d.Name(), tt.base)
+			_, listed := insert(core.TypeInfo{Type: core.FieldTypeArray, Elem: core.FieldTypeString, Valuer: true}, `["1"]`)
+			assert.JSONEq(t, `[{"held":["1"]}]`, listed, "%s, %s", d.Name(), tt.base)
 		}
 	}
 }
@@ -312,14 +308,8 @@ func TestInsertRows_JSONColumnsBindOneParameterAcrossBatchSizes(t *testing.T) {
 		t.Run(d.Name(), func(t *testing.T) {
 			var statement string
 			for i := range rows {
-				var args []any
-				bind := func(v any) string {
-					args = append(args, v)
-					return "$1"
-				}
-				query, err := d.InsertRows("docs", columns, types, rows[:i+1], nil, bind)
+				query, _, err := insertedRows(d, "docs", columns, types, rows[:i+1])
 				require.NoError(t, err)
-				require.Len(t, args, 1)
 				if i == 0 {
 					statement = query
 					assert.Contains(t, statement, "'owner''s data'")

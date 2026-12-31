@@ -56,8 +56,8 @@ func (c *Client[T, C, P]) PatchOps(ctx context.Context, key Key, ops []client.Op
 // reports updated no row. The ids travel in the URL whatever
 // Config.MaxURLLength says: the route has no body form for them.
 //
-// Under a Prefer: return=minimal that Config.HTTP's transport adds, the
-// server leaves the rows out: Updated is empty whatever the patch wrote,
+// Under a Prefer: return=minimal that the transport of NewAPI's
+// *http.Client adds, the server leaves the rows out: Updated is empty whatever the patch wrote,
 // and Failed still holds the ids that updated no row.
 //
 // A server that requires preconditions answers a batch without one 428

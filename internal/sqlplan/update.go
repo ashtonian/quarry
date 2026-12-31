@@ -151,7 +151,7 @@ func CompileUpdate(untyped filtersql.Dialect, req backend.UpdateRequest) (*Updat
 		return nil, err
 	}
 
-	where, args, err := compileWhere(d, res, req.Where, req.Relations, set.ParamCount)
+	where, args, err := updateWhere(d, req, set.ParamCount)
 	if err != nil {
 		return nil, err
 	}
@@ -183,9 +183,11 @@ func CompileUpdate(untyped filtersql.Dialect, req backend.UpdateRequest) (*Updat
 		plan.pastPairs, plan.pastRelation = backend.RelationPairs(set.RelationOps, maxRows+1, req.MaxPairs)
 		plan.maxPairs = req.MaxPairs
 	}
-	touch := update.Touch()
-	if len(set.RelationOps) > 0 && touch.Assigns() {
-		plan.touch = touch
+	if len(set.RelationOps) > 0 {
+		touch := update.Touch()
+		if touch.Assigns() {
+			plan.touch = touch
+		}
 	}
 	switch {
 	case set.SetClause != "":
@@ -206,7 +208,7 @@ func CompileUpdate(untyped filtersql.Dialect, req backend.UpdateRequest) (*Updat
 		// A missing key among several is found before the others are written.
 		countsKeys := req.RequireAll && len(req.Keys) > 1
 		if guardedByCurrent || ordersLocks || countsKeys || maxRows > 0 {
-			bare, bareArgs, err := compileWhere(d, res, req.Where, req.Relations, 0)
+			bare, bareArgs, err := updateWhere(d, req, 0)
 			if err != nil {
 				return nil, err
 			}
@@ -231,7 +233,18 @@ func CompileUpdate(untyped filtersql.Dialect, req backend.UpdateRequest) (*Updat
 			}
 			plan.preconditions = set.Preconditions
 		}
-		plan.Owner = keyedTo(d, res, first, "UPDATE "+table+" SET "+set.SetClause+" WHERE "+guarded, " RETURNING "+columns, append(set.Args, args...))
+		owner := func(tail string) string {
+			sql := "UPDATE " + table + " SET " + set.SetClause + " WHERE " + guarded + tail
+			return sql
+		}
+		returning := " RETURNING " + columns
+		ownerArgs := set.Args
+		ownerArgs = append(ownerArgs, args...)
+		if first {
+			plan.Owner = keyedTo(d, res, first, owner(""), returning, ownerArgs)
+		} else {
+			plan.Owner = unbound(res.Table, owner(returning), "", ownerArgs)
+		}
 		plan.Writes, plan.Assigns = true, true
 	case len(set.RelationOps) > 0:
 		// No column changes: lock the owners so concurrent replacements of
@@ -282,7 +295,7 @@ func staleStatement(d filtersql.Dialect, res *backend.Resource, scope filtersql.
 // do not all hold for, the position of the first that fails there:
 // a row of those the update's first statement locked when first holds.
 func conflictStatement(d filtersql.Dialect, req backend.UpdateRequest, pre []patch.Precondition, first bool) (*Bound, error) {
-	where, args, err := compileWhere(d, req.Resource, req.Where, req.Relations, 0)
+	where, args, err := updateWhere(d, req, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -297,6 +310,18 @@ func conflictStatement(d filtersql.Dialect, req backend.UpdateRequest, pre []pat
 	}
 	conflict := new(keyedTo(d, req.Resource, first, "SELECT "+firstUnmet+" FROM "+d.QuoteIdent(req.Resource.Table)+" WHERE "+where+" AND NOT "+all, " LIMIT 1", args))
 	return conflict, nil
+}
+
+// updateWhere is the WHERE of req's target, its placeholders after offset
+// ones: as its resource keeps it (backend.UpdateRequest.WhereSQL), or compiled
+// (compileWhere).
+func updateWhere(d filtersql.Dialect, req backend.UpdateRequest, offset int) (string, []any, error) {
+	if req.WhereSQL != nil {
+		where, args, err := req.WhereSQL(offset)
+		return where, args, err
+	}
+	where, args, err := compileWhere(d, req.Resource, req.Where, req.Relations, offset)
+	return where, args, err
 }
 
 // compileWhere is the WHERE an update statement carries: where, the floor a

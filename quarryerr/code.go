@@ -94,6 +94,8 @@ const (
 	CodeConflictTargetUnusable Code = "E2131"
 	CodeBodyTooLarge           Code = "E2136"
 	CodeBodyMalformed          Code = "E2137"
+	CodeUnauthenticated        Code = "E2139"
+	CodeForbidden              Code = "E2140"
 )
 
 // Class is what kind of failure a code is, and so what its receiver does
@@ -188,6 +190,8 @@ var catalog = map[Code]codeEntry{ //nolint:gochecknoglobals // the catalog, read
 	CodeConflictTargetUnusable: {ClassRequest, "the database resolves no conflict on the conflict target"},
 	CodeBodyTooLarge:           {ClassRequest, "the request body is over its limit"},
 	CodeBodyMalformed:          {ClassRequest, "the request body does not parse in its media type"},
+	CodeUnauthenticated:        {ClassRequest, "the request is not authenticated"},
+	CodeForbidden:              {ClassRequest, "the request is not allowed"},
 }
 
 // Codes returns every code of the catalog in order. A code's HTTP status is

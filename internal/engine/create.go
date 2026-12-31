@@ -33,7 +33,7 @@ func (r *Core) Create(ctx context.Context, rows []*CreateRequest, s Scope, opts 
 		return upserted, upsertErr
 	}
 	sink := newCreateSink(r, composed)
-	err = r.exec.Insert(ctx, composed.req, sink)
+	err = r.exec.Insert(ctx, composed.req, composed.form, sink)
 	if err != nil {
 		return RowsCreate{}, err
 	}
@@ -115,7 +115,7 @@ func (a *Resource) BuildCreate(ctx context.Context, rows []*CreateRequest, s Sco
 		err = fmt.Errorf("quarry: %s: quarryplan.Create: OnConflict composes an insert, a locked read and an update batch, each from the last's rows, which no plan of statements holds: %w", r.Table, quarryerr.ErrUnsupported)
 		return nil, err
 	}
-	compiled, err := sqlplan.CompileInsert(r.dialect, composed.req)
+	compiled, err := sqlplan.CompileInsert(r.dialect, composed.req, composed.form)
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +133,10 @@ func (a *Resource) BuildCreate(ctx context.Context, rows []*CreateRequest, s Sco
 // upsert is the conflict handling of a create with OnConflict, nil for
 // none.
 type composedCreate struct {
-	req    backend.InsertRequest
+	req backend.InsertRequest
+	// form is req's form where the resource keeps it (insertForm), nil
+	// where the executor compiles it.
+	form   *sqlplan.InsertForm
 	keys   []Key
 	ids    []string
 	upsert *composedUpsert
@@ -215,7 +218,7 @@ func (r *Core) composeCreate(ctx context.Context, rows []*CreateRequest, s Scope
 		return composedCreate{}, err
 	}
 	inWrite := withWriteTime(ctx, now)
-	columns := r.insertColumns(stamps)
+	columns, form := r.insertForm(stamps, cfg.conflict != nil)
 	req := backend.InsertRequest{
 		Resource:      r.Desc,
 		Columns:       columns,
@@ -269,7 +272,7 @@ func (r *Core) composeCreate(ctx context.Context, rows []*CreateRequest, s Scope
 	if err != nil {
 		return composedCreate{}, err
 	}
-	composed := composedCreate{req: req, keys: keys, ids: ids}
+	composed := composedCreate{req: req, form: form, keys: keys, ids: ids}
 	if cfg.conflict == nil {
 		return composed, nil
 	}

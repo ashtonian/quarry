@@ -32,7 +32,7 @@ The module's tests read quarry's recorded wire and corpora from `../testdata`, b
   - The list parameter names are the server's.
 - `error_test.go`:
   - It holds the `Code*` constants to the server's catalog (`testdata/error_codes.json`) and to quarry's core declarations, so a code the server adds fails until it is mirrored.
-  - It reads every answer of `testdata/error_bodies.json` (quarry's error body, RFC 9457 problems by media type and by their members, bodies in neither shape) as the file says: its code, message, quarry members, problem document and field errors. The TypeScript SDK replays the same file. The file is written by hand: add a case when either client's reading of an error body changes.
+  - It reads every answer of `testdata/error_bodies.json` (quarry's error body, RFC 9457 problems by media type and by their members, bodies in neither shape, each form of `Retry-After`) as the file says: its code, message, quarry members, problem document, field errors and wait. The TypeScript SDK replays the same file. The file is written by hand: add a case when either client's reading of an error body changes.
 - `schema_test.go`:
   - Round-trips every schema document quarry records: `testdata/schema_document.json` and the schemas the filter, patch, create and replace corpora are judged against, so a member the server adds fails to decode until the types hold it.
   - Reads a document's member rules at every depth.
@@ -113,7 +113,7 @@ More on two of those fixtures:
 
 ### Hand-written fixtures
 
-`testdata/error_bodies.json` is written by hand rather than emitted, since no quarry route answers a problem document: `{cases}`, each a refused request's status, `Content-Type`, URL and body, and the `code`, `message`, quarry members, `problem` and field errors it reads as. `src/client.test.ts` reads each through a list's error path, and Go's `quarry/client` (`TestDecodeErrorResponse_ReadsTheErrorBodies`) through `DecodeErrorResponse`; httpx (`TestDecodeProblemReadsQuarrysErrorBodies`) reads each `problem` through `DecodeProblem` with `application/json` accepted.
+`testdata/error_bodies.json` is written by hand rather than emitted, since no quarry route answers a problem document: `{cases}`, each a refused request's status, `Content-Type`, `Retry-After`, `Date`, URL and body, and the `code`, `message`, quarry members, `problem`, field errors and seconds to wait it reads as. `src/client.test.ts` reads each through a list's error path, and Go's `quarry/client` (`TestDecodeErrorResponse_ReadsTheErrorBodies`) through `DecodeErrorResponse`; httpx (`TestDecodeProblemReadsQuarrysErrorBodies`) reads each `problem` through `DecodeProblem` with `application/json` accepted.
 
 A `message` of `""` is a body that states none, which this client reads as the status text. Add a case when any of their readings of an error body changes.
 

@@ -7,7 +7,8 @@ tx, err := db.Provider().Begin(ctx) // or quarrysql.Tx(sqlTx), quarrypgx.Tx(pgxT
 defer tx.Rollback(ctx)              // nil once committed
 scoped, err := devices.In(tx)
 res, err := scoped.Update(ctx, patch, quarry.ByID(id), scope)
-// … the application's own statements in the same transaction …
+statements, err := quarrypgx.StatementsIn(tx) // or quarrysql.StatementsIn, quarrycrdb.StatementsIn
+_, err = statements.Exec(ctx, `INSERT INTO outbox (kind, device_id) VALUES ('renamed', $1)`, id)
 err = tx.Commit(ctx)
 ```
 
@@ -36,4 +37,16 @@ A constraint the database checks at the `COMMIT` (a deferred one, on PostgreSQL 
 
 The application's own transaction, wrapped, commits and rolls back under the context its call is given, through quarry's `Tx` as through the driver's.
 
-Generated query code joins the same way. sqlc's `New(tx)` takes the `pgx.Tx` or `*sql.Tx` the application wrapped with `quarrypgx.Tx` or `quarrysql.Tx`, so its statements and the resource's run on one connection and commit together. Commit through quarry's `Tx`: on PostgreSQL and CockroachDB its `Commit` reports a COMMIT that went unanswered as `quarry.ErrCommitUnknown`, where pgx's own returns the driver's error alone. The [sqlc guide](sqlc.md#one-pool-one-transaction) covers the composition, and the [sqlc example](../../examples/sqlc/README.md) runs it on PostgreSQL and SQLite.
+## The application's own statements
+
+Each provider package's `StatementsIn(tx)` sends the application's statements in a transaction quarry runs in, whether the provider began it (`Provider.Begin`, `Provider.Transact`) or the application wrapped its own. Its `Statements` has the driver's methods that send one (`*sql.Tx`'s on SQLite, `pgx.Tx`'s on PostgreSQL and CockroachDB, batches and `COPY` included) and neither `Commit` nor `Rollback`: settle the transaction through its `quarry.Tx`. A transaction of another provider is `quarry.ErrProviderMismatch`.
+
+A statement of the application's fails as the database has it fail:
+
+- **PostgreSQL and CockroachDB** abort the whole transaction: quarry's savepoints hold its own writes alone. Return the error, so the transaction rolls back. After a serialization failure or a deadlock, `Provider.Transact` runs its function again, as after one of quarry's own statements ([transactions run again](write-concurrency.md#transactions-run-again)).
+- **SQLite** undoes the statement alone, unless its failure ended the whole transaction: that is `quarry.ErrTransactionRolledBack`, for the statement and for everything after it.
+  - A commit closes the rows the application left unread. Those of a statement it prepared it must close itself, or the commit waits for them.
+
+The handler of a route writes this way through [`exchange.WithTransaction`](serve-over-http.md#a-row-of-your-own-with-each-write).
+
+Generated query code joins the same way: sqlc's `New` takes a `Statements`, or the `pgx.Tx` or `*sql.Tx` the application wrapped, so its statements and the resource's run on one connection and commit together. Commit through quarry's `Tx`: on PostgreSQL and CockroachDB its `Commit` reports a COMMIT that went unanswered as `quarry.ErrCommitUnknown`, where pgx's own returns the driver's error alone. The [sqlc guide](sqlc.md#one-pool-one-transaction) covers the composition, and the [sqlc example](../../examples/sqlc/README.md) runs it on PostgreSQL and SQLite.

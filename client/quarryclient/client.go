@@ -177,7 +177,7 @@ func (c *Collection) listRequest(q client.ListQuery) (request, error) {
 		return request{}, err
 	}
 	r := request{method: http.MethodGet, url: withQuery(c.url, values)}
-	if c.api.maxURLLength == 0 || len(r.url) <= c.api.maxURLLength {
+	if c.api.maxURLLength < 0 || len(r.url) <= c.api.maxURLLength {
 		return r, nil
 	}
 	body, err := q.Body()

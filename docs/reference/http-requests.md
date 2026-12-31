@@ -124,7 +124,7 @@ The query string on either body transport may carry only the parameters the endp
 - A framework that hands its handlers a request's parts calls `Table.ParseListRequest(query, contentType, body)`. `ParseListPost` remains available.
 - A cursor from any list transport works on all three.
 - `POST {collection}` still creates rows.
-- `quarry/client` and the TypeScript SDK send every list and facets request as a `GET` until a client sets its URL bound (`MaxURLLength`, `maxURLLength`), past which the same request goes as a body: a `POST`, or a `QUERY` where the client's `ListBodyMethod` or `listBodyMethod` says so. A TypeScript call can also ask for one of the three ([large filters](../guides/typescript-queries.md#large-filters)).
+- `quarry/client` and the TypeScript SDK send a list or facets request as a `GET` up to a URL of 8,000 bytes (`MaxURLLength`, `maxURLLength`), and past it as a body: a `POST`, or a `QUERY` where the client's `ListBodyMethod` or `listBodyMethod` says so. A TypeScript call can also ask for one of the three ([large filters](../guides/typescript-queries.md#large-filters)).
 - A batch's `id[]` keys stay in the URL: the batch routes have no body form for them.
 
 ## HTTP QUERY
@@ -144,7 +144,7 @@ A browser sends a QUERY to another origin only after a preflight `OPTIONS`, what
 ```http
 Access-Control-Allow-Methods: GET, QUERY, POST
 Access-Control-Allow-Headers: Authorization, Content-Type, If-None-Match
-Access-Control-Expose-Headers: Accept-Query, ETag
+Access-Control-Expose-Headers: Accept-Query, ETag, Retry-After, Date
 ```
 
 [`cors_integration_test.go`](../../examples/server/cors_integration_test.go) holds such a middleware, and the example server behind it, to that exchange.

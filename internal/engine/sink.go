@@ -412,7 +412,7 @@ func (s *updateSink) Reset() {
 func (s *updateSink) result() RowsUpdate {
 	res := RowsUpdate{Changed: s.changed, Unchanged: s.unchanged, RelationRows: s.relations}
 	if s.pairs != nil {
-		res.Reached = s.match.reached(s.pairs.target)
+		res.Reached, res.Missing = s.match.reached(s.pairs.target), s.match.missed(s.pairs.target)
 	}
 	return res
 }
@@ -422,6 +422,7 @@ func (s *updateSink) result() RowsUpdate {
 type RowsUpdate struct {
 	Changed      RowSlice
 	Unchanged    RowSlice
+	Missing      []Key
 	RelationRows int64
 	// Reached reports, for each key the target names, as the caller gave
 	// them, whether it selected a row; nil for a filter's target.

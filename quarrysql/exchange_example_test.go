@@ -25,7 +25,7 @@ type Product struct {
 // tenantKey is the context key of the tenant a request acts for.
 type tenantKey struct{}
 
-var errUnauthenticated = errors.New("unauthenticated")
+var errNoTenant = errors.New("the request names no tenant")
 
 // The quick start of exchange's README: a tenant's resource served over
 // net/http, and a list of it answered.
@@ -57,7 +57,8 @@ func Example_exchangeQuickStart() {
 	scopeOf := func(ctx context.Context, _ exchange.Request) (quarry.Scope, error) {
 		tenant, ok := ctx.Value(tenantKey{}).(string)
 		if !ok {
-			return quarry.Scope{}, errUnauthenticated
+			refused := exchange.Unauthenticated(`Bearer realm="products"`, errNoTenant)
+			return quarry.Scope{}, refused
 		}
 		scope := quarry.Scope{Tenant: tenant}
 		return scope, nil

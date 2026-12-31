@@ -42,6 +42,24 @@ For a target with no ceiling, such as every row of a closed account, `Resource.G
 - Give the walk a context that outlasts all its groups, or give each run of it a deadline and resume after the last key it reported. A deadline that ends a group rolls that group back and leaves the ones before.
 - A walk reads each group's keys by the filter in key order, so an index that holds the filter's columns and then the key keeps a group's read at the group's size. Without one, each group reads from the last key on until it has found `MaxRows` rows that match.
 
+## What a resource keeps
+
+A bound resource keeps the SQL that depends on its declaration alone, so that a request binds its values and compiles nothing. The set is fixed, at most 13 statements for a resource, and no request adds to it:
+
+- **A get of one key:** at most 8, by whether the scope names a tenant, whether it reads deleted rows and whether it locks the row.
+- **The condition that selects a write's row:** at most 4, by whether the scope names a tenant and whether the write reaches deleted rows. An update, a soft delete and a restore of one key share them.
+- **A create's insert:** 1, which serves any number of rows.
+
+Everything else is compiled on each request, however often it repeats:
+
+- A request with a mask, an include, an expansion or a filter, or of several keys.
+- A request in a scope with governance or a policy.
+- What an update writes, since a client chooses its members.
+- An insert that skips conflicts or stamps a column by an expression.
+- A get, or a write's condition, on a key or a tenant of an enum, or of any type but a string, a UUID and an integer.
+
+What a resource keeps ends with the resource. A statement is compiled again when a check reads the catalog after it ([catalog check](catalog-check.md)), since CockroachDB's SQL depends on the columns' types.
+
 ## Server-side bounds
 
 A request's context bounds the client's wait, not the server's work. When it ends while a statement runs on PostgreSQL or CockroachDB, pgx, under its default context handling, returns at once and closes the connection. It sends the server a cancel request for the statement first, on a connection of its own, and the pool opens a new connection for the next call.

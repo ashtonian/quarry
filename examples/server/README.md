@@ -210,7 +210,7 @@ curl -sS "$API/api/products" # 401
 ```
 
 ```json
-{"code": "E4010", "message": "a bearer token is required"}
+{"code": "E2139", "message": "the request is not authenticated"}
 ```
 
 **Another tenant's product.** `globex`'s editor names `acme`'s `p04`: the tenant floor reaches no such row, so it is not found, as a product that does not exist; the answer names neither tenant.
@@ -342,7 +342,7 @@ Stop the server with `kill %1`.
 
 ## Routes
 
-Every route but `GET /readyz` and `GET /openapi.json` takes `Authorization: Bearer <token>` and serves the tenant the token names alone; without a token that verifies, it is 401 `E4010`.
+Every route but `GET /readyz` and `GET /openapi.json` takes `Authorization: Bearer <token>` and serves the tenant the token names alone; without a token that verifies, it is 401 `E2139`.
 
 `quarryhttp.Binding.Mount` mounts `exchange.Routes` at `/api/products`. The server enables OPTIONS discovery with `quarryhttp.WithQueryDiscovery()`. It mounts `exchange.SchemaRoutes` at `/api`.
 
@@ -387,7 +387,7 @@ A batch's `id[]` holds one value per row, so `exchange.Routes` builds the batch 
 
 Suppliers have no route: they are registered for schema discovery, so a client reads the relation target's fields to build a `supplier` filter, and declare `quarry.Operations()`, so their document offers no verb.
 
-`E4010` (no bearer token, or one that does not verify or has expired) and `E5003` (the database does not answer the readiness probe) are the example's own codes. Quarry's catalog holds the codes its routes and its binding answer, a failure no request is to blame for among them, and whether a request is authenticated, and whether the process is ready, is the application's to say. Every other code is quarry's ([error codes](../../docs/reference/error-codes.md)).
+`E5003` (the database does not answer the readiness probe) is the example's own code: whether the process is ready is the application's to say. Every other code is quarry's, the 401 `E2139` its middleware answers through the binding (`exchange.Unauthenticated`) among them ([error codes](../../docs/reference/error-codes.md)).
 
 ## Configuration
 
@@ -492,7 +492,7 @@ Under `db.cockroachdb.dsn`, CockroachDB's `statement_timeout` bounds a `COMMIT` 
 ## When it fails
 
 - **The server does not start.** Invalid settings, an address in use, a database that does not answer or that the chosen provider refuses, or a catalog the resources contradict: the error names which ([failure modes](../../docs/operations/example-server.md#failure-modes)).
-- **Every `/api` request is 401 `E4010`.** `auth.signing_key` is unset, or the token was signed with another key or has expired ([troubleshooting](../../docs/operations/example-server.md#troubleshooting)).
+- **Every `/api` request is 401 `E2139`.** `auth.signing_key` is unset, or the token was signed with another key or has expired ([troubleshooting](../../docs/operations/example-server.md#troubleshooting)).
 - **504 `E2127`.** A request outlived `--request-timeout`: check the filter and sort against the indexed fields, then the pool's saturation ([metrics](../../docs/operations/example-server.md#metrics)).
 - **503 `E2128`.** The database aborted the transaction to keep transactions serializable; nothing was kept, and the request may be sent again.
 - **500 `E2129`.** A COMMIT went unanswered: the write may have been applied, so read before sending it again.

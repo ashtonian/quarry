@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/ashtonian/pkg/httpx"
 	"github.com/ashtonian/pkg/httpx/origin"
@@ -26,10 +27,15 @@ import (
 type Config struct {
 	BaseURL          string `config:"base_url" validate:"required,url" desc:"The quarry server's API: an http or https origin and path prefix (https://api.example.com/api), with no query, fragment or credentials; every collection's path is below it"`
 	SchemaPrefix     string `config:"schema_prefix" desc:"Path below base_url of the schema routes ({prefix}/schemas/{name}, {prefix}/schemas); empty, they are beside the collections"`
-	MaxURLLength     int    `config:"max_url_length" default:"0" validate:"gte=0" desc:"Longest list URL, in bytes, sent as a GET; a longer list is sent as a JSON body by list_body_method. 0 sends every list as a GET"`
+	MaxURLLength     int    `config:"max_url_length" default:"8000" desc:"Longest list URL, in bytes, sent as a GET; a longer list is sent as a JSON body by list_body_method. 0 is the default, and a negative value sends every list as a GET"`
 	ListBodyMethod   string `config:"list_body_method" default:"POST" validate:"omitempty,oneof=POST QUERY" desc:"Method of a list past max_url_length: POST, to {collection}/query, or QUERY (RFC 10008), to the collection itself, which every proxy on the way must pass"`
 	MaxResponseBytes int64  `config:"max_response_bytes" default:"10485760" validate:"gte=0" desc:"Largest answer body a call reads, error bodies included; 0 is httpx.DefaultMaxResponseBytes (10 MiB)"`
 }
+
+// defaultMaxURLLength is Config.MaxURLLength's default: under the 8 KiB
+// (8,192 bytes) proxies and servers commonly bound a request line at, with
+// room for the method and the version beside the URL.
+const defaultMaxURLLength = 8000
 
 // API is a quarry server's API as a client reaches it: the base URL every
 // collection is below and the *http.Client every request goes through. It
@@ -38,8 +44,10 @@ type API struct {
 	http *http.Client
 	// base is Config.BaseURL without a trailing slash, and schemaPrefix
 	// Config.SchemaPrefix without slashes at either end.
-	base           string
-	schemaPrefix   string
+	base         string
+	schemaPrefix string
+	// maxURLLength is Config.MaxURLLength with its default applied: negative,
+	// every list is a GET.
 	maxURLLength   int
 	listBodyMethod string
 	maxBytes       int64
@@ -64,9 +72,9 @@ func NewAPI(cfg Config, httpClient *http.Client) (*API, error) {
 		err = fmt.Errorf("resource: schema prefix %q: %w", cfg.SchemaPrefix, err)
 		return nil, err
 	}
-	if cfg.MaxURLLength < 0 {
-		err = fmt.Errorf("resource: max URL length %d is negative; 0 sends every list as a GET", cfg.MaxURLLength)
-		return nil, err
+	maxURLLength := cfg.MaxURLLength
+	if maxURLLength == 0 {
+		maxURLLength = defaultMaxURLLength
 	}
 	listBodyMethod := cfg.ListBodyMethod
 	switch listBodyMethod {
@@ -85,7 +93,7 @@ func NewAPI(cfg Config, httpClient *http.Client) (*API, error) {
 	if maxBytes == 0 {
 		maxBytes = httpx.DefaultMaxResponseBytes
 	}
-	api := &API{http: httpClient, base: base, schemaPrefix: prefix, maxURLLength: cfg.MaxURLLength, listBodyMethod: listBodyMethod, maxBytes: maxBytes}
+	api := &API{http: httpClient, base: base, schemaPrefix: prefix, maxURLLength: maxURLLength, listBodyMethod: listBodyMethod, maxBytes: maxBytes}
 	return api, nil
 }
 
@@ -421,13 +429,15 @@ func notJSON(resp *http.Response, err error) string {
 // error body or an RFC 9457 problem document. A body past the bound, or one
 // that fails to read, leaves the status alone.
 func (a *API) refused(r request, resp *http.Response) error {
+	received := time.Now()
 	data, readErr := httpx.ReadAtMost(resp.Body, a.maxBytes)
 	readErr = errors.Join(readErr, resp.Body.Close())
 	answer := client.DecodeErrorResponse(client.ErrorResponse{
-		Status:      resp.StatusCode,
-		ContentType: resp.Header.Get("Content-Type"),
-		URL:         answeredURL(r, resp),
-		Body:        data,
+		Status:   resp.StatusCode,
+		Header:   resp.Header,
+		Received: received,
+		URL:      answeredURL(r, resp),
+		Body:     data,
 	})
 	if readErr != nil {
 		err := fmt.Errorf("resource: %s %s: %w (reading its body: %w)", r.method, r.path(), answer, readErr)

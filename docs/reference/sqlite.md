@@ -87,7 +87,7 @@ When the write fails:
 - A statement can end the whole transaction itself (a trigger's `RAISE(ROLLBACK)`, `SQLITE_FULL`, an interrupt), leaving nothing to roll back.
   - In a transaction of the write's own, the write reports that statement's error alone, and its connection goes back to the pool outside any transaction, an in-memory database on it intact.
   - In a transaction it is scoped to, the write fails with `quarry.ErrTransactionRolledBack`, that statement's error its cause. So do every later request in the transaction and its `Commit`, none of them sent ([transactions](../guides/transactions.md)).
-  - `database/sql` does not say whether a transaction is still open, so after a statement fails in one the provider sends `BEGIN`, which SQLite refuses inside a transaction. In the application's own (`quarrysql.Tx`) it does so before each write and the `Commit` too, since a statement the application sent may have ended it. No observer stage reports the `BEGIN`.
+  - `database/sql` does not say whether a transaction is still open, so after a statement fails in one the provider sends `BEGIN`, which SQLite refuses inside a transaction. In the application's own (`quarrysql.Tx`), and in any the application sends statements of its own in (`quarrysql.StatementsIn`), it does so before each write and the `Commit` too, since a statement the application sent may have ended it. No observer stage reports the `BEGIN`.
 - A connection a failed `ROLLBACK` leaves inside a transaction is closed rather than returned holding the write lock.
 
 `Provider.Begin` begins and settles its transaction the same way, on a connection it holds until `Commit` or `Rollback`.

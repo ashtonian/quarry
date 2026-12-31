@@ -9,6 +9,7 @@ Every error code quarry answers a request with, its HTTP status and its message.
 Each code has one status, by this rule:
 
 - **A refusal HTTP has a status for** is answered with it:
+  - 401: the request is not authenticated. 403: its principal may not make it.
   - 404: no such schema, or no such row in the request's scope.
   - 409: the stored rows refuse the write, a held member, a unique value or a reference.
   - 412: a precondition fails. 428: a required one is missing.
@@ -99,6 +100,8 @@ The last three are 5xx. A code quarry does not define has no class.
 | E2131 | 422 | request | A create's `on_conflict` target the database resolves no conflict on: a `DEFERRABLE` constraint holds it, which `details.constraint` names, an index holds it that compares a column more finely than the column does, or the key is held unique by a constraint over fewer columns. `details.parameter` is `on_conflict` ([refused conflict targets](../guides/creates.md#refused-conflict-targets)) |
 | E2136 | 413 | request | A request body over its limit: a create, replace or patch over `MaxInputSize` (1 MiB when that is unlimited), or a list body over `MaxListBodySize` |
 | E2137 | 400 | request | A request body that does not parse in its media type: text that is not JSON, a member named twice, invalid UTF-8, data after the document, or nothing at all; or a body its codec does not decode |
+| E2139 | 401 | request | The request is not authenticated |
+| E2140 | 403 | request | The request is not allowed |
 
 <!-- END rendered error-codes -->
 

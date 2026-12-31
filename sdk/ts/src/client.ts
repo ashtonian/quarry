@@ -10,6 +10,7 @@ import { Code } from "./core/codes.js";
 import { ApiError, InexactNumberError, type Payload, ResponseError, ResponseTooLargeError, SchemaResourceError, SchemaValidationError, SchemaVersionError } from "./core/errors.js";
 import { decodeJSON, encodeJSON, type Decoded, type JSONText, type ReadPlace, type ReadPlaceOf, sentValue } from "./core/json.js";
 import { hasProblemMembers, isProblemMediaType, isRecord, PROBLEM_MEDIA_TYPE, type Problem, readProblem } from "./core/problem.js";
+import { readRetryAfter } from "./core/retry-after.js";
 import type { CreateRequestOptions, ErrorBody, KeyValue, ListRequestOptions, RequestOptions, ResourceKey, ResourceSendOptions, SendOptions, WriteRequestOptions } from "./core/types.js";
 import { trimSpace, wireNames } from "./core/wire.js";
 import { answerPlace, gotPlace, rowPlace, schemaPlace } from "./exact.js";
@@ -445,15 +446,16 @@ async function readText(res: Response, limit: number): Promise<string | undefine
 // and message alone: neither details nor a problem's extensions are handed
 // over with a number the server did not send.
 async function readApiError(res: Response, url: string, limit: number): Promise<ApiError> {
+  const retryAfter = readRetryAfter(res.headers, Date.now());
   const statusMessage = res.statusText || `HTTP ${String(res.status)}`;
   const text = await readText(res, limit);
   if (text === undefined) {
     const cause = new ResponseTooLargeError(res.status, url, limit);
-    return new ApiError(res.status, { code: "", message: statusMessage }, undefined, { cause });
+    return new ApiError(res.status, { code: "", message: statusMessage }, undefined, { cause, retryAfter });
   }
   const { value: doc, inexact } = decodeOrNothing(text);
   if (!isRecord(doc)) {
-    return new ApiError(res.status, { code: "", message: statusMessage });
+    return new ApiError(res.status, { code: "", message: statusMessage }, undefined, { retryAfter });
   }
   const isProblem = isProblemMediaType(res.headers.get("Content-Type")) || hasProblemMembers(doc);
   const problem = isProblem ? readProblem(doc, res.url) : undefined;
@@ -465,9 +467,9 @@ async function readApiError(res: Response, url: string, limit: number): Promise<
   }
   if (inexact !== undefined) {
     const cause = new InexactNumberError(res.status, url, inexact.pointer, inexact.text);
-    return new ApiError(res.status, { code: body.code, message: body.message }, undefined, { cause });
+    return new ApiError(res.status, { code: body.code, message: body.message }, undefined, { cause, retryAfter });
   }
-  return new ApiError(res.status, body, problem);
+  return new ApiError(res.status, body, problem, { retryAfter });
 }
 
 // decodeOrNothing is decodeJSON for a body that may be no JSON, which reads
@@ -766,6 +768,10 @@ function redirectTarget(res: Response, target: string, url: string): string | un
   return next.href;
 }
 
+// Under the 8 KiB (8,192 bytes) common for a request line, with room for the
+// method and the version beside the URL.
+const DEFAULT_MAX_URL_LENGTH = 8000;
+
 const DEFAULT_SCHEMA_MAX_AGE_MS = 60_000;
 
 // Go quarryclient's max_response_bytes default (httpx.DefaultMaxResponseBytes).
@@ -808,13 +814,13 @@ export interface ClientConfig {
    *  `AbortSignal.timeout()` and combined with any caller-provided signal,
    *  so whichever fires first wins. */
   timeout?: number;
-  /** Opts `list`, `listAll` and `facets` into a body transport: the longest
-   *  list URL sent as a GET, in characters, past which the same request is
-   *  sent as a JSON body by {@link ClientConfig.listBodyMethod}. Proxies and
-   *  load balancers in front of a server cap URL length (8 KB is common)
-   *  below what a filter may hold. Unset, every list is a GET unless a call
-   *  passes a `method`. `patchMany` always sends in the URL. Must be a
-   *  positive integer. */
+  /** The longest URL `list`, `listAll` and `facets` send as a GET, in
+   *  characters, past which the same request is sent as a JSON body by
+   *  {@link ClientConfig.listBodyMethod}: a positive integer, or `Infinity`
+   *  to send every list as a GET. Defaults to 8000, under the 8 KiB proxies
+   *  and servers commonly bound a request line at, which is below what a
+   *  filter may hold. A call's `method` chooses for that call. `patchMany`
+   *  always sends its ids in the URL. */
   maxURLLength?: number;
   /** The method of a list past {@link ClientConfig.maxURLLength}: `"POST"`,
    *  the default, to `{collection}/query`, or `"QUERY"` (RFC 10008) to the
@@ -822,8 +828,7 @@ export interface ClientConfig {
    *  a server of its own routes them with `Table.ParseListPost`. A
    *  browser sends a QUERY to another origin only when the server's CORS
    *  preflight answer allows the method, and a proxy on the way may refuse
-   *  it: the call fails with that answer, and is not sent again as a POST.
-   *  Without `maxURLLength` it has no effect. */
+   *  it: the call fails with that answer, and is not sent again as a POST. */
   listBodyMethod?: "POST" | "QUERY";
   /** How long, in milliseconds, a cached schema document is fresh: a
    *  non-negative integer, `0` to fetch it again on every use, or
@@ -1124,7 +1129,7 @@ export function createClient(cfg: ClientConfig): Client {
   const schemaPrefix = pathBelow(cfg.schemaPrefix ?? "", "schemaPrefix");
   const validate = cfg.validateBeforeSend ?? false;
   const timeoutMs = cfg.timeout ?? 30_000;
-  const maxURLLength = cfg.maxURLLength;
+  const maxURLLength = cfg.maxURLLength ?? DEFAULT_MAX_URL_LENGTH;
   const listBodyMethod = cfg.listBodyMethod ?? "POST";
   const schemaMaxAge = cfg.schemaMaxAge ?? DEFAULT_SCHEMA_MAX_AGE_MS;
   const maxResponseBytes = cfg.maxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES;
@@ -1136,8 +1141,8 @@ export function createClient(cfg: ClientConfig): Client {
   }
   // NaN or Infinity would silently keep every list a GET, and zero or less
   // silently send every list as a body.
-  if (maxURLLength !== undefined && !(Number.isSafeInteger(maxURLLength) && maxURLLength > 0)) {
-    throw new RangeError(`maxURLLength must be a positive integer, got ${String(maxURLLength)}`);
+  if (maxURLLength !== Infinity && !(Number.isSafeInteger(maxURLLength) && maxURLLength > 0)) {
+    throw new RangeError(`maxURLLength must be a positive integer or Infinity, got ${String(maxURLLength)}`);
   }
   if (!LIST_BODY_METHODS.has(listBodyMethod)) {
     throw new RangeError(`listBodyMethod must be "POST" or "QUERY", got ${JSON.stringify(listBodyMethod)}`);
@@ -1591,7 +1596,7 @@ export function createClient(cfg: ClientConfig): Client {
       // {collection}/query, as POST {collection} is the create route.
       function listRequest(opts: ListOptions<C>, filter: Encoded<unknown> | undefined, reqOpts: ListRequestOptions | undefined): { method: "GET" | "POST" | "QUERY"; url: string; body: JSONText | undefined } {
         const target = `${collectionURL}${buildListQuery(opts, filter)}`;
-        const tooLong = maxURLLength !== undefined && target.length > maxURLLength;
+        const tooLong = target.length > maxURLLength;
         const method = reqOpts?.method ?? (tooLong ? listBodyMethod : "GET");
         if (method === "GET") {
           return { method, url: target, body: undefined };

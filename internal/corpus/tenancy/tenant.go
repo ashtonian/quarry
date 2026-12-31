@@ -236,7 +236,8 @@ func runIntegerTenantKeys(t *testing.T, b kit.SQLBackend) {
 		require.NoError(t, err)
 		res, err := devices.Update(t.Context(), p, quarry.ByID(3), quarry.Scope{Tenant: "1"})
 		require.NoError(t, err)
-		assert.Zero(t, res, "device 3 is tenant 2's")
+		assert.Empty(t, res.Changed, "device 3 is tenant 2's")
+		assert.Len(t, res.Missing, 1)
 
 		p, err = devices.Table().ParseMergePatch([]byte(`{"tags":[20, 21]}`))
 		require.NoError(t, err)

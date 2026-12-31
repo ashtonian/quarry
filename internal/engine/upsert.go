@@ -353,12 +353,10 @@ func (r *Core) targetTexts(target conflictTarget, values Key) ([]string, error) 
 // checkMergeMembers refuses a member MergeMembers named that no write
 // takes and no response carries: a name no field has.
 func (r *Core) checkMergeMembers(resolution ConflictResolution) error {
-	carried := r.responseColumns()
 	for _, name := range resolution.members {
-		pointer := core.FormatPointer(name)
-		_, created := r.createSchema.Path(pointer)
-		_, served := r.ServerPatchSchema.Path(pointer)
-		_, responds := carried[name]
+		_, created := r.members.create.byName[name]
+		_, served := r.members.server.byName[name]
+		_, responds := r.members.responds[name]
 		if created || served || responds {
 			continue
 		}
@@ -380,11 +378,10 @@ func (r *Core) checkMergeMembers(resolution ConflictResolution) error {
 // one of target's columns, by which the database has matched the two rows; any
 // other member is E2091.
 func (r *Core) composeMerge(row *CreateRequest, target conflictTarget, resolution ConflictResolution) (rowMerge, error) {
-	schema := r.PatchSchema
+	schema := r.members.patch
 	if row.serverMade {
-		schema = r.ServerPatchSchema
+		schema = r.members.server
 	}
-	carried := r.responseColumns()
 	var writes []patch.RawPatchOp
 	var held []HeldMember
 	for _, name := range slices.Sorted(maps.Keys(row.members)) {
@@ -393,9 +390,9 @@ func (r *Core) composeMerge(row *CreateRequest, target conflictTarget, resolutio
 		}
 		value := row.members[name]
 		pointer := core.FormatPointer(name)
-		ps, inSchema := schema.Path(pointer)
-		writable := inSchema && writesWhole(ps)
-		column, responds := carried[name]
+		member := schema.byName[name]
+		ps, writable := member.path, member.whole
+		column, responds := r.members.responds[name]
 		switch {
 		case writable && responds && column != "" && ps.RefusesClear(value):
 			held = append(held, HeldMember{name: name, column: column, clears: true})
@@ -414,7 +411,7 @@ func (r *Core) composeMerge(row *CreateRequest, target conflictTarget, resolutio
 	if len(writes) == 0 {
 		return merge, nil
 	}
-	parsed, err := patch.NewParser(schema, r.Cfg).ParseMembers(writes)
+	parsed, err := patch.NewParser(schema.schema, r.Cfg).ParseMembers(writes)
 	if err != nil {
 		return rowMerge{}, err
 	}

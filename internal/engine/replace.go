@@ -119,7 +119,7 @@ func (a *Resource) ParseReplace(body []byte, opts ...PatchOption) (*ReplaceReque
 	if err != nil {
 		return nil, err
 	}
-	req, err := r.replaceOf(members, r.PatchSchema)
+	req, err := r.replaceOf(members, r.members.patch)
 	if err != nil {
 		return nil, err
 	}
@@ -155,14 +155,13 @@ func (a *Resource) ParseReplaceRequest(contentType string, body io.Reader, opts 
 // schema for a client's body, the server patch schema for the server's
 // (ServerReplaceMap), which also writes the members only the server
 // writes. It resets none of those members leaves out (resetAbsent).
-func (r *Core) replaceOf(members map[string]any, schema *patch.PatchSchema) (*ReplaceRequest, error) {
+func (r *Core) replaceOf(members map[string]any, schema *bodyMembers) (*ReplaceRequest, error) {
 	req := &ReplaceRequest{schema: r.PatchSchema}
-	carried := r.responseColumns()
 	for _, name := range slices.Sorted(maps.Keys(members)) {
 		pointer := core.FormatPointer(name)
-		ps, inSchema := schema.Path(pointer)
-		writable := inSchema && writesWhole(ps)
-		column, responds := carried[name]
+		member, inSchema := schema.byName[name]
+		ps, writable := member.path, member.whole
+		column, responds := r.members.responds[name]
 		value := members[name]
 		switch {
 		case writable && ps.Relation != nil && isNilSlice(value):
@@ -189,7 +188,7 @@ func (r *Core) replaceOf(members map[string]any, schema *patch.PatchSchema) (*Re
 		// validation refuses it as a patch refuses it (E2076).
 		req.writes = append(req.writes, patch.RawPatchOp{Op: replaceOp, Path: pointer, Value: value, HasValue: true})
 	}
-	parsed, err := patch.NewParser(schema, r.Cfg).ParseMembers(req.writes)
+	parsed, err := patch.NewParser(schema.schema, r.Cfg).ParseMembers(req.writes)
 	if err != nil {
 		return nil, err
 	}
@@ -211,7 +210,7 @@ func (r *Core) resetAbsent(req *ReplaceRequest, members map[string]any, options 
 }
 
 // replaceResets are the members of the patch schema a client's replace
-// body, members, leaves out that a response carries (responseColumns) and
+// body, members, leaves out that a response carries (members.responds) and
 // that a replace writes (writesWhole), in key order: each is reset at the
 // replace. One policy forbids keeps its stored value, a required one too: a
 // body that named it would be refused, so leaving it out is the only replace
@@ -220,27 +219,22 @@ func (r *Core) resetAbsent(req *ReplaceRequest, members map[string]any, options 
 // and the clients' do: a key escapes "/" and "~", so key order is not
 // member order.
 func (r *Core) replaceResets(members map[string]any, policy *patch.PatchPolicyConstraints) ([]resetMember, error) {
-	carried := r.responseColumns()
 	var resets []resetMember
 	var missing []string
-	for key, ps := range r.PatchSchema.Paths() {
-		name, err := core.ParsePointer(key)
-		if err != nil || len(name) != 1 {
+	for _, member := range r.members.patch.ordered {
+		_, named := members[member.name]
+		if named || !member.whole || policy.Forbids(member.key) {
 			continue
 		}
-		_, named := members[name[0]]
-		if named || !writesWhole(ps) || policy.Forbids(key) {
-			continue
-		}
-		def, declared := r.writes.defaults[ps.SQLColumn]
+		def, declared := r.writes.defaults[member.path.SQLColumn]
 		defaulted := declared && def.appliesOn(core.WriteReplace)
-		_, responds := carried[name[0]]
-		if replaceRequires(ps, responds, defaulted) {
-			missing = append(missing, name[0])
+		_, responds := r.members.responds[member.name]
+		if replaceRequires(member.path, responds, defaulted) {
+			missing = append(missing, member.name)
 			continue
 		}
 		if responds {
-			resets = append(resets, resetMember{key: key, path: ps})
+			resets = append(resets, resetMember{key: member.key, path: member.path})
 		}
 	}
 	if len(missing) == 0 {
@@ -274,12 +268,12 @@ func replaceRequires(p *patch.PathSchema, responds, defaulted bool) bool {
 // ServerReplace is quarry.Resource.ServerReplace of rv, a T.
 func (r *Core) ServerReplace(rv reflect.Value) (*ReplaceRequest, error) {
 	req := &ReplaceRequest{schema: r.PatchSchema}
-	for key, ps := range r.ServerPatchSchema.Paths() {
-		name, err := core.ParsePointer(key)
-		if err != nil || len(name) != 1 || !writesWhole(ps) {
+	for _, member := range r.members.server.ordered {
+		if !member.whole {
 			continue
 		}
-		value, held, err := r.memberValue(rv, name[0], ps)
+		ps := member.path
+		value, held, err := r.memberValue(rv, member.name, ps)
 		if err != nil {
 			return nil, err
 		}
@@ -290,10 +284,10 @@ func (r *Core) ServerReplace(rv reflect.Value) (*ReplaceRequest, error) {
 			value = []any{}
 		}
 		if ps.SQLColumn != "" && ps.RefusesClear(value) {
-			req.held = append(req.held, HeldMember{name: name[0], column: ps.SQLColumn, clears: true})
+			req.held = append(req.held, HeldMember{name: member.name, column: ps.SQLColumn, clears: true})
 			continue
 		}
-		req.writes = append(req.writes, patch.RawPatchOp{Op: replaceOp, Path: key, Value: value, HasValue: true})
+		req.writes = append(req.writes, patch.RawPatchOp{Op: replaceOp, Path: member.key, Value: value, HasValue: true})
 	}
 	parsed, err := patch.NewParser(r.ServerPatchSchema, r.Cfg).ParseMembers(req.writes)
 	if err != nil {
@@ -309,7 +303,7 @@ func (r *Core) ServerReplace(rv reflect.Value) (*ReplaceRequest, error) {
 // ones values name are the server's own.
 func (a *Resource) ServerReplaceMap(values map[string]any, opts ...PatchOption) (*ReplaceRequest, error) {
 	r := a.Core
-	req, err := r.replaceOf(values, r.ServerPatchSchema)
+	req, err := r.replaceOf(values, r.members.server)
 	if err != nil {
 		return nil, err
 	}

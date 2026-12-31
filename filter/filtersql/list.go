@@ -479,6 +479,22 @@ func (c *ComposedList) Resume(row *filter.PageToken) (*ComposedList, error) {
 	return resumed, nil
 }
 
+// After is c starting past the row of token (Plan's Token), as a cursor
+// that carries it whole starts it: for a walk that keeps its position
+// itself, whose rows' keys may be longer than a cursor holds
+// (filter.EncodeCursor). Its page skips no offset.
+func (c *ComposedList) After(token *filter.PageToken) (*ComposedList, error) {
+	err := filter.ValidateCursor(token, c.keys)
+	if err != nil {
+		return nil, err
+	}
+	positioned := *c
+	positioned.token = token
+	positioned.offset = 0
+	started := &positioned
+	return started, nil
+}
+
 // Plan is the keyset plan that turns the fetched rows into a page
 // (filter.NewPage).
 func (c *ComposedList) Plan() filter.CursorPlan {

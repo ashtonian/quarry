@@ -121,7 +121,7 @@ These are the server's mistakes, never the request's: none is a `quarryerr.Error
 | `ErrForeign` | A request value another resource parsed, or one built by hand |
 | `ErrUnjudged` | patch's: a patch parsed with `WithPatchFindings` that breaks constraints, given to a write without `Judge` |
 | `ErrWriteScope` | A write's scope that reaches past the rows it writes: `Governance`, or `IncludeDeleted` on a create, an update or a soft delete |
-| `ErrTooManyRows` | A multi-row write that reaches more rows than its `Limits.MaxRows`, or a `quarryplan.Get` of more keys than the resource's maximum page size |
+| `ErrTooManyRows` | A multi-row write that reaches more rows than its `Limits.MaxRows`, or a `quarryplan.Get` of more keys than the resource's maximum page size. `Resource.Groups` writes a larger target in groups ([limits](limits.md#a-write-of-many-rows)) |
 | `ErrConflictTarget` | An `OnConflict` target that names neither the key nor a declared `Unique` |
 | `ErrUpdateBatchTargets` | A batch whose locked rows did not match every key |
 | `ErrCommitUnknown` | A `COMMIT` whose outcome is unknown. An update's may have been applied, so read before retrying. A one-snapshot list's wrote nothing, so the list may be run again as it is |

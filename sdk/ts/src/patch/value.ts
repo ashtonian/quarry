@@ -202,6 +202,29 @@ function intInKind(n: bigint, kind?: string): boolean {
   return n >= lo && n <= hi;
 }
 
+/** The path's length bounds, on a value of length units. */
+function checkLength(at: Place, length: number, units: string, path: ValueSchema): SchemaValidationError[] {
+  const failures: SchemaValidationError[] = [];
+  if (path.min_length !== undefined && length < path.min_length) {
+    failures.push(refusal(at, Code.PatchValueInvalid, `${subject(at)} must hold at least ${String(path.min_length)} ${units}, got ${String(length)}`,
+      { constraint: "minlen", limit: String(path.min_length) }));
+  }
+  if (path.max_length !== undefined && length > path.max_length) {
+    failures.push(refusal(at, Code.PatchValueInvalid, `${subject(at)} must hold at most ${String(path.max_length)} ${units}, got ${String(length)}`,
+      { constraint: "maxlen", limit: String(path.max_length) }));
+  }
+  return failures;
+}
+
+/** How many bytes base64 text encodes, as Go's decoder reads it, which skips
+ *  line breaks; undefined for text that is not base64, the server's to refuse. */
+function base64Bytes(text: string): number | undefined {
+  const digits = text.replace(/[\r\n]/g, "");
+  if (digits.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(digits)) return undefined;
+  const padding = digits.endsWith("==") ? 2 : Number(digits.endsWith("="));
+  return (digits.length / 4) * 3 - padding;
+}
+
 /** The path's enum and bounds, on a value of type (an array path's element type). */
 function checkValueTags(at: Place, value: unknown, type: FieldType, path: ValueSchema): SchemaValidationError[] {
   const failures: SchemaValidationError[] = [];
@@ -211,15 +234,12 @@ function checkValueTags(at: Place, value: unknown, type: FieldType, path: ValueS
   }
   if (type === "string" && typeof value === "string") {
     // Count Unicode code points, matching Go's string bounds.
-    const length = Array.from(value).length;
-    if (path.min_length !== undefined && length < path.min_length) {
-      failures.push(refusal(at, Code.PatchValueInvalid, `${subject(at)} must hold at least ${String(path.min_length)} characters, got ${String(length)}`,
-        { constraint: "minlen", limit: String(path.min_length) }));
-    }
-    if (path.max_length !== undefined && length > path.max_length) {
-      failures.push(refusal(at, Code.PatchValueInvalid, `${subject(at)} must hold at most ${String(path.max_length)} characters, got ${String(length)}`,
-        { constraint: "maxlen", limit: String(path.max_length) }));
-    }
+    failures.push(...checkLength(at, Array.from(value).length, "characters", path));
+    return failures;
+  }
+  if (type === "bytes" && typeof value === "string") {
+    const length = base64Bytes(value);
+    if (length !== undefined) failures.push(...checkLength(at, length, "bytes", path));
     return failures;
   }
   if (path.minimum !== undefined && compareBound(value, path.minimum, type, path.number_kind) < 0) {

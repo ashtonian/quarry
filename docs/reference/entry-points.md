@@ -12,9 +12,9 @@ Each table names the entry points for a need and the guide that covers it. The [
 | Declare a resource without a database | `Define`, `MustDefine`, `Definition.Bind` with its `BindOption`s (`WithKeyGenerator`, `WithDefaultFunc`, `WithClock`) | [Rules for writes](../guides/write-rules.md) |
 | Read back the column of each role | `Definition.Declaration` with its `Declaration.Schema`, `Declaration.UpdatedAtColumnName` and the other role columns | [Rules for writes](../guides/write-rules.md) |
 | Declare who writes each field | The `patch`, `create`, `server` and `required` tag words | [Rules for writes](../guides/write-rules.md) |
-| Declare created rows' keys | `ClientKeys`, `GeneratedKeys`, `DatabaseKeys` | [Rules for writes](../guides/write-rules.md) |
+| Declare created rows' keys | `ClientKeys`, `GeneratedKeys` with `quarrybind.UUIDv7`, `DatabaseKeys` | [Rules for writes](../guides/write-rules.md) |
 | Declare lifecycle columns | `CreatedAt`, `UpdatedAt`, `VersionColumn` | [Rules for writes](../guides/write-rules.md) |
-| Declare defaults | `Default`, `GeneratedDefault`, `DatabaseDefault` | [Rules for writes](../guides/write-rules.md) |
+| Declare defaults | `Default`, `GeneratedDefault` with `quarrybind.WriteTime`, `DatabaseDefault` | [Rules for writes](../guides/write-rules.md) |
 | Declare unique constraints | `Unique` | [Rules for writes](../guides/write-rules.md) |
 | Declare row bounds | `WriteLimits` | [Rules for writes](../guides/write-rules.md) |
 | Declare the served verbs | `Operations` | [Rules for writes](../guides/write-rules.md) |
@@ -46,17 +46,19 @@ Each table names the entry points for a need and the guide that covers it. The [
 
 | Need | Entry point | Guide |
 |---|---|---|
-| Serve a create endpoint: one row or a batch, composed with its defaults, key, tenant, stamps and relation pairs, held to the scope's policy | `ParseCreateRequest` (`ParseCreate`, `ParseCreateBatch`), `ServerCreate`, `ServerCreateMap`, `Create` (`CreateResult`), `quarryplan.Create` | [Creates](../guides/creates.md) |
+| Serve a create endpoint: one row or a batch, composed with its defaults, key, tenant, stamps and relation pairs, held to the scope's policy | `ParseCreateRequest` (`ParseCreate`, `ParseCreateBatch`), `ServerCreate`, `ServerCreateMap`, `ServerCreateStruct`, `Create` (`CreateResult`), `quarryplan.Create` | [Creates](../guides/creates.md) |
 | Upsert: write a create's rows that conflict on the key or a declared unique constraint into the existing rows, each member they name whole, or leave them as they stand. Each row's outcome is reported, under the scope the create's other rows are | `OnConflict`, `KeyConflict`, `SkipExisting`, `MergeExisting` (`MergeMembers`, `Revive`), `CreateResult.Updated`, `Existing` and `Indexes`; `?on_conflict=&resolution=` on the create route | [Resolving conflicts](../guides/creates.md#resolving-conflicts) |
-| Serve an update endpoint: patch rows scoped to tenant, live rows and policy | `ParsePatchRequest`, `ParseMergePatch` / `ParsePatch`, `Update` (`UpdateResult`) | [Update rows](../guides/updates.md) |
+| Serve an update endpoint: patch rows scoped to tenant, live rows and policy | `ParsePatchRequest`, `ParseMergePatch` / `ParsePatch`, `Update` (`UpdateResult`), `RequireAll` | [Update rows](../guides/updates.md) |
+| Update, delete or restore more of a filter's rows than one write takes, a committed group at a time | `Resource.Groups` (`Groups.Update`, `Groups.Delete`, `Groups.Restore`, `Groups.After`) | [Targets past the bound](../guides/updates.md#targets-past-the-bound) |
 | Write a row whole from a `PUT` body | `ParseReplaceRequest`, `Resource.Replace`, `ServerReplace`, `ServerReplaceMap`, `quarryplan.Replace` (`quarryplan.ReplacePlan`) | [Replaces](../guides/replaces.md) |
 | Delete rows by key or filter, soft or hard, with their pairs and what a has-many does to its related rows; bring soft-deleted rows back | `Resource.Delete`, `Hard`, `RequireAll`, `OnDelete`, `Resource.Restore`, `quarryplan.Delete`, `quarryplan.Restore` | [Deletes](../guides/deletes.md#deletes), [Restores](../guides/deletes.md#restores) |
 | Hold the rows a belongs-to names to exist, in the writer's tenant, on every provider, or declare one no foreign key holds | `BelongsTo`, `Unenforced`, `quarryerr.ConstraintError` | [References](../guides/relations.md#references) |
 | Write, stamp and count only the rows a patch changes, and tell unchanged from not found | `SkipUnchanged`, `UpdateResult.Changed` / `Unchanged` | [Skipping unchanged rows](../guides/updates.md#skipping-unchanged-rows) |
 | Validate the rows an update would leave, under their locks and before anything is written, and report every constraint a patch breaks and every member it would leave a typed document without | `Judge` (`JudgedRow`), `WithPatchFindings`, `ParsedPatch.Findings` | [Judging rows](../guides/updates.md#judging-rows), [keeping broken constraints](../guides/patch-validation.md#keeping-broken-constraints) |
-| Apply distinct column patches with per-key revision/policy fences in one transaction | `UpdateBatch`, `RowUpdate`, `WriteLimits`, `WithLimits` | [Varied update batches](../operations/concurrency.md#varied-native-update-batches) |
+| Write a row only while it holds the version, or the values, the caller read | `ExpectVersion`, `Expect` (`Expectation`) | [Expected values](../guides/write-concurrency.md#expected-values) |
+| Apply distinct column patches with per-key revision/policy fences in one transaction | `UpdateBatch` (`UpdateResult.Indexes`), `RowUpdate`, `WriteLimits`, `WithLimits` | [Varied update batches](../operations/concurrency.md#varied-native-update-batches) |
 | Merge fields or replace a JSON document | `ParseMergePatch`, `ParsePatch`, `patch.BuildPatchSQL` | [Patches](../guides/patches.md) |
-| Build a patch in code instead of a JSON body | `MergePatchMap`, `ServerMergePatchMap`, `ValidateOperations`, `ValidateServerOperations` | [Patches](../guides/patches.md) |
+| Build a patch in code instead of a JSON body | `MergePatchMap`, `ServerMergePatchMap`, `ServerPatchMap`, `ValidateOperations`, `ValidateServerOperations` | [Patches](../guides/patches.md) |
 | Apply a patch to an existing Go value | `ApplyValidatedPatch`, `ApplyPatch` | [Typed documents](../guides/typed-documents.md) |
 | Apply a patch to rows a store holds itself, deciding and refusing what the SQL update does | `patch.ComposePatch`, `ComposedPatch.Apply`, `corevalue.StorageValue` | [Composed updates](patch-sql.md#composed-updates) |
 

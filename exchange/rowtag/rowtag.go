@@ -66,6 +66,43 @@ func (v *VersionTagger[T]) Tag(row quarry.Row[T]) (string, error) {
 	return tag, nil
 }
 
+// Expected is the version tag spells, which a write can be held to by its own
+// statement (exchange.Expecter): false for text that is no version of the
+// column's type in decimal.
+func (v *VersionTagger[T]) Expected(tag string) (quarry.Expectation, bool) {
+	rowType := reflect.TypeFor[T]()
+	for rowType.Kind() == reflect.Pointer {
+		rowType = rowType.Elem()
+	}
+	zero, err := engine.Of(v.res.Table()).Core.ColumnValue(reflect.New(rowType).Elem(), v.column)
+	if err != nil {
+		return quarry.Expectation{}, false
+	}
+	version := reflect.New(reflect.TypeOf(zero)).Elem()
+	switch {
+	case version.CanInt():
+		n, parseErr := strconv.ParseInt(tag, 10, version.Type().Bits())
+		if parseErr != nil {
+			return quarry.Expectation{}, false
+		}
+		version.SetInt(n)
+	case version.CanUint():
+		n, parseErr := strconv.ParseUint(tag, 10, version.Type().Bits())
+		if parseErr != nil {
+			return quarry.Expectation{}, false
+		}
+		version.SetUint(n)
+	default:
+		return quarry.Expectation{}, false
+	}
+	spelled, _ := decimal(version)
+	if spelled != tag {
+		return quarry.Expectation{}, false
+	}
+	expectation := quarry.Expect(v.column, version.Interface())
+	return expectation, true
+}
+
 // decimal is value, of an integer kind, in decimal.
 func decimal(value reflect.Value) (string, bool) {
 	switch {

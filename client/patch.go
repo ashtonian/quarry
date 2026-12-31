@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"reflect"
@@ -100,6 +102,21 @@ func (n Nullable[T]) MarshalJSON() ([]byte, error) {
 		return data, nil
 	}
 	return nil, ErrAbsentMember
+}
+
+// MarshalJSONTo is MarshalJSON under enc's options, so an encoder that refuses
+// text that is not UTF-8 refuses a set value's too, where MarshalJSON, which
+// is given no options, would write it changed.
+func (n Nullable[T]) MarshalJSONTo(enc *jsontext.Encoder) error {
+	switch n.state {
+	case nullableSet:
+		err := jsonv2.MarshalEncode(enc, &n.value)
+		return err
+	case nullableNull:
+		err := enc.WriteToken(jsontext.Null)
+		return err
+	}
+	return ErrAbsentMember
 }
 
 // UnmarshalJSON reads null as Null and any other value as Set, a number an

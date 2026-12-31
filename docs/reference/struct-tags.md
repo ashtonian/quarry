@@ -12,7 +12,7 @@ Every struct tag quarry reads and the rules of each, how fields are walked throu
 | `filter_ops` | `"eq,ne,in"` | filter | Allowed operators; each must apply to the field (`filter.FieldOperators`: its type's, `filter.OperatorsFor`, and a [database enum](value-types.md#database-enums)'s equality, sets and NULL tests alone) |
 | `patch_ops` | `"replace,remove"` | patch | Allowed operations; `remove` requires a type that holds NULL (`core.IsNullableType`: a pointer, slice, map, interface or a type such as `sql.NullInt64`), and not a slice `minitems` keeps non-empty |
 | `enum` | `"active,offline"`, `"'net 30, eom',' padded'"` | filter, patch | Allowed values of a string field, or of each element of an array of strings, a struct member's path included, and of a typed document's member on every write ([document member rules](#document-member-rules)) |
-| `minlen`, `maxlen` | `"3"` | patch | Fewest and most characters of a string, inclusive (per element on array fields). Characters are Unicode code points, as a `CHAR(n)` / `VARCHAR(n)` column and `char_length` count them |
+| `minlen`, `maxlen` | `"3"` | patch | Fewest and most characters of a string, inclusive (per element on array fields). Characters are Unicode code points, as a `CHAR(n)` / `VARCHAR(n)` column and `char_length` count them. Of a `[]byte` field or document member they bound the decoded bytes, not the base64 text a body carries |
 | `min`, `max` | `"0.01"`, `"1e6"` | patch | Least and greatest number, inclusive (per element on array fields). A decimal literal compared exactly with an int or decimal value, and at the field's precision with a float (`max:"0.1"` admits a `float32` field's 0.1) |
 | `numeric` | `"12,2"` | patch | A decimal column's precision and scale, as its `numeric(12,2)` type declares them (`"12"` is a scale of 0; a negative scale rounds before the point): a value with more digits after the point, or more in all, is refused (E2077) |
 | `minitems`, `maxitems` | `"1"`, `"8"` | patch | Fewest and most elements of a list, inclusive, as PostgreSQL's `cardinality` counts them: an array column's, or a list of any other element a document column holds as a JSON array (`[]Line` of structs, maps, lists or decimals) |
@@ -45,7 +45,7 @@ Every struct tag quarry reads and the rules of each, how fields are walked throu
   - Plain values are comma-separated and trimmed; a value in single quotes keeps its commas and edge spaces, a doubled quote inside it is one quote (`'it''s'`), and `''` is the empty string.
   - An empty plain value, an unterminated quote, or an enum on any other type fails generation.
   - Beside `storage:"enum"` it lists a [database enum](value-types.md#database-enums)'s labels in the order its type declares them.
-- `minlen`, `maxlen`: a non-negative integer; `minlen` above `maxlen`, or either on a field that is not a string or an array of strings, fails schema generation.
+- `minlen`, `maxlen`: a non-negative integer; `minlen` above `maxlen`, or either on a field that is not a string, an array of strings or bytes, fails schema generation.
 - `min`, `max`: `min` above `max`, or either on a field that is not a number or an array of numbers, fails schema generation.
 - `numeric`:
   - PostgreSQL rounds a value with more digits after the point to the scale without a word, and SQLite, which has no such type, stores it.

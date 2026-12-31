@@ -106,7 +106,8 @@ Each code is defined once, as a row of the `quarryerr.Code` table (`quarryerr.Co
 - `filter.Codes()` and `patch.Codes()`, which list the codes their grammars raise.
 - The verbs' refusals (E2090–E2093, E2096–E2101: `quarryerr.CodeConflict` and the others `exchange.Coded` answers).
 - Schema discovery's E2078, E2120 and E2121 (`quarryerr.CodeSchemaNotFound`, `quarryerr.CodeSchemaEncodingFailed`, `quarryerr.CodeSchemaViewFailed`).
-- The contract's E2094, E2095 and E2102 (`quarryerr.CodePreconditionFailed`, `quarryerr.CodePreconditionRequired`, `quarryerr.CodePreferenceRefused`).
+- E2094 (`quarryerr.CodePreconditionFailed`): a write whose row is not in the state its `If-Match` names, or a store verb's `quarry.Expect` or `quarry.ExpectVersion` states ([expected values](write-concurrency.md#expected-values)).
+- The contract's E2095 and E2102 (`quarryerr.CodePreconditionRequired`, `quarryerr.CodePreferenceRefused`).
 
 A limit both grammars enforce, such as E2074, is one value. The package imports no application error catalog. Consumers can map these values when registering their own catalog.
 

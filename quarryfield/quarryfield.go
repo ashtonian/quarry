@@ -276,13 +276,15 @@ func Enum(values ...string) Option {
 	return option
 }
 
-// MinLen is the fewest characters the field holds (minlen).
+// MinLen is the fewest characters the field holds, or bytes of a byte field
+// (minlen).
 func MinLen(n int) Option {
 	option := setting("MinLen", core.ConstraintMinLen, strconv.Itoa(n))
 	return option
 }
 
-// MaxLen is the most characters the field holds (maxlen).
+// MaxLen is the most characters the field holds, or bytes of a byte field
+// (maxlen).
 func MaxLen(n int) Option {
 	option := setting("MaxLen", core.ConstraintMaxLen, strconv.Itoa(n))
 	return option

@@ -68,7 +68,7 @@ func (p *Parser) ParseOps(ops []RawPatchOp) (*ParsedPatch, error) {
 	if p.schema == nil {
 		return nil, errNoSchema
 	}
-	validateOps, err := p.validateOps(ops, operationPatch)
+	validateOps, err := p.validateOps(ops, operationPatch, true)
 	return validateOps, err
 }
 
@@ -81,7 +81,7 @@ func (p *Parser) ParseMembers(ops []RawPatchOp) (*ParsedPatch, error) {
 	if p.schema == nil {
 		return nil, errNoSchema
 	}
-	members, err := p.validateOps(ops, operationReplace)
+	members, err := p.validateOps(ops, operationReplace, false)
 	return members, err
 }
 
@@ -101,12 +101,39 @@ func ParseCreateMembers(raw map[string]any, schema *PatchSchema, config *core.Pa
 		err := quarryerr.NewError(quarryerr.CodeInvalidJSON, "a document's members are an object")
 		return nil, err
 	}
+	ops := memberReplaces(raw)
+	members, err := NewParser(schema, config).validateOps(ops, operationCreate, false)
+	return members, err
+}
+
+// ParsePatchMembers validates raw as the members a patch writes, each whole:
+// a replace of its field with the member's value, so an object replaces the
+// document the field holds, where a merge patch's merges into it
+// (ParseMergePatchMap). A null clears the field, which takes remove, as every
+// clear a patch makes. A refusal names its member's path alone, and
+// MaxOperations does not bound the members, since they are the schema's, each
+// once.
+func ParsePatchMembers(raw map[string]any, schema *PatchSchema, config *core.ParserConfig) (*ParsedPatch, error) {
+	if schema == nil {
+		return nil, errNoSchema
+	}
+	if raw == nil {
+		err := quarryerr.NewError(quarryerr.CodeInvalidJSON, "a patch's members are an object")
+		return nil, err
+	}
+	ops := memberReplaces(raw)
+	members, err := NewParser(schema, config).validateOps(ops, operationPatch, false)
+	return members, err
+}
+
+// memberReplaces are the replaces that write each member of raw whole, in
+// member order.
+func memberReplaces(raw map[string]any) []RawPatchOp {
 	ops := make([]RawPatchOp, 0, len(raw))
 	for _, name := range slices.Sorted(maps.Keys(raw)) {
 		ops = append(ops, RawPatchOp{Op: string(PatchOpReplace), Path: core.FormatPointer(name), Value: raw[name], HasValue: true})
 	}
-	members, err := NewParser(schema, config).validateOps(ops, operationCreate)
-	return members, err
+	return ops
 }
 
 // writeOperation is the write a parse serves, one of core's
@@ -124,13 +151,6 @@ const (
 	operationReplace = core.WriteReplace
 	operationCreate  = core.WriteCreate
 )
-
-// counted reports whether operation's operations are a patch's, which its
-// client counts (MaxOperations) and names by index.
-func counted(operation writeOperation) bool {
-	counted := operation == operationPatch
-	return counted
-}
 
 // Parse validates and parses a JSON Patch document from JSON bytes.
 func (p *Parser) Parse(body []byte) (*ParsedPatch, error) {
@@ -163,7 +183,7 @@ func (p *Parser) Parse(body []byte) (*ParsedPatch, error) {
 		}
 		ops[i] = op
 	}
-	validateOps, err := p.validateOps(ops, operationPatch)
+	validateOps, err := p.validateOps(ops, operationPatch, true)
 	return validateOps, err
 }
 
@@ -190,12 +210,13 @@ func rawOpFrom(doc map[string]any, i int) (RawPatchOp, error) {
 	return op, nil
 }
 
-// validateOps validates ops, the operations of a write serving operation,
-// each refusal naming its operation's index in a JSON Patch document and
-// its path alone for a document's members. Only a JSON Patch document is
-// bounded by MaxOperations.
-func (p *Parser) validateOps(ops []RawPatchOp, operation writeOperation) (*ParsedPatch, error) {
-	if counted(operation) && p.schema.MaxOperations > 0 && len(ops) > p.schema.MaxOperations {
+// validateOps validates ops, the operations of a write serving operation.
+// counted marks the operations of a JSON Patch document, which its client
+// counts and orders: MaxOperations bounds them, and each refusal names its
+// operation's index. A document's members are neither, so a refusal names a
+// member's path alone.
+func (p *Parser) validateOps(ops []RawPatchOp, operation writeOperation, counted bool) (*ParsedPatch, error) {
+	if counted && p.schema.MaxOperations > 0 && len(ops) > p.schema.MaxOperations {
 		err := quarryerr.NewError(quarryerr.CodeTooManyOps, fmt.Sprintf("too many operations: %d exceeds maximum %d", len(ops), p.schema.MaxOperations))
 		return nil, err
 	}
@@ -203,13 +224,13 @@ func (p *Parser) validateOps(ops []RawPatchOp, operation writeOperation) (*Parse
 	result := &ParsedPatch{
 		operations: make([]*PatchOperation, 0, len(ops)),
 		schema:     p.schema,
-		indexed:    counted(operation),
+		indexed:    counted,
 	}
 
 	var failures operationErrors
 	written := wholeWrites{}
 	for i, raw := range ops {
-		at := position{index: i, indexed: counted(operation)}
+		at := position{index: i, indexed: counted}
 		parsed, findings, err := p.validateOperation(raw, at, operation, written)
 		if err != nil {
 			failures.refuse(err)

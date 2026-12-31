@@ -46,12 +46,12 @@ Where each thing is declared: the root package's files, then every package under
   - `ParseFacets` reads a facets request, refusing the parameters that shape a page.
   - Bodies, bounded before they are read: `ParseListBody`, a list request as one JSON document, `ParseListRequest` for QUERY and POST, and the `ParseListPost` compatibility wrapper; `Accepts`.
   - Gets: `GetInput`, `ParseGetInput`, `GetRequest` (sealed: a list request of one row's mask, includes and expansions), `ParseGet`.
-  - Creates: `CreateRequest` (sealed: a resource's own; `Members`, what its create writes, as JSON), `ParseCreate`, `ParseCreateBatch`, `ParseCreateRequest`, `ServerCreateMap`.
+  - Creates: `CreateRequest` (sealed: a resource's own; `Members`, what its create writes, as JSON), `ParseCreate`, `ParseCreateBatch`, `ParseCreateRequest`, `ServerCreateMap`, `ServerCreateStruct`.
   - Replaces: `ReplaceRequest` (`Members`), `ParseReplace`, `ParseReplaceRequest`, `ServerReplaceMap`.
   - Keys: `ParseKey`, a key read from its columns' texts, and `KeyTexts`, a key's column texts, an item path's segments.
 - **`patch.go`**
   - `ParsePatchRequest` reads a patch request's body, bounded before it is read, in the grammar its media type names (`MediaTypeMergePatch`, `MediaTypeJSONPatch`, `application/json`).
-  - The patch entry points: `Merge`, `ParsePatch`, `ParseMergePatch`, `ParseServerMergePatch`, `MergePatchMap`, `ServerMergePatchMap`, `ValidateOperations`, `ValidateServerOperations`, `PatchOption`, `WithPatchConstraints`, `WithPatchValidators`, `WithPatchFindings`.
+  - The patch entry points: `Merge`, `ParsePatch`, `ParseMergePatch`, `ParseServerMergePatch`, `MergePatchMap`, `ServerMergePatchMap`, `ServerPatchMap`, `ValidateOperations`, `ValidateServerOperations`, `PatchOption`, `WithPatchConstraints`, `WithPatchValidators`, `WithPatchFindings`.
   - `Resource[T]`'s typed patch application (`ApplyPatch`, `ApplyValidatedPatch`) goes through `patch.Applier`.
 - **`query.go`**
   - `Query` is held as the `*Query[T]` `Resource.Query` and each refining method return, a copy that leaves the query it was called on as it was.
@@ -70,15 +70,17 @@ Where each thing is declared: the root package's files, then every package under
   - `Table.Count` (with `CountOption`; `UpTo`), `RowCount`, `Table.Exists` (with `ExistsOption`).
   - `ExpandedRows` and `ExpandedRowsOf`: a page's or a get's expanded rows.
   - `Partial[T]` is a `ListPartial` page's item: the row as its selected columns hold it and the fields its mask names (`Has`, `Fields`), encoded as those fields' members alone.
+- **`groups.go`**: `Groups`, `UpdateGroup` and `DeleteGroup`, a filter's rows written in bounded groups, walked by `groupWalk` in `internal/engine/groups.go`.
 - **`write.go`**
   - Creates: `Create`, `CreateResult`, `ServerCreate`.
   - Replaces: `Replace`, `ServerReplace`.
-  - Updates: `Update`, `UpdateBatch`, `UpdateResult`, `RowUpdate`.
+  - Updates: `Update`, `UpdateBatch`, `UpdateResult`, `UpdateIndexes`, `RowUpdate`.
+  - What a write expects of its row: `Expectation`, `Expect`, `ExpectVersion`.
   - Targets: `Target` (`ByID`, `ByIDs` for a one-column key, `ByKey`, `ByKeys` for keys of any length, `ByFilter`).
   - Deletes and restores: `Delete`, `Restore`, `DeleteResult`, `Hard`, `RequireAll`.
   - `Judge` and `JudgedRow`: the functions an update holds its target rows to.
   - A create's conflicts: `OnConflict`, `KeyConflict`, `ConflictResolution` (`SkipExisting`, `MergeExisting` and its `MergeOption`s, `MergeMembers` and `Revive`), `CreateIndexes`.
-  - The per-verb option interfaces: `CreateOption`, `UpdateOption`, `DeleteOption`, `WriteOption`.
+  - The per-verb option interfaces: `CreateOption`, `UpdateOption`, `DeleteOption`, `TargetOption`, `WriteOption`.
   - The options: `Stamp`, `StampSQL`, `WithLimits`, `Increment`, `SkipUnchanged`.
 - **`provider.go`**
   - `Provider` has `Name`, `Begin`, `Transact`, `Provider.Check` ([the catalog check](../operations/catalog-check.md)), and the operations it supports, refused otherwise with `ErrUnsupported`.
@@ -93,6 +95,7 @@ Where each thing is declared: the root package's files, then every package under
   - Their plans (`ListPlan`, `GetPlan`, `CreatePlan`, `ReplacePlan`, `UpdatePlan`, `UpdateBatchPlan`, `DeletePlan`), each with `Describe`.
   - `Page`, `PagePointers`, `IncludeQueries`, `Predicate` (`PredicateStartParam`, `PredicateAlias`) and `ListQuery`.
   - The row scanners (`RowScanner`, `KeyScanner`, `ScanJSON`), the columns a statement selects (`Columns`, `ColumnNames`, `ColumnSQLType`) and `QueryStatement`.
+- **`quarrybind`**: `UUIDv7`, a `KeyGenerator` over the write's instant and injected entropy, and `WriteTime`, a `DefaultFunc` of that instant.
 - **`exchange`**
   - `Routes` is a resource's route table, one route per verb it declares.
   - `SchemaRoutes` is the discovery routes, and `SchemaRegistry` what they serve (`RegisterResource`, `RegisterResources`, `RegisterResourceViews`).

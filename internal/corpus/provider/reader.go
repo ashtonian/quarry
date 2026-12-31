@@ -132,6 +132,15 @@ func readerServesReadsOutsideATransaction(t *testing.T, engine kit.Engine) {
 		require.NoError(t, err)
 		on(t, false, "reads in a transaction")
 
+		open, err := r.Table().ParseFilterMap(map[string]any{"id": key[0]})
+		require.NoError(t, err)
+		renamed, err := r.Table().ParseMergePatch([]byte(`{"name":"walked"}`))
+		require.NoError(t, err)
+		for _, err := range r.Groups().Update(ctx, renamed, quarry.ByFilter(open), scope) {
+			require.NoError(t, err)
+		}
+		on(t, false, "a walk's groups, their keys included")
+
 		_, err = r.Delete(ctx, quarry.ByKey(key), scope)
 		require.NoError(t, err, "a delete runs on the writer")
 		on(t, false, "a delete")

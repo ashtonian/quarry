@@ -213,6 +213,7 @@ func (v value) base(operand bool) *Schema {
 		return s
 	case core.FieldTypeBytes:
 		s := base64Schema()
+		s.MinLength, s.MaxLength = base64Length(v.minLength), base64Length(v.maxLength)
 		return s
 	case core.FieldTypeArray:
 		s := v.array(operand)

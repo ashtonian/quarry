@@ -178,6 +178,7 @@ The [documentation index](docs/README.md) lists every page. Start points:
 | [`quarrycrdb`](quarrycrdb/README.md) | The CockroachDB provider. A module of its own |
 | [`core`](core/README.md) | The type model and its configuration |
 | [`core/corevalue`](core/corevalue/README.md) | The rules every backend agrees on for a column's value |
+| [`quarrybind`](quarrybind/README.md) | A generator of UUIDv7 keys and a default of the write's instant, for `Bind` |
 | [`quarryfield`](quarryfield/README.md) | A row's fields declared in code instead of struct tags |
 | [`rowtype`](rowtype/README.md) | Field types for SQL DATE, TIME, INTERVAL, INET, CIDR and MACADDR columns |
 | [`quarryerr`](quarryerr/README.md) | The errors quarry returns and their codes |
@@ -241,6 +242,7 @@ The root package. Each other package's README maps its own files, and the [detai
 | [`query.go`](query.go) | `Query` and its methods |
 | [`read.go`](read.go) | What a resource reads on its provider |
 | [`write.go`](write.go) | What a resource writes |
+| [`groups.go`](groups.go) | `Groups[T]`: writes of a filter's rows a bounded group at a time |
 | [`provider.go`](provider.go) | `Provider`, the database a resource runs on, and `Tx` |
 | [`errors.go`](errors.go) | Every sentinel a caller branches on |
 | [`cmd/quarrygen/main.go`](cmd/quarrygen/main.go) | The `quarrygen` command |

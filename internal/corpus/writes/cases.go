@@ -17,6 +17,9 @@ func Cases() []kit.Case {
 		{Name: "Create_ComposesTheRow", Covers: []kit.Capability{kit.Creates, kit.Lifecycle, kit.Stamps, kit.Tenants}, Run: createComposesTheRow},
 		{Name: "Create_Conflicts", Covers: []kit.Capability{kit.UniqueConstraints}, Run: createConflicts},
 		{Name: "Create_GeneratesKeys", Covers: []kit.Capability{kit.GeneratedKeys}, Run: createGeneratesKeys},
+		{Name: "Create_MakesUUIDv7Keys", Covers: []kit.Capability{kit.GeneratedKeys}, Run: createMakesUUIDv7Keys},
+		{Name: "Create_RefusesAnInstantNoUUIDv7Holds", Covers: []kit.Capability{kit.GeneratedKeys}, Run: createRefusesAnInstantNoUUIDv7Holds},
+		{Name: "ByteBounds_HoldEveryWrite", Covers: []kit.Capability{kit.Creates, kit.MergePatch}, Run: byteBoundsHoldEveryWrite},
 		{Name: "Create_NamesOrGeneratesKeys", Covers: []kit.Capability{kit.NamedOrGeneratedKeys, kit.CreateBatches, kit.Upserts}, Run: createNamesOrGeneratesKeys},
 		{Name: "Create_DefaultsReadTheWriteTime", Covers: []kit.Capability{kit.Creates, kit.Lifecycle}, Run: createDefaultsReadTheWriteTime},
 		{Name: "Create_BindsEachResourcesDependencies", Run: createBindsEachResourcesDependencies},
@@ -32,6 +35,9 @@ func Cases() []kit.Case {
 		{Name: "Create_ReadsBackTheDatabasesDefaults", Covers: []kit.Capability{kit.DatabaseFills, kit.Upserts}, Run: createReadsBackTheDatabasesDefaults},
 		{Name: "Create_WritesThePairs", Covers: []kit.Capability{kit.CreateRelations, kit.CreateBatches}, Run: createWritesThePairs},
 
+		{Name: "ServerCreate_FromAStruct", Covers: []kit.Capability{kit.Creates, kit.CreateRelations}, Run: serverCreateFromAStruct},
+		{Name: "ServerCreate_AStructIsRefusedAsItsMembersAre", Covers: []kit.Capability{kit.Creates}, Run: serverCreateStructRefusesWhatTheMapDoes},
+
 		{Name: "CatalogCheck_HoldsTheDeleteRules", Covers: []kit.Capability{kit.DeleteRules}, Run: catalogHoldsTheDeleteRules},
 		{Name: "BuildDeleteAndRestore_DescribeWhatRuns", Covers: []kit.Capability{kit.SQLBuilders, kit.Deletes, kit.HardDeletes, kit.Restores}, Run: buildDeleteAndRestoreDescribeWhatRuns},
 		{Name: "Delete_ByAMembership", Covers: []kit.Capability{kit.HardDeletes, kit.Memberships, kit.RawPolicies}, Run: deleteByAMembership},
@@ -41,6 +47,12 @@ func Cases() []kit.Case {
 		{Name: "Delete_KeepsThePairsOfARowItKeeps", Covers: []kit.Capability{kit.HardDeletes}, Run: deleteKeepsThePairsOfARowItKeeps},
 		{Name: "Delete_SoftDeletes", Covers: []kit.Capability{kit.Deletes, kit.SoftDeletes, kit.Tenants}, Run: deleteSoftDeletes},
 		{Name: "Delete_StagesUnderItsOperation", Covers: []kit.Capability{kit.Deletes, kit.HardDeletes, kit.Restores}, Run: deleteStagesUnderItsOperation},
+		{Name: "Groups_WritePastTheBound", Covers: []kit.Capability{kit.GroupedWrites, kit.Deletes, kit.HardDeletes, kit.Restores, kit.WriteLimits, kit.Tenants}, Run: groupsWritePastTheBound},
+		{Name: "Groups_VisitEachRowOnce", Covers: []kit.Capability{kit.GroupedWrites, kit.WriteLimits, kit.RelationWrites}, Run: groupsVisitEachRowOnce},
+		{Name: "Groups_KeepWhatWasWritten", Covers: []kit.Capability{kit.GroupedWrites, kit.Judges}, Run: groupsKeepWhatWasWritten},
+		{Name: "Groups_HoldTheirRowsToTheFilter", Covers: []kit.Capability{kit.GroupedWrites}, Run: groupsHoldTheirRowsToTheFilter},
+		{Name: "Groups_RefuseWhatOneWriteDoes", Covers: []kit.Capability{kit.GroupedWrites}, Run: groupsRefuseWhatOneWriteDoes},
+		{Name: "Groups_OfACompositeKey", Covers: []kit.Capability{kit.GroupedWrites}, Run: groupsOfACompositeKey},
 		{Name: "Keys_NameTheRowTheDatabaseMatched", Covers: []kit.Capability{kit.Deletes, kit.HardDeletes, kit.SoftDeletes, kit.Batches}, Run: keysNameTheRowTheDatabaseMatched},
 		{Name: "Restore_BringsRowsBack", Covers: []kit.Capability{kit.Restores, kit.SoftDeletes, kit.WriteLimits}, Run: restoreBringsRowsBack},
 

@@ -213,11 +213,17 @@ type updateSink struct {
 	locked    []core.Key
 	changed   RowSlice
 	unchanged RowSlice
+	// ownerRead reports that the owner statement has run: the rows it
+	// returned are changed's or unchanged's.
+	ownerRead bool
 	relations int64
 	// pairs are the target's keys, nil for a filter's target, and match the
 	// rows they selected (Pair).
 	pairs *keyPairs
 	match keyMatch
+	// require refuses the update when a key of pairs selected no row
+	// (Require); nil requires none.
+	require requirement
 	// judge refuses the targets before the update writes them (Judge); nil
 	// judges nothing.
 	judge func(targets RowSlice) error
@@ -247,13 +253,13 @@ func (s *updateSink) LockedKeys() ([]core.Key, error) {
 
 func (s *updateSink) Changed(rows backend.Rows) error {
 	items, err := s.r.scanRowsOver(rows, nil, s.keys)
-	s.changed = items
+	s.changed, s.ownerRead = items, true
 	return err
 }
 
 func (s *updateSink) Unchanged(rows backend.Rows) error {
 	items, err := s.r.scanRowsOver(rows, nil, s.keys)
-	s.unchanged = items
+	s.unchanged, s.ownerRead = items, true
 	return err
 }
 
@@ -285,21 +291,42 @@ func (s *updateSink) Keys() (changed, unchanged []core.Key, err error) {
 
 func (s *updateSink) RelationRows(n int64) { s.relations += n }
 
-// Pair pairs the target's keys with the rows the update reached: the rows
-// Targets read, until Split has given each to the changed or the unchanged.
+// Pair pairs the target's keys with the rows the update reached
+// (reachedKeys).
 func (s *updateSink) Pair(compare backend.CompareTexts) error {
 	if s.pairs == nil || s.match.row != nil {
 		return nil
 	}
-	reached := concatRows(s.changed, s.unchanged)
-	if s.targetsRead {
-		reached = s.targets
-	}
-	keys, err := s.r.storedKeys(reached)
+	keys, err := s.reachedKeys()
 	if err != nil {
 		return err
 	}
 	s.match, err = s.pairs.pair(keys, compare)
+	return err
+}
+
+// reachedKeys are the keys of the rows the update reached: the rows Targets
+// read, until Split has given each to the changed or the unchanged, or those
+// Lock locked, until the owner statement has returned them.
+func (s *updateSink) reachedKeys() ([]Key, error) {
+	if s.targetsRead {
+		keys, err := s.r.storedKeys(s.targets)
+		return keys, err
+	}
+	if !s.ownerRead {
+		return s.locked, nil
+	}
+	keys, err := s.r.storedKeys(concatRows(s.changed, s.unchanged))
+	return keys, err
+}
+
+// Require refuses the update when one of its keys reached no row
+// (requiring).
+func (s *updateSink) Require() error {
+	if s.require == nil {
+		return nil
+	}
+	err := s.require(s.match)
 	return err
 }
 
@@ -378,7 +405,9 @@ func (s *updateSink) Touched(rows backend.Rows) error {
 	return nil
 }
 
-func (s *updateSink) Reset() { *s = updateSink{r: s.r, keys: s.keys, pairs: s.pairs, judge: s.judge} }
+func (s *updateSink) Reset() {
+	*s = updateSink{r: s.r, keys: s.keys, pairs: s.pairs, require: s.require, judge: s.judge}
+}
 
 func (s *updateSink) result() RowsUpdate {
 	res := RowsUpdate{Changed: s.changed, Unchanged: s.unchanged, RelationRows: s.relations}
@@ -397,6 +426,15 @@ type RowsUpdate struct {
 	// Reached reports, for each key the target names, as the caller gave
 	// them, whether it selected a row; nil for a filter's target.
 	Reached []bool
+	// Indexes are the rows' positions in an update batch; nil for an
+	// update of one target.
+	Indexes *UpdateIndexes
+}
+
+// UpdateIndexes are the positions of an update batch's result's rows among
+// the batch's (quarry.UpdateIndexes).
+type UpdateIndexes struct {
+	Changed, Unchanged []int
 }
 
 // batchSink splits an update batch's rows, part by part
@@ -405,8 +443,10 @@ type batchSink struct {
 	r     *Core
 	parts []batchPart
 	res   RowsUpdate
-	// pairs are the batch's keys, and match the rows they selected (Pair).
+	// pairs are the batch's keys, at each one's position among the rows the
+	// call gave, and match the rows they selected (Pair).
 	pairs *keyPairs
+	at    []int
 	match keyMatch
 	// judge refuses the rows of every part as they stand (Judge); nil for a
 	// batch nothing judges.
@@ -441,6 +481,13 @@ func (s *batchSink) Pair(compare backend.CompareTexts) error {
 	}
 	s.match, err = s.pairs.pair(keys, compare)
 	return err
+}
+
+// Missed are the batch's keys that selected no row, by position, which is
+// their rows' in the request (Core.newBatchSink).
+func (s *batchSink) Missed() []int {
+	missed := s.match.missing()
+	return missed
 }
 
 // Check refuses a batch whose targets are not its keys' rows, one each, so a
@@ -487,20 +534,57 @@ func (s *batchSink) Changed(part int, rows backend.Rows) error {
 	return err
 }
 
-func (s *batchSink) Reset() { *s = batchSink{r: s.r, pairs: s.pairs, judge: s.judge} }
+func (s *batchSink) Reset() { *s = batchSink{r: s.r, pairs: s.pairs, at: s.at, judge: s.judge} }
 
 // Split builds the result: as Changed the rows each part wrote, part by
-// part, and as Unchanged the targets each part's writes left.
+// part, and as Unchanged the targets each part's writes left, each at the
+// position of the batch row that named it.
 func (s *batchSink) Split() error {
-	var res RowsUpdate
+	positions, err := s.positions()
+	if err != nil {
+		return err
+	}
+	indexes := &UpdateIndexes{}
+	res := RowsUpdate{Indexes: indexes}
 	for _, part := range s.parts {
-		unchanged, err := s.r.unchangedRows(part.changed, part.targets)
+		var unchanged RowSlice
+		unchanged, err = s.r.unchangedRows(part.changed, part.targets)
 		if err != nil {
 			return err
 		}
 		res.Changed.pushAll(part.changed)
 		res.Unchanged.pushAll(unchanged)
 	}
+	indexes.Changed, err = s.r.positionsOf(res.Changed, positions)
+	if err != nil {
+		return err
+	}
+	indexes.Unchanged, err = s.r.positionsOf(res.Unchanged, positions)
+	if err != nil {
+		return err
+	}
 	s.res = res
 	return nil
+}
+
+// positions are the positions, among the rows the call gave, of the batch
+// rows that named the targets, by each target's own key (Core.rowKey): the
+// database may hold it in another spelling than the batch's (keyPairs).
+func (s *batchSink) positions() (map[string]int, error) {
+	var targets RowSlice
+	for _, part := range s.parts {
+		targets.pushAll(part.targets)
+	}
+	positions := make(map[string]int, targets.Len())
+	for key, row := range s.match.row {
+		if row == unmatched || s.match.again[key] {
+			continue
+		}
+		id, err := s.r.rowKey(targets.at(row))
+		if err != nil {
+			return nil, err
+		}
+		positions[id] = s.at[key]
+	}
+	return positions, nil
 }

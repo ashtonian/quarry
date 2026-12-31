@@ -220,8 +220,16 @@ func spelledWrites(t *testing.T, b kit.SQLBackend, k looseKey) {
 			}
 			return nil
 		})
-		res, err := rows.UpdateBatch(t.Context(), []quarry.RowUpdate{patched(k.spelled[0], "first"), patched(k.stored[1], "second")}, t1, judge)
+		requests := []quarry.RowUpdate{patched(k.stored[1], "second"), patched(k.spelled[0], "first")}
+		res, err := rows.UpdateBatch(t.Context(), requests, t1, judge)
 		require.NoError(t, err)
+		require.NotNil(t, res.Indexes)
+		require.Len(t, res.Indexes.Changed, 2)
+		for i, row := range res.Changed {
+			want := map[string]int{k.stored[1]: 0, k.stored[0]: 1}[row.ID]
+			assert.Equal(t, want, res.Indexes.Changed[i], "the request that named %s", row.ID)
+		}
+		assert.Empty(t, res.Indexes.Unchanged)
 		assert.ElementsMatch(t, k.stored[:2], quarrytest.ItemIDs(res.Changed, spelledID))
 		assert.Equal(t, map[string]string{k.stored[0]: "first", k.stored[1]: "second"}, judged)
 		assert.Equal(t, []string{"first", "second", "three"}, spelledNames(t, db))

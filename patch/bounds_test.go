@@ -27,7 +27,8 @@ type boundedDoc struct {
 	Price    decimal.Decimal `json:"price"    quarry:"patch" min:"0.01" max:"999.99"`
 	Scores   []int16         `json:"scores"   quarry:"patch" min:"0" max:"100"`
 
-	Fee decimal.Decimal `json:"fee" quarry:"patch" numeric:"5,2"`
+	Fee  decimal.Decimal `json:"fee"  quarry:"patch" numeric:"5,2"`
+	Seal []byte          `json:"seal" quarry:"patch" minlen:"2" maxlen:"16"`
 }
 
 func boundedSchema(t *testing.T) *patch.PatchSchema {
@@ -51,6 +52,10 @@ func TestBounds_ValidatePatchValues(t *testing.T) {
 		{name: "length counts code points beyond the BMP", merge: `{"currency":"😀ab"}`},
 		{name: "too long", merge: `{"currency":"USDX"}`, want: "4 characters is more than the maximum length 3"},
 		{name: "too short", merge: `{"currency":"US"}`, want: "2 characters is fewer than the minimum length 3"},
+		{name: "bytes within, counted from their text", merge: `{"seal":"MDEyMzQ1Njc4OWFiY2RlZg=="}`},
+		{name: "too many bytes", merge: `{"seal":"MDEyMzQ1Njc4OWFiY2RlZmc="}`, want: "17 bytes is more than the maximum length 16"},
+		{name: "too few bytes", merge: `{"seal":"YQ=="}`, want: "1 bytes is fewer than the minimum length 2"},
+		{name: "null clears bounded bytes", merge: `{"seal":null}`},
 		{name: "null clears a bounded nullable field", merge: `{"note":null}`},
 		{name: "each element's length", merge: `{"codes":["ab","c"]}`},
 		{name: "an element too long", merge: `{"codes":["ab","abc"]}`, want: "3 characters is more than the maximum length 2"},
@@ -130,7 +135,7 @@ func TestBounds_RefusedOnTypesTheyCannotBound(t *testing.T) {
 	}
 	g := core.NewSchemaGenerator()
 	_, err := patch.GeneratePatchSchema[lengthOnInt](g)
-	assert.ErrorContains(t, err, "field N: minlen and maxlen bound strings and arrays of strings, not int")
+	require.ErrorContains(t, err, "field N: minlen and maxlen bound strings, arrays of strings and bytes, not int")
 	_, err = patch.GeneratePatchSchema[numberOnString](g)
 	assert.ErrorContains(t, err, "field S: min and max bound numbers and arrays of numbers, not string")
 	_, err = patch.GeneratePatchSchema[digitsOnFloat](g)

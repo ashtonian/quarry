@@ -898,6 +898,8 @@ type confPatch struct {
 	Yards   []*confAddress         `json:"yards"   db:"yards"   quarry:"patch"`
 	// Corner is a fixed-size array, which a write sends at its length.
 	Corner [2]int32 `json:"corner" db:"corner" quarry:"patch"`
+	// Seal is bytes, bounded in bytes and sent as their base64 text.
+	Seal []byte `json:"seal" db:"seal" quarry:"patch" minlen:"2" maxlen:"4"`
 }
 
 // confProfile is a typed document with a member of each rule and shape:
@@ -908,8 +910,8 @@ type confPatch struct {
 // forms, a list whose elements hold a required member that takes null, a
 // struct the type leaves out when it is empty, a member that holds no rule,
 // the type itself, by pointer and in a list, a fixed-size array, alone, in
-// a list, and of structs whose members hold rules, and a struct that holds
-// such arrays by value.
+// a list, and of structs whose members hold rules, a struct that holds
+// such arrays by value, and bounded bytes.
 type confProfile struct {
 	Name     string                 `json:"name"         required:"create,replace" maxlen:"8"`
 	Mode     string                 `json:"mode"         enum:"auto,manual" default:"auto"`
@@ -929,6 +931,7 @@ type confProfile struct {
 	Legs     [][2]int32             `json:"legs,omitempty"`
 	Ends     [2]confContact         `json:"ends,omitzero"`
 	Relay    *confRelay             `json:"relay,omitempty"`
+	Stamp    []byte                 `json:"stamp"        minlen:"2" maxlen:"4"`
 }
 
 // confRelay holds fixed-size arrays of structs by value. A write that
@@ -1040,6 +1043,14 @@ func patchInputs() []patchCase {
 		{Name: "length_counts_code_points", Input: map[string]any{"currency": "€😀ß"}},
 		{Name: "err_maxlen", Input: map[string]any{"currency": "USDX"}},
 		{Name: "err_minlen", Input: map[string]any{"currency": "US"}},
+		{Name: "byte_bounds", Input: map[string]any{"seal": "YWJjZA=="}},
+		{Name: "byte_bounds_across_a_line_break", Input: map[string]any{"seal": "YWJj\nZA=="}},
+		{Name: "byte_null", Input: map[string]any{"seal": nil}},
+		{Name: "err_byte_maxlen", Input: map[string]any{"seal": "YWJjZGVmZw=="}},
+		{Name: "err_byte_maxlen_in_text_of_as_many_characters", Input: map[string]any{"seal": "YWJjZGU="}},
+		{Name: "err_byte_minlen", Input: map[string]any{"seal": "YQ=="}},
+		{Name: "err_byte_empty", Input: map[string]any{"seal": ""}},
+		{Name: "err_byte_text", Input: map[string]any{"seal": "not base64"}, ClientJudges: &no},
 		{Name: "int_bounds", Input: map[string]any{"level": 10}},
 		{Name: "err_int_max", Input: map[string]any{"level": 11}},
 		{Name: "err_int_min", Input: map[string]any{"level": 0}},

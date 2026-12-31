@@ -236,7 +236,7 @@ const page = await products.list({ filter: { id: { $in: ids } }, pageSize: 100 }
 const viaPost = await products.list({ filter: { id: { $in: ids } } }, { method: "POST" });
 ```
 
-A list POST follows a visible 307 or 308 on the same origin with its original body. A 301, 302 or 303 could turn the request into a GET and lose the filter, so the call fails. Browsers hide manual redirects, which also fails the call. Configure the final collection URL and make a custom `fetch` honor `redirect: "manual"`. This applies to page walks and facets too.
+A list POST, a page walk's and `facets`' included, follows a 307 or 308 on the same origin with its original body. A 301, 302 or 303 could turn the request into a GET and lose the filter, so the call fails ([redirects](../operations/typescript-sdk.md#redirects)).
 
 `QUERY` is safe and idempotent by its method, where a `POST` says nothing of being a read. It needs more of what lies between:
 

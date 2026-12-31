@@ -21,7 +21,7 @@ The default OpenAPI 3.1.1 document declares `QUERY` in `x-oai-additionalOperatio
   - `fields`, and `include`/`expand` where the resource declares relations that take them (`expand` naming the paths of `list.expand_paths` too; an item's answer carries them in `_path_relations` and `_path_truncated`).
 - **Bodies.**
   - A create takes `<Name>Create` or `<Name>CreateBatch` (at most the resource's `write.max_rows`).
-  - A replace `<Name>Replace`, its held members admitted.
+  - A replace `<Name>Replace`, its held members admitted. It describes a replace under no policy: from a caller whose policy forbids a member it requires, the server takes a body without that member ([policies](../guides/policies.md#a-replace-under-a-policy)).
   - Each states the schema document's `create` or `replace` section: a member it requires among the object's `required`, its constraints (a fixed-size array's `exact_items` as both `minItems` and `maxItems` of an `array`, whatever its elements are) and its `default`, and a typed document's members as that section states them (`members`). It states them at any depth, through a list's `items` and a map's `additionalProperties`, each document type a component of its own ([application types](#application-types)).
   - An update `application/merge-patch+json` (`<Name>MergePatch`) or `application/json-patch+json` (`<Name>JSONPatch`, each operation on a path that takes it).
   - A query `<Name>ListBody`.

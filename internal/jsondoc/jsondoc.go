@@ -73,6 +73,33 @@ func isJSONScalar(v any) bool {
 	return true
 }
 
+// Within reports whether v, a decoded document, nests at most depth
+// containers. It reads no container past that depth, so refusing a deeper
+// document costs what the levels it admits cost.
+func Within(v any, depth int) bool {
+	switch x := v.(type) {
+	case map[string]any:
+		if depth < 1 {
+			return false
+		}
+		for _, e := range x {
+			if !Within(e, depth-1) {
+				return false
+			}
+		}
+	case []any:
+		if depth < 1 {
+			return false
+		}
+		for _, e := range x {
+			if !Within(e, depth-1) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // Shape reports a document's depth (containers nested, scalars 0) and
 // its number of values, for the parser's size limits.
 func Shape(v any) (depth, nodes int) {

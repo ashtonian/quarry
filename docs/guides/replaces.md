@@ -38,24 +38,26 @@ if err != nil {
   - To its default on replace: `Default`, or a `GeneratedDefault` column's `DefaultFunc` called with the replace's context, which carries the instant its `UpdatedAt` stamp is taken from, `quarry.WriteTime`. A default `DefaultOn` scopes to create alone resets nothing.
   - Or to NULL, and a relation's memberships emptied.
   - A member required on replace left out is E2090 ([required fields](write-rules.md#required-fields)), and so is one that declares no default on replace and whose field holds no NULL or allows no `remove`: the replace could not reset it.
-- The schema document's `replace` states each of these rules: its `fields` are the members it writes, each it requires marked `required`, each typed document's `members` with what a replace does with each left out, `held` the members it compares and `refused` those that are E2091. The body is not bounded by `MaxOperations`.
+- Under a policy ([`WithPatchConstraints`](policies.md#a-replace-under-a-policy)) a left-out member the policy forbids keeps its stored value, a required one too, and each other reset is held to the policy as a patch's operation is.
+- The schema document's `replace` states each of these rules, for a replace under no policy: its `fields` are the members it writes, each it requires marked `required`, each typed document's `members` with what a replace does with each left out, `held` the members it compares and `refused` those that are E2091. The body is not bounded by `MaxOperations`.
 - A writable member no response carries, a `Writable` relation the row type has no field of or a patch column the resource does not read (`ReadColumns`), is not part of what the client read: leaving it out keeps it as stored, and naming it writes it.
 - `ParseReplaceRequest(contentType, body)` reads an HTTP body of `application/json`, no further than `PatchBodyLimit` (413 E2136); another media type is 415 E2123 ([body media types](../reference/http-requests.md#body-media-types)), and a read that fails is a `*quarryerr.BodyReadError`.
 - `ServerReplace(row)` is the server's replace: every field the server writes (`patch`, `create` and `server` fields, the memberships of `Writable` relations the row type has a field of) taken from `row` as it is, none left to a default, a nil relation field emptying its memberships. The key, the tenant, the lifecycle columns, read-only fields and fields whose `patch_ops` allow no `replace` are neither written nor compared, so `row` may be one the server read or built.
-- `ServerReplaceMap(values)` is the server's replace of a body's members by their JSON names: those a replace body writes, and those only the server writes (`create` and `server` fields), each written whole as `ParseReplace` writes it. Of the members a replace body writes, it resets, holds and refuses what `ParseReplace` does:
+- `ServerReplaceMap(values, opts...)` is the server's replace of a body's members by their JSON names: those a replace body writes, and those only the server writes (`create` and `server` fields), each written whole as `ParseReplace` writes it. Of the members a replace body writes, it resets, holds and refuses what `ParseReplace` does:
   - A member `values` leave out is reset to its default on replace or NULL, a relation's memberships emptied (as for a nil slice).
   - One required on replace left out, or one the replace could not reset, is E2090.
   - A member it does not write that a response carries, the key, the tenant or a lifecycle column, is held to the stored row (E2092 at `Replace`).
   - One the resource stores no column of, or whose `patch_ops` allow no `replace`, is E2091.
   - One no field has is E2076.
   - A `create` or `server` field `values` leave out keeps its stored value, as a client's replace keeps it.
+  - `opts` hold the members `values` leave out, as `ParseReplace`'s do. The members `values` name are the server's own writes, held to no policy.
 - `ReplaceRequest.Members()` is the members the request names, by their JSON names, as one JSON object:
   - Each member the replace writes as `CreateRequest.Members` gives a create's, a typed document with its `replace` defaults filled and a relation's `null` as no keys.
   - Each member it holds to the stored row as the body gave it.
-  - A member the body leaves out is left out, and the replace resets it.
+  - A member the body leaves out is left out, and the replace resets it, or keeps it where the policy forbids it.
 - A server that validates a replace body and runs its hooks on a type of its own decodes `Members` of `ParseReplace`'s request into that type instead of the body, then replaces with `ServerReplaceMap` of the members `Members` names, as the type holds them ([document member rules](../reference/struct-tags.md#document-member-rules)).
   - `ParseReplace` has refused what the replace refuses.
-  - `ServerReplaceMap` resets each member the body left out as `ParseReplace`'s request resets it, so the row written is the one `ParseReplace`'s request writes.
+  - Give `ServerReplaceMap` the `PatchOption`s `ParseReplace` was given. It then resets each member the body left out as `ParseReplace`'s request resets it, so the row written is the one `ParseReplace`'s request writes. Without them it resets the members the policy forbids.
   - `ServerReplace` would write a member the body left out at its zero value.
 
 The parsers take `PatchOption`s, as `ParseMergePatch` does ([policy](policies.md#patch-policies)). A request is its resource's: a replace of another resource's request is `quarry.ErrForeign`.

@@ -413,6 +413,7 @@ With no settings at all the server listens on `127.0.0.1:8080` over an in-memory
 | `--read-timeout` | `QUARRY_SERVER_READ_TIMEOUT` | duration, positive | `10s` | Bound request reads |
 | `--write-timeout` | `QUARRY_SERVER_WRITE_TIMEOUT` | duration, positive | `10s` | Bound response writes |
 | `--idle-timeout` | `QUARRY_SERVER_IDLE_TIMEOUT` | duration, positive | `60s` | Bound idle keep-alive connections |
+| `--max-header-bytes` | `QUARRY_SERVER_MAX_HEADER_BYTES` | integer, positive | `65536` | Bound a request's line and headers together, its URL among them; a longer one is 431 before any handler runs ([list bounds](../../docs/operations/limits.md#a-list-in-a-url)) |
 
 Past `--request-timeout` the database's verdict still wins: when the database answered the request's transaction first, a commit whose outcome is unknown is still 500 `E2129`, and an abort to keep transactions serializable 503 `E2128`, since a COMMIT settles past the deadline (`settle_timeout`).
 

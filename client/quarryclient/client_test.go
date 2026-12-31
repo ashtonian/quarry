@@ -86,6 +86,7 @@ func TestNewAPI_RefusesAnAPIItCannotReach(t *testing.T) {
 		{"a query", Config{BaseURL: "https://example.com/api?tenant=1"}, "query or fragment"},
 		{"a fragment", Config{BaseURL: "https://example.com/api#top"}, "query or fragment"},
 		{"a dot segment in the schema prefix", Config{BaseURL: "https://example.com", SchemaPrefix: "meta/../x"}, `".." segment`},
+		{"a backslash in the schema prefix", Config{BaseURL: "https://example.com", SchemaPrefix: `meta\..\x`}, "no backslash"},
 		{"a query in the schema prefix", Config{BaseURL: "https://example.com", SchemaPrefix: "meta?x"}, "query or fragment"},
 		{"a control character in the schema prefix", Config{BaseURL: "https://example.com", SchemaPrefix: "meta\tx"}, `control character, and byte 4 is '\t'`},
 		{"a negative URL bound", Config{BaseURL: "https://example.com", MaxURLLength: -1}, "negative"},

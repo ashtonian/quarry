@@ -5,6 +5,7 @@ package filter
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -19,7 +20,9 @@ func policySchema() *ResourceSchema {
 		Name:       "items",
 		PrimaryKey: []string{"id"},
 		Fields: map[string]*FieldSchema{
-			"name": {ExternalName: "name", Column: "name", DataType: core.FieldTypeString, AllowedOperators: []FilterOperator{OpEq}},
+			"name":   {ExternalName: "name", Column: "name", DataType: core.FieldTypeString, AllowedOperators: []FilterOperator{OpEq}},
+			"scores": {ExternalName: "scores", Column: "scores", DataType: core.FieldTypeArray, Elem: core.FieldTypeInt, NumberKind: reflect.Int64},
+			"owners": {ExternalName: "owners", Relation: &core.RelationSchema{}},
 		},
 		SystemFields: map[string]*FieldSchema{
 			"id":         {ExternalName: "id", Column: "id", DataType: core.FieldTypeUUID, AllowedOperators: []FilterOperator{OpEq}},
@@ -43,6 +46,13 @@ func TestPolicyConstraints_Rejects(t *testing.T) {
 		{"operator outside the type", &PolicyConstraint{Field: "id", Operator: OpLike, Value: "a%"}, "operator 'like' does not apply"},
 		{"exists without a boolean", &PolicyConstraint{Field: "deleted_at", Operator: OpExists, Value: "yes"}, "$exists requires a boolean value"},
 		{"unknown field", &PolicyConstraint{Field: "owner", Operator: OpEq, Value: "x"}, `field "owner" is not a field of`},
+		{"a list of elements", &PolicyConstraint{Field: "scores", Operator: OpSome, Value: []int64{5, 6}}, "compares each element with one value, not a list"},
+		{"a list of one element", &PolicyConstraint{Field: "scores", Operator: OpEvery, Value: []int64{5}}, "compares each element with one value, not a list"},
+		{"no element", &PolicyConstraint{Field: "scores", Operator: OpNone}, `field "scores": `},
+		{"a condition on an element", &PolicyConstraint{Field: "scores", Operator: OpSome, Value: map[string]any{"$gt": 5}}, `field "scores": `},
+		{"an element of another type", &PolicyConstraint{Field: "scores", Operator: OpSome, Value: "high"}, `field "scores": `},
+		{"a relation's rows", &PolicyConstraint{Field: "owners", Operator: OpSome, Value: "x"}, "takes a filter, which a constraint cannot hold"},
+		{"a relation's row", &PolicyConstraint{Field: "owners", Operator: OpIs, Value: "x"}, "takes a filter, which a constraint cannot hold"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

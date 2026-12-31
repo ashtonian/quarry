@@ -2,9 +2,11 @@ package filter
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -178,6 +180,12 @@ func (p *FilterParser) normalizeDocument(field *FieldSchema, value any) (any, er
 		err := filterbase.FieldError(quarryerr.CodeValueTypeMismatch, field.ExternalName, "null is not a comparable document; use $null")
 		return nil, err
 	}
+	// Before anything else reads it: a refusal below would name a path as
+	// deep as the operand.
+	if !jsondoc.Within(value, p.config.MaxDepth) {
+		err := p.documentTooDeep(field)
+		return nil, err
+	}
 	err := portableNumbers(value)
 	if err != nil {
 		err = filterbase.ValueMismatch(field.ExternalName, err)
@@ -193,9 +201,10 @@ func (p *FilterParser) normalizeDocument(field *FieldSchema, value any) (any, er
 		err = filterbase.ValueMismatch(field.ExternalName, err)
 		return nil, err
 	}
+	// A Go value read through its JSON encoding shows its depth only now.
 	depth, nodes := jsondoc.Shape(doc)
 	if depth > p.config.MaxDepth {
-		err = filterbase.FieldError(quarryerr.CodeDepthExceeded, field.ExternalName, fmt.Sprintf("document depth %d exceeds maximum %d", depth, p.config.MaxDepth))
+		err = p.documentTooDeep(field)
 		return nil, err
 	}
 	if nodes > p.config.MaxArraySize {
@@ -203,6 +212,11 @@ func (p *FilterParser) normalizeDocument(field *FieldSchema, value any) (any, er
 		return nil, err
 	}
 	return doc, nil
+}
+
+func (p *FilterParser) documentTooDeep(field *FieldSchema) error {
+	err := filterbase.FieldError(quarryerr.CodeDepthExceeded, field.ExternalName, fmt.Sprintf("document depth exceeds maximum %d", p.config.MaxDepth))
+	return err
 }
 
 // normalizeElements returns an array field's `$contains` value as the
@@ -239,49 +253,64 @@ func (p *FilterParser) normalizeElements(field *FieldSchema, value any) (any, er
 }
 
 // portableNumbers rejects JSON numbers backends would compare differently
-// an integer above math.MaxInt64 (SQLite reads it as a
-// rounded REAL) or a decimal literal a float64 does not hold exactly (see
-// corevalue.PortableDecimal). Rejecting the predicate keeps one answer on every
-// backend instead of silently rounding it on some.
+// (unportableNumber), naming the number's path in v. Rejecting the predicate
+// keeps one answer on every backend instead of silently rounding it on some.
 func portableNumbers(v any) error {
+	path, reason := unportableNumber(v)
+	if reason == "" {
+		return nil
+	}
+	slices.Reverse(path)
+	path = append(path, reason)
+	err := errors.New(strings.Join(path, ": "))
+	return err
+}
+
+// unportableNumber is the first number in v that backends would compare
+// differently: an integer above math.MaxInt64 (SQLite reads it as a rounded
+// REAL) or a decimal literal a float64 does not hold exactly (see
+// corevalue.PortableDecimal). It returns why, "" for none, and the number's
+// path from the inside out, which the caller joins once: an error wrapped at
+// each level would copy the levels below it at every one.
+func unportableNumber(v any) (path []string, reason string) {
 	switch x := v.(type) {
 	case map[string]any:
 		for k, e := range x {
-			err := portableNumbers(e)
-			if err != nil {
-				err = fmt.Errorf("%s: %w", k, err)
-				return err
+			path, reason = unportableNumber(e)
+			if reason != "" {
+				path = append(path, k)
+				return path, reason
 			}
 		}
 	case []any:
 		for i, e := range x {
-			err := portableNumbers(e)
-			if err != nil {
-				err = fmt.Errorf("[%d]: %w", i, err)
-				return err
+			path, reason = unportableNumber(e)
+			if reason != "" {
+				path = append(path, "["+strconv.Itoa(i)+"]")
+				return path, reason
 			}
 		}
 	case uint64:
 		if x > math.MaxInt64 {
-			err := fmt.Errorf("%d is outside the portable JSON integer range (int64)", x)
-			return err
+			reason = fmt.Sprintf("%d is outside the portable JSON integer range (int64)", x)
+			return nil, reason
 		}
 	case json.Number:
 		s := string(x)
 		if !strings.ContainsAny(s, ".eE") {
 			_, err := strconv.ParseInt(s, 10, 64)
 			if err != nil {
-				err = fmt.Errorf("%s is outside the portable JSON integer range (int64)", s)
-				return err
+				reason = s + " is outside the portable JSON integer range (int64)"
+				return nil, reason
 			}
-			return nil
+			return nil, ""
 		}
 		if !corevalue.PortableDecimal(s) {
-			err := fmt.Errorf("%s has more precision than a float64 holds; send its shortest float64 form", s)
-			return err
+			reason = s + " has more precision than a float64 holds; send its shortest float64 form"
+			return nil, reason
 		}
 	}
-	return nil
+	return nil, ""
 }
 
 // normalizeMember runs one scalar through type normalization, the enum

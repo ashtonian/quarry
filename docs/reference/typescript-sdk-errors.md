@@ -9,7 +9,7 @@ The server's codes are in the [error codes](error-codes.md), and what to do abou
 | Error | When | Fields |
 |---|---|---|
 | `ApiError` | Non-2xx response | `status` (the response's), `code` (matched against `Code`), `message`, `body` (`{code, message, path?, index?, details?}`), `problem` (the RFC 9457 document, or `undefined`), `errors` (its field errors, or `[]`), `cause` (a `ResponseTooLargeError` when the body was past `maxResponseBytes` and so not read) |
-| `ResponseError` (an `ApiError`) | A 2xx without the JSON body the call reads; a body without the members the call reads; and from `listAll`, a page that says it has a next page without an `end_cursor`, or repeats the cursor it was asked with | `status`, `url`, `code` `""`, `message` naming the status, URL and reason |
+| `ResponseError` (an `ApiError`) | A 2xx without the JSON body the call reads; a body without the members the call reads; and from `listAll`, a page that says it has a next page without an `end_cursor`, or repeats the cursor it was asked with; and a [redirect the client does not follow](../operations/typescript-sdk.md#redirects) | `status`, `url`, `code` `""`, `message` naming the status, URL and reason |
 | `ResponseTooLargeError` (a `ResponseError`) | A 2xx body past `maxResponseBytes`; the client read no more of it and cancelled the rest. A refused request's is the `cause` of its `ApiError` | as `ResponseError`, and `limit`, the bound in bytes |
 | `UnencodableValueError` (a `RangeError`) | A payload holds a value `JSON.stringify` would write as `null` though it is not `null` ([above](../guides/typescript-rows.md#patching)); nothing was sent | `payload` (`"patch"`, `"filter"`, `"list body"`, `"create body"`, `"replace body"`, `"request body"`), `pointer` (the member's JSON Pointer within it, `""` for the payload itself), `value` |
 | `NonFiniteNumberError` (an `UnencodableValueError`) | The value is `NaN`, `Infinity` or `-Infinity` | as `UnencodableValueError`, `value` a number |
@@ -28,7 +28,7 @@ More on three of those errors:
   - The members the call reads are a page's `items` array and `page_info.has_next_page`, a get's row object, a create answer's `created`, a patch, replace or restore answer's `updated`, a delete answer's `deleted`, a schema's `resource`, a schema list's `schemas`.
 - `RangeError` before sending:
   - A key no path segment carries, or under `validateBeforeSend` of another number of values than the schema's `key`.
-  - A `request` path, resource path or `schemaPrefix` with a query, a fragment, an empty, `.` or `..` segment, a control character or a malformed escape.
+  - A `request` path, resource path or `schemaPrefix` with a query, a fragment, an empty, `.` or `..` segment, a `\`, a space at the end, a control character or a malformed escape.
   - An `ifMatch` naming no tag, or beside an `If-Match` header.
   - A batch of no row.
   - An array passed to `create`.

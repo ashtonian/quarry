@@ -92,7 +92,7 @@ console.log(page.items, page.page_info.total_count, page.page_info.end_cursor);
 |--------|------|---------|-------------|
 | `baseURL` | string | — (required) | API origin and prefix (`https://api.example.com/api`); a resource's path and its schema are below it. A trailing slash is ignored |
 | `headers` | `Record<string, string>` | none | Headers sent with every request (e.g. `Authorization`). Names are case-insensitive: a request's own `headers` replace them, and a `content-type` replaces the default rather than joining it |
-| `fetch` | `typeof fetch` | `globalThis.fetch` | Fetch implementation every request goes through: the place for an authentication or retry wrapper ([generated SDKs](../../docs/guides/generate-a-typescript-sdk.md#authentication-and-retry)) |
+| `fetch` | `typeof fetch` | `globalThis.fetch` | Fetch implementation every request goes through: the place for an authentication or retry wrapper ([generated SDKs](../../docs/guides/generate-a-typescript-sdk.md#authentication-and-retry)). It is given `redirect: "manual"`, which a wrapper passes on ([redirects](../../docs/operations/typescript-sdk.md#redirects)) |
 | `schemaPrefix` | string | none: schemas beside the collections | Path below `baseURL` of the schema endpoints, for a server that mounts them elsewhere: `{schemaPrefix}/schemas/{name}`, `{schemaPrefix}/schemas`. Slashes at either end are ignored; `createClient` throws `RangeError` for a prefix a [`request` path](../../docs/guides/typescript-rows.md#call-a-servers-own-routes) may not be |
 | `validateBeforeSend` | boolean | `false` | Validate filters, sorts, includes, expansions and their masks, facets, field masks, search, patches, create and replace bodies and the number of a key's values against the server schema before sending |
 | `timeout` | positive integer (ms), at most 2^31 - 1 | `30000` | Per-request deadline, combined with any caller `AbortSignal`. `createClient` throws `RangeError` for any other value, `0` included |
@@ -148,14 +148,14 @@ Each of these, with the rest, is in [troubleshooting](../../docs/operations/type
 
 ## Security
 
-- Credentials go in `headers` (`Authorization`), sent with every request to `baseURL` and nowhere else.
+- Credentials go in `headers` (`Authorization`), sent with every request to `baseURL`'s origin and to no other. The client follows a redirect itself, within that origin alone; one that leads elsewhere is a `ResponseError`, with no header and no body sent there ([redirects](../../docs/operations/typescript-sdk.md#redirects)). A `fetch` of your own that follows redirects takes that over.
 - A response body is read to `maxResponseBytes` at most, so a server or proxy answering an unbounded body cannot exhaust the client's memory.
 - Filters, sorts, patch values, create and replace bodies and `request` bodies and queries are encoded as JSON and query parameters with `URLSearchParams`, and each key value is escaped into its own path segment, so a value never changes a request's structure. A number JSON cannot carry is refused rather than sent as `null`, so it never changes a request's meaning.
-- A `request` path is sent as given: a binding that builds one from caller text escapes it. A path that would resolve to another target (a `.` or `..` segment, escaped or not) or change the URL's structure (a query, a fragment, a control character) is refused before sending.
+- A `request` path is sent as given: a binding that builds one from caller text escapes it. A path that would resolve to another target (a `.` or `..` segment, escaped or not, a `\`, a space at the end) or change the URL's structure (a query, a fragment, a control character) is refused before sending.
 - The server validates every request; these refusals are a convenience, not a control.
 - `validateBeforeSend` checks a request against the server's schema before it leaves; the server validates it again whatever the client does, so client-side validation is a convenience, not a control.
 - `ApiError.message` is the server's text: whether to show it to a user is the application's decision.
-- An `etag` and a `location` are the server's text too, sent back as given: `ifMatch` puts a tag in `If-Match` and nowhere else, and the client never follows a `location`.
+- An `etag` and a `location` are the server's text too, sent back as given: `ifMatch` puts a tag in `If-Match` and nowhere else, and the client never requests the `location` a create returns.
 
 ## Code map
 

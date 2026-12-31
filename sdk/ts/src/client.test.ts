@@ -3,8 +3,10 @@
 // shapes rather than to its own types.
 
 import { readFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { createServer, type IncomingHttpHeaders, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { type Client, createClient } from "./client.js";
 // ApiError and the problem types come through the package's public entry points.
@@ -19,6 +21,7 @@ import { type Call, exchange, expandCases, expandSchema, fakeServer, isNoRows, j
 interface Held {
   signal: AbortSignal;
   release: () => void;
+  fail: () => void;
 }
 
 // heldServer answers each request with the schema only when released, and
@@ -30,7 +33,11 @@ function heldServer() {
     const signal = init?.signal;
     if (!signal) throw new Error("request sent without a signal");
     return new Promise<Response>((resolve, reject) => {
-      requests.push({ signal, release: () => { resolve(json(schema)); } });
+      requests.push({
+        signal,
+        release: () => { resolve(json(schema)); },
+        fail: () => { resolve(json({ code: "E5030", message: "unavailable" }, 503)); },
+      });
       if (signal.aborted) {
         reject(signal.reason as Error);
         return;
@@ -423,7 +430,146 @@ describe("list transport", () => {
       return Promise.resolve(response);
     };
     const items = createClient({ baseURL: "https://api.test", fetch }).resource<WireItem>("items");
-    await expect(items.list({ filter: { name: "alpha" } }, { method: "POST" })).rejects.toThrow("preserved the list POST");
+    await expect(items.list({ filter: { name: "alpha" } }, { method: "POST" })).rejects.toThrow("the configured fetch followed a redirect");
+  });
+
+  // Two servers, the API's and one at another origin (another port), each
+  // recording what it receives. The API's answers status, to location(other)
+  // below /api/moved, and {} elsewhere.
+  interface Received { method: string; url: string; headers: IncomingHttpHeaders; body: string }
+
+  async function withRedirect(status: number, location: (other: string) => string, run: (baseURL: string, api: Received[], other: Received[]) => Promise<void>): Promise<void> {
+    const listen = async (received: Received[], answer: (url: string, res: ServerResponse) => void) => {
+      const server = createServer((req, res) => {
+        let body = "";
+        req.setEncoding("utf8").on("data", (chunk: string) => { body += chunk; }).on("end", () => {
+          const { method = "", url = "", headers } = req;
+          received.push({ method, url, headers, body });
+          answer(url, res);
+        });
+      });
+      await new Promise<void>((resolve) => { server.listen(0, "127.0.0.1", resolve); });
+      return { server, origin: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}` };
+    };
+    const ok = (res: ServerResponse) => { res.writeHead(200, { "Content-Type": "application/json" }).end("{}"); };
+    const atOther: Received[] = [];
+    const atAPI: Received[] = [];
+    const other = await listen(atOther, (_url, res) => { ok(res); });
+    const api = await listen(atAPI, (url, res) => {
+      if (!url.startsWith("/api/moved")) {
+        ok(res);
+        return;
+      }
+      res.writeHead(status, { Location: location(other.origin) }).end();
+    });
+    try {
+      await run(`${api.origin}/api`, atAPI, atOther);
+    } finally {
+      for (const { server } of [api, other]) {
+        await new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); });
+      }
+    }
+  }
+
+  const credentials = { Authorization: "Bearer secret-token", "X-Api-Key": "secret-key", Cookie: "session=secret", "X-Tenant": "t1" };
+
+  it.each([
+    ...[301, 302, 303, 307, 308].map((status) => ({ method: "GET", status })),
+    ...[301, 302, 303, 307, 308].map((status) => ({ method: "POST", status, body: { a: 1 } })),
+    ...[301, 302, 308].map((status) => ({ method: "PATCH", status, body: { a: 1 } })),
+    { method: "DELETE", status: 302 },
+  ])("sends nothing to another origin a $status redirects a $method to", async ({ method, status, ...opts }) => {
+    await withRedirect(status, (other) => `${other}/api/items`, async (baseURL, api, other) => {
+      const c = createClient({ baseURL, headers: credentials });
+      const err: unknown = await c.request(method, "moved", opts).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ResponseError);
+      expect(err).toMatchObject({ status, url: `${baseURL}/moved` });
+      expect(String(err)).toMatch(/redirects to http:\/\/127\.0\.0\.1:\d+, outside the API origin/);
+      expect(api).toHaveLength(1);
+      expect(other).toEqual([]);
+    });
+  });
+
+  it.each([
+    { method: "GET", status: 301, sent: "GET" },
+    { method: "HEAD", status: 303, sent: "HEAD", response: "none" as const },
+    { method: "GET", status: 307, sent: "GET" },
+    { method: "POST", status: 301, body: { a: 1 }, sent: "GET" },
+    { method: "post", status: 302, body: { a: 1 }, sent: "GET" },
+    { method: "POST", status: 307, body: { a: 1 }, sent: "POST", keeps: true },
+    { method: "PATCH", status: 302, body: { a: 1 }, sent: "PATCH", keeps: true },
+    { method: "PATCH", status: 303, body: { a: 1 }, sent: "GET" },
+    { method: "DELETE", status: 308, sent: "DELETE" },
+  ])("follows a $status within the origin, a $method by $sent", async ({ method, status, sent, keeps = false, ...opts }) => {
+    await withRedirect(status, () => "/elsewhere?x=1", async (baseURL, api) => {
+      await createClient({ baseURL, headers: credentials }).request(method, "moved", opts);
+      expect(api).toHaveLength(2);
+      const followed = api[1];
+      expect(followed).toMatchObject({ method: sent, url: "/elsewhere?x=1", body: keeps ? '{"a":1}' : "" });
+      expect(followed?.headers).toMatchObject({ authorization: "Bearer secret-token", "x-api-key": "secret-key", cookie: "session=secret", "x-tenant": "t1" });
+      expect(followed?.headers["content-type"]).toBe(keeps ? "application/json" : undefined);
+    });
+  });
+
+  it("follows no redirect of a schema fetch, a write or a page to another origin", async () => {
+    await withRedirect(307, (other) => `${other}/api/items`, async (baseURL, api, other) => {
+      const items = createClient({ baseURL, headers: credentials, schemaPrefix: "moved" }).resource<WireItem>("moved");
+      const sends = [
+        () => items.schema(),
+        () => items.list(),
+        () => items.list({}, { method: "QUERY" }),
+        () => items.get("a"),
+        () => items.create({ name: "x" }),
+        () => items.patch("a", { name: "x" }),
+        () => items.delete("a"),
+      ];
+      for (const send of sends) {
+        await expect(send(), send.toString()).rejects.toBeInstanceOf(ResponseError);
+      }
+      expect(api).toHaveLength(sends.length);
+      expect(other).toEqual([]);
+    });
+  });
+
+  it("sends at most ten requests round a redirect loop", async () => {
+    await withRedirect(302, () => "/api/moved", async (baseURL, api) => {
+      await expect(createClient({ baseURL }).request("GET", "moved")).rejects.toMatchObject({ name: "ApiError", status: 302 });
+      expect(api).toHaveLength(10);
+    });
+  });
+
+  it.each([
+    ["http://", "a Location that is no URL"],
+    ["http://user:secret@api.test/x", "a URL that carries credentials"],
+    ["https://api.test/x", "https://api.test, outside the API origin"],
+  ])("follows no redirect to %s", async (location, reason) => {
+    const server = fakeServer(() => new Response(null, { status: 307, headers: { Location: location } }));
+    const err: unknown = await createClient({ baseURL: "http://api.test", fetch: server.fetch }).request("GET", "x").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ResponseError);
+    expect(String(err)).toContain(reason);
+    expect(String(err)).not.toContain("secret");
+    expect(server.calls).toHaveLength(1);
+  });
+
+  // A browser answers a manual redirect with an opaque one: no status, no
+  // Location. A relative baseURL is the page's to resolve there.
+  it("refuses a redirect the runtime hides, and resolves one below a relative baseURL", async () => {
+    const opaque = Response.error();
+    Object.defineProperty(opaque, "type", { value: "opaqueredirect" });
+    const hiding = createClient({ baseURL: "/api", fetch: () => Promise.resolve(opaque) });
+    const err: unknown = await hiding.request("GET", "x").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ResponseError);
+    expect(String(err)).toContain("this runtime does not say where");
+
+    const targets: string[] = [];
+    const visible = createClient({ baseURL: "/api", fetch: (input) => {
+      targets.push(input as string);
+      const res = targets.length === 1 ? new Response(null, { status: 307, headers: { Location: "y" } }) : json({ ok: true });
+      Object.defineProperty(res, "url", { value: "https://page.test/api/x" });
+      return Promise.resolve(res);
+    } });
+    await expect(visible.request("GET", "x")).resolves.toEqual({ ok: true });
+    expect(targets).toEqual(["/api/x", "https://page.test/api/y"]);
   });
 
   it.each(["POST", "QUERY"] as const)("follows cursors through %s pages", async (method) => {
@@ -1116,7 +1262,11 @@ describe("request", () => {
     expect(() => c.resource("items/../admin")).toThrow(RangeError);
     expect(() => c.resource("items?x=1")).toThrow(RangeError);
     expect(() => c.resource("shop/%2e%2e")).toThrow(RangeError);
+    expect(() => c.resource("items\\..\\admin")).toThrow('holds a "\\", which URL parsing reads as a "/"');
+    expect(() => c.resource("shop/.. ")).toThrow("ends in a space");
+    expect(() => c.resource("items", { schema: ".." })).toThrow(RangeError);
     expect(() => createClient({ baseURL: "https://api.test", schemaPrefix: "meta/../x" })).toThrow(RangeError);
+    expect(() => createClient({ baseURL: "https://api.test", schemaPrefix: "meta\\..\\x" })).toThrow(RangeError);
     expect(() => createClient({ baseURL: "https://api.test", schemaPrefix: "meta\tx" })).toThrow(RangeError);
   });
 
@@ -2396,6 +2546,91 @@ describe("the schema cache", () => {
     await pending;
     await listing.resource("items", { schema: "wire_items" }).schema();
     expect(fetches(), "the listing cached nothing").toBe(1);
+  });
+
+  it("retires an overlapping listing without evicting unrelated cached documents", async () => {
+    const { state, server, fetches } = schemaServer();
+    const c = caching(server.fetch, Infinity);
+    const parts = c.resource("parts", { schema: "wire_parts" });
+    const items = c.resource("items", { schema: "wire_items" });
+    const current = await items.schema();
+    state.served = withColor;
+    const listing = c.schemas();
+    c.invalidateSchemas("wire_parts");
+    await listing;
+    expect(await items.schema()).toBe(current);
+    await parts.schema();
+    expect(fetches()).toBe(2);
+  });
+
+  it("keeps only the newest of overlapping reads of the same name", async () => {
+    const held = heldServer();
+    const c = caching(held.fetch, Infinity);
+    const items = c.resource("items", { schema: "wire_items" });
+    const pending = Array.from({ length: 3 }, () => {
+      c.invalidateSchemas("wire_items");
+      return items.schema();
+    });
+    expect(held.requests).toHaveLength(3);
+    held.requests[2]?.release();
+    const current = await pending[2];
+    held.requests[1]?.release();
+    held.requests[0]?.release();
+    await Promise.all(pending);
+    expect(await items.schema()).toBe(current);
+    expect(held.requests).toHaveLength(3);
+  });
+
+  it.each([
+    ["one name", (c: Client) => { c.invalidateSchemas("wire_items"); }],
+    ["every name", (c: Client) => { c.invalidateSchemas(); }],
+  ])("keeps a fetch from after an invalidation of %s, whatever the one before it does", async (_name, invalidate) => {
+    const settle = {
+      answers: { end: (held: Held) => { held.release(); }, outcome: "fulfilled" },
+      fails: { end: (held: Held) => { held.fail(); }, outcome: "rejected" },
+      "is cancelled": { end: (_held: Held, caller: AbortController) => { caller.abort(); }, outcome: "rejected" },
+    };
+    for (const [how, { end, outcome }] of Object.entries(settle)) {
+      const held = heldServer();
+      const c = caching(held.fetch, Infinity);
+      const items = c.resource("items", { schema: "wire_items" });
+      const caller = new AbortController();
+      const before = items.schema({ signal: caller.signal });
+      invalidate(c);
+      const after = items.schema();
+      const [first, second] = held.requests;
+      if (!first || !second) throw new Error("two schema requests were expected");
+
+      end(first, caller);
+      const [settled] = await Promise.allSettled([before]);
+      expect(settled.status, how).toBe(outcome);
+      const joined = items.schema();
+      expect(held.requests, `${how}: a call joins the fetch in flight`).toHaveLength(2);
+      expect(second.signal.aborted, how).toBe(false);
+
+      second.release();
+      const current = await after;
+      expect(await joined, how).toBe(current);
+      expect(await items.schema(), how).toBe(current);
+      expect(held.requests, `${how}: the document is cached`).toHaveLength(2);
+    }
+  });
+
+  it("retains nothing of the names it invalidates", async () => {
+    setFlagsFromString("--expose-gc");
+    const gc = runInNewContext("gc") as () => void;
+    const heapUsed = () => {
+      gc();
+      return process.memoryUsage().heapUsed;
+    };
+    const { server } = schemaServer();
+    const c = caching(server.fetch, Infinity);
+    const items = c.resource("items", { schema: "wire_items" });
+    const current = await items.schema();
+    const before = heapUsed();
+    for (let i = 0; i < 100_000; i++) c.invalidateSchemas(`a_name_never_registered_${String(i)}`);
+    expect(heapUsed() - before, "bytes kept for 100,000 names").toBeLessThan(1 << 20);
+    expect(await items.schema(), "another name's document stays cached").toBe(current);
   });
 
   it("caches none of a listing it refuses a document of", async () => {

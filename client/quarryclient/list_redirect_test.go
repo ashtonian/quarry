@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -86,4 +87,34 @@ func TestListPostRefusesAnotherOrigin(t *testing.T) {
 	check(t, http.StatusTemporaryRedirect, refusal.Status)
 	sent := requests.sent()
 	check(t, 0, len(sent))
+}
+
+// An origin is the same with its scheme's port written out or left out, and
+// in either case of its host.
+func TestListPostRedirect_ComparesOrigins(t *testing.T) {
+	policy := listRedirect(nil)
+	for _, tt := range []struct {
+		from, to string
+		follows  bool
+	}{
+		{"https://api.test/devices/query", "https://api.test:443/moved", true},
+		{"http://api.test:80/devices/query", "http://API.test/moved", true},
+		{"https://api.test/devices/query", "https://api.test:8443/moved", false},
+		{"https://api.test/devices/query", "http://api.test/moved", false},
+		{"https://api.test/devices/query", "https://user:secret@api.test/moved", false},
+	} {
+		t.Run(tt.to, func(t *testing.T) {
+			from, err := http.NewRequestWithContext(t.Context(), http.MethodPost, tt.from, strings.NewReader("{}"))
+			must(t, err)
+			next, err := http.NewRequestWithContext(t.Context(), http.MethodPost, tt.to, strings.NewReader("{}"))
+			must(t, err)
+			next.Response = &http.Response{StatusCode: http.StatusTemporaryRedirect, Request: from}
+			err = policy(next, []*http.Request{from})
+			if tt.follows {
+				must(t, err)
+				return
+			}
+			checkErrorIs(t, err, http.ErrUseLastResponse)
+		})
+	}
 }

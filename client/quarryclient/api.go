@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/pkg/httpx"
+	"github.com/ashtonian/pkg/httpx/origin"
 	"github.com/ashtonian/pkg/httpx/retry"
 	"github.com/ashtonian/quarry/client"
 )
@@ -119,7 +120,9 @@ func baseURL(text string) (string, error) {
 // slashes at either end. A query or fragment would change the URL's
 // structure, and a "." or ".." segment, spelt with dots or their escape
 // (%2e), its target: URL parsing in a proxy, a server's router or a
-// browser resolves either. A control character, which URL parsing
+// browser resolves either. A backslash, which a URL parser of the WHATWG
+// rules reads as a slash, and a space at the end, which it drops, could spell
+// such a segment there. A control character, which URL parsing
 // refuses, would fail every request at the transport instead of here. The
 // TypeScript SDK refuses the same paths, and both are held to quarry's
 // testdata/request_paths.json.
@@ -135,6 +138,14 @@ func pathBelow(p string) (string, error) {
 	control := strings.IndexFunc(trimmed, isControl)
 	if control >= 0 {
 		err := fmt.Errorf("a path holds no control character, and byte %d is %q; escape it", control, trimmed[control])
+		return "", err
+	}
+	if strings.Contains(trimmed, `\`) {
+		err := errors.New("a path holds no backslash, which URL parsing can read as a slash; escape it")
+		return "", err
+	}
+	if strings.HasSuffix(trimmed, " ") {
+		err := errors.New("a path does not end in a space, which URL parsing can drop; escape it")
 		return "", err
 	}
 	for segment := range strings.SplitSeq(trimmed, "/") {
@@ -273,8 +284,8 @@ func listRedirect(policy func(*http.Request, []*http.Request) error) func(*http.
 				return err
 			}
 		}
-		first := via[0].URL
-		sameOrigin := first.Scheme == next.URL.Scheme && strings.EqualFold(first.Host, next.URL.Host)
+		first := origin.Of(via[0].URL)
+		sameOrigin := !first.IsZero() && first == origin.Of(next.URL)
 		status := next.Response.StatusCode
 		preservesBody := status == http.StatusTemporaryRedirect || status == http.StatusPermanentRedirect
 		if len(via) >= 10 || !sameOrigin || next.URL.User != nil || !preservesBody {

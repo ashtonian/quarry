@@ -290,9 +290,10 @@ function isDotSegment(segment: string): boolean {
 // its refusals), as escaped path text without the slashes at either end,
 // as Go quarryclient's pathBelow takes one. A query or fragment would
 // change the URL's structure, and a "." or ".." segment, escaped or not,
-// which URL parsing resolves, its target: "items/../admin" is "/admin". A
-// control character and a "%" that escapes no byte are refused rather than
-// left to the URL parser.
+// which URL parsing resolves, its target: "items/../admin" is "/admin". URL
+// parsing also reads a "\" as a "/" and drops a space the URL ends in, so
+// either could spell such a segment. A control character and a "%" that
+// escapes no byte are refused rather than left to the URL parser.
 function pathBelow(p: string, what: string): string {
   const trimmed = trimSlashes(p);
   if (trimmed === "") return "";
@@ -303,6 +304,12 @@ function pathBelow(p: string, what: string): string {
   const control = controlCharacter(trimmed);
   if (control !== undefined) {
     throw refuse(`holds the control character ${JSON.stringify(control)}; escape it`);
+  }
+  if (trimmed.includes("\\")) {
+    throw refuse('holds a "\\", which URL parsing reads as a "/"; escape it');
+  }
+  if (trimmed.endsWith(" ")) {
+    throw refuse("ends in a space, which URL parsing drops; escape it");
   }
   for (const segment of trimmed.split("/")) {
     if (segment === "") {
@@ -676,6 +683,11 @@ async function discardResponse(res: Response, url: string, limit: number): Promi
   if (!res.ok) {
     throw await readApiError(res, url, limit);
   }
+  await cancelBody(res);
+}
+
+// cancelBody ends res's body unread, whatever state it is in.
+async function cancelBody(res: Response): Promise<void> {
   await res.body?.cancel().catch(() => undefined);
 }
 
@@ -691,6 +703,49 @@ const LIST_BODY_METHODS: ReadonlySet<string> = new Set(["POST", "QUERY"]);
 function checkListMethod(method: string | undefined): void {
   if (method === undefined || method === "GET" || LIST_BODY_METHODS.has(method)) return;
   throw new RangeError(`a list's method must be "GET", "POST" or "QUERY", got ${JSON.stringify(method)}`);
+}
+
+// The most requests one call sends as it follows redirects, as Go's net/http.
+const MAX_REQUESTS = 10;
+
+const REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
+
+// The header fields that describe a body, which go when a redirect drops it.
+const BODY_HEADERS = ["Content-Encoding", "Content-Language", "Content-Location", "Content-Type"];
+
+// redirectMethod is the method fetch follows a redirect of status by: a 303
+// asks for a GET of its target, and a 301 or 302 makes a POST one.
+function redirectMethod(status: number, method: string): string {
+  const sent = method.toUpperCase();
+  if (status === 303) return sent === "HEAD" ? method : "GET";
+  if ((status === 301 || status === 302) && sent === "POST") return "GET";
+  return method;
+}
+
+// redirectTarget is where res, the answer to a request sent to target,
+// redirects it; undefined for an answer that does not. A target at another
+// origin is a ResponseError of the call to url, and so is one whose URL
+// carries credentials, which fetch would send.
+function redirectTarget(res: Response, target: string, url: string): string | undefined {
+  const location = REDIRECT_STATUSES.has(res.status) ? res.headers.get("Location") : null;
+  if (location === null) return undefined;
+  let from: URL;
+  let next: URL;
+  try {
+    // target is relative under a relative baseURL, which the runtime
+    // resolved for res.url.
+    from = new URL(target, res.url === "" ? undefined : res.url);
+    next = new URL(location, from);
+  } catch {
+    throw new ResponseError(res.status, url, "it redirects to a Location that is no URL");
+  }
+  if (next.origin !== from.origin) {
+    throw new ResponseError(res.status, url, `it redirects to ${next.protocol}//${next.host}, outside the API origin`);
+  }
+  if (next.username !== "" || next.password !== "") {
+    throw new ResponseError(res.status, url, "it redirects to a URL that carries credentials");
+  }
+  return next.href;
 }
 
 const DEFAULT_SCHEMA_MAX_AGE_MS = 60_000;
@@ -716,7 +771,10 @@ export interface ClientConfig {
   /** Default headers sent with every request (e.g. Authorization). Names
    *  are case-insensitive; a request's own headers replace them. */
   headers?: Record<string, string>;
-  /** Custom fetch implementation. Defaults to `globalThis.fetch`. */
+  /** Custom fetch implementation. Defaults to `globalThis.fetch`. It is
+   *  given `redirect: "manual"`, and the client follows a redirect itself,
+   *  within the API's origin: one that follows redirects of its own accord
+   *  decides where `headers` and a request's body go. */
   fetch?: typeof globalThis.fetch;
   /** Path below `baseURL` under which the server serves schema documents:
    *  `{schemaPrefix}/schemas/{resource}` and `{schemaPrefix}/schemas`.
@@ -986,10 +1044,11 @@ export interface Client {
   /**
    * Drop the cached schema document of the resource registered as `name`,
    * or, without one, every cached document: the next use fetches it again.
-   * A fetch in flight still answers its callers but is not cached. The
-   * cache holds the documents this client's requests see, so call it when
-   * what picks a server's view changes, such as the user or tenant a
-   * `fetch` wrapper authenticates as.
+   * A fetch of that name in flight, or a {@link Client.schemas} of every
+   * one, still answers its callers but is not cached. The cache holds the
+   * documents this client's requests see, so call it when what picks a
+   * server's view changes, such as the user or tenant a `fetch` wrapper
+   * authenticates as.
    */
   invalidateSchemas(this: void, name?: string): void;
 
@@ -1079,48 +1138,48 @@ export function createClient(cfg: ClientConfig): Client {
     return AbortSignal.any([callerSignal, timeoutSignal]);
   }
 
-  function requestInit(method: string, body: JSONText | undefined, reqOpts?: RequestOptions): RequestInit {
-    const hasBody = body !== undefined;
-    const init: RequestInit = {
-      method,
-      headers: requestHeaders(hasBody, reqOpts?.headers),
-      signal: combineSignals(reqOpts?.signal),
-    };
-    if (hasBody) {
-      init.body = body;
-    }
-    return init;
-  }
-
-  function send(method: string, url: string, body: JSONText | undefined, reqOpts?: RequestOptions): Promise<Response> {
-    return fetchFn(url, requestInit(method, body, reqOpts));
-  }
-
-  // Fetch can turn a redirected POST into an unfiltered GET. Replay the
-  // encoded list only when the redirect explicitly preserves the body.
-  async function fetchList<R>(method: string, url: string, body: JSONText | undefined, reqOpts: RequestOptions | undefined, shape: Shape): Promise<R> {
-    if (method !== "POST") return fetchJSON<R>(method, url, body, reqOpts, shape);
-    const init = requestInit(method, body, reqOpts);
-    init.redirect = "manual";
+  // send sends one request and follows its redirects, within the API's
+  // origin alone: fetch's own following would take the configured headers,
+  // and the body where a redirect keeps it, to any origin a Location names.
+  // A browser hides where a redirect leads, so there each is an error.
+  //
+  // needsBody marks a request that asks for something else without its body:
+  // a redirect that drops the body is then left as the call's answer.
+  async function send(method: string, url: string, body: JSONText | undefined, reqOpts?: RequestOptions, needsBody = false): Promise<Response> {
+    const headers = requestHeaders(body !== undefined, reqOpts?.headers);
+    const init: RequestInit = { method, headers, redirect: "manual", signal: combineSignals(reqOpts?.signal) };
+    if (body !== undefined) init.body = body;
     let target = url;
-    for (let hop = 0; ; hop++) {
+    let sent = method;
+    for (let requests = 1; ; requests++) {
       const res = await fetchFn(target, init);
-      if (res.redirected || res.type === "opaqueredirect") {
-        await res.body?.cancel();
-        throw new ResponseError(res.status, url, "cannot verify that a redirect preserved the list POST");
+      if (res.type === "opaqueredirect") {
+        throw new ResponseError(res.status, url, "it redirects, and this runtime does not say where; set baseURL to the API's final URL");
       }
-      const location = res.headers.get("Location");
-      if ((res.status !== 307 && res.status !== 308) || !location || hop >= 9) {
-        return parseResponse<R>(res, url, maxResponseBytes, shape);
+      if (needsBody && res.redirected) {
+        await cancelBody(res);
+        throw new ResponseError(res.status, url, "the configured fetch followed a redirect, which can drop the request's body");
       }
-      await res.body?.cancel();
-      const from = new URL(target);
-      const next = new URL(location, from);
-      if (next.origin !== from.origin || next.username || next.password) {
-        throw new ResponseError(res.status, url, "refusing a list redirect outside the API origin");
+      const next = redirectTarget(res, target, url);
+      if (next === undefined || requests === MAX_REQUESTS) return res;
+      const follows = redirectMethod(res.status, sent);
+      if (follows !== sent) {
+        if (needsBody) return res;
+        sent = follows;
+        init.method = follows;
+        delete init.body;
+        for (const name of BODY_HEADERS) headers.delete(name);
       }
-      target = next.href;
+      await cancelBody(res);
+      target = next;
     }
+  }
+
+  // fetchList is fetchJSON for a list, which a POST's body filters: sent on
+  // as a GET without it, the list would be every row's.
+  async function fetchList<R>(method: string, url: string, body: JSONText | undefined, reqOpts: RequestOptions | undefined, shape: Shape): Promise<R> {
+    const res = await send(method, url, body, reqOpts, method === "POST");
+    return parseResponse<R>(res, url, maxResponseBytes, shape);
   }
 
   async function fetchJSON<R>(method: string, url: string, body: JSONText | undefined, reqOpts: RequestOptions | undefined, shape: Shape): Promise<R> {
@@ -1181,26 +1240,17 @@ export function createClient(cfg: ClientConfig): Client {
     return performance.now() - entry.checkedAt < schemaMaxAge;
   }
 
-  // Each invalidateSchemas call starts an epoch. A fetch caches its
-  // document only if no invalidation of its name came after it began, so a
-  // fetch already in flight cannot cache what the caller has declared stale.
-  let epoch = 0;
-  let allInvalidatedAt = 0;
-  const invalidatedAt = new Map<string, number>();
-
-  function invalidatedSince(name: string, start: number): boolean {
-    return Math.max(allInvalidatedAt, invalidatedAt.get(name) ?? 0) > start;
-  }
+  // A listing can contain any name. Invalidation retires the whole
+  // in-flight listing without keeping a history of invalidated names.
+  let generation = Symbol();
 
   // keep caches doc, already version-checked, as name's document, and
   // returns the document its callers get: the cached one when doc has its
   // revision, so the validator built from it is kept.
-  function keep(name: string, doc: ResourceSchema, start: number): ResourceSchema {
+  function keep(name: string, doc: ResourceSchema): ResourceSchema {
     const held = schemaCache.get(name)?.doc;
     const kept = held !== undefined && sameRevision(held, doc) ? held : doc;
-    if (!invalidatedSince(name, start)) {
-      schemaCache.set(name, { doc: kept, checkedAt: performance.now() });
-    }
+    schemaCache.set(name, { doc: kept, checkedAt: performance.now() });
     return kept;
   }
 
@@ -1281,13 +1331,13 @@ export function createClient(cfg: ClientConfig): Client {
     const cancel = new AbortController();
     const opts: RequestOptions = { signal: cancel.signal };
     if (headers) opts.headers = headers;
-    const start = epoch;
+    const start = generation;
     const fetched = fetchJSON<ResourceSchema>("GET", schemaURL(name), undefined, opts, schemaShape);
     const shared: SharedSchemaFetch = {
       schema: fetched.then((doc) => {
         const schema = checkDocument(doc);
         if (schema.resource !== name) throw new SchemaResourceError(name, schema.resource);
-        return keep(name, schema, start);
+        return schemaInflight.get(name) === shared ? keep(name, schema) : schema;
       }),
       cancel,
       waiters: 0,
@@ -1296,7 +1346,8 @@ export function createClient(cfg: ClientConfig): Client {
       if (schemaInflight.get(name) === shared) schemaInflight.delete(name);
     };
     shared.schema.then(forget, forget);
-    schemaInflight.set(name, shared);
+    // Custom fetch implementations can invalidate synchronously.
+    if (start === generation) schemaInflight.set(name, shared);
     return shared;
   }
 
@@ -1436,8 +1487,8 @@ export function createClient(cfg: ClientConfig): Client {
       // A registry name is one segment (Go: a table), so a nested path's
       // last segment is its default.
       const name = resourceOpts.schema ?? collection.slice(collection.lastIndexOf("/") + 1);
-      if (name === "" || name.includes("/")) {
-        throw new RangeError(`resource schema name must be one non-empty segment, got ${JSON.stringify(name)}`);
+      if (name === "" || name.includes("/") || name === "." || name === "..") {
+        throw new RangeError(`resource schema name must be one non-empty segment, not "." or "..", got ${JSON.stringify(name)}`);
       }
       const collectionURL = joinURL(cfg.baseURL, collection);
       // A list's body form, POST {collection}/query: POST {collection} is
@@ -1669,22 +1720,20 @@ export function createClient(cfg: ClientConfig): Client {
     // Every document is checked before any is cached, so a listing the
     // client refuses changes no cached document.
     async schemas(reqOpts?: RequestOptions): Promise<ResourceSchema[]> {
-      const start = epoch;
+      const start = generation;
       const resp = await fetchJSON<{ schemas: ResourceSchema[] }>("GET", joinURL(cfg.baseURL, schemaPrefix, "schemas"), undefined, reqOpts, schemaListShape);
       const docs = resp.schemas.map(checkDocument);
-      return docs.map((doc) => keep(doc.resource, doc, start));
+      if (start !== generation) return docs;
+      return docs.map((doc) => keep(doc.resource, doc));
     },
 
     invalidateSchemas(name?: string): void {
-      epoch++;
+      generation = Symbol();
       if (name === undefined) {
-        allInvalidatedAt = epoch;
-        invalidatedAt.clear();
         schemaCache.clear();
         schemaInflight.clear();
         return;
       }
-      invalidatedAt.set(name, epoch);
       schemaCache.delete(name);
       schemaInflight.delete(name);
     },

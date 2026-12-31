@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -222,6 +223,45 @@ func TestServe_ListensThenShutsDown(t *testing.T) {
 	cancel()
 	assert.Equal(t, "shutting down", next()["msg"])
 	<-stopped
+	require.NoError(t, <-served)
+}
+
+// A request whose URL is past max_header_bytes is refused before any handler
+// reads it. net/http reads 4096 bytes past the setting.
+func TestServe_RefusesALongURLBeforeTheHandler(t *testing.T) {
+	settings := testSettings(t)
+	addr := freeAddr(t)
+	var handled atomic.Int64
+	counting := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		handled.Add(1)
+		w.WriteHeader(http.StatusNoContent)
+	})
+	out, in := io.Pipe()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	served := make(chan error, 1)
+	go func() {
+		served <- serve(ctx, func() {}, settings, newLogger(in, slog.LevelInfo), endpoint{name: endpointAPI, addr: addr, handler: counting})
+		assert.NoError(t, in.Close())
+	}()
+	lines := bufio.NewScanner(out)
+	require.True(t, lines.Scan(), "the listening entry")
+	go func() { _, _ = io.Copy(io.Discard, out) }()
+	statusOf := func(size int) int {
+		target := "http://" + addr + "/?group_by=" + strings.Repeat("a", size)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, target, nil)
+		require.NoError(t, err)
+		res, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		require.NoError(t, res.Body.Close())
+		return res.StatusCode
+	}
+
+	assert.Equal(t, http.StatusNoContent, statusOf(settings.MaxHeaderBytes/2))
+	assert.Equal(t, http.StatusRequestHeaderFieldsTooLarge, statusOf(settings.MaxHeaderBytes+8192))
+	assert.Equal(t, int64(1), handled.Load())
+
+	cancel()
 	require.NoError(t, <-served)
 }
 

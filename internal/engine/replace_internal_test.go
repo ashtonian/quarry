@@ -17,6 +17,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter/filtersql"
+	"github.com/ashtonian/quarry/internal/alloctest"
 	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -69,6 +70,32 @@ func TestSameStoredValue_ComparesAsTheColumnDoes(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tc.same, same)
 		})
+	}
+}
+
+// A sent number's exponent costs its spelling, not its digits.
+func TestSameStoredValue_ComparesALargeExponentInItsLength(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		t      core.TypeInfo
+		stored string
+	}{
+		{"an integer", core.TypeOf(reflect.TypeFor[int64]()), `5`},
+		{"a float", core.TypeOf(reflect.TypeFor[float64]()), `5`},
+		{"a decimal", core.TypeOf(reflect.TypeFor[decimal.Decimal]()), `"5"`},
+		{"a document", core.TypeOf(reflect.TypeFor[map[string]any]()), `{"n":5}`},
+	} {
+		for _, sent := range []string{`1e999999`, `"1e999999"`, `-1e999999`, `1e-999999`, `{"n":1e999999}`} {
+			t.Run(tc.name+", "+sent, func(t *testing.T) {
+				var same bool
+				var err error
+				allocated := alloctest.Bytes(func() { same, err = engine.SameStoredValue(tc.t, []byte(tc.stored), []byte(sent)) })
+
+				require.NoError(t, err)
+				assert.False(t, same)
+				assert.Less(t, allocated, uint64(32<<10))
+			})
+		}
 	}
 }
 

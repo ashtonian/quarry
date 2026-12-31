@@ -318,6 +318,19 @@ func validateExchanges(t *testing.T, srv *httptest.Server) {
 	})
 }
 
+// undocumented is srv through a client whose exchanges are not held to the
+// OpenAPI document: for a body the server takes under the caller's policy
+// alone, where the document describes one under none.
+func (srv *apiServer) undocumented(t *testing.T) *apiServer {
+	t.Helper()
+	checked, ok := srv.Client().Transport.(validatingTransport)
+	require.True(t, ok, "the server's client validates its exchanges")
+	client := *srv.Client()
+	client.Transport = checked.next
+	other := &apiServer{Server: srv.Server, token: srv.token, client: &client}
+	return other
+}
+
 func (rt validatingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if !strings.HasPrefix(req.URL.Path, "/api/") {
 		res, err := rt.next.RoundTrip(req)

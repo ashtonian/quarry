@@ -20,6 +20,7 @@ The root package forwards to `engine` everything that does not depend on a row t
 | `quarrytest/` | The fixtures `internal/apitest`'s tests and the corpus share (model types, the resources built on them, the calls that run them), and `AssertRequestTerms`, which holds a refusal's message to the request's terms: no Go type and no struct tag |
 | `patchtest/` | The patch schemas and row types patch's tests and the corpus share |
 | `stencilprobe/` | Quarry's generic API used for a row type as an application uses it (`Use`), from a package that binds one row type (`one`) and one that binds two (`two`) |
+| `alloctest/` | The bytes a call allocates (`Bytes`), which a test holds to a budget |
 | `apitest/declare/`, `apitest/resource/`, `apitest/model/`, `apitest/read/`, `apitest/write/`, `apitest/wire/`, `apitest/build/`, `apitest/fixture/` | The root package's black-box tests, by topic, each package holding only `_test.go` files that import `quarry` as an application does. `fixture` holds the row types, resources, providers and assertions more than one topic shares |
 | `doctable/` | A guide's table rendered from the code that determines it, kept prose cells and all, and checked or rewritten by a test (`-update`): `internal/apitest/wire`'s `TestDocTables` and the corpus's `TestCapabilityMatrix` |
 | `coretext/` | What the parts of `core` share below its type model: RFC 6901 JSON Pointer syntax, the check that refuses request text no backend compares as written and the enum tag's writer |

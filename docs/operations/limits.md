@@ -16,6 +16,14 @@ It prices a filter's conditions alone ([what totals and facets cost](../guides/l
 
 Set limits deliberately for your endpoint. [Parser and generator options](../reference/parser-options.md) covers nesting, input size, filter condition/array sizes, pattern and search term length, written document depth, and cumulative copied-source bytes. List limits default to 50 with a maximum of 1000; patch schemas default to 50 operations. Keep database deadlines and resource limits independently of parser limits.
 
+## A list in a URL
+
+The HTTP server's header limit bounds a list request sent as a `GET`: the request line, and so its URL, counts among the headers. No parser option holds the length of the URL. `MaxInputSize` bounds the `filter` parameter, `MaxArraySize` a set and `MaxPatternLength` a search term; the lists of names (`fields`, `sort`, `facets`, `group_by`, `aggregate`, `group_sort`, `include`, `expand`) are read in time proportional to their length and refused at the first name the resource does not take.
+
+`net/http` admits 1 MiB (`http.DefaultMaxHeaderBytes`) and 4096 bytes past what it is set to. Set `http.Server.MaxHeaderBytes` to the longest URL and headers your clients send; a longer request is answered 431 before any handler runs. The [example server](../../examples/server/README.md#configuration) sets 64 KiB.
+
+A client with longer lists sends them [as a body](../reference/http-requests.md#the-same-request-as-a-post-body), which `MaxListBodySize` bounds apart from the headers.
+
 ## Server-side bounds
 
 A request's context bounds the client's wait, not the server's work. When it ends while a statement runs on PostgreSQL or CockroachDB, pgx, under its default context handling, returns at once and closes the connection. It sends the server a cancel request for the statement first, on a connection of its own, and the pool opens a new connection for the next call.

@@ -212,6 +212,7 @@ A `path` is sent as given, so escape a dynamic segment of it with `encodeURIComp
 - A query or fragment.
 - An empty segment.
 - A `.` or `..` segment, spelt with dots or escaped (`%2e`).
+- A `\`, which URL parsing reads as a `/`, or a space at the end, which it drops: `items\..\admin` and `items/.. ` would be dot segments there. `encodeURIComponent` escapes both.
 - An ASCII control character.
 - A `%` that escapes no byte.
 

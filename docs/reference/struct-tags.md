@@ -305,7 +305,7 @@ made, err := widgets.Table().ServerCreateMap(map[string]any{"id": in.ID, "profil
 
 `Members` holds each document as the write stores it, its defaults filled at every depth: for `{"id":"b","profile":{"name":"n","owner":"o"}}`, a create of the `Profile` above, it is `{"id":"b","profile":{"limit":10,"mode":"auto","name":"n","owner":"o","status":"draft"}}`, where decoding the body would leave `status`, `limit` and `mode` empty. The Go value the type then holds writes the row the parsed request writes.
 
-A replace goes the same way through `ParseReplace` and `ServerReplaceMap` of the members `Members` names: a member the body left out is absent from `Members`, and `ServerReplaceMap` resets it as the parsed request does, to its default on replace or NULL. `ServerReplace` takes the row type whole, so it would write such a member at its zero value.
+A replace goes the same way through `ParseReplace` and `ServerReplaceMap` of the members `Members` names: a member the body left out is absent from `Members`, and `ServerReplaceMap`, given the same `PatchOption`s, resets it as the parsed request does, to its default on replace or NULL. `ServerReplace` takes the row type whole, so it would write such a member at its zero value.
 
 ### Writing default values
 

@@ -5,12 +5,13 @@ package cursor
 import (
 	"encoding/base64"
 	"errors"
-	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/ashtonian/quarry/internal/alloctest"
 )
 
 type boundsItem struct {
@@ -120,13 +121,10 @@ func bytesRepeat(b byte, n int) []byte {
 func TestDecode_HostileLengthDoesNotAllocate(t *testing.T) {
 	hostile := base64.RawURLEncoding.EncodeToString([]byte{0x81, 0xa1, 'p', 0xdd, 0xff, 0xff, 0xff, 0xff, 0x80})
 
-	var before, after runtime.MemStats
-	runtime.GC()
-	runtime.ReadMemStats(&before)
-	_, err := Decode[[]boundsItem](hostile)
-	runtime.ReadMemStats(&after)
+	var err error
+	allocated := alloctest.Bytes(func() { _, err = Decode[[]boundsItem](hostile) })
 
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, ErrInvalidCursor))
-	assert.Less(t, after.TotalAlloc-before.TotalAlloc, uint64(64<<10), "decode must not allocate for the declared length")
+	assert.Less(t, allocated, uint64(64<<10), "decode must not allocate for the declared length")
 }

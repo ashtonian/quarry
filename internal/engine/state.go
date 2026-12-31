@@ -5,7 +5,6 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
-	"math/big"
 	"reflect"
 	"slices"
 	"strconv"
@@ -239,10 +238,11 @@ func numberValueText(t core.FieldType, data []byte) (string, bool) {
 		floatText := strconv.FormatFloat(f, 'g', -1, 64)
 		return floatText, true
 	}
-	rat, ok := new(big.Rat).SetString(text)
-	if !ok {
+	// The document form spells a number by its value at a cost its literal's
+	// length bounds, so 1e999999 is compared without its million digits.
+	integer, err := canonical.Text(canonical.Document, []byte(text))
+	if err != nil {
 		return "", false
 	}
-	ratText := rat.RatString()
-	return ratText, true
+	return integer, true
 }

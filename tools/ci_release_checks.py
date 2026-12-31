@@ -37,9 +37,11 @@ CONFIG_CHECK = "release-config-check"
 CHECKS = {
     # The configuration, and each file a release writes a version into.
     CONFIG_CHECK: ("release-please-config.json", "go.mod", "client/go.mod", "client/quarryclient/go.mod",
-                   "examples/server/go.mod", "examples/sqlc/go.mod", "internal/pgxconn/go.mod", "quarrycrdb/go.mod",
-                   "quarrypgx/go.mod", "quarrysql/go.mod", "internal/backend/release.go", "internal/pgxconn/contract.go",
-                   "quarrycrdb/contract.go", "quarrypgx/contract.go", "quarrysql/contract.go", "sdk/ts/package.json"),
+                   "examples/server/go.mod", "examples/sqlc/go.mod", "internal/observertest/go.mod", "internal/pgxconn/go.mod",
+                   "quarrycrdb/go.mod", "quarryotel/go.mod", "quarrypgx/go.mod", "quarryprom/go.mod", "quarryslog/go.mod",
+                   "quarrysql/go.mod", "internal/backend/release.go", "internal/pgxconn/contract.go",
+                   "quarrycrdb/contract.go", "quarryotel/release.go", "quarrypgx/contract.go", "quarrysql/contract.go",
+                   "sdk/ts/package.json"),
     "quarry-release-check": (ROOT, "tools/check-quarry-release.sh"),
     "quarry-client-release-check": ("client/", "tools/check-quarry-client-release.sh"),
     "quarryclient-release-check": ("client/quarryclient/", "tools/check-quarryclient-release.sh"),

@@ -4,6 +4,9 @@
   "quarrycrdb": "0.42.0",
   "internal/pgxconn": "0.42.0",
   "quarrysql": "0.42.0",
+  "quarryslog": "0.42.0",
+  "quarryprom": "0.42.0",
+  "quarryotel": "0.42.0",
   "client": "0.42.0",
   "client/quarryclient": "0.42.0"
 }

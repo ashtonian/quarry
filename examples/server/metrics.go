@@ -1,9 +1,7 @@
 package main
 
 import (
-	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -14,9 +12,9 @@ import (
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
-	"github.com/ashtonian/quarry/observe"
 	"github.com/ashtonian/quarry/quarrycrdb"
 	"github.com/ashtonian/quarry/quarrypgx"
+	"github.com/ashtonian/quarry/quarryprom"
 	"github.com/ashtonian/quarry/quarryprovider"
 	"github.com/ashtonian/quarry/quarrysql"
 )
@@ -27,7 +25,7 @@ const metricsNamespace = "quarry_example"
 // metricsRoute is the one route the metrics endpoint serves.
 const metricsRoute = "GET /metrics"
 
-// The pools a stage ran on, and a database's pools are labelled by.
+// The pools a database's collectors are labelled by.
 const (
 	poolWriter = "writer"
 	poolReader = "reader"
@@ -57,20 +55,17 @@ func newRegistry() (*prometheus.Registry, error) {
 // metrics are what the example measures of its requests: the stages the
 // provider runs, as its observer, and the database verdicts report is handed.
 type metrics struct {
-	stages   stageTimer
+	stages   *quarryprom.Observer
 	verdicts *prometheus.CounterVec
 }
 
 // newMetrics registers the example's metrics on reg; now times each stage.
 func newMetrics(reg prometheus.Registerer, now func() time.Time) (*metrics, error) {
-	seconds := prometheus.NewHistogramVec(prometheus.HistogramOpts{
-		Namespace: metricsNamespace,
-		Name:      "stage_duration_seconds",
-		Help:      "Time each stage the provider runs takes, by operation, stage, the pool it ran on (writer or reader) and outcome (ok, error, not_run, panicked). Pool saturation shows in the acquire stage on PostgreSQL and CockroachDB; SQLite has no acquire stage, and its pool's wait shows in go_sql_wait_duration_seconds_total.",
-		// Half-decades from 100µs, an in-memory SQLite statement, to 10s,
-		// past the default request timeout.
-		Buckets: prometheus.ExponentialBucketsRange(0.0001, 10, 11),
-	}, []string{"operation", "stage", "pool", "outcome"})
+	stages, err := quarryprom.New(reg, quarryprom.Clock(now))
+	if err != nil {
+		err = fmt.Errorf("registering the stages' metrics: %w", err)
+		return nil, err
+	}
 	verdicts := prometheus.NewCounterVec(prometheus.CounterOpts{
 		Namespace: metricsNamespace,
 		Name:      "transaction_verdicts_total",
@@ -80,63 +75,18 @@ func newMetrics(reg prometheus.Registerer, now func() time.Time) (*metrics, erro
 	// zero to start from.
 	verdicts.WithLabelValues(verdictSerialization)
 	verdicts.WithLabelValues(verdictCommitUnknown)
-	err := reg.Register(seconds)
-	if err == nil {
-		err = reg.Register(verdicts)
-	}
+	err = reg.Register(verdicts)
 	if err != nil {
-		err = fmt.Errorf("registering the example's metrics: %w", err)
+		err = fmt.Errorf("registering the verdicts' metric: %w", err)
 		return nil, err
 	}
-	m := &metrics{stages: stageTimer{seconds: seconds, now: now}, verdicts: verdicts}
+	m := &metrics{stages: stages, verdicts: verdicts}
 	return m, nil
 }
 
 // verdict counts one of the database's verdicts on a request.
 func (m *metrics) verdict(v string) {
 	m.verdicts.WithLabelValues(v).Inc()
-}
-
-// stageTimer is the provider's observer: it times each stage into seconds.
-type stageTimer struct {
-	seconds *prometheus.HistogramVec
-	now     func() time.Time
-}
-
-type stageStartKey struct{}
-
-func (o stageTimer) StageStart(ctx context.Context, _ observe.Stage) context.Context {
-	started := context.WithValue(ctx, stageStartKey{}, o.now())
-	return started
-}
-
-func (o stageTimer) StageEnd(ctx context.Context, s observe.Stage, end observe.StageEnd) {
-	start, ok := ctx.Value(stageStartKey{}).(time.Time)
-	if !ok {
-		return
-	}
-	pool := poolWriter
-	if s.Reader {
-		pool = poolReader
-	}
-	outcome := stageOutcome(end.Err)
-	elapsed := o.now().Sub(start)
-	o.seconds.WithLabelValues(string(s.Operation), string(s.Name), pool, outcome).Observe(elapsed.Seconds())
-}
-
-// stageOutcome labels a stage by how it ended. A stage of a batch that
-// never ran, or that a panic unwound, is told from one that failed, so the
-// error series times statements alone.
-func stageOutcome(err error) string {
-	switch {
-	case err == nil:
-		return "ok"
-	case errors.Is(err, observe.ErrStageNotRun):
-		return "not_run"
-	case errors.Is(err, observe.ErrStagePanicked):
-		return "panicked"
-	}
-	return "error"
 }
 
 // pgxPooled is a PostgreSQL or CockroachDB database: its pool, and its

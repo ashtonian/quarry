@@ -20,9 +20,9 @@ func TestMetrics_ServeTheStagesAndPoolsOfARequestOnSQLite(t *testing.T) {
 	require.NoError(t, err)
 	samples := listThenScrape(t, *cfg)
 
-	page := `{operation="list",outcome="ok",pool="writer",stage="page"}`
-	assert.InDelta(t, 1, samples.value(t, "quarry_example_stage_duration_seconds_count"+page), 0)
-	assert.Positive(t, samples.value(t, "quarry_example_stage_duration_seconds_sum"+page))
+	page := `{operation="list",outcome="ok",provider="sqlite",reader="false",relation="",stage="page",table="products"}`
+	assert.InDelta(t, 1, samples.value(t, "quarry_stage_duration_seconds_count"+page), 0)
+	assert.Positive(t, samples.value(t, "quarry_stage_duration_seconds_sum"+page))
 	assert.InDelta(t, 1, samples.value(t, `go_sql_max_open_connections{db_name="writer"}`), 0)
 	assert.Contains(t, samples, `go_sql_wait_duration_seconds_total{db_name="writer"}`)
 	assert.Positive(t, samples.value(t, `quarry_example_sqlite_statements_total{cache="miss"}`))

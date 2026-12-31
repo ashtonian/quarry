@@ -367,7 +367,7 @@ func TestRun_ServesOnTheConfiguredDatabase(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, res.Body.Close())
 		assert.Equal(t, http.StatusOK, res.StatusCode)
-		assert.Contains(t, string(metricsText), `quarry_example_stage_duration_seconds_count{operation="list",outcome="ok",pool="writer",stage="page"}`)
+		assert.Contains(t, string(metricsText), `quarry_stage_duration_seconds_count{operation="list",outcome="ok",provider="`+srv.opened+`",reader="false",relation="",stage="page",table="products"}`)
 		srv.stop(t)
 	})
 }

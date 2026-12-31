@@ -137,6 +137,37 @@ func stageRows(stages []kit.ObservedStage, name string) int64 {
 	return n
 }
 
+// lateObserver delays each stage as it starts and as it ends, and keeps what it
+// is told, to be read once the requests are over.
+type lateObserver struct {
+	delay time.Duration
+	// mu guards told and kept: each stage as it read when it ended, and itself.
+	mu   sync.Mutex
+	told []string
+	kept []keptStage
+}
+
+type keptStage struct{ kit.ObservedStage }
+
+func (k keptStage) String() string {
+	text := fmt.Sprintf("%+v %d %v", k.Stage, k.Rows, k.Err)
+	return text
+}
+
+func (l *lateObserver) StageStart(ctx context.Context, _ observe.Stage) context.Context {
+	time.Sleep(l.delay)
+	return ctx
+}
+
+func (l *lateObserver) StageEnd(_ context.Context, s observe.Stage, end observe.StageEnd) {
+	time.Sleep(l.delay)
+	stage := keptStage{kit.ObservedStage{Stage: s, StageEnd: end}}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.told = append(l.told, stage.String())
+	l.kept = append(l.kept, stage)
+}
+
 func observer(t *testing.T, engine kit.Engine) {
 	kit.RunOn(t, engine, runObserver)
 }
@@ -755,6 +786,39 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 					assert.Equal(t, before.Item, after.Item, "the savepoint was rolled back to: the commit keeps nothing of the write")
 				})
 			}
+		}
+	})
+
+	// The request waits for its observer, so a slow one delays it and does
+	// nothing else; and a stage is the observer's to keep, so one that works
+	// through them later, as an exporter does, reads what it was told.
+	t.Run("an observer that is slow, or that reads its stages once the requests are over, changes no request's result", func(t *testing.T) {
+		requests := func(t *testing.T, r *quarry.Resource[quarrytest.ExecItem]) []any {
+			t.Helper()
+			req, err := r.Table().ParseList(listing)
+			require.NoError(t, err)
+			page, err := r.List(t.Context(), req, kit.ExecScope())
+			require.NoError(t, err)
+			snapshot, err := r.List(t.Context(), req, kit.ExecScope(), quarry.OneSnapshot())
+			require.NoError(t, err)
+			renamed := rename(t, r, "e1", `{"name":"renamed","tags":["blue"]}`)
+			refused, err := r.Table().ParseMergePatch([]byte(`{"name":"refused","tags":["forbidden"]}`))
+			require.NoError(t, err)
+			_, err = r.Update(t.Context(), refused, quarry.ByID("e1"), kit.ExecScope(), quarry.Increment("version"))
+			require.Error(t, err)
+			after, getErr := r.Get(t.Context(), nil, quarry.Key{"e1"}, kit.ExecScope())
+			require.NoError(t, getErr)
+			results := []any{page, snapshot, renamed, err.Error(), after}
+			return results
+		}
+		unobserved, _ := kit.OpenExec(t, b)
+		want := requests(t, unobserved)
+		late := &lateObserver{delay: time.Millisecond}
+		observed, _ := kit.OpenExec(t, b.With(kit.Observing(late)))
+		assert.Equal(t, want, requests(t, observed))
+		require.NotEmpty(t, late.told)
+		for i, kept := range late.kept {
+			assert.Equal(t, late.told[i], kept.String(), "a stage kept past its request says what it did as it ended")
 		}
 	})
 

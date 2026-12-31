@@ -68,6 +68,11 @@ type Engine struct {
 	// honor fails t. Cases run in parallel (corpus.Run), so no case's statements
 	// may reach another's database or abort its transactions.
 	Open func(t testing.TB, v Variant) (sqlexec.Config, *sql.DB)
+	// Provider, when set, opens the provider itself in place of its parts, as
+	// an application does (quarrysql.Open, quarrypgx.New): how a module that
+	// uses the providers runs a case on one. A case that runs a request through
+	// the executor (Seam) needs Open.
+	Provider func(t testing.TB, v Variant) (*quarry.Provider, *sql.DB)
 	// CallerTx runs fn in a transaction of the application's own begun on
 	// conn, as the provider takes one (quarrysql.Tx, quarrypgx.Tx), whose
 	// statements are reported to dbtest.OnStatement's hook. query reads the
@@ -221,6 +226,12 @@ func (b SQLBackend) Open(t testing.TB) (*quarry.Provider, *sql.DB) {
 // by settle (quarrysql.SettleTimeout, quarrypgx.SettleTimeout).
 func (b SQLBackend) OpenSettling(t testing.TB, settle time.Duration) (*quarry.Provider, *sql.DB) {
 	t.Helper()
+	if b.Opener.Provider != nil {
+		v := b.Variant
+		v.Settle = settle
+		provider, db := b.Opener.Provider(t, v)
+		return provider, db
+	}
 	s := b.OpenSeam(t, settle)
 	return s.Provider, s.DB
 }
@@ -231,6 +242,7 @@ func (b SQLBackend) OpenSettling(t testing.TB, settle time.Duration) (*quarry.Pr
 // test's own statements.
 func (b SQLBackend) OpenSeam(t testing.TB, settle time.Duration) *Seam {
 	t.Helper()
+	require.NotNil(t, b.Opener.Open, "the case runs requests through the executor, so its engine opens a provider's parts (Engine.Open)")
 	v := b.Variant
 	v.Settle = settle
 	p, db := b.Opener.Open(t, v)

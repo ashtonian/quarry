@@ -1,7 +1,9 @@
-# quarry and its provider modules, which release together at one version;
-# internal/pgxconn is the pgx transport the PostgreSQL and CockroachDB
+# quarry, its provider modules and its observers, which release together at one
+# version; internal/pgxconn is the pgx transport the PostgreSQL and CockroachDB
 # providers share. "." is quarry itself, the module at the repository root.
-QUARRY_MODULES := . internal/pgxconn quarrypgx quarrycrdb quarrysql
+# internal/observertest holds the observers to the providers, so neither
+# requires the other's libraries; it is never published.
+QUARRY_MODULES := . internal/pgxconn quarrypgx quarrycrdb quarrysql quarryslog quarryprom quarryotel internal/observertest
 # The modules whose integration tests run on CockroachDB, in a run of their
 # own; the rest run on SQLite and PostgreSQL.
 QUARRY_COCKROACH_MODULES := quarrycrdb
@@ -251,9 +253,9 @@ test-quarry-client:
 ## it, against the archive and its required versions.
 release-check: $(RELEASE_CHECKS)
 
-## quarry-release-check: quarry and its providers as a consumer gets them,
-## outside the workspace, from module archives of the working tree, with
-## client archived beside them at their shared version.
+## quarry-release-check: quarry, its providers and its observers as a consumer
+## gets them, outside the workspace, from module archives of the working tree,
+## with client archived beside them at their shared version.
 quarry-release-check:
 	bash tools/check-quarry-release.sh
 

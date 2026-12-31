@@ -12,6 +12,7 @@ require (
 	github.com/ashtonian/quarry/client/quarryclient v0.42.0 // x-release-please-version
 	github.com/ashtonian/quarry/quarrycrdb v0.42.0 // x-release-please-version
 	github.com/ashtonian/quarry/quarrypgx v0.42.0 // x-release-please-version
+	github.com/ashtonian/quarry/quarryprom v0.42.0 // x-release-please-version
 	github.com/ashtonian/quarry/quarrysql v0.42.0 // x-release-please-version
 	github.com/goccy/go-json v0.12.0
 	github.com/jackc/pgx/v5 v5.14.0
@@ -93,6 +94,7 @@ replace (
 	github.com/ashtonian/quarry/internal/pgxconn => ../../internal/pgxconn
 	github.com/ashtonian/quarry/quarrycrdb => ../../quarrycrdb
 	github.com/ashtonian/quarry/quarrypgx => ../../quarrypgx
+	github.com/ashtonian/quarry/quarryprom => ../../quarryprom
 	github.com/ashtonian/quarry/quarrysql => ../../quarrysql
 )
 

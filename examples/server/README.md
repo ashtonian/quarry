@@ -522,14 +522,14 @@ What each log entry means and what to check is in [troubleshooting](../../docs/o
 
 | File | Responsibility |
 |---|---|
-| `go.mod` | The example's own module: Kong, the released config modules, `httpx/codec/msgpack`, pgx and the Prometheus Go client, quarry, its provider modules and its Go client modules replaced by this working tree; oapi-codegen as a tool and its runtime, and libopenapi-validator and goccy/go-json for the tests |
+| `go.mod` | The example's own module: Kong, the released config modules, `httpx/codec/msgpack`, pgx and the Prometheus Go client, quarry, its provider modules, its Prometheus observer and its Go client modules replaced by this working tree; oapi-codegen as a tool and its runtime, and libopenapi-validator and goccy/go-json for the tests |
 | `main.go` | The command line (`serve`, the default, and `token`), configuration and its reloads, the live log level, the HTTP lifecycle of the API and metrics endpoints (`serve`), and the database (`openDB`) |
 | `cmd/generate/main.go` | The application-owned generator: writes the query catalogs under `internal/catalog` (or `-dir`) from the model the server binds (`quarrygen.WriteModel`), each relation's handle among them, and removes one whose resource has left it. With `-check` it writes nothing and fails on any stale, missing or orphaned catalog, as `make quarry-catalog-check` runs it |
 | `internal/catalogmodel/definition.go` | The resources, declared once with no database (`Define`, returning `Definitions`): `Product` and `Supplier`, both tenant-scoped, and the model relating products to their `supplier`; the server binds them and the generator reads them |
 | `internal/catalog/productsq/catalog_gen.go`, `internal/catalog/suppliersq/catalog_gen.go` | Generated, not edited: each resource's typed field handles and its `Patch` struct |
 | `catalog.go` | `newCatalog`, which binds the model `catalogmodel.Define` declares on a provider with the clock it is given; `Product` and `Supplier` as the server names them, and the batch bound |
 | `auth.go` | The bearer token (`tokens`: mint, verify), the principal and its roles, the principal on a request's context (`withPrincipal`, `principalOf`), and each role's write policy (`writePolicies`) |
-| `metrics.go` | The metrics: the registry with the Go runtime's and the process's collectors, the stage histogram the providers' observer (`stageTimer`) feeds, the verdicts `report` counts, the pools' collectors by provider (`registerDatabase`: `pgxpool`'s, `database/sql`'s and the SQLite statement cache's), and the `GET /metrics` handler |
+| `metrics.go` | The metrics: the registry with the Go runtime's and the process's collectors, the stages' metrics the provider's observer (`quarryprom`) feeds, the verdicts `report` counts, the pools' collectors by provider (`registerDatabase`: `pgxpool`'s, `database/sql`'s and the SQLite statement cache's), and the `GET /metrics` handler |
 | `log.go` | The JSON logger: the TRACE level, the request's facts (its ID, then its principal) on every entry, entries written past the level |
 | `request_log.go` | The request ID and the one entry per request, with its detail by level |
 | `server.go` | The routes: the products' and the schema routes `quarry/exchange` builds, the products' tagged by version (`rowtag.Version`), mounted by a `quarryhttp.Binding` behind authentication (`authenticate`, the 401 challenge) |
@@ -572,13 +572,13 @@ More on five of those files:
 
 The example is a module of its own. It imports:
 
-- Quarry and its provider modules `quarrysql`, `quarrypgx` and `quarrycrdb`, each replaced by the working tree it sits in.
+- Quarry, its provider modules `quarrysql`, `quarrypgx` and `quarrycrdb`, and its Prometheus observer `quarryprom`, each replaced by the working tree it sits in.
 - The released `httpx/codec/msgpack`, the MessagePack codec its binding speaks.
 - The Go client module `quarry/client`, replaced the same way.
 - In its tests, the Go resource client module `quarry/client/quarryclient`, replaced the same way (with the released `httpx` it requires).
 - The released `pkg/config` and Kong provider, and Kong.
 - pgx for the PostgreSQL and CockroachDB seed and their pools' statistics.
-- Prometheus' Go client (`github.com/prometheus/client_golang`) for the metrics endpoint.
+- Prometheus' Go client (`github.com/prometheus/client_golang`) for the metrics endpoint and the metrics beside the stages'.
 
 Through the provider modules it links the pure-Go SQLite driver and pgx's pool. Quarry itself requires no database driver and none of the CLI and configuration modules: a binary that links only `quarrysql` carries no pgx. The bearer token is the standard library's HMAC-SHA256; a service verifies its identity provider's credentials instead.
 

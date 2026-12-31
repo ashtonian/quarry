@@ -115,6 +115,9 @@ Where each thing is declared: the root package's files, then every package under
 - **`quarrysql`**
   - `Config`, `Open`, `Choice`, `Database`, `New`, `Tx`, `SettleTimeout`, `Observer`, `MinSQLiteVersion`, `CheckVersion`, `Register`, `RegisterOn`, `Functions`.
   - It holds the SQL functions plans compare decimals, bound an int or float path's number members and decide geo predicates through, registered with `modernc.org/sqlite`.
+- **`quarryslog`**, **`quarryprom`**, **`quarryotel`**
+  - `New` and an `Observer` each, for `log/slog`, Prometheus and OpenTelemetry. Each imports `observe` alone of quarry's packages.
+  - `internal/observertest` holds all three to the stages the providers report.
 - **`core`**
   - Field and SQL types, schema generation, the parser limits and pointers.
   - The field walk every schema shares. Embedded structs are promoted as encoding/json promotes them. A field promoted through an unexported embedded pointer is neither scanned nor patched ([fields and embedding](../reference/struct-tags.md#fields-and-embedding)).

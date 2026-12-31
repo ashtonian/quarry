@@ -156,7 +156,7 @@ Running quarry in production.
 | [Server errors](operations/server-errors.md) | Each server-side error, what causes it and what to do |
 | [Operate the HTTP binding](operations/http-binding.md) | How the binding answers a failure, what its reporter receives, troubleshooting, cost of a request |
 | [The catalog check](operations/catalog-check.md) | What quarry verifies against the database's catalog at startup |
-| [Observe stages](operations/observability.md) | Stage observers, statement names, metrics and logs |
+| [Observe stages](operations/observability.md) | Logs, metrics and traces of each statement, the shipped observers, stage and operation names |
 | [Query costs and limits](operations/limits.md) | Request budgets and server-side bounds |
 | [Index and query design](operations/indexes.md) | The indexes quarry's statements need |
 | [Concurrency and ownership](operations/concurrency.md) | Sharing resources across goroutines, batches |

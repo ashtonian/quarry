@@ -19,6 +19,9 @@
         "quarrypgx",
         "quarrycrdb",
         "quarrysql",
+        "quarryslog",
+        "quarryprom",
+        "quarryotel",
         "client",
         "client/quarryclient"
       ],
@@ -41,7 +44,11 @@
         "internal/pgxconn",
         "quarrypgx",
         "quarrycrdb",
-        "quarrysql"
+        "quarrysql",
+        "quarryslog",
+        "quarryprom",
+        "quarryotel",
+        "internal/observertest"
       ],
       "extra-files": [
         {
@@ -56,6 +63,10 @@
         {
           "type": "generic",
           "path": "internal/backend/release.go"
+        },
+        {
+          "type": "generic",
+          "path": "internal/observertest/go.mod"
         },
         {
           "type": "generic",
@@ -120,6 +131,37 @@
         {
           "type": "generic",
           "path": "contract.go"
+        }
+      ]
+    },
+    "quarryslog": {
+      "component": "quarryslog",
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "go.mod"
+        }
+      ]
+    },
+    "quarryprom": {
+      "component": "quarryprom",
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "go.mod"
+        }
+      ]
+    },
+    "quarryotel": {
+      "component": "quarryotel",
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "go.mod"
+        },
+        {
+          "type": "generic",
+          "path": "release.go"
         }
       ]
     },

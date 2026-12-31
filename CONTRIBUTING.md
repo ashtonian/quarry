@@ -16,14 +16,16 @@ You need:
 
 ### The workspace
 
-The repository's `go.work` ties quarry's seven modules together, so a change to one is tested against the others' working trees:
+The repository's `go.work` ties quarry's modules together, so a change to one is tested against the others' working trees:
 
 - quarry, at the root.
 - Its providers: `quarrysql`, `quarrypgx` and `quarrycrdb`.
+- Its observers: `quarryslog`, `quarryprom` and `quarryotel`.
 - `internal/pgxconn`, the pgx transport the PostgreSQL and CockroachDB providers share.
 - The Go client modules: `client` and `client/quarryclient`.
+- `internal/observertest`, which holds the observers to the providers and is never published.
 
-The modules release together at one version, and each requires the others it uses at that version. Until that version is tagged the go command cannot read its `go.mod` from the module proxy, so `go.work`'s `replace` pins answer for them with the workspace's own copies.
+The others release together at one version, and each requires the others it uses at that version. Until that version is tagged the go command cannot read its `go.mod` from the module proxy, so `go.work`'s `replace` pins answer for them with the workspace's own copies.
 
 The examples (`examples/server`, `examples/sqlc`) are modules kept out of the workspace. Each has a dependency graph of its own and replaces quarry's modules with this working tree.
 

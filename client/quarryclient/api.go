@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/pkg/httpx"
+	"github.com/ashtonian/pkg/httpx/origin"
 	"github.com/ashtonian/pkg/httpx/retry"
 	"github.com/ashtonian/quarry/client"
 )
@@ -283,8 +284,8 @@ func listRedirect(policy func(*http.Request, []*http.Request) error) func(*http.
 				return err
 			}
 		}
-		first := via[0].URL
-		sameOrigin := first.Scheme == next.URL.Scheme && strings.EqualFold(first.Host, next.URL.Host)
+		first := origin.Of(via[0].URL)
+		sameOrigin := !first.IsZero() && first == origin.Of(next.URL)
 		status := next.Response.StatusCode
 		preservesBody := status == http.StatusTemporaryRedirect || status == http.StatusPermanentRedirect
 		if len(via) >= 10 || !sameOrigin || next.URL.User != nil || !preservesBody {

@@ -270,6 +270,12 @@ type UpdateResult[T any] struct {
 	// or relation operations that add held memberships and remove absent
 	// ones).
 	Unchanged []T
+	// Missing are the keys of a key target, as given and each once, that
+	// name no row the scope reaches: another tenant's, one the policy
+	// refuses, one deleted already, or none. A filter target names no key,
+	// so none is missing, and UpdateBatch refuses a batch with one
+	// (ErrUpdateBatchTargets).
+	Missing []Key
 	// RelationRows is how many junction rows the relation statements
 	// deleted and inserted: zero when no membership changed.
 	RelationRows int64
@@ -468,7 +474,7 @@ func Judge[T any](fn func(ctx context.Context, rows []JudgedRow[T]) error) Updat
 // typedUpdate is u as the UpdateResult of T its typed entry point
 // returns.
 func typedUpdate[T any](u engine.RowsUpdate) UpdateResult[T] {
-	res := UpdateResult[T]{Changed: engine.TypedRows[T](u.Changed), Unchanged: engine.TypedRows[T](u.Unchanged), RelationRows: u.RelationRows}
+	res := UpdateResult[T]{Changed: engine.TypedRows[T](u.Changed), Unchanged: engine.TypedRows[T](u.Unchanged), Missing: u.Missing, RelationRows: u.RelationRows}
 	return res
 }
 

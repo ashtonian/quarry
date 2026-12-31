@@ -179,10 +179,7 @@ func (r *Core) Delete(ctx context.Context, target Target, s Scope, opts []Delete
 	if pairs == nil {
 		return res, nil
 	}
-	res.Reached = match.reached(composed.keys)
-	for _, i := range match.missing() {
-		res.Missing = append(res.Missing, target.keys[composed.keys.named[i]])
-	}
+	res.Reached, res.Missing = match.reached(composed.keys), match.missed(composed.keys)
 	return res, nil
 }
 

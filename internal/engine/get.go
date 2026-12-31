@@ -398,6 +398,8 @@ type keyTarget struct {
 	// its key in Keys.
 	named []int
 	of    []int
+	// given are the caller's keys, as it gave them.
+	given []Key
 }
 
 // keyTarget is keys, a get's, an update's or a delete's, as the database
@@ -411,7 +413,7 @@ func (r *Core) keyTarget(keys []Key, what string) (keyTarget, error) {
 		return keyTarget{}, nil
 	}
 	kc := r.keyColumns()
-	target := keyTarget{Keys: make([]Key, 0, len(keys)), ids: make([]string, 0, len(keys)), named: make([]int, 0, len(keys)), of: make([]int, len(keys))}
+	target := keyTarget{Keys: make([]Key, 0, len(keys)), ids: make([]string, 0, len(keys)), named: make([]int, 0, len(keys)), of: make([]int, len(keys)), given: keys}
 	seen := make(map[string]int, len(keys))
 	for i, key := range keys {
 		normalized, err := kc.requested(key)

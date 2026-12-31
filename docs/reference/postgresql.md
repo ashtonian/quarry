@@ -69,9 +69,10 @@ The isolation check (`SELECT current_setting('transaction_isolation')`) leads th
 
 - `Changed`, the target rows whose columns the update wrote, stamped and counted.
 - `Unchanged`, the target rows it left — every row of a plan that assigns no column (an empty patch reads its targets, a relation-only patch locks them) and, under `SkipUnchanged`, the rows the patch already described.
+- `Missing`, the target's keys that named no row the update reaches.
 - `RelationRows`, the junction rows its membership changes deleted and inserted, zero when none changed.
 
-Emit a per-row event for `Changed` and a membership event when `RelationRows` is not zero. No row in either slice means not found.
+Emit a per-row event for `Changed` and a membership event when `RelationRows` is not zero.
 
 Every write runs:
 

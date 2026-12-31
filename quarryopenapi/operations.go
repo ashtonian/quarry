@@ -714,6 +714,24 @@ func totalsDescription(r *resource) string {
 	return description
 }
 
+// facetsDescription says what a list's facets count, and the most matched
+// rows they count.
+func facetsDescription(r *resource) string {
+	bound := aggregatedRowsBound(r)
+	description := "The fields whose counts the page carries in facets." + bound
+	return description
+}
+
+// aggregatedRowsBound says, after a space, how many matched rows r's facets
+// or its groups aggregate; empty when its document states no bound.
+func aggregatedRowsBound(r *resource) string {
+	if r.doc.List == nil || r.doc.List.MaxAggregatedRows == 0 {
+		return ""
+	}
+	bound := fmt.Sprintf(" A list that matches more than %d rows is refused with E2061.", r.doc.List.MaxAggregatedRows)
+	return bound
+}
+
 // listParameters are a GET list's query parameters: the JSON filter, the
 // flat filters, and the list parameters, defaultPageSize the rows of a
 // request that names no page size (exchange.Route.PageSize).
@@ -771,7 +789,7 @@ func (b *builder) listParameters(r *resource, defaultPageSize int) ([]*Parameter
 		}
 	}
 	if slices.Contains(r.doc.Operations, string(quarry.OperationFacets)) {
-		facets := commaList(filter.ParamFacets, "The fields whose counts the page carries in facets.", nameEnum(r.facetable(), b.open(r)))
+		facets := commaList(filter.ParamFacets, facetsDescription(r), nameEnum(r.facetable(), b.open(r)))
 		params = append(params, facets)
 	}
 	for _, grouping := range b.groupingParameters(r) {

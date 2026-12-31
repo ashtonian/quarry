@@ -173,3 +173,67 @@ func TestBuildPatchSQL_SQLiteRefusesADocumentItCannotRead(t *testing.T) {
 	_, err = patch.BuildPatchSQL(parsed, filtersql.Postgres(filtersql.PostgresConfig{}))
 	require.NoError(t, err, "PostgreSQL's jsonb reads it")
 }
+
+// A copy and a move carry a value to a path that may be deeper than its own,
+// so the document each leaves is held to the bound as the patch applies, by
+// the code every other write is refused with. The target keeps what it held.
+func TestMaxDocumentDepth_BoundsATransfer(t *testing.T) {
+	type row struct {
+		Doc  map[string]any `json:"doc"  db:"doc"`
+		List []any          `json:"list" db:"list"`
+	}
+	gen := core.NewSchemaGenerator()
+	ops := []patch.PatchOp{patch.PatchOpAdd, patch.PatchOpRemove, patch.PatchOpCopy, patch.PatchOpMove}
+	schema, err := patch.NewPatchSchema("docs", map[string]*patch.PathSchema{
+		"/doc":     {AllowedOps: ops, DataType: core.FieldTypeJSON, SQLColumn: "doc"},
+		"/doc/**":  {AllowedOps: ops, DataType: core.FieldTypeAny, SQLColumn: "doc"},
+		"/list":    {AllowedOps: ops, DataType: core.FieldTypeJSON, SQLColumn: "list"},
+		"/list/**": {AllowedOps: ops, DataType: core.FieldTypeAny, SQLColumn: "list"},
+	})
+	require.NoError(t, err)
+	cfg := &core.ParserConfig{MaxDocumentDepth: 4}
+	applier, err := patch.NewApplier[row](gen, cfg)
+	require.NoError(t, err)
+	// /doc/deep nests 3 levels, so the document nests 4.
+	stored := func() row {
+		held := row{
+			Doc:  map[string]any{"deep": decoded(t, nested(3)), "a": map[string]any{}, "b": map[string]any{"c": map[string]any{}}},
+			List: []any{decoded(t, `{}`)},
+		}
+		return held
+	}
+
+	for _, tt := range []struct {
+		name, body string
+		index      int
+		path       string
+	}{
+		{"a copy at the bound", `[{"op":"copy","from":"/doc/deep","path":"/doc/other"}]`, 0, ""},
+		{"a move at the bound", `[{"op":"move","from":"/doc/deep","path":"/doc/other"}]`, 0, ""},
+		{"a copy of a part, deeper", `[{"op":"copy","from":"/doc/deep/0","path":"/doc/a/x"}]`, 0, ""},
+		{"a copy a level too deep", `[{"op":"copy","from":"/doc/deep","path":"/doc/a/x"}]`, 0, "/doc/a/x"},
+		{"a move a level too deep", `[{"op":"move","from":"/doc/deep","path":"/doc/a/x"}]`, 0, "/doc/a/x"},
+		{"a copy into a list's element", `[{"op":"copy","from":"/doc/deep","path":"/list/0/x"}]`, 0, "/list/0/x"},
+		{"a copy at a list's end", `[{"op":"copy","from":"/doc/deep","path":"/list/-"}]`, 0, ""},
+		{"what an operation before it nested", `[{"op":"copy","from":"/doc/deep/0","path":"/doc/a/x"},{"op":"copy","from":"/doc/a","path":"/doc/b/c"}]`, 1, "/doc/b/c"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			parsed, err := patch.NewParser(schema, cfg).Parse([]byte(tt.body))
+			require.NoError(t, err)
+			target := stored()
+			_, err = applier.Apply(parsed, target)
+			assert.Equal(t, stored(), target)
+			if tt.path == "" {
+				require.NoError(t, err)
+				return
+			}
+			pe, isCodedError := errors.AsType[*quarryerr.Error](err)
+			require.True(t, isCodedError, "%v", err)
+			assert.Equal(t, quarryerr.CodeDepthExceeded.String(), pe.Code, pe.Message)
+			assert.Equal(t, tt.path, pe.Path)
+			require.NotNil(t, pe.Index)
+			assert.Equal(t, tt.index, *pe.Index)
+			assert.Contains(t, pe.Message, "nest deeper than 4 levels")
+		})
+	}
+}

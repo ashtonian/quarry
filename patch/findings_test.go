@@ -96,11 +96,11 @@ func TestWithFindings_KeepsEveryBrokenConstraint(t *testing.T) {
 			assert.Equal(t, want, got)
 			require.EqualError(t, errors.Join(errs...), refused.Error())
 
-			require.Len(t, parsed.Operations, 5)
-			assert.Equal(t, []string{"/count", "/mode", "/note", "/tags", "/title"}, parsed.AffectedPaths)
-			assert.Nil(t, parsed.Operations[0].Value)
-			assert.Equal(t, "bad", parsed.Operations[1].Value)
-			assert.Equal(t, "long", parsed.Operations[4].Value)
+			require.Len(t, parsed.Operations(), 5)
+			assert.Equal(t, []string{"/count", "/mode", "/note", "/tags", "/title"}, parsed.AffectedPaths())
+			assert.Nil(t, parsed.Operations()[0].Value)
+			assert.Equal(t, "bad", parsed.Operations()[1].Value)
+			assert.Equal(t, "long", parsed.Operations()[4].Value)
 		})
 	}
 }
@@ -234,8 +234,8 @@ func TestWithFindings_KeepsTheMembersADocumentIsLeftWithout(t *testing.T) {
 				require.Error(t, refused)
 				parsed, err := patch.ParseMergePatch([]byte(tt.merge), schema, nil, patch.WithFindings())
 				require.NoError(t, err)
-				require.Len(t, parsed.Operations, 1)
-				op := parsed.Operations[0]
+				require.Len(t, parsed.Operations(), 1)
+				op := parsed.Operations()[0]
 				assert.Equal(t, tt.value, op.Value)
 
 				var members []string
@@ -263,7 +263,7 @@ func TestWithFindings_KeepsARemovedMember(t *testing.T) {
 	require.Error(t, refused)
 	parsed, err := patch.NewParser(schema, nil, patch.WithFindings()).Parse([]byte(body))
 	require.NoError(t, err)
-	require.Len(t, parsed.Operations, 4)
+	require.Len(t, parsed.Operations(), 4)
 	var found []string
 	var errs []error
 	for _, f := range parsed.Findings() {

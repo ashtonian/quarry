@@ -44,6 +44,7 @@ Its counts are one statement, which reads one snapshot without `quarry.OneSnapsh
 
 ## What facets and search refuse
 
+- A list's facets read at most the resource's `quarry.MaxAggregatedRows` of matched rows, 100,000 by default, and one more. A list that matches more is refused with E2061 on `facets`, naming the bound: [what facets cost](lists.md#cost-of-totals-and-facets).
 - Facets name facetable fields; any other name is E2071, like an unknown filter field.
 - `New` and `WithPaths` refuse a facet, as they refuse a sort key, over a column `quarry.ReadColumns` leaves out: its buckets would carry the withheld values.
 - A filter, search or relation correlation over such a column is refused too (by `NewModel` for a relation a model declares), since which rows match discloses the values, unless `quarry.QueryOnlyColumns` names the column.

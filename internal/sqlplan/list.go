@@ -68,6 +68,18 @@ func CompileList(untyped filtersql.Dialect, req backend.ListRequest) (*List, err
 	return list, nil
 }
 
+// CompilePredicate compiles what every row of req's composed list satisfies
+// for d, typed as CompileList types the list, where at puts it
+// (filtersql.ComposedList.Predicate).
+func CompilePredicate(untyped filtersql.Dialect, req backend.ListRequest, at filtersql.Placement) (*filter.SQLResult, error) {
+	d, err := Typed(untyped, req.Catalog, req.Resource)
+	if err != nil {
+		return nil, err
+	}
+	predicate, err := req.List.Predicate(d, at)
+	return predicate, err
+}
+
 // projection is what the page selects (projectionOf).
 func projection(req backend.ListRequest) string {
 	s := projectionOf(req.Resource, req.Columns)

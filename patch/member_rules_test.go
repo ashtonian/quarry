@@ -355,8 +355,8 @@ func TestParse_OpensAFixedSizeArrayLeftOut(t *testing.T) {
 	t.Run("its defaults fill it", func(t *testing.T) {
 		parsed, err := create(`{"slots":{"pair":` + pair + `,"grid":` + grid + `}}`)
 		require.NoError(t, err)
-		require.Len(t, parsed.Operations, 1)
-		written, err := json.Marshal(parsed.Operations[0].Value)
+		require.Len(t, parsed.Operations(), 1)
+		written, err := json.Marshal(parsed.Operations()[0].Value)
 		require.NoError(t, err)
 		assert.JSONEq(t, `{"pair":`+pair+`,"grid":`+grid+`,"refs":[null,null],"kinds":[{"kind":"a"},{"kind":"a"}]}`, string(written))
 	})

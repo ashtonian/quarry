@@ -98,9 +98,10 @@ var ErrConflictTarget = engine.ErrConflictTarget
 // ErrTooManyRows is a multi-row write that reaches more rows than its
 // MaxRows (Limits): an update batch of more rows, a target naming more
 // keys, or a ByFilter target of an update, a delete or a restore matching
-// more rows. Nothing is written. A
-// GetMany naming more keys than it reads in one page (PageSize,
-// MaxExpandRows) is ErrTooManyRows too, refused before anything is read.
+// more rows. Nothing is written. A plan of a get (quarryplan.Get) naming
+// more keys than one statement reads (PageSize) is ErrTooManyRows too, and a
+// get whose expansions MaxExpandRows holds no row each for, refused before
+// anything is read.
 var ErrTooManyRows = engine.ErrTooManyRows
 
 // ErrConflict is a write refused because a unique constraint the resource

@@ -271,3 +271,49 @@ func runRawPolicy(t *testing.T, b kit.SQLBackend) {
 		assert.Equal(t, []string{"n2", "n3"}, quarrytest.ItemIDs(page.Items, noteID))
 	})
 }
+
+// rawPriceTag is a row whose label holds a `$N`. Its table has a column
+// paid$1 too, which no resource can declare and raw SQL can name.
+type rawPriceTag struct {
+	ID    string `json:"id"    db:"id"    quarry:"filter,sort"`
+	Label string `json:"label" db:"label" quarry:"filter"`
+}
+
+// A `$N` that a raw policy holds in a string literal or a quoted name is
+// text: the policy admits the rows its SQL matches when it is run alone.
+func rawPolicyQuotedDollarIsText(t *testing.T, engine kit.Engine) {
+	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
+		p, db := b.Open(t)
+		text := func(name string) kit.SQLColumn {
+			text := kit.Column[string](name).Required()
+			return text
+		}
+		b.Load(t, db, kit.SQLTable{Name: "price_tags", Key: []string{"id"}, Columns: []kit.SQLColumn{text("id"), text("label"), text("paid$1")}}, [][]any{
+			{"a", "$1 off", "yes"}, {"b", "$5 off", "yes"}, {"c", "it's $1", "no"}, {"d", "$2 off", "no"},
+		})
+		tags, err := quarry.New[rawPriceTag](p, "price_tags")
+		require.NoError(t, err)
+		for _, tc := range []struct {
+			name   string
+			rawSQL string
+			args   []any
+			want   []string
+		}{
+			{"in range", "label = '$1 off' AND id <> $1", []any{"z"}, []string{"a"}},
+			{"out of range", "label <> '$5 off' AND id <> $1", []any{"a"}, []string{"c", "d"}},
+			{"a doubled quote", "label = 'it''s $1' AND id <> $1", []any{"z"}, []string{"c"}},
+			{"a quoted name", `"paid$1" = $1`, []any{"yes"}, []string{"a", "b"}},
+			{"repeated and out of order", "label <> '$1 off' AND (id = $2 OR id = $1 OR label = $2)", []any{"b", "d"}, []string{"b", "d"}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				policy := &filter.PolicyConstraints{Constraints: []*filter.PolicyConstraint{{RawSQL: tc.rawSQL, RawArgs: tc.args}}}
+				// The filter and the sort bind parameters around the policy's.
+				req, err := tags.Table().ParseList(url.Values{filter.ParamFilter: {`{"id":{"$ne":"q"}}`}, filter.ParamSort: {"id"}})
+				require.NoError(t, err)
+				page := kit.ListPage(t, tags, req, quarry.Scope{Policy: policy})
+				ids := quarrytest.ItemIDs(page.Items, func(tag rawPriceTag) string { return tag.ID })
+				assert.Equal(t, tc.want, ids)
+			})
+		}
+	})
+}

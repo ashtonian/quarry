@@ -327,6 +327,8 @@ func getRefusesARepeatedKey(t *testing.T, engine kit.Engine) {
 				require.EqualError(t, err, refusal("key b"))
 				_, err = items.GetMany(t.Context(), nil, []quarry.Key{{"a"}, {"b"}}, quarry.Scope{})
 				require.EqualError(t, err, refusal(tt.batch))
+				_, err = items.GetMany(t.Context(), nil, []quarry.Key{{"a"}, {"c"}, {"b"}}, quarry.Scope{})
+				require.ErrorIs(t, err, quarry.ErrKeyRepeated, "in a statement after the first")
 				many, err := items.GetMany(t.Context(), nil, []quarry.Key{{"c"}, {"a"}}, quarry.Scope{})
 				require.NoError(t, err)
 				assert.Equal(t, []keyedItem{{ID: "c", At: "y", Name: "four"}, {ID: "a", At: "x", Name: "one"}}, many.Found)

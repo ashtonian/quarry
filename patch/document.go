@@ -24,7 +24,8 @@ import (
 // caller's, so a caller changing what it parsed changes nothing the patch
 // holds, and Apply gives each result its own copy (assignValue). The one
 // exception is a field typed as an interface with methods, which no
-// document decodes into: it holds the value it was given.
+// document decodes into: it holds the value it was given. A caller reading an
+// operation is handed a copy (copiedValue).
 
 // maxDocumentDepth is the nesting the JSON decoder reads a request body to
 // (encoding/json/jsontext's limit); a Go value nested deeper, or holding
@@ -75,6 +76,89 @@ func copyDocument(v any, depth int) (any, bool) {
 		return out, true
 	}
 	return nil, false
+}
+
+// copiedValue is a copy of v, an operation's value in either form, that shares
+// no map, slice or pointer with it, down to a value of a type with unexported
+// fields: that type alone knows how to copy one, so it is v's own.
+func copiedValue(v any) any {
+	doc, ok := copyDocument(v, 0)
+	if ok {
+		return doc
+	}
+	copied := copyTyped(reflect.ValueOf(v), 0).Interface()
+	return copied
+}
+
+// copyTyped is copiedValue for a value of any type, nested depth values deep.
+func copyTyped(v reflect.Value, depth int) reflect.Value {
+	t := v.Type()
+	if depth > maxDocumentDepth || !sharesMemory(t) {
+		return v
+	}
+	kind := t.Kind()
+	switch kind {
+	case reflect.Map, reflect.Slice, reflect.Pointer, reflect.Interface:
+		if v.IsNil() {
+			return v
+		}
+	}
+	out := reflect.New(t).Elem()
+	switch kind {
+	case reflect.Map:
+		out.Set(reflect.MakeMapWithSize(t, v.Len()))
+		for key, value := range v.Seq2() {
+			out.SetMapIndex(key, copyTyped(value, depth+1))
+		}
+	case reflect.Slice:
+		out.Set(reflect.MakeSlice(t, v.Len(), v.Len()))
+		elem := t.Elem()
+		if !sharesMemory(elem) {
+			reflect.Copy(out, v)
+			return out
+		}
+		for i := range v.Len() {
+			out.Index(i).Set(copyTyped(v.Index(i), depth+1))
+		}
+	case reflect.Array:
+		for i := range v.Len() {
+			out.Index(i).Set(copyTyped(v.Index(i), depth+1))
+		}
+	case reflect.Pointer:
+		pointed := t.Elem()
+		if opaque(pointed) {
+			return v
+		}
+		out.Set(reflect.New(pointed))
+		out.Elem().Set(copyTyped(v.Elem(), depth+1))
+	case reflect.Interface:
+		out.Set(copyTyped(v.Elem(), depth+1))
+	case reflect.Struct:
+		if opaque(t) {
+			return v
+		}
+		for i := range v.NumField() {
+			out.Field(i).Set(copyTyped(v.Field(i), depth+1))
+		}
+	default:
+		return v
+	}
+	return out
+}
+
+// opaque reports a struct type with an unexported field.
+func opaque(t reflect.Type) bool {
+	kind := t.Kind()
+	if kind != reflect.Struct {
+		return false
+	}
+	for i := range t.NumField() {
+		field := t.Field(i)
+		if !field.IsExported() {
+			return true
+		}
+	}
+	return false
 }
 
 // documentWithin reports whether value, an operation's value as it holds

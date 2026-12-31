@@ -808,7 +808,7 @@ func runRelationUnknownPolicy(t *testing.T, b kit.SQLBackend, r quarrytest.RelRe
 		}}
 		quarrytest.Checked(t, assets.Table().Provider())
 		_, err = quarryplan.List(assets.Table(), req, raw)
-		assert.ErrorContains(t, err, "raw SQL cannot be applied to the aliased relation table")
+		assert.ErrorContains(t, err, "raw SQL names the columns of ")
 	})
 }
 

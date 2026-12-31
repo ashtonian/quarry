@@ -96,86 +96,119 @@ const (
 	CodeBodyMalformed          Code = "E2137"
 )
 
-// codeMessages is each code's default message: the catalog of codes.
-var codeMessages = map[Code]string{ //nolint:gochecknoglobals // the catalog, read-only after init
-	CodeQueryTooExpensive:      "query too expensive",
-	CodeInvalidArray:           "invalid array value",
-	CodeInputTooLarge:          "input too large",
-	CodeOpNotAllowed:           "operation not allowed",
-	CodeCursorTooLarge:         "sort value too large to page",
-	CodeTooManyOps:             "too many operations",
-	CodeInvalidListParam:       "invalid list parameter",
-	CodeTestOpSQL:              "test op cannot compile to SQL",
-	CodeOpNotSQLCompilable:     "patch operation cannot compile to SQL",
-	CodeUnknownField:           "unknown field",
-	CodeInvalidOperator:        "invalid operator",
-	CodeValueTypeMismatch:      "value type mismatch",
-	CodeDepthExceeded:          "depth exceeded",
-	CodeInvalidPatchOp:         "invalid patch operation",
-	CodePatchFieldNotFound:     "patch field not found",
-	CodePatchValueInvalid:      "patch value invalid",
-	CodeSchemaNotFound:         "schema not found",
-	CodeSortFieldNotAllowed:    "sort field not allowed",
-	CodeSortFieldLimit:         "sort field limit exceeded",
-	CodeInvalidCursor:          "invalid cursor",
-	CodeInvalidRelation:        "invalid relation",
-	CodePatchPolicyForbidden:   "patch policy forbidden",
-	CodePatchPolicyValue:       "patch policy value violation",
-	CodeInvalidJSON:            "invalid JSON",
-	CodeInvalidEnumValue:       "invalid enum value",
-	CodeArrayTooLarge:          "array too large",
-	CodeMaxConditions:          "max conditions exceeded",
-	CodeRequiredMember:         "required member missing",
-	CodeMemberNotWritable:      "member not writable",
-	CodeStoredValueDiffers:     "member differs from the stored value",
-	CodeConflict:               "a unique value or the key is held already",
-	CodePreconditionFailed:     "precondition failed",
-	CodePreconditionRequired:   "precondition required",
-	CodeTooManyCreateRows:      "too many rows in a create batch",
-	CodeDuplicateBatchRows:     "rows of a batch share a key or unique value",
-	CodeTooManyRows:            "the request reaches too many rows",
-	CodeReferenceViolated:      "a reference refuses the write",
-	CodeCheckViolated:          "a check constraint refuses the row",
-	CodeNotFound:               "no row with this key",
-	CodePreferenceRefused:      "preference not applied",
-	CodeConflictTargetUnscoped: "conflict target not scoped to the tenant",
-	CodeConflictTargetFilled:   "conflict target holds a server-filled column",
-	CodeInvalidGeoCoords:       "invalid geo coordinates",
-	CodeInvalidDistance:        "invalid distance value",
-	CodeInvalidGeoPolygon:      "invalid geo polygon",
-	CodeGeoNotSupported:        "geo operator not supported by dialect",
-	CodeInvalidUUID:            "invalid UUID",
-	CodeRelationVerbNotAllowed: "patch verb not allowed on relation field",
-	CodeRelationValueInvalid:   "relation patch value must be array",
-	CodeRelationPatchTooLarge:  "relation patch values exceed maximum",
-	CodeSchemaEncodingFailed:   "schema encoding failed",
-	CodeSchemaViewFailed:       "schema view failed",
-	CodeTenantUnbound:          "tenant scope unbound",
-	CodeUnsupportedMediaType:   "unsupported media type",
-	CodeNotNullViolated:        "a member that takes no null has no value",
-	CodeBodyIncomplete:         "the request body was not received whole",
-	CodeRequestCanceled:        "the request was cancelled before it finished",
-	CodeDeadlineExceeded:       "the request did not finish within its deadline",
-	CodeTransactionAborted:     "the database aborted the transaction, which kept nothing; send the request again",
-	CodeCommitUnknown:          "the commit's outcome is unknown: what the request wrote may have been applied, so read before sending a write again",
-	CodeInternal:               "internal error",
-	CodeConflictTargetUnusable: "the database resolves no conflict on the conflict target",
-	CodeBodyTooLarge:           "the request body is over its limit",
-	CodeBodyMalformed:          "the request body does not parse in its media type",
+// Class is what kind of failure a code is, and so what its receiver does
+// about it: Code.Class.
+type Class string
+
+const (
+	// ClassRequest is a refusal of the request: sent again as it is, it is
+	// refused again, unless the rows it met have changed. A request its
+	// client did not finish or gave up on is one too.
+	ClassRequest Class = "request"
+	// ClassServer is a failure no request is to blame for, the server's to
+	// look into. It does not say whether sending the request again helps.
+	ClassServer Class = "server"
+	// ClassRetry is a failure that kept nothing and that the same request
+	// may not meet again: send it again.
+	ClassRetry Class = "retry"
+	// ClassUnknownOutcome is a write that may have been applied: read before
+	// sending it again.
+	ClassUnknownOutcome Class = "unknown_outcome"
+)
+
+// codeEntry is what the catalog holds of a code.
+type codeEntry struct {
+	class   Class
+	message string
 }
 
-// Codes returns every code in order. The table is the catalog: a code
-// exists when it has a message; its HTTP status is the HTTP contract's
-// (quarry/exchange's Status).
+// catalog is every code's class and default message.
+var catalog = map[Code]codeEntry{ //nolint:gochecknoglobals // the catalog, read-only after init
+	CodeQueryTooExpensive:      {ClassRequest, "query too expensive"},
+	CodeInvalidArray:           {ClassRequest, "invalid array value"},
+	CodeInputTooLarge:          {ClassRequest, "input too large"},
+	CodeOpNotAllowed:           {ClassRequest, "operation not allowed"},
+	CodeCursorTooLarge:         {ClassRequest, "sort value too large to page"},
+	CodeTooManyOps:             {ClassRequest, "too many operations"},
+	CodeInvalidListParam:       {ClassRequest, "invalid list parameter"},
+	CodeTestOpSQL:              {ClassRequest, "test op cannot compile to SQL"},
+	CodeOpNotSQLCompilable:     {ClassRequest, "patch operation cannot compile to SQL"},
+	CodeUnknownField:           {ClassRequest, "unknown field"},
+	CodeInvalidOperator:        {ClassRequest, "invalid operator"},
+	CodeValueTypeMismatch:      {ClassRequest, "value type mismatch"},
+	CodeDepthExceeded:          {ClassRequest, "depth exceeded"},
+	CodeInvalidPatchOp:         {ClassRequest, "invalid patch operation"},
+	CodePatchFieldNotFound:     {ClassRequest, "patch field not found"},
+	CodePatchValueInvalid:      {ClassRequest, "patch value invalid"},
+	CodeSchemaNotFound:         {ClassRequest, "schema not found"},
+	CodeSortFieldNotAllowed:    {ClassRequest, "sort field not allowed"},
+	CodeSortFieldLimit:         {ClassRequest, "sort field limit exceeded"},
+	CodeInvalidCursor:          {ClassRequest, "invalid cursor"},
+	CodeInvalidRelation:        {ClassRequest, "invalid relation"},
+	CodePatchPolicyForbidden:   {ClassRequest, "patch policy forbidden"},
+	CodePatchPolicyValue:       {ClassRequest, "patch policy value violation"},
+	CodeInvalidJSON:            {ClassRequest, "invalid JSON"},
+	CodeInvalidEnumValue:       {ClassRequest, "invalid enum value"},
+	CodeArrayTooLarge:          {ClassRequest, "array too large"},
+	CodeMaxConditions:          {ClassRequest, "max conditions exceeded"},
+	CodeRequiredMember:         {ClassRequest, "required member missing"},
+	CodeMemberNotWritable:      {ClassRequest, "member not writable"},
+	CodeStoredValueDiffers:     {ClassRequest, "member differs from the stored value"},
+	CodeConflict:               {ClassRequest, "a unique value or the key is held already"},
+	CodePreconditionFailed:     {ClassRequest, "precondition failed"},
+	CodePreconditionRequired:   {ClassRequest, "precondition required"},
+	CodeTooManyCreateRows:      {ClassRequest, "too many rows in a create batch"},
+	CodeDuplicateBatchRows:     {ClassRequest, "rows of a batch share a key or unique value"},
+	CodeTooManyRows:            {ClassRequest, "the request reaches too many rows"},
+	CodeReferenceViolated:      {ClassRequest, "a reference refuses the write"},
+	CodeCheckViolated:          {ClassRequest, "a check constraint refuses the row"},
+	CodeNotFound:               {ClassRequest, "no row with this key"},
+	CodePreferenceRefused:      {ClassRequest, "preference not applied"},
+	CodeConflictTargetUnscoped: {ClassRequest, "conflict target not scoped to the tenant"},
+	CodeConflictTargetFilled:   {ClassRequest, "conflict target holds a server-filled column"},
+	CodeInvalidGeoCoords:       {ClassRequest, "invalid geo coordinates"},
+	CodeInvalidDistance:        {ClassRequest, "invalid distance value"},
+	CodeInvalidGeoPolygon:      {ClassRequest, "invalid geo polygon"},
+	CodeGeoNotSupported:        {ClassRequest, "geo operator not supported by dialect"},
+	CodeInvalidUUID:            {ClassRequest, "invalid UUID"},
+	CodeRelationVerbNotAllowed: {ClassRequest, "patch verb not allowed on relation field"},
+	CodeRelationValueInvalid:   {ClassRequest, "relation patch value must be array"},
+	CodeRelationPatchTooLarge:  {ClassRequest, "relation patch values exceed maximum"},
+	CodeSchemaEncodingFailed:   {ClassServer, "schema encoding failed"},
+	CodeSchemaViewFailed:       {ClassServer, "schema view failed"},
+	CodeTenantUnbound:          {ClassServer, "tenant scope unbound"},
+	CodeUnsupportedMediaType:   {ClassRequest, "unsupported media type"},
+	CodeNotNullViolated:        {ClassRequest, "a member that takes no null has no value"},
+	CodeBodyIncomplete:         {ClassRequest, "the request body was not received whole"},
+	CodeRequestCanceled:        {ClassRequest, "the request was cancelled before it finished"},
+	CodeDeadlineExceeded:       {ClassServer, "the request did not finish within its deadline"},
+	CodeTransactionAborted:     {ClassRetry, "the database aborted the transaction, which kept nothing; send the request again"},
+	CodeCommitUnknown:          {ClassUnknownOutcome, "the commit's outcome is unknown: what the request wrote may have been applied, so read before sending a write again"},
+	CodeInternal:               {ClassServer, "internal error"},
+	CodeConflictTargetUnusable: {ClassRequest, "the database resolves no conflict on the conflict target"},
+	CodeBodyTooLarge:           {ClassRequest, "the request body is over its limit"},
+	CodeBodyMalformed:          {ClassRequest, "the request body does not parse in its media type"},
+}
+
+// Codes returns every code of the catalog in order. A code's HTTP status is
+// the HTTP contract's (quarry/exchange's Status).
 func Codes() []Code {
-	codes := slices.Sorted(maps.Keys(codeMessages))
+	codes := slices.Sorted(maps.Keys(catalog))
 	return codes
 }
 
 // ErrorMessage returns the code's default message, or empty for an unknown code.
 func (c Code) ErrorMessage() string {
-	errorMessage := codeMessages[c]
+	errorMessage := catalog[c].message
 	return errorMessage
+}
+
+// Class returns what kind of failure the code is, or empty for an unknown
+// code. exchange.Status agrees with it: a ClassRequest code answers 4xx, and
+// every other 5xx.
+func (c Code) Class() Class {
+	class := catalog[c].class
+	return class
 }
 
 // IsErrorUserFacing reports whether the category's message is safe to disclose.

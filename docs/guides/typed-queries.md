@@ -14,10 +14,10 @@ A query is refined by:
 It is read by:
 
 - **Request** calls the resource's list parser on the client vocabulary's encoded values.
-- **Page** executes the sealed request under the supplied scope.
-- **First** returns a row, a found flag and an error.
-- **All** yields rows and errors through a cursor iterator. Each iteration resolves relative filter operands once, and each page rechecks time-dependent scope policies.
-- **Count** counts the full matching population with an exact total and a zero-row page. It returns a `RowCount` whose `AtLeast` reports a count the resource's `TotalsUpTo` stopped at.
+- **Page** executes the sealed request under the supplied scope. It is the read that carries what the query includes and expands.
+- **First** returns a row, a found flag and an error. It reads the row alone, with no include or expansion.
+- **All** yields rows and errors through a cursor iterator, the rows alone as First does. Each iteration resolves relative filter operands once, and each page rechecks time-dependent scope policies.
+- **Count** counts the full matching population with an exact total and a zero-row page. It returns a `RowCount` whose `AtLeast` reports a count the resource's `TotalsUpTo` (10,000 rows by default) stopped at; `Table.Count` with [`UpTo`](gets.md#counts-and-existence) counts past it.
 - **Facet** takes a facetable handle and returns typed buckets in the provider's order. The handle's key type is a string, a type that reads its text (`time.Time`, `uuid.UUID`), or one the key decodes into as JSON, such as a number; a key it does not take is an error that names both.
 - **Into** takes a projection struct type and selects the columns for its JSON members through the resource's field mask.
 
@@ -59,22 +59,11 @@ The [server example's generator](../../examples/server/cmd/generate/main.go) is 
 
 ## Limits
 
-A typed query is read under the limits of a client's request, since `Request` seals it through the same parser. At the [defaults](../reference/parser-options.md), an `Or` of five equalities on an unindexed field is E2061 (its cost is 100, over 50), and a filter of more than 20 conditions is E2089. An `In` costs one condition whatever its size.
-
-Server code that needs a wider filter parses it with `Table.ParseFilterWithCost`, under a budget the server chooses, and gives it to the request:
+A typed query is the server's own list: `Request`, every read and `Matching` hold it to the schema, but to no set size, condition count, cost or input size ([the server's own lists](lists.md#the-servers-own-lists) names what does hold). An `In` of any number of values, or an `Or` of any number of conditions, runs on a resource with the [default parser limits](../reference/parser-options.md#parser-limits):
 
 ```go
-wide, err := json.Marshal(client.Or(name.Eq("a"), name.Eq("b"), name.Eq("c"), name.Eq("d"), name.Eq("e")))
-// …
-parsed, err := pumps.Table().ParseFilterWithCost(string(wide), 200)
-// …
-request, err := pumps.Query().Take(20).Request()
-// …
-request, err = request.WithFilter(parsed)
-// …
-page, err := pumps.List(ctx, request, scope)
+page, err := pumps.Query().Where(id.In(ids...)).Take(500).Page(ctx, scope)
 ```
 
-- The budget replaces `WithMaxCost` for that parse alone. The other limits hold, so a filter of more conditions needs the resource's `WithMaxConditions`, which its clients' requests are read under too.
-- A write takes the same filter as its target: `quarry.ByFilter(parsed)`.
-- Never take the budget from a request.
+- The page size is still the resource's at most: `All` walks past it, and [`GetMany`](gets.md#gets) reads rows by their keys whole.
+- A handler that builds a query from values a client sent bounds them itself: how many go into an `In`, and how many conditions. A client's filter document goes through `ParseList` or `ParseListInput`, which hold it to the request's limits.

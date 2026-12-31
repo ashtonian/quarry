@@ -19,7 +19,7 @@ Where each thing is declared: the root package's files, then every package under
   - On `Table`: schema access (`FilterSchema`, `PatchSchema`, `ServerPatchSchema`, `SortSchema`, `SearchSchema`: deep copies), identity (`Name`, `PrimaryKeyColumns`, `Key`, a row's key), the role columns, `Provider`, and `Operations`, the verbs the resource serves a client.
   - On `Resource[T]`: `In` (a view in a transaction, joined by the provider's database), `WithPaths` (a request's view with declared JSON paths), `IsViewOf` (whether a resource is another or a view of it).
 - **`options.go`**
-  - The resource options: `Fields`, `PrimaryKey`, `UnverifiedKey`, `TenantColumn`, `Global`, `DeletedColumn`, `PageSize`, `EstimateThreshold` (`DefaultEstimateThreshold`), `EstimatedTotalsOnly`, `TotalsUpTo`, `OffsetPaging` (`DefaultMaxOffset`), `MaxGroups`, `MaxAggregates`, `MaxExpandRows` (`DefaultMaxExpandRows`), `ExpandDepth` (`DefaultExpandDepth`), `ReadColumns`, `QueryOnlyColumns`, `ColumnType`, `ParserOptions`, `AcceptParams`, `SearchSubstring`, `SearchLanguage`, `Schemas`, `CustomizeSchemas`.
+  - The resource options: `Fields`, `PrimaryKey`, `UnverifiedKey`, `TenantColumn`, `Global`, `DeletedColumn`, `PageSize`, `EstimateThreshold` (`DefaultEstimateThreshold`), `EstimatedTotalsOnly`, `TotalsUpTo` (`DefaultTotalsUpTo`), `TotalsUnbounded`, `MaxAggregatedRows` (`DefaultMaxAggregatedRows`), `OffsetPaging` (`DefaultMaxOffset`), `MaxGroups`, `MaxAggregates`, `MaxExpandRows` (`DefaultMaxExpandRows`), `ExpandDepth` (`DefaultExpandDepth`), `ReadColumns`, `QueryOnlyColumns`, `ColumnType`, `ParserOptions`, `AcceptParams`, `SearchSubstring`, `SearchLanguage`, `Schemas`, `CustomizeSchemas`.
   - The write declaration: `CreatedAt`, `UpdatedAt`, `VersionColumn`.
   - Tenancy: `Tenancy`, `TenancyTenant`, `TenancyGlobal`, `TenancyNone` (whose rows a resource holds, as the document names it).
   - Keys: `KeySource` (`KeySourceClient` … `KeySourceDatabase`), `KeyGenerator`, `ClientKeys`, `GeneratedKeys`, `ClientOrGeneratedKeys`, `DatabaseKeys`.
@@ -41,7 +41,7 @@ Where each thing is declared: the root package's files, then every package under
   - `Key` is a value per key column (`core.Key`).
   - The eight operations (`OperationList` … `OperationRestore`) are `observe`'s, and `Operations` takes them.
 - **`parse.go`**
-  - Lists: `ListInput`, `ParseListInput`, `ListRequest` (sealed: read through methods, `WithFilter`), `ParseList`, `ListParseOption` (`PageBounds`: an endpoint's page sizes).
+  - Lists: `ListInput`, `ParseListInput`, `ParseServerList` (the server's own list, held to no size limit of a request's), `ListRequest` (sealed: read through methods, `WithFilter`), `ParseList`, `ListParseOption` (`PageBounds`: an endpoint's page sizes).
   - The filter and sort entry points: `ParseFilter`, `ParseFilterWithCost`, `ParseRequestFilter`, `ParseFilterMap`, `ParseSort`.
   - `ParseFacets` reads a facets request, refusing the parameters that shape a page.
   - Bodies, bounded before they are read: `ParseListBody`, a list request as one JSON document, `ParseListRequest` for QUERY and POST, and the `ParseListPost` compatibility wrapper; `Accepts`.
@@ -91,7 +91,7 @@ Where each thing is declared: the root package's files, then every package under
 - **`quarryplan`**
   - `List`, `Count`, `Facets`, `Get`, `Exists`, `Create`, `Replace`, `Update`, `UpdateBatch`, `Delete` and `Restore`, each over a `Resource`.
   - Their plans (`ListPlan`, `GetPlan`, `CreatePlan`, `ReplacePlan`, `UpdatePlan`, `UpdateBatchPlan`, `DeletePlan`), each with `Describe`.
-  - `Page`, `PagePointers`, `IncludeQueries` and `ListQuery`.
+  - `Page`, `PagePointers`, `IncludeQueries`, `Predicate` (`PredicateStartParam`, `PredicateAlias`) and `ListQuery`.
   - The row scanners (`RowScanner`, `KeyScanner`, `ScanJSON`), the columns a statement selects (`Columns`, `ColumnNames`, `ColumnSQLType`) and `QueryStatement`.
 - **`exchange`**
   - `Routes` is a resource's route table, one route per verb it declares.

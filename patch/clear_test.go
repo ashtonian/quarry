@@ -106,7 +106,7 @@ func TestParseMergePatchMap_NullableWrappers(t *testing.T) {
 		merges bool
 	}
 	writes := map[string]write{}
-	for _, op := range parsed.Operations {
+	for _, op := range parsed.Operations() {
 		writes[op.Path] = write{op.Op, op.Value, op.Merge}
 	}
 	want := map[string]write{

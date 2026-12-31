@@ -20,7 +20,7 @@ The statements also use:
 - `ON CONFLICT DO NOTHING` (3.24.0).
 - Window functions (3.25.0).
 - `NULLS FIRST` / `NULLS LAST` (3.30.0).
-- A materialized common table expression (`AS MATERIALIZED`, 3.35.0: an include's and an expansion's owners, read once each).
+- A materialized common table expression (`AS MATERIALIZED`, 3.35.0: an include's and an expansion's owners and the rows a list's facets count, read once each).
 - `unhex` (3.41.0: a decimal key of an owner's listed pairs, which JSON carries as its hex).
 
 An older SQLite refuses those when it prepares a statement; quarry has no fallback SQL for any of them.

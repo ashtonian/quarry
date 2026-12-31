@@ -1105,8 +1105,10 @@ type ProductJSONPatchPath string
 
 // ProductListBody A list of products as one JSON document, the list parameters as its members.
 type ProductListBody struct {
-	Cursor *string                  `json:"cursor,omitempty"`
-	Expand *[]string                `json:"expand,omitempty"`
+	Cursor *string   `json:"cursor,omitempty"`
+	Expand *[]string `json:"expand,omitempty"`
+
+	// Facets The fields whose counts the page carries in facets. A list that matches more than 100000 rows is refused with E2061.
 	Facets *[]ProductListBodyFacets `json:"facets,omitempty"`
 	Fields *[]ProductListBodyFields `json:"fields,omitempty"`
 
@@ -1115,7 +1117,7 @@ type ProductListBody struct {
 	Include        *[]string      `json:"include,omitempty"`
 	IncludeDeleted *bool          `json:"include_deleted,omitempty"`
 
-	// IncludeTotal Counts the rows the list matches in page_info.total_count.
+	// IncludeTotal Counts the rows the list matches in page_info.total_count. A count reads at most 10000 rows, so a counted total of 10000 means 10000 or more.
 	IncludeTotal *ProductListBodyIncludeTotal `json:"include_total,omitempty"`
 
 	// PageSize Rows per page, at most the resource's maximum; 0 for the facets, the groups or the total alone.
@@ -1131,7 +1133,7 @@ type ProductListBodyFacets string
 // ProductListBodyFields defines model for ProductListBody.Fields.
 type ProductListBodyFields string
 
-// ProductListBodyIncludeTotal Counts the rows the list matches in page_info.total_count.
+// ProductListBodyIncludeTotal Counts the rows the list matches in page_info.total_count. A count reads at most 10000 rows, so a counted total of 10000 means 10000 or more.
 type ProductListBodyIncludeTotal string
 
 // ProductMergePatch A JSON Merge Patch of a row of products: each member written, null clearing one that takes a remove.
@@ -1318,17 +1320,18 @@ type SchemaDocumentGeoConfigSchema struct {
 
 // SchemaDocumentListSchema defines model for SchemaDocument.ListSchema.
 type SchemaDocumentListSchema struct {
-	DefaultPageSize *int64                                     `json:"default_page_size,omitempty"`
-	DeletedRows     *bool                                      `json:"deleted_rows,omitempty"`
-	ExpandDepth     *int64                                     `json:"expand_depth,omitempty"`
-	ExpandPaths     *map[string]SchemaDocumentExpandPathSchema `json:"expand_paths,omitempty"`
-	MaxAggregates   *int64                                     `json:"max_aggregates,omitempty"`
-	MaxExpandRows   *int64                                     `json:"max_expand_rows,omitempty"`
-	MaxGroups       *int64                                     `json:"max_groups,omitempty"`
-	MaxOffset       *int64                                     `json:"max_offset,omitempty"`
-	MaxPageSize     *int64                                     `json:"max_page_size,omitempty"`
-	Totals          *[]string                                  `json:"totals"`
-	TotalsUpTo      *int64                                     `json:"totals_up_to,omitempty"`
+	DefaultPageSize   *int64                                     `json:"default_page_size,omitempty"`
+	DeletedRows       *bool                                      `json:"deleted_rows,omitempty"`
+	ExpandDepth       *int64                                     `json:"expand_depth,omitempty"`
+	ExpandPaths       *map[string]SchemaDocumentExpandPathSchema `json:"expand_paths,omitempty"`
+	MaxAggregatedRows *int64                                     `json:"max_aggregated_rows,omitempty"`
+	MaxAggregates     *int64                                     `json:"max_aggregates,omitempty"`
+	MaxExpandRows     *int64                                     `json:"max_expand_rows,omitempty"`
+	MaxGroups         *int64                                     `json:"max_groups,omitempty"`
+	MaxOffset         *int64                                     `json:"max_offset,omitempty"`
+	MaxPageSize       *int64                                     `json:"max_page_size,omitempty"`
+	Totals            *[]string                                  `json:"totals"`
+	TotalsUpTo        *int64                                     `json:"totals_up_to,omitempty"`
 }
 
 // SchemaDocumentMaskSchema defines model for SchemaDocument.MaskSchema.
@@ -2011,13 +2014,13 @@ type ListProductParams struct {
 	// PageSize Rows per page; above the list's maximum, its maximum. 0 asks for the facets, the groups or the total alone.
 	PageSize *int `form:"page_size,omitempty" json:"page_size,omitempty"`
 
-	// IncludeTotal Counts the rows the list matches in page_info.total_count.
+	// IncludeTotal Counts the rows the list matches in page_info.total_count. A count reads at most 10000 rows, so a counted total of 10000 means 10000 or more.
 	IncludeTotal *ListProductParamsIncludeTotal `form:"include_total,omitempty" json:"include_total,omitempty"`
 
 	// IncludeDeleted Lists soft-deleted rows too.
 	IncludeDeleted *bool `form:"include_deleted,omitempty" json:"include_deleted,omitempty"`
 
-	// Facets The fields whose counts the page carries in facets.
+	// Facets The fields whose counts the page carries in facets. A list that matches more than 100000 rows is refused with E2061.
 	Facets *[]ListProductParamsFacets `form:"facets,omitempty" json:"facets,omitempty"`
 
 	// Fields The members each row carries; "*" alone names every one.

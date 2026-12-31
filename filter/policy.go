@@ -80,8 +80,10 @@ type PolicyConstraint struct {
 	// it: `a OR b` needs no parentheses of its own. When set,
 	// Field/Operator/Value are ignored. Use parameterized placeholders ($1,
 	// $2) with RawArgs. This enables subquery-based constraints like
-	// grant-aware scoping. Every `$N` in it is a placeholder, inside a string
-	// literal or dollar-quoted text too: write a literal `$` some other way.
+	// grant-aware scoping. A `$N` in a string literal, a quoted name, a
+	// comment or dollar-quoted text is that text, as the database reads it.
+	// SQL that leaves one of those open, or nests a block comment, does not
+	// compile: databases disagree on where the text ends.
 	RawSQL  string
 	RawArgs []any
 

@@ -66,8 +66,8 @@ func memberSchemas(t *testing.T) map[string]*patch.PatchSchema {
 // parsedValue is the value the one operation of a parse writes, as JSON.
 func parsedValue(t *testing.T, parsed *patch.ParsedPatch) string {
 	t.Helper()
-	require.Len(t, parsed.Operations, 1)
-	value, err := json.Marshal(parsed.Operations[0].Value)
+	require.Len(t, parsed.Operations(), 1)
+	value, err := json.Marshal(parsed.Operations()[0].Value)
 	require.NoError(t, err)
 	written := string(value)
 	return written

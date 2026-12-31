@@ -123,6 +123,7 @@ See [trust boundaries](../../docs/operations/trust-boundaries.md).
 | File | Responsibility |
 |------|----------------|
 | `sql.go` | `Dialect`, `SQLBuilder` (negation tracking), set rendering, relation `EXISTS`, junction tenancy (a bound tenant or the owner row's) |
+| `raw_sql.go` | A constraint's own SQL: its `$N` placeholders bound, and the literals, quoted names, comments and dollar-quoted text it holds passed through |
 | `sql_postgres.go` / `sql_sqlite.go` | Dialect predicates (strings, decimals, intervals, documents, arrays, sets, geo); PostgreSQL path containment; how each binds a value |
 | `sql_cockroach.go` | `Cockroach` and its dialect: what it shares with PostgreSQL's (`postgresFamily`) and what it renders differently, with the SQL a patch writes |
 | `kind.go` | `Kind` and `KindOf`: the database a dialect compiles for |
@@ -133,7 +134,7 @@ See [trust boundaries](../../docs/operations/trust-boundaries.md).
 | `write_insert.go` | An insert's rows as each dialect binds them |
 | `write_postgres.go` / `write_sqlite.go` | The SQL a patch writes (the module's internal `sqlwrite.Dialect`, which `patch` and the providers' statement plans consume) |
 | `path_sql.go` | `FieldExpr` and each dialect's `PathExpr`, a path's SQL |
-| `list.go` | `ListQuery`, `ListOption`s (`ListWithTotal`, `ListCountUpTo`), `ComposedList` (`Compose`, `Compile`), `ListResult` |
+| `list.go` | `ListQuery`, `ListOption`s (`ListWithTotal`, `ListCountUpTo`, `ListMaxAggregatedRows`), `ComposedList` (`Compose`, `Compile`, `Predicate` where a `Placement` puts it), `ListResult` |
 | `keyset.go` | A keyset's SQL: `OrderByKeys`, `OrderBy`, `SeekPredicate` and each key's value as the dialect orders it |
 | `sort_segments.go` | A page read as the segments a dialect's indexes order (CockroachDB's NULLs and NaNs apart from a key's values): the segments, each one's seek past the cursor, and the `IN` of their keys `ListResult.Fragment` holds |
 | `aliases.go` | The names a statement reads its own rows by — subquery, CTE and join aliases — chosen apart from the tables it reads (`statementNames`, `readableTables`) |

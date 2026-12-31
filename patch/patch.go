@@ -201,7 +201,7 @@ func (p *Parser) validateOps(ops []RawPatchOp, operation writeOperation) (*Parse
 	}
 
 	result := &ParsedPatch{
-		Operations: make([]*PatchOperation, 0, len(ops)),
+		operations: make([]*PatchOperation, 0, len(ops)),
 		schema:     p.schema,
 		indexed:    counted(operation),
 	}
@@ -216,7 +216,7 @@ func (p *Parser) validateOps(ops []RawPatchOp, operation writeOperation) (*Parse
 			continue
 		}
 		written.note(parsed)
-		result.Operations = append(result.Operations, parsed)
+		result.operations = append(result.operations, parsed)
 		result.findings = append(result.findings, findings...)
 		failures.keep(findings)
 	}
@@ -225,7 +225,7 @@ func (p *Parser) validateOps(ops []RawPatchOp, operation writeOperation) (*Parse
 		return nil, err
 	}
 
-	result.AffectedPaths = affectedPaths(result.Operations)
+	result.affected = affectedPaths(result.operations)
 
 	return result, nil
 }

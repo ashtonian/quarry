@@ -666,8 +666,9 @@ func TestSchemaDocument_StatesTheTotalsAListAnswers(t *testing.T) {
 		totals []client.Total
 		upTo   int64
 	}{
-		{name: "every total, counted whole", totals: both},
-		{name: "estimated alone", opts: []quarry.Option{quarry.EstimatedTotalsOnly()}, totals: estimated},
+		{name: "every total", totals: both, upTo: quarry.DefaultTotalsUpTo},
+		{name: "every total, counted whole", opts: []quarry.Option{quarry.TotalsUnbounded()}, totals: both},
+		{name: "estimated alone", opts: []quarry.Option{quarry.EstimatedTotalsOnly()}, totals: estimated, upTo: quarry.DefaultTotalsUpTo},
 		{name: "counted up to a bound", opts: []quarry.Option{quarry.TotalsUpTo(500)}, totals: both, upTo: 500},
 		{name: "estimated alone, counted up to a bound", opts: []quarry.Option{quarry.EstimatedTotalsOnly(), quarry.TotalsUpTo(500)}, totals: estimated, upTo: 500},
 	} {
@@ -683,6 +684,38 @@ func TestSchemaDocument_StatesTheTotalsAListAnswers(t *testing.T) {
 			assert.Equal(t, tt.upTo, list.TotalsUpTo)
 		})
 	}
+}
+
+// The schema document's list section states the most matched rows the
+// resource's facets and groups aggregate, and leaves it out of a resource
+// that has neither.
+func TestSchemaDocument_StatesTheRowsAListAggregates(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		opts []quarry.Option
+		want int64
+	}{
+		{name: "the default", want: quarry.DefaultMaxAggregatedRows},
+		{name: "declared", opts: []quarry.Option{quarry.MaxAggregatedRows(500)}, want: 500},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			opts := append([]quarry.Option{quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at")}, tt.opts...)
+			r, err := quarry.New[fixture.Widget](fixture.OnSQLite, "widgets", opts...)
+			require.NoError(t, err)
+			reg := exchange.NewSchemaRegistry()
+			require.NoError(t, exchange.RegisterResource(reg, r))
+			assert.Equal(t, tt.want, reg.SchemaFor("widgets").List.MaxAggregatedRows)
+		})
+	}
+
+	type plain struct {
+		ID string `json:"id" db:"id" quarry:"sort"`
+	}
+	r, err := quarry.New[plain](fixture.OnSQLite, "plains", quarry.PrimaryKey("id"), quarry.UnverifiedKey(), quarry.Global(), quarry.MaxAggregatedRows(500))
+	require.NoError(t, err)
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, r))
+	assert.Zero(t, reg.SchemaFor("plains").List.MaxAggregatedRows)
 }
 
 func TestParseListInput_RefusesANegativePageSize(t *testing.T) {

@@ -55,6 +55,42 @@ JSON text is read on every read, once for each condition on its paths:
 
 `filtermem.RowFunc` adapts any other source. Run `filtertest.Run`, `filtertest.RunPaths`, `filtertest.RunGeo` and `filtertest.RunPolicy` (with `sql` false, which skips the cases only SQL evaluates) to prove a row adapter.
 
+## Read the tree yourself
+
+A server that authorizes the fields a request filters by, or adds a policy for each table it reaches, needs no traversal of its own. A parsed filter names both, at every depth and each once:
+
+```go
+for _, field := range parsed.Fields() {
+	if !caller.MayRead(field.Table, field.ExternalName) {
+		return errForbidden
+	}
+}
+related := map[string]*filter.PolicyConstraints{}
+for _, relation := range parsed.Relations() {
+	table := relation.Relation.RelatedTable()
+	related[table] = policyFor(caller, table)
+}
+```
+
+- **`Fields`** are the filter's own rows' and those of the related rows its relation predicates filter, told apart by `Table`. A condition on an array's elements reads the array.
+- **`Relations`** are the relation fields it names, one inside another's predicate included.
+
+Any other question is a walk. `FilterAST.Walk` visits every node once, a node before its children, and stops or passes over a node's children where the visitor says:
+
+```go
+err := parsed.AST().Walk(func(n *filter.FilterNode) error {
+	if n.Field != nil && n.Field.Relation != nil {
+		return filter.ErrSkipChildren // the related rows' own conditions
+	}
+	if n.Op == filter.OpILike {
+		return fmt.Errorf("%s takes no $ilike on this route", n.Field.ExternalName)
+	}
+	return nil
+})
+```
+
+`filter.ErrStopWalk` ends the walk with no error. The tree is the filter as parsed: `$every` is `OpNone` over `OpIsNotTrue`, and a key compared with a relation is `OpSome` or `OpNone` over the target's key.
+
 ## Grammar rules for a backend
 
 A backend that reads a `filter.FilterAST` itself, in SQL of its own or over rows in memory, agrees with quarry's builders and with `Evaluate` only where it applies the grammar's rules as they do. The grammar exports each one:

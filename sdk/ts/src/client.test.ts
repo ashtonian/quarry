@@ -960,6 +960,7 @@ describe("schema", () => {
     const c = client(server.fetch);
     await expect(c.resource<WireItem>("wire_items").schema()).resolves.toEqual(schema);
     await expect(c.schemas()).resolves.toEqual(Object.values(related));
+    expect(schema.list).toMatchObject({ totals_up_to: 10_000, max_aggregated_rows: 100_000 });
     const missing = await c.resource<WireItem>("gadgets").schema().catch((e: unknown) => e);
     expect(missing).toBeInstanceOf(ApiError);
     expect(missing).toMatchObject({ status: 404, code: "E2078", body: exchange("schema_not_found").response.body });

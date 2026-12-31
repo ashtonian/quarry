@@ -50,8 +50,8 @@ func TestDecimal_PatchValues(t *testing.T) {
 		t.Run(tt.body, func(t *testing.T) {
 			parsed, err := parser.Parse([]byte(tt.body))
 			require.NoError(t, err)
-			require.Len(t, parsed.Operations, 1)
-			assert.Equal(t, tt.want, parsed.Operations[0].Value)
+			require.Len(t, parsed.Operations(), 1)
+			assert.Equal(t, tt.want, parsed.Operations()[0].Value)
 		})
 	}
 	for _, body := range []string{

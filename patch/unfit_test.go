@@ -373,8 +373,8 @@ func TestParse_TakesAnArrayOfItsTypesLength(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			parsed, err := tt.parse(tt.body)
 			require.NoError(t, err)
-			require.Len(t, parsed.Operations, 1)
-			written, err := json.Marshal(parsed.Operations[0].Value)
+			require.Len(t, parsed.Operations(), 1)
+			written, err := json.Marshal(parsed.Operations()[0].Value)
 			require.NoError(t, err)
 			assert.JSONEq(t, tt.want, string(written))
 		})

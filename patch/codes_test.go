@@ -167,10 +167,10 @@ func TestMaxOperations_BoundsPatchesAlone(t *testing.T) {
 
 	replaced, err := parser.ParseMembers(ops)
 	require.NoError(t, err)
-	assert.Len(t, replaced.Operations, 3)
+	assert.Len(t, replaced.Operations(), 3)
 	created, err := patch.ParseCreateMembers(members, schema, nil)
 	require.NoError(t, err)
-	assert.Len(t, created.Operations, 3)
+	assert.Len(t, created.Operations(), 3)
 }
 
 func TestParseMembers_RefusesAMemberByItsPath(t *testing.T) {

@@ -93,8 +93,8 @@ func TestParseGet_RefusesWhatShapesAPage(t *testing.T) {
 	}
 }
 
-// A get refuses before it reads anything: another resource's request, a
-// key its columns cannot hold, and more keys than one page reads.
+// A get refuses before it reads anything: another resource's request and a
+// key its columns cannot hold.
 func TestGet_RefusesBeforeItReads(t *testing.T) {
 	r := quarrytest.RelationResources(t, fixture.OnPostgres)
 	other := quarrytest.RelationResources(t, fixture.OnPostgres)
@@ -108,11 +108,6 @@ func TestGet_RefusesBeforeItReads(t *testing.T) {
 	_, err = r.Devices.GetMany(t.Context(), nil, []quarry.Key{{"d1"}, {1}}, scope)
 	require.ErrorIs(t, err, quarry.ErrKeyInvalid)
 	require.ErrorContains(t, err, "get key 1")
-
-	small, err := quarry.New[fixture.Widget](fixture.OnPostgres, "widgets", quarry.TenantColumn("tenant_id"), quarry.PageSize(1, 2))
-	require.NoError(t, err)
-	_, err = small.GetMany(t.Context(), nil, []quarry.Key{{"a"}, {"b"}, {"c"}}, quarry.Scope{Tenant: "t1"})
-	require.ErrorIs(t, err, quarry.ErrTooManyRows)
 }
 
 // A row encodes as its item alone until it carries related keys or rows,

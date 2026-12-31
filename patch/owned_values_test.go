@@ -75,7 +75,7 @@ func TestPatch_OwnsItsValues(t *testing.T) {
 	parsed, err = patch.NewParser(untyped, nil).ParseOps([]patch.RawPatchOp{{Op: "replace", Path: "/raw", Value: []any{blob}, HasValue: true}})
 	require.NoError(t, err)
 	blob[0] = 'X'
-	assert.Equal(t, []any{[]byte("raw")}, parsed.Operations[0].Value)
+	assert.Equal(t, []any{[]byte("raw")}, parsed.Operations()[0].Value)
 }
 
 // A Go value JSON cannot hold, a map that holds itself, is refused at parse:
@@ -102,5 +102,90 @@ func TestParseMergePatchMap_OwnsItsValues(t *testing.T) {
 	parsed, err := patch.ParseMergePatchMap(map[string]any{"any": list}, schema, nil)
 	require.NoError(t, err)
 	list[0] = "changed"
-	assert.Equal(t, []any{"x"}, parsed.Operations[0].Value)
+	assert.Equal(t, []any{"x"}, parsed.Operations()[0].Value)
+}
+
+// sealedShape is a value a document column holds as a Go struct.
+type sealedShape struct {
+	Tags   []string          `json:"tags"`
+	Labels map[string]string `json:"labels"`
+	Next   *sealedShape      `json:"next"`
+}
+
+type sealedRow struct {
+	Name  string         `json:"name"  db:"name"  quarry:"patch"`
+	Meta  map[string]any `json:"meta"  db:"meta"  quarry:"patch"`
+	Codes []string       `json:"codes" db:"codes" quarry:"patch"`
+	Shape sealedShape    `json:"shape" db:"shape" quarry:"patch"`
+	Note  *string        `json:"note"  db:"note"  quarry:"patch"`
+}
+
+// A parsed patch writes what its parser validated: what Operations and
+// AffectedPaths return, and the operation a validator is handed, are copies,
+// so assigning to one, or into its value, changes nothing the patch applies,
+// compiles or reports.
+func TestParsedPatch_IsSealed(t *testing.T) {
+	gen := core.NewSchemaGenerator()
+	schema, err := patch.GeneratePatchSchema[sealedRow](gen)
+	require.NoError(t, err)
+	applier, err := patch.NewApplier[sealedRow](gen, nil)
+	require.NoError(t, err)
+	next := &sealedShape{Tags: []string{"n"}}
+	parsed, err := patch.NewParser(schema, nil).ParseOps([]patch.RawPatchOp{
+		{Op: "replace", Path: "/name", Value: "approved", HasValue: true},
+		{Op: "replace", Path: "/meta", Value: map[string]any{"a": []any{"x"}}, HasValue: true},
+		{Op: "replace", Path: "/codes", Value: []string{"c"}, HasValue: true},
+		{Op: "replace", Path: "/shape", Value: sealedShape{Tags: []string{"t"}, Labels: map[string]string{"k": "v"}, Next: next}, HasValue: true},
+		{Op: "remove", Path: "/note"},
+	})
+	require.NoError(t, err)
+	want, err := applier.Apply(parsed, sealedRow{Note: new("old")})
+	require.NoError(t, err)
+	compiled, err := patch.BuildPatchSQL(parsed, filtersql.SQLite())
+	require.NoError(t, err)
+	paths := parsed.AffectedPaths()
+
+	rewrite := func(op *patch.PatchOperation) {
+		switch v := op.Value.(type) {
+		case string:
+			op.Value = "changed"
+		case map[string]any:
+			nested, ok := v["a"].([]any)
+			if ok {
+				nested[0] = "changed"
+			}
+			v["b"] = "changed"
+		case []string:
+			v[0] = "changed"
+		case []any:
+			v[0] = "changed"
+		case sealedShape:
+			v.Tags[0], v.Labels["k"], v.Next.Tags[0] = "changed", "changed", "changed"
+		}
+		op.Op, op.Path = patch.PatchOpRemove, "/changed"
+	}
+	operations := parsed.Operations()
+	require.Len(t, operations, 5)
+	for i, op := range operations {
+		rewrite(op)
+		operations[i] = nil
+	}
+	parsed.AffectedPaths()[0] = "/changed"
+	audited, ok := parsed.AuditInfo()["affected_paths"].([]string)
+	require.True(t, ok)
+	audited[0] = "/changed"
+	err = patch.ApplyPolicy(parsed, nil, func(op *patch.PatchOperation) error {
+		rewrite(op)
+		return nil
+	})
+	require.NoError(t, err)
+
+	got, err := applier.Apply(parsed, sealedRow{Note: new("old")})
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
+	recompiled, err := patch.BuildPatchSQL(parsed, filtersql.SQLite())
+	require.NoError(t, err)
+	assert.Equal(t, compiled, recompiled)
+	assert.Equal(t, paths, parsed.AffectedPaths())
+	assert.Equal(t, []string{"/codes", "/meta", "/name", "/note", "/shape"}, paths)
 }

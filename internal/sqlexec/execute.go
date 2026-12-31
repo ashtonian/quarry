@@ -19,80 +19,144 @@ import (
 // the steps below, and their rows go to the request's sink, which scans
 // them and builds the result.
 
-// List sends the page, count, facet and group statements together (a list
+// ListRead is one list a request reads (Lists): the composed list and the
+// sink its rows go to.
+type ListRead struct {
+	Request backend.ListRequest
+	Sink    backend.ListSink
+}
+
+// List runs one list (Lists).
+func (e Executor) List(ctx context.Context, req backend.ListRequest, sink backend.ListSink) error {
+	err := e.Lists(ctx, []ListRead{{Request: req, Sink: sink}})
+	return err
+}
+
+// Lists runs lists as one request, that of the first: a get of more keys than
+// one statement reads is a list for each page of them. For each, in order, it
+// sends the page, count, facet and group statements together (a list
 // for no rows, all but the page), then, once the
 // page's keys are known (backend.ListSink.Keys), the includes and the
 // expansions of its rows (sqlplan.ExpansionOf) together, then each longer
 // path's once the rows owning it are read. An estimated total sends the
 // estimate in the count's place, and the count with the includes only
-// when the estimate falls below the list's EstimateThreshold. Each
+// when the estimate falls below the list's EstimateThreshold. The
+// statements that end one list go with those that begin the next. Each
 // statement runs in its own snapshot unless the executor runs in a
 // transaction that holds one (on PostgreSQL at REPEATABLE READ or
-// stricter), or the list asks for one snapshot, which the connection holds
-// for every statement (Conn.Snapshot).
-func (e Executor) List(ctx context.Context, req backend.ListRequest, sink backend.ListSink) error {
-	plan, err := sqlplan.CompileList(e.dialect, req)
-	if err != nil {
-		return err
+// stricter), or the first list asks for one snapshot, which the connection
+// holds for every statement of every list (Conn.Snapshot).
+func (e Executor) Lists(ctx context.Context, lists []ListRead) error {
+	if len(lists) == 0 {
+		return nil
 	}
-	op := e.request(req.Resource.Table, req.Operation())
-	var first []Step
-	if !req.NoRows {
-		first = append(first, rowsStep(observe.StagePage, plan.Page, sink.Page))
+	stages := make([]*listStages, len(lists))
+	for i, list := range lists {
+		staged, err := e.listStages(list)
+		if err != nil {
+			return err
+		}
+		stages[i] = staged
 	}
-	var count Step
-	if plan.Count != nil {
-		count = countStep(*plan.Count, sink.Count)
-	}
-	var estimate int64
-	switch {
-	case plan.Estimate != nil:
-		first = append(first, estimateStep(*plan.Estimate, func(n int64) { estimate = n }))
-	case plan.Count != nil:
-		first = append(first, count)
-	}
-	if plan.Facets != nil {
-		first = append(first, facetStep(*plan.Facets, sink.Facets))
-	}
-	if plan.Groups != nil {
-		first = append(first, groupStep(plan.Groups, sink.Groups))
-	}
-	readsRelations := !req.NoRows && (len(req.Include) > 0 || len(req.Expand) > 0)
-	// A list without includes, expansions or an estimate ends with its
-	// first send. A one-snapshot list the provider reads again
-	// (Conn.Snapshot) starts from an empty sink.
+	lead := lists[0].Request
+	op := e.request(lead.Resource.Table, lead.Operation())
+	// Lists the provider reads again, in one snapshot (Conn.Snapshot), start
+	// from empty sinks.
 	read := func(s Sender, op backend.Request) ([]Step, error) {
 		if op.Attempt > 1 {
-			sink.Reset()
+			for _, list := range lists {
+				list.Sink.Reset()
+			}
 		}
-		if plan.Estimate == nil && !readsRelations {
-			return first, nil
+		var last []Step
+		for _, staged := range stages {
+			var err error
+			last, err = staged.read(ctx, s, op, last)
+			if err != nil {
+				return nil, err
+			}
 		}
-		err := s.Send(ctx, op, first...)
-		if err != nil {
-			return nil, err
-		}
-		// A small population is where the planner errs most against the
-		// truth, and where a count costs least.
-		var then []Step
-		if plan.Estimate != nil && estimate < req.EstimateThreshold {
-			then = append(then, count)
-		}
-		if plan.Estimate != nil && estimate >= req.EstimateThreshold {
-			sink.Estimate(estimate)
-		}
-		if !readsRelations {
-			return then, nil
-		}
-		last, err := e.readRelations(ctx, s, op, req, sink, then)
-		return last, err
+		return last, nil
 	}
-	if req.Snapshot {
+	if lead.Snapshot {
 		snapshotErr := e.conn.Snapshot(ctx, op, e.settle, read)
 		return snapshotErr
 	}
 	readThroughErr := ReadThrough(ctx, e.conn, op, read)
 	return readThroughErr
+}
+
+// listStages is a compiled list as the sends that read it.
+type listStages struct {
+	e    Executor
+	req  backend.ListRequest
+	sink backend.ListSink
+	// first are the statements that need none of the page's rows.
+	first []Step
+	// count is the exact count, sent with first unless the list estimates its
+	// total.
+	count     Step
+	estimates bool
+	// estimate is what the planner answered, once first is sent.
+	estimate int64
+}
+
+func (e Executor) listStages(list ListRead) (*listStages, error) {
+	req, sink := list.Request, list.Sink
+	plan, err := sqlplan.CompileList(e.dialect, req)
+	if err != nil {
+		return nil, err
+	}
+	l := &listStages{e: e, req: req, sink: sink, estimates: plan.Estimate != nil}
+	if !req.NoRows {
+		l.first = append(l.first, rowsStep(observe.StagePage, plan.Page, sink.Page))
+	}
+	if plan.Count != nil {
+		l.count = countStep(*plan.Count, sink.Count)
+	}
+	switch {
+	case plan.Estimate != nil:
+		l.first = append(l.first, estimateStep(*plan.Estimate, func(n int64) { l.estimate = n }))
+	case plan.Count != nil:
+		l.first = append(l.first, l.count)
+	}
+	if plan.Facets != nil {
+		l.first = append(l.first, facetStep(*plan.Facets, sink.Facets))
+	}
+	if plan.Groups != nil {
+		l.first = append(l.first, groupStep(plan.Groups, sink.Groups))
+	}
+	return l, nil
+}
+
+// read reads the list through s, lead sent with its first statements, and
+// returns the statements that end it for the caller to send. A list without
+// includes, expansions or an estimate ends with its first.
+func (l *listStages) read(ctx context.Context, s Sender, op backend.Request, lead []Step) ([]Step, error) {
+	first := lead
+	first = append(first, l.first...)
+	readsRelations := !l.req.NoRows && (len(l.req.Include) > 0 || len(l.req.Expand) > 0)
+	if !l.estimates && !readsRelations {
+		return first, nil
+	}
+	err := s.Send(ctx, op, first...)
+	if err != nil {
+		return nil, err
+	}
+	// A small population is where the planner errs most against the
+	// truth, and where a count costs least.
+	var then []Step
+	if l.estimates && l.estimate < l.req.EstimateThreshold {
+		then = append(then, l.count)
+	}
+	if l.estimates && l.estimate >= l.req.EstimateThreshold {
+		l.sink.Estimate(l.estimate)
+	}
+	if !readsRelations {
+		return then, nil
+	}
+	last, err := l.e.readRelations(ctx, s, op, l.req, l.sink, then)
+	return last, err
 }
 
 // readRelations reads what the page's relations need: its includes and the

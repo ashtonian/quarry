@@ -105,7 +105,10 @@ func (q *Query[T]) After(cursor filter.Cursor) *Query[T] {
 	return next
 }
 
-// Request seals the expression through the same parser as a client request.
+// Request is the query as a list request, validated against its resource as
+// a client's is, under the limits of a list the server builds
+// (Table.ParseServerList): any number of values in a set and of conditions,
+// at any cost.
 func (q *Query[T]) Request() (*ListRequest, error) {
 	req, err := q.expr.request()
 	return req, err
@@ -123,12 +126,26 @@ func (e *queryExpr) request() (*ListRequest, error) {
 	if err != nil {
 		return nil, err
 	}
-	req, err := e.table.ParseList(values)
+	listRequest, err := engine.Of(e.table).ParseList(values, engine.ServerLimits())
+	req := (*ListRequest)(listRequest)
 	return req, err
 }
 
+// rowsRequest is the request of the query's rows alone, for a read that
+// returns none of the rows related to them. What the query includes and
+// expands is validated before it is left out.
+func (e *queryExpr) rowsRequest() (*ListRequest, error) {
+	req, err := e.request()
+	if err != nil {
+		return nil, err
+	}
+	engine.RowsAlone((*engine.ListRequest)(req))
+	return req, nil
+}
+
 // Page reads one page under scope, as Resource.List reads the query's
-// request.
+// request: its rows, and the related keys and rows the query includes and
+// expands, which First and All leave unread.
 func (q *Query[T]) Page(ctx context.Context, scope Scope, opts ...ListOption) (*filter.Page[T], error) {
 	req, err := q.expr.request()
 	if err != nil {
@@ -142,10 +159,11 @@ func (q *Query[T]) Page(ctx context.Context, scope Scope, opts ...ListOption) (*
 	return page, nil
 }
 
-// First returns the first row and whether one matched.
+// First returns the first row and whether one matched. It reads that row
+// alone: what the query includes and expands is read by Page.
 func (q *Query[T]) First(ctx context.Context, scope Scope, opts ...ListOption) (T, bool, error) {
 	var zero T
-	req, err := q.expr.request()
+	req, err := q.expr.rowsRequest()
 	if err != nil {
 		return zero, false, err
 	}
@@ -201,7 +219,9 @@ func (e *queryExpr) count(ctx context.Context, scope Scope, opts []ListOption) (
 	return total, err
 }
 
-// All walks pages by cursor. Each iteration starts from the query's initial cursor.
+// All walks pages by cursor. Each iteration starts from the query's initial
+// cursor. It reads the rows alone: what the query includes and expands is
+// read by Page.
 func (q *Query[T]) All(ctx context.Context, scope Scope, opts ...ListOption) iter.Seq2[T, error] {
 	walk := func(yield func(T, error) bool) {
 		walkQuery(ctx, &q.expr, scope, opts, yield)
@@ -214,7 +234,7 @@ func (q *Query[T]) All(ctx context.Context, scope Scope, opts ...ListOption) ite
 // inlines, and the walk is compiled once for each row type.
 func walkQuery[T any](ctx context.Context, e *queryExpr, scope Scope, opts []ListOption, yield func(T, error) bool) {
 	var zero T
-	req, err := e.request()
+	req, err := e.rowsRequest()
 	if err != nil {
 		yield(zero, err)
 		return

@@ -36,6 +36,21 @@ A delete is held to the scope a list in the same scope reads: the tenant, live r
 - A target naming more keys than `MaxRows` (`WriteLimits`, or the call's `WithLimits`) is `ErrTooManyRows` before anything runs. A `ByFilter` target that matches more rows than `MaxRows` is `ErrTooManyRows` too, and nothing is deleted: a hard delete counts the target under its lock to one row past the bound before it deletes, and a soft delete counts it as an update does.
 - The zero `Target` is `quarry.ErrNoTarget`, and a filter another resource parsed `quarry.ErrForeign`.
 
+### Deletes past the bound
+
+A filter that matches more rows than `MaxRows` is `ErrTooManyRows`, and nothing is deleted. `Resource.Groups` deletes such a target a group at a time, each group in a transaction of its own:
+
+```go
+for group, err := range devices.Groups().Delete(ctx, quarry.ByFilter(f), scope) {
+	if err != nil {
+		return err // the groups before are deleted
+	}
+	// group.Deleted: this group's rows. group.Last: where a walk that stops here goes on (After).
+}
+```
+
+It is not atomic: a failure leaves the groups before it deleted. It takes `Hard()` and the other delete options, and its order, its limits and how to resume it are an update's ([targets past the bound](updates.md#targets-past-the-bound)). `Groups().Restore` brings rows back the same way. It walks the live rows the filter matches as well, each `Unchanged`.
+
 ### Pairs and the rows that reference a row
 
 A hard delete removes the pairs of each `Writable` many-to-many first, in the same transaction, then the rows; `RelationRows` counts the pairs. The target may be chosen by those very pairs, by a filter over the relation or a `Scope.Policy` that admits rows by a membership: the rows are decided before the first pair goes, so the rows the target selected are deleted with their pairs and every other row keeps its own. The pairs of a many-to-many that is not `Writable` are the schema's: a pair table's foreign key decides.
@@ -103,7 +118,7 @@ res, err := devices.Restore(ctx, quarry.ByID(id), quarry.Scope{Tenant: tenantID}
 
 - It reaches the target's rows deleted or not, as `Scope.IncludeDeleted` would, and is held to the rest of the scope: the tenant and `Scope.Policy`, which judges each row as it stands. The rows its relations reach stay live rows.
 - A live target row is `Unchanged` and keeps its stamps and version, as under `SkipUnchanged`. A key the scope reaches no row of is in neither list, and `quarry.RequireAll()` refuses the restore for it ([missing keys](updates.md#missing-keys)).
-- A `ByFilter` target that matches more rows than `MaxRows` is `ErrTooManyRows`, and nothing is restored. The zero `Target` is `ErrNoTarget`, and `Scope.Governance` `ErrWriteScope`.
+- A `ByFilter` target that matches more rows than `MaxRows` is `ErrTooManyRows`, and nothing is restored ([a group at a time](#deletes-past-the-bound)). The zero `Target` is `ErrNoTarget`, and `Scope.Governance` `ErrWriteScope`.
 - A resource without a deleted column refuses it (`quarry.ErrUnsupported`) and serves no restore route: its `Operations` list `restore` only with a `DeletedColumn`.
 - It runs in one transaction, or under a savepoint of the one the resource runs in, as an update under `SkipUnchanged`: `current` reads the target's rows under their lock, and `owner` writes those it restores. Its stages run under `quarry.OperationRestore`, and it needs no executor operation of its own.
 

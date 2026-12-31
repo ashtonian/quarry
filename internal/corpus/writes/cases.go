@@ -44,6 +44,12 @@ func Cases() []kit.Case {
 		{Name: "Delete_KeepsThePairsOfARowItKeeps", Covers: []kit.Capability{kit.HardDeletes}, Run: deleteKeepsThePairsOfARowItKeeps},
 		{Name: "Delete_SoftDeletes", Covers: []kit.Capability{kit.Deletes, kit.SoftDeletes, kit.Tenants}, Run: deleteSoftDeletes},
 		{Name: "Delete_StagesUnderItsOperation", Covers: []kit.Capability{kit.Deletes, kit.HardDeletes, kit.Restores}, Run: deleteStagesUnderItsOperation},
+		{Name: "Groups_WritePastTheBound", Covers: []kit.Capability{kit.GroupedWrites, kit.Deletes, kit.HardDeletes, kit.Restores, kit.WriteLimits, kit.Tenants}, Run: groupsWritePastTheBound},
+		{Name: "Groups_VisitEachRowOnce", Covers: []kit.Capability{kit.GroupedWrites, kit.WriteLimits, kit.RelationWrites}, Run: groupsVisitEachRowOnce},
+		{Name: "Groups_KeepWhatWasWritten", Covers: []kit.Capability{kit.GroupedWrites, kit.Judges}, Run: groupsKeepWhatWasWritten},
+		{Name: "Groups_HoldTheirRowsToTheFilter", Covers: []kit.Capability{kit.GroupedWrites}, Run: groupsHoldTheirRowsToTheFilter},
+		{Name: "Groups_RefuseWhatOneWriteDoes", Covers: []kit.Capability{kit.GroupedWrites}, Run: groupsRefuseWhatOneWriteDoes},
+		{Name: "Groups_OfACompositeKey", Covers: []kit.Capability{kit.GroupedWrites}, Run: groupsOfACompositeKey},
 		{Name: "Keys_NameTheRowTheDatabaseMatched", Covers: []kit.Capability{kit.Deletes, kit.HardDeletes, kit.SoftDeletes, kit.Batches}, Run: keysNameTheRowTheDatabaseMatched},
 		{Name: "Restore_BringsRowsBack", Covers: []kit.Capability{kit.Restores, kit.SoftDeletes, kit.WriteLimits}, Run: restoreBringsRowsBack},
 

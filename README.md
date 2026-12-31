@@ -241,6 +241,7 @@ The root package. Each other package's README maps its own files, and the [detai
 | [`query.go`](query.go) | `Query` and its methods |
 | [`read.go`](read.go) | What a resource reads on its provider |
 | [`write.go`](write.go) | What a resource writes |
+| [`groups.go`](groups.go) | `Groups[T]`: writes of a filter's rows a bounded group at a time |
 | [`provider.go`](provider.go) | `Provider`, the database a resource runs on, and `Tx` |
 | [`errors.go`](errors.go) | Every sentinel a caller branches on |
 | [`cmd/quarrygen/main.go`](cmd/quarrygen/main.go) | The `quarrygen` command |

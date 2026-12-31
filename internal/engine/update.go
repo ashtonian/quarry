@@ -15,7 +15,8 @@ import (
 	"github.com/ashtonian/quarry/patch"
 )
 
-// Target names the rows an update changes: keys or a filter.
+// Target names the rows an update changes: keys or a filter. A walk's group
+// (groupWalk) has both, the keys it read held to the filter it read them by.
 type Target struct {
 	err    error
 	keys   []Key
@@ -76,14 +77,14 @@ func (t Target) empty() bool {
 	return empty
 }
 
-// bound is the filter a target of no keys selects its rows by, and limits'
-// MaxRows, the most of them it may hold; neither for a target of keys,
-// which writeTarget bounds itself.
+// bound is the filter target selects its rows by, nil for a target of keys
+// alone, and limits' MaxRows, the most of them a target of no keys may hold;
+// zero for one of keys, which writeTarget bounds itself.
 func (t Target) bound(limits Limits) (*filter.FilterAST, int) {
-	if len(t.keys) > 0 {
-		return nil, 0
-	}
 	ast := t.filter.AST()
+	if len(t.keys) > 0 {
+		return ast, 0
+	}
 	return ast, limits.MaxRows
 }
 

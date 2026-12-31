@@ -202,7 +202,7 @@ A declared constraint is a create's conflict target (`quarry.OnConflict`, [resol
 
 - An update batch of more rows, a key target naming more keys, or a filter matching more rows fails with `quarry.ErrTooManyRows` and writes nothing.
 - A create batch of more rows is E2096, which matches `ErrTooManyRows` ([creates](creates.md)).
-- A filter's reads stop one row past the bound (`LIMIT MaxRows+1`), so the refusal costs at most that many rows.
+- A filter's reads stop one row past the bound (`LIMIT MaxRows+1`), so the refusal costs at most that many rows. `Resource.Groups` writes such a target in groups of `MaxRows`, not atomically ([targets past the bound](updates.md#targets-past-the-bound)).
 
 `MaxParameters` is the most parameters one statement of a create or an update batch binds, which chunks it.
 

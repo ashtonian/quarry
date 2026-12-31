@@ -69,6 +69,31 @@ if errors.Is(err, quarry.ErrNotFound) { /* one of the two is missing, and neithe
 - An update of several keys judges the keys its first statement locked, before it writes and before `Judge` runs. On SQLite, which otherwise locks nothing there, that is one more read of the keys (`lock`).
 - `UpdateBatch` and `Replace` need no option: a batch of a missing key is `ErrUpdateBatchTargets`, and a replace of one `ErrNotFound`.
 
+### Targets past the bound
+
+`Resource.Groups` writes a filter's rows a bounded group at a time, for a target with no ceiling to put in `WriteLimits`:
+
+```go
+var last quarry.Key // nil starts at the first row
+for group, err := range products.Groups().After(last).Update(ctx, parsed, quarry.ByFilter(f), scope) {
+	if err != nil {
+		return err // the groups before are written: start again after last
+	}
+	last = group.Last
+	// group.Changed, group.Unchanged: this group's rows, as Update returns them.
+}
+```
+
+**It is not atomic.** Each group is a write in a transaction of its own, so a failure leaves the groups before it written, and a reader sees some written and others not. A write that must be whole stays one `Update` under a `MaxRows` that holds it. In a caller's transaction ([`In`](transactions.md)) each group runs under a savepoint, and all of them are kept or lost with the transaction.
+
+- **Its order.** The walk goes through the rows by key. A group is the next `MaxRows` rows (`WithLimits`), or fewer where `MaxPairs` bounds a patch of memberships, and the next starts after its last key. An update that leaves its rows matching therefore writes each once and ends.
+- **What a group writes.** Its keys are read first (`page`, under `quarry.OperationList`, on the writer), then written under the filter, the tenant and the policy again. A row that stopped matching in between is left, so a group can be reported with fewer rows than it read, or none. A row that starts to match behind the walk is not visited.
+- **What applies to each group.** The scope and the options, as to one write. `Judge` is handed each group's rows, and the clock is read again for each. `RequireAll` refuses nothing, since a filter names no key.
+- **What is refused.** A target of keys, an expected value, and whatever one write of the target is refused for but its size, before anything is read.
+- **An error** is the range's last value. Leaving the range stops the walk before its next group. A group that fails with `ErrCommitUnknown` may have been written: starting after the last key writes it again.
+
+`Groups` has `Delete` and `Restore` too ([deletes](deletes.md#deletes-past-the-bound)).
+
 ## Lifecycle, key and stamp columns
 
 A resource's [lifecycle columns](lifecycle-columns.md#lifecycle-columns) need no option. Every update stamps its `UpdatedAt` column on each row it writes at the later of the resource clock's time (`quarry.WithClock`, given to `Bind`), read once for the whole update, and a step past the stamp the row holds ([update stamps](lifecycle-columns.md#update-stamps)).

@@ -53,6 +53,7 @@ An `observe.Stage` carries:
 - The provider's name (`sqlite`, `postgres`, `cockroachdb`).
 - The resource's table.
 - The operation (`observe.OperationCount` for `Table.Count`'s `count` and `estimate`, `observe.OperationExists` for `Table.Exists`'s `page`, a get's of the key's columns alone).
+  - `quarry.Groups` reads each group's keys as a `list` of one `page`, then reports the group's write under its own operation.
 - The attempt, which starts at 1:
   - `quarrycrdb`, and `quarrypgx` under a retry policy (`quarrypgx.Retries`), run a write or a one-snapshot list in a transaction of its own again after a serialization failure, and the list after a `COMMIT` whose outcome is unknown too. They report each retry's stages, its `acquire` and `begin` included, with the next attempt, so the stages of an aborted attempt end with its failure and the next attempt's start afresh.
   - A run of `Provider.Transact` reports its number on its `acquire`, `begin`, `commit` and `rollback` and on the stages of every request made in its transaction.

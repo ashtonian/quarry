@@ -24,6 +24,15 @@ The HTTP server's header limit bounds a list request sent as a `GET`: the reques
 
 A client with longer lists sends them [as a body](../reference/http-requests.md#the-same-request-as-a-post-body), which `MaxListBodySize` bounds apart from the headers.
 
+## A write of many rows
+
+One write reaches at most `MaxRows` rows, 500 unless the resource (`quarry.WriteLimits`) or the call (`quarry.WithLimits`) sets another, and runs in one transaction ([write limits](../guides/write-rules.md#write-limits)). Raising the bound holds that many row locks, and that much undo and replication work, until the one commit.
+
+For a target with no ceiling, such as every row of a closed account, `Resource.Groups` commits every `MaxRows` rows and holds one group's locks at a time. It is not atomic ([targets past the bound](../guides/updates.md#targets-past-the-bound)):
+
+- Give the walk a context that outlasts all its groups, or give each run of it a deadline and resume after the last key it reported. A deadline that ends a group rolls that group back and leaves the ones before.
+- A walk reads each group's keys by the filter in key order, so an index that holds the filter's columns and then the key keeps a group's read at the group's size. Without one, each group reads from the last key on until it has found `MaxRows` rows that match.
+
 ## Server-side bounds
 
 A request's context bounds the client's wait, not the server's work. When it ends while a statement runs on PostgreSQL or CockroachDB, pgx, under its default context handling, returns at once and closes the connection. It sends the server a cancel request for the statement first, on a connection of its own, and the pool opens a new connection for the next call.

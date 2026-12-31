@@ -367,8 +367,14 @@ func (r *Resource[T]) Delete(ctx context.Context, target Target, s Scope, opts .
 	if err != nil {
 		return DeleteResult[T]{}, err
 	}
-	res := DeleteResult[T]{Deleted: engine.TypedRows[T](deleted.Deleted), Missing: deleted.Missing, RelationRows: deleted.RelationRows}
+	res := typedDelete[T](deleted)
 	return res, nil
+}
+
+// typedDelete is d with its rows typed.
+func typedDelete[T any](d engine.RowsDelete) DeleteResult[T] {
+	res := DeleteResult[T]{Deleted: engine.TypedRows[T](d.Deleted), Missing: d.Missing, RelationRows: d.RelationRows}
+	return res
 }
 
 // Restore brings target's soft-deleted rows back under scope s: the update

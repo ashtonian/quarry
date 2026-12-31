@@ -150,6 +150,8 @@ const (
 	// ExpectedValues is a write of one key held, by its own statement, to
 	// the values its caller read.
 	ExpectedValues Capability = "Writes held to a version or a column's value (`quarry.ExpectVersion`, `quarry.Expect`, `RowUpdate.Expect`)"
+	// GroupedWrites is a write of a filter's rows walked in bounded groups.
+	GroupedWrites Capability = "Writes of a filter's rows in bounded groups (`quarry.Groups`)"
 	// RequiredKeys is a write of keys refused whole when one names no row.
 	RequiredKeys Capability = "Writes refused when a key names no row (`quarry.RequireAll`)"
 	// ConditionalWrites is a write held to the If-Match and If-None-Match
@@ -312,6 +314,7 @@ func CapabilityTables() []CapabilityTable {
 			{Capability: RowTags},
 			{Capability: ExpectedValues},
 			{Capability: RequiredKeys},
+			{Capability: GroupedWrites},
 			{Capability: ConditionalWrites},
 		}},
 		{Name: "capabilities-sql", Header: "Operation", Rows: []CapabilityRow{

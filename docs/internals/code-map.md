@@ -70,6 +70,7 @@ Where each thing is declared: the root package's files, then every package under
   - `Table.Count` (with `CountOption`; `UpTo`), `RowCount`, `Table.Exists` (with `ExistsOption`).
   - `ExpandedRows` and `ExpandedRowsOf`: a page's or a get's expanded rows.
   - `Partial[T]` is a `ListPartial` page's item: the row as its selected columns hold it and the fields its mask names (`Has`, `Fields`), encoded as those fields' members alone.
+- **`groups.go`**: `Groups`, `UpdateGroup` and `DeleteGroup`, a filter's rows written in bounded groups, walked by `groupWalk` in `internal/engine/groups.go`.
 - **`write.go`**
   - Creates: `Create`, `CreateResult`, `ServerCreate`.
   - Replaces: `Replace`, `ServerReplace`.

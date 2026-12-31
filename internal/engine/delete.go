@@ -177,7 +177,7 @@ func (r *Core) Delete(ctx context.Context, target Target, s Scope, opts []Delete
 	if err != nil {
 		return RowsDelete{}, err
 	}
-	pairs := r.newKeyPairs(composed.keys)
+	pairs := r.targetPairs(target, composed.keys)
 	require := r.requiring(cfg.requireAll, "delete", pairs)
 	// A soft delete is refused as an update is (backend.UpdateRequest); a
 	// hard delete judges the rows it deleted, before it commits.
@@ -240,7 +240,7 @@ func (r *Core) Restore(ctx context.Context, target Target, s Scope, opts []Updat
 	if err != nil {
 		return RowsUpdate{}, err
 	}
-	pairs := r.newKeyPairs(keys)
+	pairs := r.targetPairs(target, keys)
 	require := r.requiring(cfg.requireAll, "restore", pairs)
 	req.RequireAll = require != nil
 	sink := &updateSink{r: r, keys: len(keys.ids), pairs: pairs, require: require, judge: r.judging(ctx, cfg, req.Options, onePatch(req.Patch))}

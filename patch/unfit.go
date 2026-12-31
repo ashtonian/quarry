@@ -16,6 +16,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/corebase"
+	"github.com/ashtonian/quarry/internal/coretext"
 	"github.com/ashtonian/quarry/internal/jsonkeys"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -466,9 +467,29 @@ func unknownKeyReason(t reflect.Type, name string) string {
 // a type JSON has no form for, or one that holds itself.
 var errNoJSONForm = errors.New("the value has no JSON form")
 
-// encodeJSON is v as encoding/json writes it. Where it writes none, the
-// error names no Go type (encodeRefusal).
+// encodeJSON is v, an application's value or a document made of one, as
+// encoding/json writes it. Text that is not valid UTF-8 is refused where it
+// stands (coretext.EncodeJSON), since encoding/json would write another in its
+// place. Where there is no JSON of v, the error names no Go type
+// (encodeRefusal).
 func encodeJSON(v any) ([]byte, error) {
+	data, err := coretext.EncodeJSON(v)
+	if err == nil {
+		return data, nil
+	}
+	text, isText := errors.AsType[*coretext.MemberError](err)
+	if isText {
+		unfit := &unfitError{misfits: []*misfit{{below: text.Pointer, reason: text.Err.Error(), cause: text.Err}}}
+		return nil, unfit
+	}
+	err = encodeRefusal(err)
+	return nil, err
+}
+
+// encodeStored is v, a value a row holds, as encoding/json writes it. A stored
+// text is not checked: SQLite keeps one that is not valid UTF-8, and the row
+// that holds it can still be patched.
+func encodeStored(v any) ([]byte, error) {
 	data, err := json.Marshal(v)
 	if err != nil {
 		err = encodeRefusal(err)

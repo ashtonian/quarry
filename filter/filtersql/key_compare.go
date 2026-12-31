@@ -78,17 +78,36 @@ func (sqliteDialect) EquatedKey(c, _ core.KeyColumn, _ core.TypeInfo) (string, e
 	return c.Expr, nil
 }
 
-// ComparedParam is param: PostgreSQL types a value by the column it meets.
-func (postgresDialect) ComparedParam(_, _, param string) string { return param }
+// ComparedParam is param, which PostgreSQL types by the column it meets, and
+// param as a bigint where the catalog declares column a narrower integer
+// (widerNumber).
+func (d postgresDialect) ComparedParam(table, column, param string) string {
+	integer := keyField(column, "", core.TypeInfo{Type: core.FieldTypeInt})
+	integer.Table = table
+	compared := d.numberParam(integer, param)
+	return compared
+}
 
 // ComparedParam is param: SQLite compares any two values.
 func (sqliteDialect) ComparedParam(_, _, param string) string { return param }
 
 // comparedBinder is bind for one value compared with f's values, its
-// placeholder typed as f's column compares it (Dialect.ComparedParam): bind
-// itself for a field that holds no text, or that reads a path or an
-// expression, which compares no column.
+// placeholder typed as f's column compares it: a number by comparedType, and
+// a field that may hold text by Dialect.ComparedParam. It is bind itself for
+// a field of any other type, and for one that reads a path or an expression,
+// which compares no column.
 func comparedBinder(d Dialect, f *filter.FieldSchema, bind func(any) string) func(any) string {
+	if comparesNumbers(f) {
+		number := func(v any) string {
+			text, ok := v.(string)
+			if ok {
+				v = comparedNumber(d, f, text)
+			}
+			param := d.numberParam(f, bind(v))
+			return param
+		}
+		return number
+	}
 	ref, stored := storedColumn(f)
 	if !stored || !mayHoldText(f.DataType) {
 		return bind
@@ -281,8 +300,9 @@ func (s keySetOn) position(i int) []any {
 // (keyOperand): a decimal by value, a date by its calendar day. One column
 // compares `= ANY` its keys, bound as `$in` binds them (pgSetParam);
 // several read the keys back as rows of their columns alone
-// (keySetOn.pgRows), so each position takes its column's type and the key
-// index serves the semi-join.
+// (keySetOn.pgRows), so each position takes its column's type, or the wider
+// one a number is compared as (comparedType), and the key index serves the
+// semi-join.
 func (d postgresDialect) KeyIn(table, alias string, columns []string, types []core.TypeInfo, keys []core.Key, member bool, bind func(any) string) (string, error) {
 	keyIn, err := pgKeyIn(d, table, alias, columns, types, keys, member, bind)
 	return keyIn, err
@@ -332,21 +352,27 @@ func pgKeyInRead(d postgresFamily, table string, read func(column string) string
 
 // pgRows reads the set's keys back as rows of alias holding a column per
 // key column, under names: each column's values one array parameter typed
-// as the column (pgColumnTyped), unnested in step. No other column of the
-// table is read back, so no other column reaches the statement's scope.
+// as the column (pgColumnTyped), or as the wider type its numbers compare as
+// (comparedType), unnested in step. No other column of the table is read back,
+// so no other column reaches the statement's scope.
 func (s keySetOn) pgRows(d postgresFamily, alias string, names []string, bind func(any) string) (string, error) {
 	arrays, quoted := make([]string, len(s.fields)), make([]string, len(s.fields))
 	for i, f := range s.fields {
-		array, err := pgColumnArray(f, s.position(i))
+		array, err := pgColumnArray(d, f, s.position(i))
 		if err != nil {
 			err = fmt.Errorf("key set on %s: %w", s.table, err)
 			return "", err
+		}
+		quoted[i] = d.QuoteIdent(names[i])
+		wider := comparedType(d, f)
+		if wider != "" {
+			arrays[i] = bind(array) + "::" + wider + "[]"
+			continue
 		}
 		arrays[i], err = pgColumnTyped(d, s.table, f.ExternalName, bind(array), true)
 		if err != nil {
 			return "", err
 		}
-		quoted[i] = d.QuoteIdent(names[i])
 	}
 	pgRows := "unnest(" + strings.Join(arrays, ", ") + ") AS " + d.QuoteIdent(alias) + "(" + strings.Join(quoted, ", ") + ")"
 	return pgRows, nil
@@ -375,8 +401,8 @@ func pgColumnTyped(d postgresFamily, table, column, param string, array bool) (s
 	return columnTyped, nil
 }
 
-// pgColumnArray is members, values of f, as one array literal (pgTextArray)
-// of the texts f's scalar parameter binds them as (pgValueText), which a
+// pgColumnArray is members, values of f, as one array literal (pgArray) of
+// the texts f's scalar parameter binds them as (comparedBinder), which a
 // parameter typed as an array of the column binds (pgColumnTyped, or the
 // operand of `= ANY`): the column's input reads each text whatever type
 // stores the field (a date in a text column), where pgx encodes a typed Go
@@ -384,13 +410,19 @@ func pgColumnTyped(d postgresFamily, table, column, param string, array bool) (s
 // an `$eq` of it compares. A float32 member is its value widened, as
 // float32 0.1 is the double 0.10000000149011612, not its shortest float32
 // text ("0.1"), which double precision reads as another number.
-func pgColumnArray(f *filter.FieldSchema, members []any) (string, error) {
+func pgColumnArray(d postgresFamily, f *filter.FieldSchema, members []any) (string, error) {
 	t := core.TypeInfo{Type: f.DataType, NumberKind: f.NumberKind}
-	array, err := pgTextArray(t, members)
+	texts, err := pgArrayTexts(t, members)
 	if err != nil {
 		err = fmt.Errorf("field %s: %w", f.ExternalName, err)
 		return "", err
 	}
+	if comparesNumbers(f) {
+		for i, text := range texts {
+			texts[i] = comparedNumber(d, f, text)
+		}
+	}
+	array := pgArray(texts)
 	return array, nil
 }
 
@@ -402,7 +434,7 @@ func pgColumnArray(f *filter.FieldSchema, members []any) (string, error) {
 // texts are read as what compares them by value (intervalArrayOrder), and
 // any other type's as the dialect must be told it is typed (castArray).
 func pgSetParam(d postgresFamily, f *filter.FieldSchema, members []any, bind func(any) string) (string, error) {
-	array, err := pgColumnArray(f, members)
+	array, err := pgColumnArray(d, f, members)
 	if err != nil {
 		return "", err
 	}

@@ -34,6 +34,13 @@ func Cases() []kit.Case {
 		{Name: "ColumnRange_OfTheServersValue", Run: columnRangeOfTheServersValue},
 		{Name: "ColumnRange_OfWhatAMemberLeadsTo", Only: []kit.Kind{kit.Postgres, kit.Cockroach}, Run: columnRangeOfWhatAMemberLeadsTo},
 		{Name: "ColumnRange_CheckHoldsMaxlen", Run: columnRangeCheckHoldsMaxlen},
+		{Name: "ComparedRange_OfAFilter", Covers: kit.FiltersOn(core.FieldTypeInt), Run: comparedRangeOfAFilter},
+		{Name: "ComparedRange_OfACursor", Run: comparedRangeOfACursor},
+		{Name: "ComparedRange_OfAKey", Run: comparedRangeOfAKey},
+		{Name: "ComparedRange_OfAKeyOfSeveral", Run: comparedRangeOfAKeyOfSeveral},
+		{Name: "ComparedRange_OfAnOwner", Run: comparedRangeOfAnOwner},
+
+		{Name: "GivenText_NotUTF8IsRefused", Run: givenTextNotUTF8IsRefused},
 
 		{Name: "NullableWrappers_ServerWrites", Covers: []kit.Capability{kit.Creates, kit.Replaces, kit.MergePatch}, Run: nullableWrappersServerWrites},
 

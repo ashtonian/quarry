@@ -78,6 +78,7 @@ func TestNormalizeJSON_Rejects(t *testing.T) {
 		"infinite literal":          json.Number("1e400"),
 		"nested overflow":           map[string]any{"a": []any{json.Number("99999999999999999999")}},
 		"not JSON":                  func() {},
+		"text of a typed map":       map[string]string{"k": "a\xff"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := corevalue.NormalizeJSON(in)

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"encoding/json/jsontext"
-	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/coretext"
 	"github.com/ashtonian/quarry/internal/httpjson"
 	"github.com/ashtonian/quarry/internal/reqbody"
 	"github.com/ashtonian/quarry/patch"
@@ -480,7 +480,7 @@ func (r *Core) structMembers(v any) (map[string]any, error) {
 		err := fmt.Errorf("quarry: %s: ServerCreateStruct takes a struct, not %s", r.Table, name)
 		return nil, err
 	}
-	encoded, err := jsonv2.Marshal(v, json.DefaultOptionsV1(), jsontext.AllowInvalidUTF8(false))
+	encoded, err := coretext.EncodeJSON(v)
 	if err != nil {
 		err = fmt.Errorf("quarry: %s: encoding the members of %s: %w", r.Table, name, err)
 		return nil, err

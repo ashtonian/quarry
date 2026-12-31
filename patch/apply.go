@@ -264,10 +264,10 @@ func (a *applier) fieldDocument(f *core.Field, value reflect.Value) (any, error)
 	return quoted, nil
 }
 
-// valueDocument is v as encoding/json writes it, decoded with numbers
-// exact.
+// valueDocument is v, a value of the row a patch applies to, as
+// encoding/json writes it, decoded with numbers exact.
 func valueDocument(v any) (any, error) {
-	data, err := encodeJSON(v)
+	data, err := encodeStored(v)
 	if err != nil {
 		return nil, err
 	}

@@ -450,8 +450,9 @@ func pgMemberPath(member []string, bind func(any) string) string {
 // RelationRows reads the owners and the values back as rows of their key
 // columns alone (keySetOn.pgRows), each column's values one parameter
 // typed as rel.JoinTable's column: a key's Go type does not name its
-// column's type (a string key of a uuid column), and no other column of
-// the pair table is read, so one the pairs leave out takes its default
+// column's type (a string key of a uuid column), but for a number wider than
+// its column, typed as a comparison types it (comparedType). No other column
+// of the pair table is read, so one the pairs leave out takes its default
 // whatever its type. The tenant binds as one parameter typed as its
 // column (pgColumnTyped).
 func (d postgresDialect) RelationRows(rel *core.RelationSchema, owners, values []core.Key, tenant *core.PairTenant, bind func(any) string) (core.PairRows, error) {
@@ -500,8 +501,8 @@ func pgRelationRows(d postgresFamily, rel *core.RelationSchema, owners, values [
 }
 
 // RelationPairRows reads the pairs back as rows of the pair table's source
-// and target columns, each column's values one parameter typed as its
-// column, as RelationRows reads owners and values.
+// and target columns, each column's values one parameter typed as
+// RelationRows types owners and values.
 func (d postgresDialect) RelationPairRows(rel *core.RelationSchema, pairs []core.Key, tenant *core.PairTenant, bind func(any) string) (core.PairRows, error) {
 	pairRows, err := pgRelationPairRows(d, rel, pairs, tenant, bind)
 	return pairRows, err

@@ -131,6 +131,7 @@ See [trust boundaries](../../docs/operations/trust-boundaries.md).
 | `computed.go` | A statement's view of a schema's computed columns: each field, key and search field that reads one, reading its expression |
 | `sqlite_decimals.go` | The names of the SQLite functions and collation a table's own decimal expressions use, which `quarrysql` registers |
 | `stored_integers.go` | An integer operand or key above int64, which no provider stores, refused as E2073 |
+| `compared_range.go` | A number compared with a column narrower than its field, bound as the widest type of its kind |
 | `write_insert.go` | An insert's rows as each dialect binds them |
 | `write_postgres.go` / `write_sqlite.go` | The SQL a patch writes (the module's internal `sqlwrite.Dialect`, which `patch` and the providers' statement plans consume) |
 | `path_sql.go` | `FieldExpr` and each dialect's `PathExpr`, a path's SQL |

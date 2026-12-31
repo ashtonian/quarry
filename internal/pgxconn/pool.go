@@ -2,33 +2,16 @@ package pgxconn
 
 import (
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-)
 
-// PoolSettings are a pool's limits: the pool settings both pgx providers'
-// Config embed, squashed, so each is a key of the provider's own in
-// configuration (github.com/ashtonian/pkg/config). The type is internal, so
-// code outside quarry sets each field by assignment (cfg.MaxConns = 20),
-// never in a composite literal. Its tags are config's. A zero setting takes
-// its default whichever way the settings were built (PoolDefaults);
-// MaxConnLifetimeJitter, whose default is not zero, takes a negative value
-// for none.
-type PoolSettings struct {
-	MaxConns        int32         `config:"max_conns" default:"10" validate:"min=1" desc:"Most connections the pool opens"`
-	MinConns        int32         `config:"min_conns" default:"0" validate:"min=0" desc:"Connections the pool keeps open while idle; at most max_conns"`
-	MaxConnLifetime time.Duration `config:"max_conn_lifetime" default:"1h" validate:"gt=0" desc:"Age at which the pool closes a connection once it is released"`
-	// MaxConnLifetimeJitter spreads the connections' closing, so those a
-	// pool opened together, as after a rolling restart, do not all close
-	// and reconnect at once.
-	MaxConnLifetimeJitter time.Duration `config:"max_conn_lifetime_jitter" default:"5m" desc:"Most time past max_conn_lifetime the pool adds at random to each connection's age limit; 0 takes the default and a negative value adds none"`
-	MaxConnIdleTime       time.Duration `config:"max_conn_idle_time" default:"30m" validate:"gt=0" desc:"Idle time after which the pool closes a connection"`
-	HealthCheckPeriod     time.Duration `config:"health_check_period" default:"1m" validate:"gt=0" desc:"How often the pool checks idle connections and closes expired ones"`
-	ConnectTimeout        time.Duration `config:"connect_timeout" default:"5s" validate:"gt=0" desc:"Bound on opening one connection, its TLS and authentication included"`
-}
+	"github.com/ashtonian/quarry/quarryconfig"
+)
 
 // The pool settings' defaults, as their default tags give them.
 const (
@@ -41,10 +24,8 @@ const (
 )
 
 // PoolDefaults is s with each zero setting at its default: the settings
-// github.com/ashtonian/pkg/config loads from the same values. It is a
-// function, not a method, so that the Config s is embedded in gains no
-// method.
-func PoolDefaults(s PoolSettings) PoolSettings {
+// github.com/ashtonian/pkg/config loads from the same values.
+func PoolDefaults(s quarryconfig.PoolSettings) quarryconfig.PoolSettings {
 	if s.MaxConns == 0 {
 		s.MaxConns = defaultMaxConns
 	}
@@ -66,10 +47,10 @@ func PoolDefaults(s PoolSettings) PoolSettings {
 	return s
 }
 
-// check refuses a setting out of its range, naming it by its configuration
-// key under prefix ("" for the writer's, "reader." for a reader's). The
-// settings' zeros hold their defaults by then (PoolDefaults).
-func (s PoolSettings) check(prefix string) error {
+// checkPool refuses a setting of s out of its range, naming it by its
+// configuration key under prefix ("" for the writer's, ReaderPrefix for a
+// reader's). The settings' zeros hold their defaults by then (PoolDefaults).
+func checkPool(s quarryconfig.PoolSettings, prefix string) error {
 	switch {
 	case s.MaxConns < 1:
 		err := fmt.Errorf("%smax_conns: %d: must be at least 1", prefix, s.MaxConns)
@@ -93,28 +74,63 @@ func (s PoolSettings) check(prefix string) error {
 	return nil
 }
 
-// ReaderSettings are the pool of the reader handle a pgx provider's Open
-// opens beside the writer's (quarrypgx.Reader, quarrycrdb.Reader): the
-// reader key of both providers' Config, its limits its own. An empty DSN,
-// the default, opens none, and every read runs on the writer.
-type ReaderSettings struct {
-	DSN          string `config:"dsn" sensitive:"true" desc:"Connection string of a read replica, or of a pooler that routes to one: lists, facets and gets outside a transaction read there; empty opens no reader and every read runs on the writer"`
-	PoolSettings `config:",squash"`
-}
-
 // ReaderPrefix is the configuration key a reader's settings sit under, as
 // their refusals name them.
 const ReaderPrefix = "reader."
 
+// sessionTimeout is a bound the server keeps on a session, 0 for its own
+// default. Its setting's configuration key is its parameter's name.
+type sessionTimeout struct {
+	parameter string
+	bound     time.Duration
+}
+
+// sessionTimeouts are the bounds c sets on every session.
+func sessionTimeouts(c quarryconfig.ProviderConfig) []sessionTimeout {
+	timeouts := []sessionTimeout{
+		{parameter: "statement_timeout", bound: c.StatementTimeout},
+		{parameter: "idle_in_transaction_session_timeout", bound: c.IdleInTransactionSessionTimeout},
+	}
+	return timeouts
+}
+
+// optionParameter is a session parameter set among a connection's
+// command-line options, the startup parameter options: -c name=value or
+// --name=value.
+var optionParameter = regexp.MustCompile(`(?:^|\s)(?:-c\s*|--)([\w-]+)=`)
+
+// sets reports whether startup, a connection's startup parameters, sets the
+// session parameter name, itself or among its options. The server reads a
+// parameter's name whatever its case, and a dash among the options' as an
+// underscore.
+func sets(startup map[string]string, name string) bool {
+	for parameter, value := range startup {
+		if strings.EqualFold(parameter, name) {
+			return true
+		}
+		if parameter != "options" {
+			continue
+		}
+		for _, option := range optionParameter.FindAllStringSubmatch(value, -1) {
+			given := strings.ReplaceAll(option[1], "-", "_")
+			if strings.EqualFold(given, name) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // PoolConfig is the pool configuration for dsn, a connection string pgx
 // reads, with settings as the pool's limits, each named in a refusal by its
 // configuration key under prefix ("" for the writer's, ReaderPrefix for a
-// reader's). It refuses a limit out of its range and a DSN that sets the
-// pool's limits itself (pool_max_conns and the other pool_* parameters),
-// so the settings are the one place they are set. A DSN pgx cannot read
-// is refused without pgx's error, which quotes it.
-func PoolConfig(dsn string, settings PoolSettings, prefix string) (*pgxpool.Config, error) {
-	err := settings.check(prefix)
+// reader's), and the session timeouts provider sets on each connection as it
+// starts. It refuses a limit out of its range and a DSN that sets what the
+// settings do, so each is set in one place: the pool's limits (pool_max_conns
+// and the other pool_* parameters), and a session timeout that provider sets
+// too. A DSN pgx cannot read is refused without pgx's error, which quotes it.
+func PoolConfig(dsn string, provider quarryconfig.ProviderConfig, settings quarryconfig.PoolSettings, prefix string) (*pgxpool.Config, error) {
+	err := checkPool(settings, prefix)
 	if err != nil {
 		return nil, err
 	}
@@ -140,5 +156,16 @@ func PoolConfig(dsn string, settings PoolSettings, prefix string) (*pgxpool.Conf
 	poolConfig.MaxConnIdleTime = settings.MaxConnIdleTime
 	poolConfig.HealthCheckPeriod = settings.HealthCheckPeriod
 	poolConfig.ConnConfig.ConnectTimeout = settings.ConnectTimeout
+	for _, timeout := range sessionTimeouts(provider) {
+		if timeout.bound == 0 {
+			continue
+		}
+		if sets(poolConfig.ConnConfig.RuntimeParams, timeout.parameter) {
+			err = fmt.Errorf("%sdsn: %s: the %s setting sets it too; set it in one of them", prefix, timeout.parameter, timeout.parameter)
+			return nil, err
+		}
+		// Both databases read a bare number as milliseconds.
+		poolConfig.ConnConfig.RuntimeParams[timeout.parameter] = strconv.FormatInt(timeout.bound.Milliseconds(), 10)
+	}
 	return poolConfig, nil
 }

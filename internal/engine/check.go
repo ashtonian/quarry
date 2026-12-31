@@ -122,11 +122,9 @@ type catalog struct {
 	// Check named that the database has (awaitTables), so it grows to the
 	// database's tables at most.
 	columns atomic.Pointer[core.Catalog]
-	// unique are the tables' unique constraints, by table, as the latest
-	// read of each found them: never nil, replaced as columns is, and
-	// bounded as it is. A table whose constraints no read found, as under a
-	// provider's SkipCatalogCheck, is not in it.
-	unique atomic.Pointer[map[string]uniqueHeld]
+	// constraints are what the reads found the tables hold: never nil,
+	// replaced as columns is, and bounded as it is.
+	constraints atomic.Pointer[heldConstraints]
 	// tableFlights are the reads of tables no resource names under way
 	// (awaitTables), by table, each removed as its read ends: no more than
 	// the tables being read.
@@ -142,7 +140,7 @@ func newCatalog(provider string, reader backend.CatalogReader) *catalog {
 		tableFlights: map[string]*catalogFlight{},
 	}
 	c.columns.Store(&core.Catalog{})
-	c.unique.Store(&map[string]uniqueHeld{})
+	c.constraints.Store(&heldConstraints{})
 	return c
 }
 
@@ -281,49 +279,62 @@ func (r *Core) catalogColumns() map[string]core.CatalogColumn {
 	return columns
 }
 
+// heldConstraints are the constraints of the tables the catalog reads found,
+// each as the latest read of it found them. A table whose constraints no read
+// found, as under a provider's SkipCatalogCheck, is not in it.
+type heldConstraints struct {
+	unique map[string]uniqueHeld
+	// columns are the columns of each table's named unique constraints and
+	// foreign keys (backend.Constraints.Columns).
+	columns map[string]map[string][]string
+}
+
 // uniqueHeld are a table's unique constraints as a catalog read found them.
 type uniqueHeld struct {
 	// key is the name of the key's constraint, which names a write's
-	// violation of its key (backend.UpdateRequest.KeyConstraint): the one
-	// the latest read that found a named one found, "" for none.
+	// violation of its key (backend.Constraints.Key): the one the latest read
+	// that found a named one found, "" for none.
 	key     string
 	indexes []backend.UniqueIndex
 	names   folding
 }
 
-// uniqueOf are held, the unique constraints earlier reads found, with those
-// read found: a new map, so a request holding held keeps it as it was.
-func uniqueOf(held map[string]uniqueHeld, read backend.CatalogRead) map[string]uniqueHeld {
-	unique := maps.Clone(held)
+// with is h with the constraints read found: new maps, so a request holding
+// h's keeps them as they were.
+func (h heldConstraints) with(read backend.CatalogRead) heldConstraints {
+	held := heldConstraints{unique: map[string]uniqueHeld{}, columns: map[string]map[string][]string{}}
+	maps.Copy(held.unique, h.unique)
+	maps.Copy(held.columns, h.columns)
 	for table, c := range read.Constraints {
-		found := uniqueHeld{key: held[table].key, indexes: c.Unique, names: foldingOf(read)}
-		for _, index := range c.Unique {
-			if index.Primary && index.Name != "" {
-				found.key = index.Name
-			}
+		columns, key := c.Named()
+		if key == "" {
+			key = h.unique[table].key
 		}
-		unique[table] = found
+		held.unique[table] = uniqueHeld{key: key, indexes: c.Unique, names: foldingOf(read)}
+		held.columns[table] = columns
 	}
-	return unique
+	return held
 }
 
 // uniqueHeld are table's unique constraints as the provider's catalog reads
-// found them (catalog.unique), and whether one did: none for a provider that
-// reads no catalog.
+// found them, and whether one did: none for a provider that reads no catalog.
 func (p *Provider) uniqueHeld(table string) (uniqueHeld, bool) {
 	if p.catalog == nil {
 		return uniqueHeld{}, false
 	}
-	unique := *p.catalog.unique.Load()
-	held, found := unique[table]
+	held, found := p.catalog.constraints.Load().unique[table]
 	return held, found
 }
 
-// keyConstraint is the name of table's key constraint (uniqueHeld.key), ""
-// where no read found a named one.
-func (p *Provider) keyConstraint(table string) string {
-	held, _ := p.uniqueHeld(table)
-	return held.key
+// constraints are what the provider's catalog reads found a write of table may
+// violate, none for a provider that reads no catalog.
+func (p *Provider) constraints(table string) backend.Constraints {
+	if p.catalog == nil {
+		return backend.Constraints{}
+	}
+	held := p.catalog.constraints.Load()
+	constraints := backend.Constraints{Key: held.unique[table].key, Columns: held.columns}
+	return constraints
 }
 
 // arbiters are the indexes a database resolves an ON CONFLICT over target
@@ -667,8 +678,8 @@ func (c *catalog) settle(f *catalogFlight, read backend.CatalogRead, err error, 
 	if err == nil {
 		merged := c.columns.Load().Merged(read.Columns)
 		c.columns.Store(&merged)
-		unique := uniqueOf(*c.unique.Load(), read)
-		c.unique.Store(&unique)
+		held := c.constraints.Load().with(read)
+		c.constraints.Store(&held)
 	}
 	f.held = panicked != nil && f.left
 	if !f.held {

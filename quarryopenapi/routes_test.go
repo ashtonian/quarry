@@ -345,7 +345,8 @@ func constraintVerdicts() map[quarryerr.Code]error {
 		quarryerr.CodeConflict:          &quarryerr.ConstraintError{Table: "parity_items", Kind: quarryerr.ConstraintUnique, Key: true, Index: -1},
 		quarryerr.CodeReferenceViolated: &quarryerr.ConstraintError{Table: "parity_items", Kind: quarryerr.ConstraintReference, Constraint: "parity_items_owner_fkey", Index: -1},
 		quarryerr.CodeCheckViolated:     &quarryerr.ConstraintError{Table: "parity_items", Kind: quarryerr.ConstraintCheck, Constraint: "parity_items_rank_check", Index: -1},
-		quarryerr.CodeNotNullViolated:   &quarryerr.ConstraintError{Table: "parity_items", Kind: quarryerr.ConstraintNotNull, Columns: []string{"name"}, Member: "name", Index: -1},
+		quarryerr.CodeNotNullViolated:   &quarryerr.ConstraintError{Table: "parity_items", Kind: quarryerr.ConstraintNotNull, Columns: []string{"name"}, Members: []string{"name"}, Index: -1},
+		quarryerr.CodeValueOutOfRange:   &quarryerr.ConstraintError{Table: "parity_items", Kind: quarryerr.ConstraintRange, Columns: []string{"name"}, Members: []string{"name"}, Index: -1},
 	}
 	return verdicts
 }

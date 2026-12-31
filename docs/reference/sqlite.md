@@ -121,8 +121,11 @@ A write's violation is classified from the driver's error:
 
 How a violation is named:
 
-- A unique violation is named by the declared `quarry.Unique` over its columns, or as the key, a `*quarryerr.ConstraintError` matching `quarry.ErrConflict`.
-- A `NOT NULL` violation (`quarryerr.ConstraintNotNull`) names the column SQLite reports as `table.column` in `Columns`, and in `Member` the member a body of the write gives that column's value by, which `exchange.Coded` answers E2124 ([a member without a value](../guides/creates.md#a-member-without-a-value)).
+- A unique violation is named by the declared `quarry.Unique` over its columns, or as the key, a `*quarryerr.ConstraintError` matching `quarry.ErrConflict`, with the members and the row of a create's batch ([what a conflict returns](../guides/write-rules.md#what-a-conflict-returns)).
+- A foreign key violation (`quarryerr.ConstraintReference`) names nothing, since SQLite reports neither the constraint nor its columns.
+- A `NOT NULL` violation (`quarryerr.ConstraintNotNull`) names the column SQLite reports as `table.column` in `Columns`, and in `Members` the member a body of the write gives that column's value by, which `exchange.Coded` answers E2124 ([a member without a value](../guides/creates.md#a-member-without-a-value)).
+
+A declared length or integer width is no constraint here: SQLite stores a string past `VARCHAR(5)` and a number past `INT4` whole, where PostgreSQL and CockroachDB [refuse both](../guides/creates.md#a-value-its-column-cannot-hold). Declare the field's bound (`maxlen`, `max`) to refuse them on every provider.
 
 ## Stored documents and arrays
 

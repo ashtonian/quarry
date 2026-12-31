@@ -30,7 +30,7 @@ func TestConfig_DSNsAloneBuildTheDefaultPools(t *testing.T) {
 	cfg = cfg.withDefaults()
 	writer, err := cfg.pool()
 	require.NoError(t, err)
-	reader, err := poolFor(cfg.Reader.DSN, cfg.Reader.PoolSettings, pgxconn.ReaderPrefix)
+	reader, err := poolFor(cfg.Reader.DSN, cfg.ProviderConfig, cfg.Reader.PoolSettings, pgxconn.ReaderPrefix)
 	require.NoError(t, err)
 	tagged := providertest.Defaults[Config](t)
 	for name, pool := range map[string]*pgxpool.Config{"writer": writer, "reader": reader} {

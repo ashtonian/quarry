@@ -421,7 +421,11 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			return res
 		},
 		quarryerr.CodeNotNullViolated: func() Response {
-			res := answer(violated(&quarryerr.ConstraintError{Table: "items", Kind: quarryerr.ConstraintNotNull, Columns: []string{"name"}, Member: "name", Index: -1}))
+			res := answer(violated(&quarryerr.ConstraintError{Table: "items", Kind: quarryerr.ConstraintNotNull, Columns: []string{"name"}, Members: []string{"name"}, Index: -1}))
+			return res
+		},
+		quarryerr.CodeValueOutOfRange: func() Response {
+			res := answer(violated(&quarryerr.ConstraintError{Table: "items", Kind: quarryerr.ConstraintRange, Columns: []string{"name"}, Members: []string{"name"}, Index: -1}))
 			return res
 		},
 		quarryerr.CodeNotFound: func() Response {
@@ -568,6 +572,7 @@ func TestStatus_HoldsEveryCodeToTheRule(t *testing.T) {
 			quarryerr.CodeTooManyCreateRows, quarryerr.CodeDuplicateBatchRows, quarryerr.CodeTooManyRows, quarryerr.CodeCheckViolated,
 			quarryerr.CodeConflictTargetUnscoped, quarryerr.CodeConflictTargetFilled, quarryerr.CodeConflictTargetUnusable,
 			quarryerr.CodeRelationVerbNotAllowed, quarryerr.CodeRelationValueInvalid, quarryerr.CodeRelationPatchTooLarge, quarryerr.CodeNotNullViolated,
+			quarryerr.CodeValueOutOfRange,
 		}},
 		{"the server's failure", http.StatusInternalServerError, []quarryerr.Code{
 			quarryerr.CodeSchemaEncodingFailed, quarryerr.CodeSchemaViewFailed, quarryerr.CodeTenantUnbound, quarryerr.CodeCommitUnknown, quarryerr.CodeInternal,
@@ -602,7 +607,7 @@ func TestCodes_TheGrammarsListTheCatalog(t *testing.T) {
 	replace := []quarryerr.Code{quarryerr.CodeStoredValueDiffers}
 	bodies := []quarryerr.Code{quarryerr.CodeUnsupportedMediaType}
 	store := []quarryerr.Code{
-		quarryerr.CodeConflict, quarryerr.CodeTooManyRows, quarryerr.CodeReferenceViolated, quarryerr.CodeCheckViolated, quarryerr.CodeNotNullViolated,
+		quarryerr.CodeConflict, quarryerr.CodeTooManyRows, quarryerr.CodeReferenceViolated, quarryerr.CodeCheckViolated, quarryerr.CodeNotNullViolated, quarryerr.CodeValueOutOfRange,
 		quarryerr.CodeNotFound, quarryerr.CodeTenantUnbound,
 	}
 	protocol := []quarryerr.Code{quarryerr.CodePreconditionFailed, quarryerr.CodePreconditionRequired, quarryerr.CodePreferenceRefused}

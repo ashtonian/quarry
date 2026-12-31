@@ -606,7 +606,10 @@ func rowExchanges(t *testing.T, api *API, wire sdkWire) {
 	check(t, "", createdMany.ETag, "a batch's answer names no one row's state")
 	_, err = items.Create(ctx, wireItemCreate{ID: "f", Name: "delta", Labels: map[string]string{}})
 	checkErrorIs(t, err, client.CodeConflict)
-	check(t, http.StatusConflict, errorAs[*client.Error](t, err).Status)
+	conflict := errorAs[*client.Error](t, err)
+	check(t, http.StatusConflict, conflict.Status)
+	check(t, "/id", conflict.Path)
+	checkDeep(t, map[string]any{"key": true, "members": []any{"id"}, "field": "id"}, conflict.Details, "the members whose values are held")
 	threeRows := []wireItemCreate{
 		{ID: "g", Name: "bravo", Labels: map[string]string{}}, {ID: "i", Name: "echo", Labels: map[string]string{}}, {ID: "h", Name: "delta", Labels: map[string]string{}},
 	}

@@ -18,6 +18,7 @@ The module and its released dependencies resolve independently of the repository
 
 - Each provider module ([`quarrysql`](../../quarrysql/), [`quarrypgx`](../../quarrypgx/), [`quarrycrdb`](../../quarrycrdb/)).
 - The transport they share ([`internal/pgxconn`](../../internal/pgxconn/)).
+- Each observer ([`quarryslog`](../../quarryslog/), [`quarryprom`](../../quarryprom/), [`quarryotel`](../../quarryotel/)), and [`internal/observertest`](../../internal/observertest/), which holds them to the providers.
 - The examples ([server](../../examples/server/), [sqlc](../../examples/sqlc/)).
 
 For those modules:
@@ -84,6 +85,7 @@ Skipped backend tests are not a backend verification result:
 | [Compile cost per row type](../../internal/apitest/build/stencil_test.go) | `TestStencilsPerRowType`: the functions the compiler stencils for one more row type, the difference between the archives of a probe's `one` and `two` packages |
 | [Filter conformance](../../filter/filtertest/) | Shared operator/type behavior for backend implementers |
 | [Database corpus](../../internal/corpus/) | Every database-backed case, run by `quarrysql`'s, `quarrypgx`'s and `quarrycrdb`'s `TestCorpus` on their engine |
+| [Observers](../../internal/observertest/) | The corpus' observed requests on SQLite and PostgreSQL through all three observers: each stage logged, counted and traced once, each attempt of a retried transaction, spans under the request's, and metric labels that do not grow with the requests |
 | [Database workload](../../internal/corpus/plans/workload.go) | A seeded catalog's list, facet, include and patch requests on every provider (`TestWorkload`, `BenchmarkWorkload`): answers against `testdata/workload.json` and hand-written SQL, every statement's plan against its structural budget, and each request's allocations against its allocation budget ([database workload](database-workload.md)) |
 | [SDK fixtures](../../testdata/) | Go-to-TypeScript schema/filter/page contracts; the bodies and patches both clients check as the server does ([checking a write before it is sent](../guides/patch-validation.md#checking-a-write-before-it-is-sent)); `sdk_wire.json`'s recorded exchanges, expanded lists included |
 

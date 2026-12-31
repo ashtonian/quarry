@@ -32,7 +32,7 @@ A call whose context is cancelled, or whose deadline passes, mid-statement retur
 A request's deadline bounds the client, not the server.
 
 - The cancel request is best effort, and a server it never reaches runs the statement on, and keeps an idle transaction's locks, until it notices the connection is gone.
-- Set `statement_timeout`, `idle_in_transaction_session_timeout` and `client_connection_check_interval` in the DSN (`postgres://…?statement_timeout=6s`), which the pool sends as each connection starts, or on the role behind PgBouncer, so the server ends what the client gave up on: `statement_timeout` at or just above the longest request deadline.
+- Set `StatementTimeout` and `IdleInTransactionSessionTimeout`, which each connection sets as it starts, and `client_connection_check_interval` in the DSN (`postgres://…?client_connection_check_interval=2s`), so the server ends what the client gave up on: `StatementTimeout` at or just above the longest request deadline. Behind PgBouncer set all three on the role.
 - PostgreSQL disables `statement_timeout` before it commits, so a `COMMIT` is bounded by `SettleTimeout` alone ([server-side bounds](limits.md#server-side-bounds)).
 
 ## Concurrent updates

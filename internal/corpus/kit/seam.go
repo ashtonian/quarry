@@ -186,10 +186,10 @@ type Seam struct {
 	Exec     sqlexec.Executor
 	declared *declarations
 	// catalog is the provider's catalog reader, nil for one that reads
-	// none, and keys the key constraints it found, by table (KeyConstraint).
-	catalog backend.CatalogReader
-	keysMu  sync.Mutex
-	keys    map[string]string
+	// none, and constraints what it found, by table (Constraints).
+	catalog       backend.CatalogReader
+	constraintsMu sync.Mutex
+	constraints   map[string]backend.Constraints
 }
 
 // newSeam is the provider cfg describes, which hands every descriptor the
@@ -203,32 +203,29 @@ func newSeam(t testing.TB, cfg sqlexec.Config, db *sql.DB) *Seam {
 	provider, err := engine.NewProvider(cfg)
 	require.NoError(t, err)
 	under := sqlexec.Open(cfg)
-	s := &Seam{Provider: (*quarry.Provider)(provider), DB: db, Database: under, Exec: under.Writer(), declared: declared, catalog: under.Catalog(), keys: map[string]string{}}
+	s := &Seam{Provider: (*quarry.Provider)(provider), DB: db, Database: under, Exec: under.Writer(), declared: declared, catalog: under.Catalog(), constraints: map[string]backend.Constraints{}}
 	return s
 }
 
-// KeyConstraint is the name of table's key constraint, which a write
-// request a case builds carries as the engine's requests carry it
-// (backend.UpdateRequest.KeyConstraint): read through the provider's
-// catalog reader on the first call for table, and "" for a provider that
-// reads no catalog.
-func (s *Seam) KeyConstraint(t testing.TB, table string) string {
+// Constraints are the constraints of table, which a write request a case
+// builds carries as the engine's requests carry them
+// (backend.UpdateRequest.Constraints): read through the provider's catalog
+// reader on the first call for table, and none for a provider that reads no
+// catalog.
+func (s *Seam) Constraints(t testing.TB, table string) backend.Constraints {
 	t.Helper()
-	s.keysMu.Lock()
-	defer s.keysMu.Unlock()
-	key, read := s.keys[table]
+	s.constraintsMu.Lock()
+	defer s.constraintsMu.Unlock()
+	held, read := s.constraints[table]
 	if read || s.catalog == nil {
-		return key
+		return held
 	}
 	found, err := s.catalog.ReadCatalog(t.Context(), table, []string{table})
 	require.NoError(t, err)
-	for _, index := range found.Constraints[table].Unique {
-		if index.Primary {
-			key = index.Name
-		}
-	}
-	s.keys[table] = key
-	return key
+	columns, key := found.Constraints[table].Named()
+	held = backend.Constraints{Key: key, Columns: map[string]map[string][]string{table: columns}}
+	s.constraints[table] = held
+	return held
 }
 
 // Descriptor is the descriptor of the resource last declared on table: a

@@ -72,7 +72,18 @@ The cancel request is best effort:
 
 A request with no deadline bounds nothing at all. Under load, each such statement holds a backend and its locks beside the new connection that replaced it.
 
-Bound the server's side too, with session parameters in the DSN. The providers pass every DSN parameter but the `pool_*` ones to pgx, which sends them as each connection starts (`statement_timeout=6s` in a URL's query, or a `statement_timeout=6s` keyword):
+Bound the server's side too, with the providers' settings `statement_timeout` and `idle_in_transaction_session_timeout` ([`quarrypgx`](../../quarrypgx/README.md#configuration), [`quarrycrdb`](../../quarrycrdb/README.md#configuration)), which each connection of the pool and of the reader's sets as it starts:
+
+```go
+db, err := quarrypgx.Open(ctx, quarrypgx.Config{
+	DSN:                             dsn,
+	StatementTimeout:                6 * time.Second,
+	IdleInTransactionSessionTimeout: 6 * time.Second,
+})
+```
+
+Both are unset by default, which leaves the server's own. The DSN sets them too, and any other session parameter: the providers pass every DSN parameter but the `pool_*` ones to pgx, which sends them as each connection starts (`statement_timeout=6s` in a URL's query, or a `statement_timeout=6s` keyword). One set in both places is refused, so to give the writer's pool and the reader's different bounds, leave the setting unset and name the parameter in each DSN.
+
 
 - `statement_timeout`: how long a statement may run before the server cancels it, which fails it with SQLSTATE `57014`, a `*quarryerr.StatementError` naming the statement; nothing retries it. Set it at or just above the longest deadline the application gives a request, so the server ends what the client has given up on. It bounds each statement, not a transaction, and the two databases treat a `COMMIT` differently:
   - PostgreSQL disables the timeout before it commits (`finish_xact_command` in `postgres.c`), so it never cuts a `COMMIT`'s commit work short: its deferred triggers and constraints, the commit record and a synchronous standby's acknowledgement run under the settle timeout alone.
@@ -82,6 +93,6 @@ Bound the server's side too, with session parameters in the DSN. The providers p
   - The CockroachDB provider reports a `COMMIT`'s `57014` as `quarry.ErrCommitUnknown`, CockroachDB's error under it, as it reports one the settle timeout cuts short: read the rows back before sending the write again.
   - On CockroachDB whichever of `statement_timeout` and the settle timeout is shorter ends a slow `COMMIT`, so neither has to sit below the other.
 - `idle_in_transaction_session_timeout`: how long a session may sit in an open transaction between statements before the server ends the session, which rolls the transaction back and releases its locks; the transaction's next statement fails and the pool discards the connection. A write's own transaction sends its statements back to back; one the application holds (`Provider.Begin`, a wrapped `Tx`) waits on the handler between them, so set it above the longest such wait.
-- `client_connection_check_interval`: how often a running statement checks that its client is still connected, so a statement whose client went away without a cancel request ends within that interval rather than at `statement_timeout`. CockroachDB has no such setting.
+- `client_connection_check_interval`: how often a running statement checks that its client is still connected, so a statement whose client went away without a cancel request ends within that interval rather than at `statement_timeout`. The DSN alone sets it. CockroachDB has no such setting.
 
-CockroachDB takes `statement_timeout` and `idle_in_transaction_session_timeout` as connection URL parameters the same way, as session variables; its cluster settings `sql.defaults.statement_timeout` and `sql.defaults.idle_in_transaction_session_timeout` set the defaults a connection's own value overrides. PgBouncer refuses a startup parameter it does not track (`track_extra_parameters`) or ignore (`ignore_startup_parameters`), so behind it set them on the role instead (`ALTER ROLE app SET statement_timeout = '6s'`), which the server applies to each session the pooler opens. The [example server](../../examples/server/README.md#configuration) sets both bounds just above its request timeout.
+On CockroachDB both timeouts are session variables; its cluster settings `sql.defaults.statement_timeout` and `sql.defaults.idle_in_transaction_session_timeout` set the defaults a connection's own value overrides. PgBouncer refuses a startup parameter it does not track (`track_extra_parameters`) or ignore (`ignore_startup_parameters`), so behind it leave the settings unset and set the timeouts on the role instead (`ALTER ROLE app SET statement_timeout = '6s'`), which the server applies to each session the pooler opens. The [example server](../../examples/server/README.md#configuration) sets both bounds just above its request timeout.

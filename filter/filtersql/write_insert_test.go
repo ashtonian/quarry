@@ -5,6 +5,7 @@ package filtersql_test
 import (
 	"fmt"
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -288,6 +289,60 @@ func TestInsertRows_CastsTheTextATypeWritesToAnArray(t *testing.T) {
 			assert.Contains(t, query, "SELECT (src.doc -> 1 ->> 'held')::"+tt.cast+" FROM ", "%s, %s", d.Name(), tt.base)
 			_, listed := insert(core.TypeInfo{Type: core.FieldTypeArray, Elem: core.FieldTypeString, Valuer: true}, `["1"]`)
 			assert.JSONEq(t, `[{"held":["1"]}]`, listed, "%s, %s", d.Name(), tt.base)
+		}
+	}
+}
+
+// CockroachDB cuts a populated row's value to the length its column declares,
+// so a value for such a column is read from the document as text and assigned
+// whole, a list of them as an array literal. PostgreSQL refuses one too long
+// as it populates the row.
+func TestInsertRows_AssignsAColumnOfADeclaredLengthWhole(t *testing.T) {
+	text := core.TypeInfo{Type: core.FieldTypeString}
+	list := core.TypeInfo{Type: core.FieldTypeArray, Elem: core.FieldTypeString}
+	for _, tt := range []struct {
+		base, cast string
+		kind       core.TypeInfo
+		stored     any
+		populated  string
+		assigned   string
+	}{
+		{"character varying", "character varying", text, "toolong", `"toolong"`, `"toolong"`},
+		{"character", "text", text, "ab", `"ab"`, `"ab"`},
+		{"bit varying", "bit varying", text, "101", `"101"`, `"101"`},
+		{"character varying[]", "character varying[]", list, `["a b","c"]`, `["a b","c"]`, `"{\"a b\",c}"`},
+	} {
+		catalog := core.Catalog{"docs": {"id": {Base: "text"}, "held": {Type: tt.base, Base: tt.base, Length: 5}}}
+		for _, d := range catalogDialects(t, catalog) {
+			query, doc, err := insertedRows(d, "docs", []string{"held"}, []core.TypeInfo{tt.kind}, [][]any{{tt.stored}, {nil}})
+			require.NoError(t, err)
+			name := d.Name()
+			if name == "postgres" {
+				assert.Equal(t, `[{"held":`+tt.populated+`},{"held":null}]`, doc, tt.base)
+				assert.Contains(t, query, "SELECT rec.\"held\" FROM ", tt.base)
+				continue
+			}
+			assert.Equal(t, `[[{},{"held":`+tt.assigned+`}],[{},{}]]`, doc, tt.base)
+			assert.Contains(t, query, "SELECT (src.doc -> 1 ->> 'held')::"+tt.cast+" FROM ", tt.base)
+		}
+	}
+}
+
+// CockroachDB names a populated row's only column by the row's alias, so the
+// alias of a table of one column names it.
+func TestInsertRows_NamesTheColumnOfATableOfOne(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		columns map[string]core.CatalogColumn
+		want    map[string]string
+	}{
+		{"one", map[string]core.CatalogColumn{"id": {Base: "text"}}, map[string]string{"postgres": " AS rec", "cockroachdb": ` AS rec("id")`}},
+		{"several", map[string]core.CatalogColumn{"id": {Base: "text"}, "name": {Base: "text"}}, map[string]string{"postgres": " AS rec", "cockroachdb": " AS rec"}},
+	} {
+		for _, d := range catalogDialects(t, core.Catalog{"docs": tt.columns}) {
+			query, _, err := insertedRows(d, "docs", []string{"id"}, []core.TypeInfo{{Type: core.FieldTypeString}}, [][]any{{"a"}})
+			require.NoError(t, err)
+			assert.True(t, strings.HasSuffix(query, tt.want[d.Name()]), "a table of %s: %s", tt.name, query)
 		}
 	}
 }

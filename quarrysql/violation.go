@@ -74,11 +74,12 @@ func violation(err error) (backend.Violation, bool) {
 	v := backend.Violation{Kind: kind, Err: err}
 	switch kind {
 	case quarryerr.ConstraintUnique:
-		v.Constraint, v.Columns = uniqueDetail(detail)
+		v.Constraint, v.Table, v.Columns = uniqueDetail(detail)
 	case quarryerr.ConstraintCheck:
 		v.Constraint = detail
 	case quarryerr.ConstraintNotNull:
-		v.Table, v.Columns = notNullDetail(detail)
+		table, column := qualifiedColumn(detail)
+		v.Table, v.Columns = table, []string{column}
 	}
 	return v, true
 }
@@ -119,33 +120,28 @@ func constraintMessage(msg string) (quarryerr.ConstraintKind, string, bool) {
 }
 
 // uniqueDetail is a unique violation's detail as the index over an
-// expression it names (index 'name'), or as its columns, each written
-// table.column.
-func uniqueDetail(detail string) (string, []string) {
+// expression it names (index 'name'), or as the table and columns it names,
+// each column written table.column.
+func uniqueDetail(detail string) (index, table string, columns []string) {
 	name, isIndex := strings.CutPrefix(detail, "index '")
 	if isIndex {
 		name = strings.TrimSuffix(name, "'")
-		return name, nil
+		return name, "", nil
 	}
 	parts := strings.Split(detail, ", ")
-	columns := make([]string, len(parts))
+	columns = make([]string, len(parts))
 	for i, part := range parts {
-		_, column, qualified := strings.Cut(part, ".")
-		if !qualified {
-			column = part
-		}
-		columns[i] = column
+		table, columns[i] = qualifiedColumn(part)
 	}
-	return "", columns
+	return "", table, columns
 }
 
-// notNullDetail is a NOT NULL violation's detail, written table.column,
-// as its table and its column.
-func notNullDetail(detail string) (string, []string) {
-	table, column, qualified := strings.Cut(detail, ".")
+// qualifiedColumn is the table, "" for none, and the column of name, a column
+// as SQLite's messages write one: table.column.
+func qualifiedColumn(name string) (table, column string) {
+	table, column, qualified := strings.Cut(name, ".")
 	if !qualified {
-		table, column = "", detail
+		return "", name
 	}
-	columns := []string{column}
-	return table, columns
+	return table, column
 }

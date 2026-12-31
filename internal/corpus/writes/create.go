@@ -54,6 +54,26 @@ func openCreatesOn(t *testing.T, b kit.SQLBackend, items kit.SQLTable, opts ...q
 	return f
 }
 
+// loneKey is a row of a table that holds its key alone.
+type loneKey struct {
+	ID string `json:"id" db:"id" quarry:"filter,sort"`
+}
+
+// createOfARowOfOneColumn: a table of one column takes a create's rows, a row
+// it holds already kept, as one of several does.
+func createOfARowOfOneColumn(t *testing.T, engine kit.Engine) {
+	kit.RunInExecModes(t, engine, func(t *testing.T, b kit.SQLBackend) {
+		p, db := b.Open(t)
+		b.Load(t, db, kit.SQLTable{Name: "lone_keys", Key: []string{"id"}, Columns: []kit.SQLColumn{kit.Column[string]("id").Required()}}, [][]any{{"a"}})
+		keys := quarry.MustNew[loneKey](p, "lone_keys", quarry.ClientKeys())
+		require.NoError(t, p.Check(t.Context()))
+		res, err := keys.Create(t.Context(), kit.Batch(t, keys, `[{"id":"b"},{"id":"a"},{"id":"c"}]`), quarry.Scope{}, quarry.OnConflict(quarry.KeyConflict, quarry.SkipExisting()))
+		require.NoError(t, err)
+		assert.Equal(t, []loneKey{{ID: "b"}, {ID: "c"}}, res.Created)
+		assert.Equal(t, []loneKey{{ID: "a"}}, res.Existing)
+	})
+}
+
 // createComposesTheRow: a created row holds what its request names, and
 // for each member it leaves out, its default: Default's value, the
 // GeneratedDefault function's, or NULL. Its tenant is the scope's, its
@@ -202,7 +222,7 @@ func createNamesOrGeneratesKeys(t *testing.T, engine kit.Engine) {
 		assert.Equal(t, []string{"auto-1", "auto-2", "i0", "named"}, f.IDs(t))
 
 		_, err = f.Items.Create(ctx, kit.Batch(t, f.Items, `[{"name":"four"},{"id":"i0","name":"again"}]`), t1)
-		assert.Equal(t, kit.Conflict{Table: "cr_items", Kind: quarryerr.ConstraintUnique, Key: true, Columns: []string{"id"}, Index: -1},
+		assert.Equal(t, kit.Conflict{Table: "cr_items", Kind: quarryerr.ConstraintUnique, Key: true, Columns: []string{"id"}, Members: []string{"id"}, Index: 1},
 			kit.ConflictOf(t, err, "insert"))
 		_, err = f.Items.Create(ctx, kit.Batch(t, f.Items, `[{"id":"twice","name":"a"},{"name":"b"},{"id":"twice","name":"c"}]`), t1)
 		pe, ok := errors.AsType[*quarryerr.Error](err)
@@ -608,7 +628,8 @@ func createRefusesBeforeAnyStatement(t *testing.T, engine kit.Engine) {
 }
 
 // createConflicts: a create of a key or a unique value the table holds is
-// a *ConstraintError matching ErrConflict, and keeps none of its rows.
+// a *ConstraintError matching ErrConflict that names the row and its member,
+// and keeps none of its rows.
 func createConflicts(t *testing.T, engine kit.Engine) {
 	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
 		f := openCreates(t, b)
@@ -619,9 +640,9 @@ func createConflicts(t *testing.T, engine kit.Engine) {
 			want kit.Conflict
 		}{
 			{"a held key", `[{"id":"n1","name":"new"},{"id":"i0","name":"again"}]`,
-				kit.Conflict{Table: "cr_items", Kind: quarryerr.ConstraintUnique, Key: true, Columns: []string{"id"}, Index: -1}},
+				kit.Conflict{Table: "cr_items", Kind: quarryerr.ConstraintUnique, Key: true, Columns: []string{"id"}, Members: []string{"id"}, Index: 1}},
 			{"a held unique value", `[{"id":"n1","name":"new"},{"id":"n2","name":"again","sku":"held"}]`,
-				kit.Conflict{Table: "cr_items", Kind: quarryerr.ConstraintUnique, Constraint: kit.CreatedSKU, Columns: []string{"sku"}, Index: -1}},
+				kit.Conflict{Table: "cr_items", Kind: quarryerr.ConstraintUnique, Constraint: kit.CreatedSKU, Columns: []string{"sku"}, Members: []string{"sku"}, Index: 1}},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				_, err := f.Items.Create(t.Context(), kit.Batch(t, f.Items, tc.body), t1)

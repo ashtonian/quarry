@@ -31,14 +31,14 @@ It is a module of its own because it imports pgx, which quarry's root module mus
 | Run a transaction of the provider's own again | `Retrying`, `Retry`, `Attempt`, `DB.Attempts` | [Transactions run again](../../docs/internals/pgx-transport.md#transactions-run-again) |
 | Read the catalog | `DB.ReadCatalog`, `QueryCatalog`, `Querier` | [The catalog read](../../docs/internals/pgx-transport.md#the-catalog-read) |
 | Assemble a provider from its options | `Assemble`, `Spec`, `Settings` | [Settings and assembly](../../docs/internals/pgx-transport.md#settings-and-assembly) |
-| Share the providers' configuration | `ProviderConfig`, `PoolSettings`, `ReaderSettings`, `PoolConfig` | [Configuration](#configuration) |
+| Share the providers' configuration | `ProviderDefaults`, `PoolDefaults`, `CheckConfig`, `PoolConfig` | [Configuration](#configuration) |
 | Open the pools, and the provider on them | `Open`, `Pools`, `ReaderPool` | [Settings and assembly](../../docs/internals/pgx-transport.md#settings-and-assembly) |
 | Refuse the other pgx provider's server | `CheckServer`, `ServerProduct` | [Settings and assembly](../../docs/internals/pgx-transport.md#settings-and-assembly) |
 | Run a provider's tests on a fresh schema or database | `pgxtest` | [Test support](#test-support) |
 
 ## Configuration
 
-None of its own to load. The settle and catalog timeouts, the savepoint's name and the retry are the providers' settings, passed in by `quarrypgx` and `quarrycrdb` (`Settings`, `Spec`). The provider settings are `ProviderConfig` and the pool's `PoolSettings`, which both providers' `Config` embed, their `config` tag keys, defaults and checks held here once and documented in each provider's `Config` table.
+None of its own to load. The settle and catalog timeouts, the savepoint's name and the retry are the providers' settings, passed in by `quarrypgx` and `quarrycrdb` (`Settings`, `Spec`). The provider settings are `ProviderConfig` and the pool's `PoolSettings`, which both providers' `Config` embed: [`quarryconfig`](../../quarryconfig/README.md) declares them, their `config` tag keys with them, their defaults and checks are held here once, and each provider's `Config` table documents them.
 
 | Input | Type | Set by | Description |
 |---|---|---|---|
@@ -51,9 +51,9 @@ None of its own to load. The settle and catalog timeouts, the savepoint's name a
 | `Config.Constraints` (`NewDB`) | string | the provider: `PostgreSQLConstraints`, `CockroachDBConstraints` | The statement the catalog's unique indexes and foreign keys are read with. CockroachDB's finds the tables as its columns' does, names the indexes and the tables foreign keys reference from the same pass, and leaves out the columns it adds to a hash-sharded or an implicitly partitioned index |
 | `Config.SkipConstraints` (`NewDB`) | bool | the provider's `skip_catalog_check` (`Settings.SkipConstraints`) | Read the columns and enums alone and no unique index or foreign key, so the check judges no declared constraint or has-many rule and the key's constraint is not known |
 | `Settings` (`Assemble`) | struct | each provider's `Option`s, defaults `core.DefaultSettleTimeout`, `core.DefaultCatalogTimeout` and the provider's `DefaultMaxAttempts` | The options both providers share: `Settle`, `CatalogTimeout` (each positive), `SkipConstraints`, `RequireTenancy`, `Retry`, `Observer`, and the reader's pool (`Reader`, `ReaderSet`) |
-| `ProviderConfig` (`ProviderDefaults`, `CheckConfig`, `Settings.Configure`) | struct, embedded in each provider's `Config` | `settle_timeout` (`10s`), `catalog_timeout` (`5s`), `skip_catalog_check` (`false`), `retry_backoff` (`10ms`), `retry_backoff_max` (`1s`) | The provider settings both providers' configuration shares, each refused out of range by its configuration key |
-| `PoolSettings` (`PoolDefaults`, `PoolConfig`) | struct, embedded in each provider's `Config` | `max_conns` (`10`), `min_conns` (`0`), `max_conn_lifetime` (`1h`), `max_conn_lifetime_jitter` (`5m`), `max_conn_idle_time` (`30m`), `health_check_period` (`1m`), `connect_timeout` (`5s`) | The pool's settings, each refused out of range by its configuration key |
-| `ReaderSettings` (`PoolConfig` with `ReaderPrefix`) | struct, the `reader` key of each provider's `Config` | `dsn` (none), and `PoolSettings`' defaults | A reader handle's pool: its DSN (sensitive; empty opens none) and its own pool settings, each refused by its key under `reader.` |
+| `quarryconfig.ProviderConfig` (`ProviderDefaults`, `CheckConfig`, `Settings.Configure`) | struct, embedded in each provider's `Config` | `settle_timeout` (`10s`), `catalog_timeout` (`5s`), `skip_catalog_check` (`false`), `retry_backoff` (`10ms`), `retry_backoff_max` (`1s`) | The provider settings both providers' configuration shares, each refused out of range by its configuration key |
+| `quarryconfig.PoolSettings` (`PoolDefaults`, `PoolConfig`) | struct, embedded in each provider's `Config` | `max_conns` (`10`), `min_conns` (`0`), `max_conn_lifetime` (`1h`), `max_conn_lifetime_jitter` (`5m`), `max_conn_idle_time` (`30m`), `health_check_period` (`1m`), `connect_timeout` (`5s`) | The pool's settings, each refused out of range by its configuration key |
+| `quarryconfig.ReaderSettings` (`PoolConfig` with `ReaderPrefix`) | struct, the `reader` key of each provider's `Config` | `dsn` (none), and `PoolSettings`' defaults | A reader handle's pool: its DSN (sensitive; empty opens none) and its own pool settings, each refused by its key under `reader.` |
 
 `Config.CommitUnknown` exists because CockroachDB answers a `COMMIT` its `statement_timeout` or `transaction_timeout` cut short with `57014` whether or not the commit took, where PostgreSQL's `57014` at `COMMIT` is a cancel during the deferred triggers, which rolled the transaction back.
 
@@ -77,9 +77,9 @@ No error quotes a DSN or a password. Statement text comes only from the executor
 | `pgxconn.go` | `DB`, `NewDB`, `Config`, `Retry`, `Attempt`, `NewTx`: the acquire stage, batches and their stages (`send`, `batchRead`, `failedAt`, `mark`), the transaction and its settle, the savepoint in a transaction, the one-snapshot read and its isolation check, `classify` and `commitOutcome`, a violation's kind and constraint (`violation`) |
 | `statements_in.go` | `StatementsOf`: the application's own statements in a transaction, for the two providers' `StatementsIn` |
 | `catalog.go` | `DB.ReadCatalog` and its statements (`PostgreSQLColumns`, `CockroachDBColumns`; `PostgreSQLConstraints`, `CockroachDBConstraints`): the tables' columns, a domain's base type and an enum's labels, scanned into a `core.Catalog`, and their unique indexes and foreign keys; `QueryCatalog`, the columns' read on a `Querier` |
-| `provider.go` | `Assemble`, `Spec`, `Settings`, `ProviderConfig`, `ProviderDefaults`, `CheckConfig`: a pgx provider's configuration, its defaults, its checks in their order and the handles it runs on |
+| `provider.go` | `Assemble`, `Spec`, `Settings`, `ProviderDefaults`, `CheckConfig`: a pgx provider's configuration, its defaults, its checks in their order and the handles it runs on |
 | `retry.go` | `Retrying`: the policy's run, its jittered waits (`pause`, `bound`) and the timer they sleep on |
-| `pool.go` | `PoolSettings`, `PoolDefaults`, its checks, `ReaderSettings`, `ReaderPrefix`, `PoolConfig` |
+| `pool.go` | `PoolDefaults`, the pool settings' checks, `ReaderPrefix`, `PoolConfig` |
 | `database.go` | `Open`, `Database`: the pool, and the reader's when one is opened |
 | `server.go` | `ServerProduct`, `CheckServer`, `ReaderPool`, `ProductPostgreSQL`, `ProductCockroachDB` |
 | `contract.go` | The compile-time check that the quarry it builds against is its own release |

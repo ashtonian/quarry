@@ -5,14 +5,33 @@ How a server answers the errors quarry returns: which are the request's and whic
 Every route answers an error quarry codes (`exchange.Coded`) with its problem: its code's status (`exchange.Status`) and `client.Error`. That is a parse error anywhere in the error's chain, and every refusal of the store:
 
 - A key no row has (E2101).
-- A unique value or key held already (E2093).
+- A unique value or key held already (E2093), naming the members whose values are held and the row of a batch ([what a conflict returns](write-rules.md#what-a-conflict-returns)).
 - A reference or check constraint (E2099, E2100).
 - A member left without a value where its column takes no NULL (E2124).
+- A value its column cannot hold: a string past its length, or a number outside its range (E2138).
 - A request that reaches too many rows (E2098).
 
 Any other error the route returns unanswered, for the binding to answer (`quarryhttp`'s `Fail`): the application's error handler (`quarryhttp.WithErrorHandler`) first, for the errors that are its own, such as its scope function's, and then the binding, as the failure it is ([failures](#failures)).
 
 An application's own handler answers an error the same way: `exchange.Problem(err)` returns the problem answer, or the error itself when quarry does not code it, to send through its binding (`quarryhttp`'s `Send`), and `Fail` answers either.
+
+## What a refused write names
+
+An answer to a write a constraint refuses names the part of the request it is about, wherever the database and the declarations tell it:
+
+- `details.constraint`: the unique constraint or foreign key; `details.key` is `true` instead for the key.
+- `details.members`: the JSON names of the members that gave the constraint's columns their values. A column the server fills names none, so an answer without them is about no member the client sent.
+- `path` and `details.field`: that member, where there is one alone.
+- `index`: the row of a create's batch.
+
+For example, the third row of a batch repeating a stored serial:
+
+```
+POST /api/devices  [{"serial":"A1"},{"serial":"A2"},{"serial":"S7"}]
+409 {"code":"E2093","message":"a unique constraint holds the value already","path":"/serial","index":2,"details":{"constraint":"devices_serial_key","field":"serial","members":["serial"]}}
+```
+
+A server that words its own message for each constraint reads the names from the declaration (`Table.UniqueConstraints`) rather than repeating them.
 
 ## What a patch error names
 

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"iter"
@@ -605,6 +606,31 @@ func (r *Declared) UpdatedAtColumnName() string { return r.writes.updatedAt }
 // row's writes; "" for a resource that keeps no version.
 func (r *Declared) VersionColumnName() string { return r.writes.version }
 
+// UniqueConstraint is quarry.UniqueConstraint.
+type UniqueConstraint struct {
+	Name    string
+	Columns []string
+	Members []string
+	Live    bool
+}
+
+// UniqueConstraints are the resource's declared unique constraints, in the
+// order they were declared.
+func (r *Declared) UniqueConstraints() []UniqueConstraint {
+	given := r.writeMembers()
+	constraints := make([]UniqueConstraint, len(r.writes.uniques))
+	for i, u := range r.writes.uniques {
+		constraints[i] = UniqueConstraint{Name: u.name, Columns: slices.Clone(u.columns), Live: u.live}
+		for _, column := range u.columns {
+			member := cmp.Or(given.Create[column], given.Update[column])
+			if member != "" {
+				constraints[i].Members = append(constraints[i].Members, member)
+			}
+		}
+	}
+	return constraints
+}
+
 // TenantColumnName is the column TenantColumn named.
 func (a *Resource) TenantColumnName() string {
 	column := a.Core.TenantColumnName()
@@ -732,7 +758,8 @@ func (r *Declared) storedTypeInfo(column string) core.TypeInfo {
 func (r *Core) descriptor() *backend.Resource {
 	table := make([]backend.Column, len(r.columnOrder))
 	for i, name := range r.columnOrder {
-		table[i] = backend.Column{Name: name, Type: r.storedTypeInfo(name)}
+		field := r.columnFields[name]
+		table[i] = backend.Column{Name: name, Type: r.storedTypeInfo(name), Field: field.GoName(), MaxLen: field.Bounds().MaxLen}
 	}
 	terms := r.columnTerms()
 	desc := &backend.Resource{
@@ -760,7 +787,7 @@ func (r *Core) descriptor() *backend.Resource {
 // writeMembers are the members a client's body may carry, by column
 // (backend.WriteMembers): those a create's body writes (writesWhole), and
 // those a patch or a replace body does.
-func (r *Core) writeMembers() backend.WriteMembers {
+func (r *Declared) writeMembers() backend.WriteMembers {
 	members := backend.WriteMembers{Create: map[string]string{}, Update: map[string]string{}}
 	for name, ps := range columnMembers(r.createSchema) {
 		if writesWhole(ps) {

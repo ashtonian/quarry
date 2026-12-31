@@ -13,7 +13,7 @@ Every make target, grouped by what it checks, and the variables that change what
 
 | Command | What it runs |
 |---|---|
-| `make test-quarry-unit` | Quarry's unit tests (`-tags=unit`) over quarry and its provider modules, without the race detector. It replays unchanged packages' passing results ([test cache](test-cache.md)) |
+| `make test-quarry-unit` | Quarry's unit tests (`-tags=unit`) over quarry and its provider and observer modules, without the race detector. It replays unchanged packages' passing results ([test cache](test-cache.md)) |
 | `make test-quarry-race` | The same under the race detector, only the tests that run quarry code on several goroutines (files tagged `concurrency`). It replays too |
 | `make test-quarry-race-all` | Every unit test under the race detector. It replays too |
 | `make test-quarry-integration` | Quarry's integration race tests (`-tags=integration`) over every module but `quarrycrdb`; SQLite always runs, PostgreSQL, PostGIS and PgBouncer through explicit DSNs ([the SQL test matrix](sql-matrix.md)) |

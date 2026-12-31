@@ -40,6 +40,7 @@ import (
 	_ "github.com/ashtonian/quarry/internal/coretext"
 	_ "github.com/ashtonian/quarry/internal/sqlexec"
 	_ "github.com/ashtonian/quarry/internal/sqlplan"
+	_ "github.com/ashtonian/quarry/internal/violation"
 	_ "github.com/ashtonian/quarry/patch"
 	_ "github.com/ashtonian/quarry/quarryerr"
 	_ "github.com/ashtonian/quarry/quarryplan"
@@ -74,8 +75,9 @@ func TestTransportFreePackages_ImportNoNetHTTP(t *testing.T) {
 // engine (internal/engine) composes requests, compiles the SQL builders'
 // statements through internal/sqlplan and runs every request on the SQL
 // executor (internal/sqlexec); the executor compiles through
-// internal/sqlplan. The root package is the typed surface over the engine,
-// and none of the four reaches it. quarryplan, the SQL builders, is a typed
+// internal/sqlplan. internal/violation, which tells both what a database's
+// refusal names, stands on the contract alone. The root package is the typed surface over the engine,
+// and none of the five reaches it. quarryplan, the SQL builders, is a typed
 // surface beside the root: it imports the root and the engine, and reaches
 // the engine's parts through the engine. exchange and its rowtag taggers do
 // the same; quarrytest, which exchange's own tests use, binds through the
@@ -87,13 +89,14 @@ func TestLayout_PackagesImportAcrossTheContract(t *testing.T) {
 		backend  = root + "/internal/backend"
 		sqlplan  = root + "/internal/sqlplan"
 		sqlexec  = root + "/internal/sqlexec"
+		violates = root + "/internal/violation"
 		plans    = root + "/quarryplan"
 		exchange = root + "/exchange"
 		rowtag   = root + "/exchange/rowtag"
 		helpers  = root + "/internal/quarrytest"
 		contract = "filter, filter/filtersql, patch, core, quarryerr, observe and the standard library"
 	)
-	listed := fixture.PackageImports(t, root, engine, backend, sqlplan, sqlexec, plans, exchange, rowtag, helpers)
+	listed := fixture.PackageImports(t, root, engine, backend, violates, sqlplan, sqlexec, plans, exchange, rowtag, helpers)
 
 	for _, imported := range listed[backend].Imports {
 		standard := !strings.Contains(strings.Split(imported, "/")[0], ".")
@@ -101,10 +104,11 @@ func TestLayout_PackagesImportAcrossTheContract(t *testing.T) {
 		assert.True(t, standard || slices.Contains(allowed, imported), "internal/backend imports %s; it may import %s only", imported, contract)
 	}
 	for pkg, forbidden := range map[string][]string{
-		engine:  {root},
-		backend: {root, engine, sqlplan, sqlexec},
-		sqlplan: {root, engine, sqlexec},
-		sqlexec: {root, engine},
+		engine:   {root},
+		backend:  {root, engine, violates, sqlplan, sqlexec},
+		violates: {root, engine, sqlplan, sqlexec},
+		sqlplan:  {root, engine, sqlexec},
+		sqlexec:  {root, engine},
 	} {
 		for _, f := range forbidden {
 			assert.NotContains(t, listed[pkg].Deps, f, "%s reaches %s", pkg, f)

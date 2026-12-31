@@ -16,7 +16,7 @@ Where each thing is declared: the root package's files, then every package under
   - `Table` holds the engine's handle and declares the methods that need no `T`, and `Resource.Table` returns it.
   - Go compiles a generic type's whole method set, promoted methods included, once for each type argument, so `Resource[T]` does not embed `Table`. Each row type compiles `Resource[T]`'s typed methods alone, and `Table`'s methods and the engine compile once (`TestStencilsPerRowType` bounds the count).
   - `New[T]` is `Define` with its `ResourceOption`s, then `Bind` with its `BindOption`s.
-  - On `Table`: schema access (`FilterSchema`, `PatchSchema`, `ServerPatchSchema`, `SortSchema`, `SearchSchema`: deep copies), identity (`Name`, `PrimaryKeyColumns`, `Key`, a row's key), the role columns, `Provider`, and `Operations`, the verbs the resource serves a client.
+  - On `Table`: schema access (`FilterSchema`, `PatchSchema`, `ServerPatchSchema`, `SortSchema`, `SearchSchema`: deep copies), identity (`Name`, `PrimaryKeyColumns`, `Key`, a row's key), the role columns, `UniqueConstraints`, `Provider`, and `Operations`, the verbs the resource serves a client.
   - On `Resource[T]`: `In` (a view in a transaction, joined by the provider's database), `WithPaths` (a request's view with declared JSON paths), `IsViewOf` (whether a resource is another or a view of it).
 - **`options.go`**
   - The resource options: `Fields`, `PrimaryKey`, `UnverifiedKey`, `TenantColumn`, `Global`, `DeletedColumn`, `PageSize`, `EstimateThreshold` (`DefaultEstimateThreshold`), `EstimatedTotalsOnly`, `TotalsUpTo` (`DefaultTotalsUpTo`), `TotalsUnbounded`, `MaxAggregatedRows` (`DefaultMaxAggregatedRows`), `OffsetPaging` (`DefaultMaxOffset`), `MaxGroups`, `MaxAggregates`, `MaxExpandRows` (`DefaultMaxExpandRows`), `ExpandDepth` (`DefaultExpandDepth`), `ReadColumns`, `QueryOnlyColumns`, `ColumnType`, `ParserOptions`, `AcceptParams`, `SearchSubstring`, `SearchLanguage`, `Schemas`, `CustomizeSchemas`.
@@ -24,7 +24,7 @@ Where each thing is declared: the root package's files, then every package under
   - Tenancy: `Tenancy`, `TenancyTenant`, `TenancyGlobal`, `TenancyNone` (whose rows a resource holds, as the document names it).
   - Keys: `KeySource` (`KeySourceClient` … `KeySourceDatabase`), `KeyGenerator`, `ClientKeys`, `GeneratedKeys`, `ClientOrGeneratedKeys`, `DatabaseKeys`.
   - Defaults: `Default`, `GeneratedDefault`, `DefaultOption`, `DefaultOn`, `DatabaseDefault`.
-  - Unique constraints: `Unique`, `LiveUnique`.
+  - Unique constraints: `Unique`, `LiveUnique`, and `UniqueConstraint`, a declared one as `Table.UniqueConstraints` and `Declaration.UniqueConstraints` return it.
   - Limits: `Limits`, `DefaultMaxRows`, `DefaultMaxPairs`, `WriteLimits`.
   - Verbs: `Operations`.
   - Computed columns: `ReadExpr`, `ColumnExpr`, `SQL`.
@@ -118,6 +118,9 @@ Where each thing is declared: the root package's files, then every package under
 - **`quarrysql`**
   - `Config`, `Open`, `Choice`, `Database`, `New`, `Tx`, `SettleTimeout`, `Observer`, `MinSQLiteVersion`, `CheckVersion`, `Register`, `RegisterOn`, `Functions`.
   - It holds the SQL functions plans compare decimals, bound an int or float path's number members and decide geo predicates through, registered with `modernc.org/sqlite`.
+- **`quarryslog`**, **`quarryprom`**, **`quarryotel`**
+  - `New` and an `Observer` each, for `log/slog`, Prometheus and OpenTelemetry. Each imports `observe` alone of quarry's packages.
+  - `internal/observertest` holds all three to the stages the providers report.
 - **`core`**
   - Field and SQL types, schema generation, the parser limits and pointers.
   - The field walk every schema shares. Embedded structs are promoted as encoding/json promotes them. A field promoted through an unexported embedded pointer is neither scanned nor patched ([fields and embedding](../reference/struct-tags.md#fields-and-embedding)).

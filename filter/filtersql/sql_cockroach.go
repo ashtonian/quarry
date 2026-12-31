@@ -60,7 +60,9 @@ type CockroachConfig struct {
 // to CITEXT[] (castArray), one value compared with a column of a domain
 // over CITEXT to CITEXT (ComparedParam), and a value written whole to a
 // domain-typed column to the domain's base type, or one written to a
-// CITEXT[] column to CITEXT[] (AssignedParam). A document a patch builds
+// CITEXT[] column to CITEXT[] (AssignedParam). It casts a value written to a
+// column that declares a length too, which is cut to it otherwise
+// (AssignedParam, ArrayAppend). A document a patch builds
 // over the stored one is cast to a column of text (AssignedDocument), where
 // it has the catalog. It casts nothing else: a value compared with an enum,
 // a STRING or a CITEXT column, or with one of a domain over any other type,
@@ -238,7 +240,11 @@ func mayHoldText(t core.FieldType) bool {
 
 // AssignedParam is param cast to the domain's base type (castable) when the
 // catalog declares column of table a domain, and to CITEXT[] when it declares
-// the column CITEXT[] (cockroachDialect); param for any other column.
+// the column CITEXT[] (cockroachDialect); param for any other column. One that
+// declares a length takes its type without it, as a domain does: a literal,
+// which the simple protocol writes a parameter as, is read as the column's own
+// type, and CockroachDB cuts a bit string and an array's elements to its
+// length there, where the assignment of a typed value refuses one too long.
 func (d cockroachDialect) AssignedParam(table, column, param string) (string, error) {
 	declared, err := d.columnType(table, column)
 	if err != nil {
@@ -246,7 +252,7 @@ func (d cockroachDialect) AssignedParam(table, column, param string) (string, er
 		return "", err
 	}
 	switch {
-	case declared.Domain:
+	case declared.Domain, declared.Length > 0:
 		cast := param + "::" + castable(declared.Base)
 		return cast, nil
 	case declared.Base == "citext[]":
@@ -339,6 +345,13 @@ type postgresFamily interface {
 	// and the database reads the document as JSONB (CockroachDB), which
 	// re-renders a member's text as a column of text would not keep it.
 	insertedColumn(table, column string) (core.CatalogColumn, error)
+	// cutsPopulated reports whether json_populate_record cuts a value to the
+	// length its column declares, silently, where an assignment refuses it.
+	cutsPopulated() bool
+	// populatedColumns is the column list that follows the alias of table's
+	// rows as json_populate_record returns them, "" where they keep the
+	// table's names.
+	populatedColumns(table string) string
 	// keyIn is KeyIn with each column read as read renders it (pgKeyIn).
 	keyIn(table string, read func(column string) string, columns []string, types []core.TypeInfo, keys []core.Key, member bool, bind func(any) string) (string, error)
 }
@@ -1102,9 +1115,12 @@ func (d cockroachDialect) MergePatch(doc string, patch map[string]any, wholes js
 	return mergePatch, err
 }
 
-// ArrayAppend is postgresDialect.ArrayAppend, but for a column the catalog
-// declares CITEXT[] (WithCatalog): CockroachDB appends to one through no
-// function or operator, so it is appended to as STRING[] and cast back.
+// ArrayAppend is postgresDialect.ArrayAppend, but for two columns the catalog
+// declares (WithCatalog). CockroachDB appends to a CITEXT[] one through no
+// function or operator, so it is appended to as STRING[] and cast back. One
+// whose elements declare a length is appended to as its type without it, so
+// an element too long is refused where the array is assigned, not cut to the
+// length (AssignedParam).
 func (d cockroachDialect) ArrayAppend(table, column, array string, element any, t core.TypeInfo, bind func(any) string) (string, error) {
 	declared, err := d.columnType(table, column)
 	if err != nil {
@@ -1112,8 +1128,11 @@ func (d cockroachDialect) ArrayAppend(table, column, array string, element any, 
 		return "", err
 	}
 	citext := declared.Base == "citext[]"
-	if citext {
+	switch {
+	case citext:
 		array += "::STRING[]"
+	case declared.Length > 0:
+		array += "::" + castable(declared.Base)
 	}
 	appended, err := pgArrayAppend(d, array, element, t, bind)
 	if err != nil {

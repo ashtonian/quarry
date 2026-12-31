@@ -10,8 +10,8 @@ import (
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlplan"
+	"github.com/ashtonian/quarry/internal/violation"
 	"github.com/ashtonian/quarry/observe"
-	"github.com/ashtonian/quarry/patch"
 )
 
 // The sequence below is every SQL provider's: a request is compiled for
@@ -293,21 +293,21 @@ func (e Executor) Update(ctx context.Context, req backend.UpdateRequest, sink ba
 		return err
 	}
 	op := e.request(req.Resource.Table, req.Op())
-	patched := func() map[string]string {
-		members := req.Resource.Members.Patched(req.Patch)
-		return members
-	}
-	violation := e.violation(req.Resource, patched, req.KeyConstraint, -1)
-	// The relation statements write pair tables and the owner's lifecycle
-	// column, no member's value.
-	related := e.violation(req.Resource, nil, req.KeyConstraint, -1)
-	transactErr := e.conn.Transact(ctx, op, e.settle, violation, func(tx Conn, op backend.Request) error {
+	violated := e.violation(req.Resource, func() violation.Written {
+		w := violation.OfUpdate(req)
+		return w
+	})
+	related := e.violation(req.Resource, func() violation.Written {
+		w := violation.OfUpdateRelations(req)
+		return w
+	})
+	transactErr := e.conn.Transact(ctx, op, e.settle, violated, func(tx Conn, op backend.Request) error {
 		// An attempt the provider runs again starts from an empty sink.
 		if op.Attempt > 1 {
 			sink.Reset()
 		}
 		compare := e.compareTexts(ctx, tx, op, req.Resource, req.Catalog)
-		attemptErr := updateTargets(ctx, tx, op, plan, sink, compare, violation)
+		attemptErr := updateTargets(ctx, tx, op, plan, sink, compare, violated)
 		if attemptErr != nil {
 			return attemptErr
 		}
@@ -335,7 +335,7 @@ func (e Executor) Update(ctx context.Context, req backend.UpdateRequest, sink ba
 // itself, counted against the bound, and the sink judges its rows before
 // any relation changes. A constraint Owner violates is reported as
 // violation reports it.
-func updateTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.Update, sink backend.UpdateSink, compare backend.CompareTexts, violation func(backend.Violation) error) error {
+func updateTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.Update, sink backend.UpdateSink, compare backend.CompareTexts, violated func(backend.Violation) error) error {
 	var locked []core.Key
 	var err error
 	if plan.Owner.Keyed() {
@@ -378,7 +378,7 @@ func updateTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlpl
 	}
 	bound := &targetBound{max: plan.MaxRows, refusal: plan.TooManyRows, counts: plan.Stale != nil}
 	ownerStep := rowsStep(observe.StageOwner, owner, bound.counted(read))
-	ownerStep.Violation = violation
+	ownerStep.Violation = violated
 	steps = append(steps, ownerStep)
 	err = tx.Send(ctx, op, steps...)
 	if unmet != nil {
@@ -579,12 +579,12 @@ func (r *countedRows) Next() bool {
 // rows it writes, in the round trip after the membership changes, the
 // first that knows which rows they moved. A row whose memberships none of
 // its statements moved stays unchanged and is not written.
-func (e Executor) relate(ctx context.Context, tx Conn, op backend.Request, req backend.UpdateRequest, plan *sqlplan.Update, sink backend.UpdateSink, violation func(backend.Violation) error) error {
+func (e Executor) relate(ctx context.Context, tx Conn, op backend.Request, req backend.UpdateRequest, plan *sqlplan.Update, sink backend.UpdateSink, violated func(backend.Violation) error) error {
 	changed, unchanged, err := sink.Keys()
 	if err != nil {
 		return err
 	}
-	steps, err := e.relationSteps(req, plan, changed, sink.RelationRows, violation)
+	steps, err := e.relationSteps(req, plan, changed, sink.RelationRows, violated)
 	if err != nil {
 		return err
 	}
@@ -597,7 +597,7 @@ func (e Executor) relate(ctx context.Context, tx Conn, op backend.Request, req b
 			}
 		}
 		var ownerSteps []Step
-		ownerSteps, err = e.relationSteps(req, plan, []core.Key{owner}, counted, violation)
+		ownerSteps, err = e.relationSteps(req, plan, []core.Key{owner}, counted, violated)
 		if err != nil {
 			return err
 		}
@@ -641,7 +641,7 @@ func (e Executor) relate(ctx context.Context, tx Conn, op backend.Request, req b
 	var after []Step
 	if touch != nil {
 		touchStep := rowsStep(observe.StageTouch, *touch, sink.Touched)
-		touchStep.Violation = violation
+		touchStep.Violation = violated
 		after = append(after, touchStep)
 	}
 	rereads, err := e.rereadSteps(req, plan, slices.Concat(changed, touched), left, sink)
@@ -658,14 +658,14 @@ func (e Executor) relate(ctx context.Context, tx Conn, op backend.Request, req b
 
 // relationSteps are the membership changes for owners, each statement's
 // rows changed counted by counted.
-func (e Executor) relationSteps(req backend.UpdateRequest, plan *sqlplan.Update, owners []core.Key, counted func(int64), violation func(backend.Violation) error) ([]Step, error) {
+func (e Executor) relationSteps(req backend.UpdateRequest, plan *sqlplan.Update, owners []core.Key, counted func(int64), violated func(backend.Violation) error) ([]Step, error) {
 	relations, err := sqlplan.Relations(e.dialect, req, plan, owners)
 	if err != nil {
 		return nil, err
 	}
 	steps := make([]Step, 0, len(relations))
 	for _, stmt := range relations {
-		steps = append(steps, Step{Name: observe.StageRelations, SQL: stmt.SQL, Args: stmt.Args, Changed: counted, Violation: violation})
+		steps = append(steps, Step{Name: observe.StageRelations, SQL: stmt.SQL, Args: stmt.Args, Changed: counted, Violation: violated})
 	}
 	return steps, nil
 }
@@ -704,18 +704,11 @@ func (e Executor) UpdateBatch(ctx context.Context, req backend.UpdateBatchReques
 		return err
 	}
 	op := e.request(req.Resource.Table, observe.OperationUpdateBatch)
-	// A chunk's rows are in key order, not the batch's, so no violation
-	// names its row.
-	patched := func() map[string]string {
-		patches := make([]*patch.ParsedPatch, len(req.Rows))
-		for i, row := range req.Rows {
-			patches[i] = row.Patch
-		}
-		members := req.Resource.Members.Patched(patches...)
-		return members
-	}
-	violation := e.violation(req.Resource, patched, req.KeyConstraint, -1)
-	transactErr := e.conn.Transact(ctx, op, e.settle, violation, func(tx Conn, op backend.Request) error {
+	violated := e.violation(req.Resource, func() violation.Written {
+		w := violation.OfUpdateBatch(req)
+		return w
+	})
+	transactErr := e.conn.Transact(ctx, op, e.settle, violated, func(tx Conn, op backend.Request) error {
 		if op.Attempt > 1 {
 			sink.Reset()
 		}
@@ -754,7 +747,7 @@ func (e Executor) UpdateBatch(ctx context.Context, req backend.UpdateBatchReques
 					changedErr := sink.Changed(i, rows)
 					return changedErr
 				})
-				ownerStep.Violation = violation
+				ownerStep.Violation = violated
 				steps = append(steps, ownerStep)
 			}
 		}
@@ -830,28 +823,23 @@ func (e Executor) Insert(ctx context.Context, req backend.InsertRequest, form *s
 		return err
 	}
 	op := e.request(req.Resource.Table, observe.OperationCreate)
-	created := func() map[string]string { return req.Resource.Members.Create }
 	steps := make([]Step, len(plan.Chunks))
 	for i, chunk := range plan.Chunks {
 		first := chunk.First
-		index := -1
-		if chunk.Rows == 1 {
-			index = first
-		}
 		steps[i] = rowsStep(observe.StageInsert, chunk.Statement, func(rows backend.Rows) error {
 			insertedErr := sink.Inserted(first, rows)
 			return insertedErr
 		})
-		steps[i].Violation = e.violation(req.Resource, created, req.KeyConstraint, index)
+		steps[i].Violation = e.violation(req.Resource, func() violation.Written {
+			w := violation.OfInsert(req, first, chunk.Rows)
+			return w
+		})
 	}
-	// At the COMMIT no statement tells the rows apart, so only a write of one
-	// row names it.
-	index := -1
-	if len(req.Rows) == 1 {
-		index = 0
-	}
-	violation := e.violation(req.Resource, created, req.KeyConstraint, index)
-	transactErr := e.conn.Transact(ctx, op, e.settle, violation, func(tx Conn, op backend.Request) error {
+	violated := e.violation(req.Resource, func() violation.Written {
+		w := violation.OfInsert(req, 0, len(req.Rows))
+		return w
+	})
+	transactErr := e.conn.Transact(ctx, op, e.settle, violated, func(tx Conn, op backend.Request) error {
 		if op.Attempt > 1 {
 			sink.Reset()
 		}
@@ -903,10 +891,13 @@ func (e Executor) afterInsertSteps(req backend.InsertRequest, sink backend.Inser
 	if err != nil {
 		return nil, err
 	}
-	violation := e.violation(req.Resource, nil, req.KeyConstraint, -1)
+	violated := e.violation(req.Resource, func() violation.Written {
+		w := violation.OfInsertRelations(req)
+		return w
+	})
 	steps := make([]Step, 0, len(relations)+1)
 	for _, stmt := range relations {
-		steps = append(steps, Step{Name: observe.StageRelations, SQL: stmt.SQL, Args: stmt.Args, Changed: sink.RelationRows, Violation: violation})
+		steps = append(steps, Step{Name: observe.StageRelations, SQL: stmt.SQL, Args: stmt.Args, Changed: sink.RelationRows, Violation: violated})
 	}
 	if reread != nil {
 		steps = append(steps, rowsStep(observe.StageReread, *reread, sink.Reread))
@@ -927,12 +918,12 @@ func (e Executor) afterInsertSteps(req backend.InsertRequest, sink backend.Inser
 // request of res's table (observe.OperationTransaction). A provider that runs its
 // own transactions again (CockroachDB) runs compose again from the start,
 // exec reporting the attempt (backend.Request.Attempt). A constraint the
-// COMMIT finds violated is a violation of res's, whose key's constraint is
-// keyConstraint (backend.UpdateRequest.KeyConstraint).
-func (e Executor) Atomic(ctx context.Context, res *backend.Resource, keyConstraint string, compose func(ctx context.Context, exec Executor) error) error {
+// COMMIT finds violated is a violation of res's, told by constraints
+// (backend.UpdateRequest.Constraints).
+func (e Executor) Atomic(ctx context.Context, res *backend.Resource, constraints backend.Constraints, compose func(ctx context.Context, exec Executor) error) error {
 	op := e.request(res.Table, observe.OperationTransaction)
-	violation := e.violation(res, nil, keyConstraint, -1)
-	err := e.conn.Transact(ctx, op, e.settle, violation, func(tx Conn, op backend.Request) error {
+	violated := e.violation(res, valueless(constraints))
+	err := e.conn.Transact(ctx, op, e.settle, violated, func(tx Conn, op backend.Request) error {
 		exec := e.in(join(tx), op.Attempt)
 		composeErr := compose(ctx, exec)
 		return composeErr
@@ -957,8 +948,8 @@ func (e Executor) Delete(ctx context.Context, req backend.DeleteRequest, sink ba
 		return err
 	}
 	op := e.request(req.Resource.Table, observe.OperationDelete)
-	violation := e.violation(req.Resource, nil, req.KeyConstraint, -1)
-	transactErr := e.conn.Transact(ctx, op, e.settle, violation, func(tx Conn, op backend.Request) error {
+	violated := e.violation(req.Resource, valueless(req.Constraints))
+	transactErr := e.conn.Transact(ctx, op, e.settle, violated, func(tx Conn, op backend.Request) error {
 		if op.Attempt > 1 {
 			sink.Reset()
 		}
@@ -980,7 +971,7 @@ func (e Executor) Delete(ctx context.Context, req backend.DeleteRequest, sink ba
 		}
 		reached := len(locked)
 		if plan.Lock == nil || len(locked) > 0 {
-			deleted, deleteErr := deleteRows(ctx, tx, op, plan, sink, locked, violation)
+			deleted, deleteErr := deleteRows(ctx, tx, op, plan, sink, locked, violated)
 			if deleteErr != nil {
 				return deleteErr
 			}
@@ -1011,7 +1002,7 @@ func (e Executor) Delete(ctx context.Context, req backend.DeleteRequest, sink ba
 // leaves rows that are the database's to keep: they fail the delete once it
 // has removed pairs (sqlplan.Delete.Kept), and are missing otherwise. It
 // returns how many rows it deleted.
-func deleteRows(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.Delete, sink backend.DeleteSink, locked []core.Key, violation func(backend.Violation) error) (int, error) {
+func deleteRows(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.Delete, sink backend.DeleteSink, locked []core.Key, violated func(backend.Violation) error) (int, error) {
 	var lead []Step
 	if plan.Reread != nil {
 		reread, err := plan.Reread.For(locked)
@@ -1050,7 +1041,7 @@ func deleteRows(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.
 			deletedErr := sink.Deleted(counted)
 			return deletedErr
 		})
-		deleteStep.Violation = violation
+		deleteStep.Violation = violated
 		steps = append(steps, deleteStep)
 		err = tx.Send(ctx, op, steps...)
 		if err != nil {

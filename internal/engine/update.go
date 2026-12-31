@@ -389,7 +389,7 @@ func (r *Core) writeTarget(target Target, call Limits) (Limits, error) {
 // (expecting), the scope its relations are reached under, and the catalog its
 // statements are typed by (composeList).
 func (r *Core) composeUpdateOf(p *patch.ParsedPatch, keys []Key, targetFilter *filter.FilterAST, maxRows int, scope updateScope, options backend.UpdateOptions, expect []Expectation) (backend.UpdateRequest, error) {
-	req := backend.UpdateRequest{Resource: r.Desc, Keys: keys, Relations: scope.relations(), Patch: p, Options: options, MaxRows: maxRows, Catalog: r.provider.typing(), KeyConstraint: r.provider.keyConstraint(r.Table)}
+	req := backend.UpdateRequest{Resource: r.Desc, Keys: keys, Relations: scope.relations(), Patch: p, Options: options, MaxRows: maxRows, Catalog: r.provider.typing(), Constraints: r.provider.constraints(r.Table)}
 	req.WhereSQL = r.keptRowOf(keys, targetFilter, scope, expect)
 	if req.WhereSQL != nil {
 		return req, nil
@@ -782,7 +782,7 @@ func (r *Core) composeBatch(rows []RowUpdate, scope Scope, cfg UpdateConfig) (ba
 		}
 		batch[i] = backend.BatchRow{Key: row.Key, Patch: row.Patch, Where: where, Expected: expected, At: row.at}
 	}
-	req := backend.UpdateBatchRequest{Resource: r.Desc, Rows: batch, Relations: common.relations(), MaxParameters: limits.MaxParameters, Options: options, Catalog: r.provider.typing(), KeyConstraint: r.provider.keyConstraint(r.Table)}
+	req := backend.UpdateBatchRequest{Resource: r.Desc, Rows: batch, Relations: common.relations(), MaxParameters: limits.MaxParameters, Options: options, Catalog: r.provider.typing(), Constraints: r.provider.constraints(r.Table)}
 	return req, nil
 }
 

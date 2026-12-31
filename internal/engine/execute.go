@@ -50,7 +50,7 @@ func (r *Core) on(exec sqlexec.Executor) *Core {
 // returns undoes what each of them wrote and leaves the transaction as one
 // failed write does.
 func (r *Core) Atomically(ctx context.Context, fn func(ctx context.Context, in *Core) error) error {
-	err := r.exec.Atomic(ctx, r.Desc, "", func(ctx context.Context, exec sqlexec.Executor) error {
+	err := r.exec.Atomic(ctx, r.Desc, r.provider.constraints(r.Table), func(ctx context.Context, exec sqlexec.Executor) error {
 		in := r.on(exec)
 		err := fn(ctx, in)
 		return err

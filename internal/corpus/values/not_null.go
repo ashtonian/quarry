@@ -54,7 +54,11 @@ func withoutValueOf(t *testing.T, err error, statement string) withoutValue {
 	ce, ok := errors.AsType[*quarryerr.ConstraintError](err)
 	require.True(t, ok, "%v", err)
 	assert.NotErrorIs(t, err, quarry.ErrConflict)
-	got := withoutValue{Table: ce.Table, Kind: ce.Kind, Columns: ce.Columns, Member: ce.Member, Index: ce.Index}
+	got := withoutValue{Table: ce.Table, Kind: ce.Kind, Columns: ce.Columns, Index: ce.Index}
+	if len(ce.Members) > 0 {
+		require.Len(t, ce.Members, 1, "the one member of the column")
+		got.Member = ce.Members[0]
+	}
 	return got
 }
 

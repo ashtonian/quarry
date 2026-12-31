@@ -11,9 +11,13 @@ updates:
       - /client/quarryclient
       - /examples/server
       - /examples/sqlc
+      - /internal/observertest
       - /internal/pgxconn
       - /quarrycrdb
+      - /quarryotel
       - /quarrypgx
+      - /quarryprom
+      - /quarryslog
       - /quarrysql
     schedule:
       interval: weekly

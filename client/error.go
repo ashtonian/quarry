@@ -88,6 +88,7 @@ const (
 	CodeConflictTargetUnusable Code = "E2131"
 	CodeBodyTooLarge           Code = "E2136"
 	CodeBodyMalformed          Code = "E2137"
+	CodeValueOutOfRange        Code = "E2138"
 	CodeUnauthenticated        Code = "E2139"
 	CodeForbidden              Code = "E2140"
 )

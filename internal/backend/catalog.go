@@ -84,6 +84,28 @@ type TableConstraints struct {
 	Foreign []ForeignKey
 }
 
+// Named are the columns of c's named unique constraints and foreign keys, by
+// name, and key, the name of the key's constraint, "" where the database gives
+// it none.
+func (c TableConstraints) Named() (columns map[string][]string, key string) {
+	columns = map[string][]string{}
+	for _, index := range c.Unique {
+		if index.Name == "" {
+			continue
+		}
+		columns[index.Name] = index.Columns
+		if index.Primary {
+			key = index.Name
+		}
+	}
+	for _, foreign := range c.Foreign {
+		if foreign.Name != "" {
+			columns[foreign.Name] = foreign.Columns
+		}
+	}
+	return columns, key
+}
+
 // ForeignKey is a foreign key the catalog declares on a table: Columns
 // reference ReferencedColumns of Referenced, paired in order, and
 // OnDelete is what deleting a referenced row does to the rows that
@@ -295,4 +317,16 @@ func quotedIdentifier(p string, quote byte) (string, string, bool) {
 		return identifier, rest, true
 	}
 	return "", "", false
+}
+
+// Constraints are the constraints a write may violate, as the reads of the
+// catalog found them. PostgreSQL and CockroachDB report a violated constraint
+// by its name alone, whose columns these tell.
+type Constraints struct {
+	// Key is the name of the key's constraint of the write's table, "" where
+	// no read found one, as under a provider's SkipCatalogCheck.
+	Key string
+	// Columns are the columns of each named unique constraint and foreign key
+	// of the tables read, by table, then by the constraint's name.
+	Columns map[string]map[string][]string
 }

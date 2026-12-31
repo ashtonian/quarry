@@ -417,7 +417,15 @@ func fieldRules(t *testing.T, items *quarry.Resource[fieldRuleItem]) map[quarrye
 		quarryerr.CodeCheckViolated:      {noField: "a check constraint, which the answer leaves unnamed"},
 		quarryerr.CodeNotNullViolated: {requests: []fieldRequest{
 			{"a write the database refuses", func(t *testing.T) error {
-				violated := &quarryerr.ConstraintError{Table: "items", Kind: quarryerr.ConstraintNotNull, Columns: []string{"note"}, Member: "note", Index: -1}
+				violated := &quarryerr.ConstraintError{Table: "items", Kind: quarryerr.ConstraintNotNull, Columns: []string{"note"}, Members: []string{"note"}, Index: -1}
+				coded, ok := exchange.Coded(violated)
+				require.True(t, ok)
+				return coded
+			}, "note"},
+		}},
+		quarryerr.CodeValueOutOfRange: {requests: []fieldRequest{
+			{"a write whose value its column cannot hold", func(t *testing.T) error {
+				violated := &quarryerr.ConstraintError{Table: "items", Kind: quarryerr.ConstraintRange, Columns: []string{"note"}, Members: []string{"note"}, Index: -1}
 				coded, ok := exchange.Coded(violated)
 				require.True(t, ok)
 				return coded

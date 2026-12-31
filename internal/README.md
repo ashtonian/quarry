@@ -10,13 +10,15 @@ The root package forwards to `engine` everything that does not depend on a row t
 |---|---|
 | [`engine/`](#engine-code-map) | Everything of the root package that does not depend on a row type, which the root forwards to and Go compiles once: declarations and binding, request parsing and composition, the catalog check, scans, sinks, models, relations, schema documents and the registry |
 | `backend/` | The contract between the engine (`internal/engine`) and the SQL executor the providers share (`internal/sqlexec`), which imports `filter`, `patch`, `core`, `quarryerr` and `observe` alone |
+| [`violation/`](#violation) | What a constraint a database refused a write for is named by: the declaration, the members of the body and the row, told by what the statement wrote |
 | `sqlplan/` | Composed requests compiled to SQL for a dialect, each statement in this one place. The root package's SQL builders and the SQL executor both call it |
 | `sqlwrite/` | The SQL a write renders whose form differs between databases, the contract `patch` and `internal/sqlplan` consume and the `filter` dialects implement beside their read-side SQL |
 | `sqlexec/` | The executor the providers share (`quarrysql`, `quarrypgx`, `quarrycrdb`): each request compiled through `internal/sqlplan` and its statements sent in their order and round trips, their rows handed to the request's sink |
-| [`pgxconn/`](pgxconn/README.md) | A module of its own, imported only by `quarrypgx` and `quarrycrdb`: the pgx transport they share |
+| [`pgxconn/`](pgxconn/README.md) | A module of its own: the pgx transport `quarrypgx` and `quarrycrdb` share |
 | `modeltest/device/`, `modeltest/tag/` | Two definitions in two packages, neither importing the other, that a model in `internal/apitest/model`'s tests relates both ways (`TestModel_RelatesDefinitionsOfPackagesThatImportNeither`) |
 | `providertest/` | What every provider's tests share without a database |
 | `corpus/` | The database-backed corpus every provider is held to — `corpus.Run(t, engine)`, which `quarrysql`'s, `quarrypgx`'s and `quarrycrdb`'s `TestCorpus` run on SQLite, PostgreSQL and CockroachDB, each case on a fresh database and asserting the rows read and stored |
+| `observertest/` | A module of its own, never published: the observers (`quarryslog`, `quarryprom`, `quarryotel`) held to what SQLite and PostgreSQL report of the corpus' observed cases, through the providers' public API |
 | `quarrytest/` | The fixtures `internal/apitest`'s tests and the corpus share (model types, the resources built on them, the calls that run them), and `AssertRequestTerms`, which holds a refusal's message to the request's terms: no Go type and no struct tag |
 | `patchtest/` | The patch schemas and row types patch's tests and the corpus share |
 | `stencilprobe/` | Quarry's generic API used for a row type as an application uses it (`Use`), from a package that binds one row type (`one`) and one that binds two (`two`) |
@@ -60,10 +62,10 @@ It holds:
 
 - The errors the executor and the transports raise (`ErrCommitUnknown`, `ErrSerialization`, `ErrSnapshotIsolation`, and `StatementFailed`, which builds a `*quarryerr.StatementError`), so a transport raises them without importing the engine, which aliases the three sentinels.
 - The catalog a provider reads for the check (`CatalogReader`, `CatalogRead`: the columns of each table found, its unique indexes and foreign keys, and whether the connection enforces foreign keys, `TableConstraints`, `UniqueIndex`, `ForeignKey`).
-- A constraint a statement violated (`Violation`, classified by the provider, and `Resource.ConstraintError`, which names it by the descriptor's declared `Unique` or key).
+- A constraint a statement violated (`Violation`, classified by the provider), which [`violation/`](#violation) tells as the error the write returns.
 - The requests the executor runs:
   - `ListRequest`, `QueryRequest`, `UpdateRequest`, `UpdateBatchRequest`, `InsertRequest`, `DeleteRequest` (with `Pairs`: the many-to-many pairs a hard delete removes).
-  - Each write with the name of its table's key constraint the root's catalog found (`KeyConstraint`).
+  - Each write with the constraints the root's catalog found of the tables it writes (`Constraints`): the name of its table's key constraint, and the columns of each named unique constraint and foreign key.
   - Each request with the resource's descriptor `Resource` (`Relations` and `Tables`: the relations and tables its statements reach, which its catalog check reads and its statements must be typed for; `SQL`, its `SQLResource`: the projection and its terms, rendered for the provider's dialect).
   - A list's `Columns`, the subset of the resource's columns a field mask's list reads, nil for all.
 - The sinks the engine implements (`ListSink`, `QuerySink`, `UpdateSink`, `BatchSink`, `InsertSink`, `DeleteSink`) and the rows handed to them (`Rows`).
@@ -75,6 +77,14 @@ It holds:
   - `Request`, whose `Attempt` a provider that retries a transaction advances, which runs a stage (`Run`, `RunSpan`) and settles what a stage took (`Settle`: the end as a stage, and the undo when the observer panics before the end runs, so nothing is left held).
   - `StageSpan`, an observed stage's state, the zero span reporting nothing.
 - The release of quarry the contract is part of (`ReleaseMajor`, `ReleaseMinor`, `ReleasePatch`), which each provider module's `contract.go` requires at compile time.
+
+### `violation/`
+
+`Error` tells a `backend.Violation` as the `*quarryerr.ConstraintError` the write returns. The executor calls it for a statement that failed, and the engine for a create's conflict it finds itself. It stands on the contract alone, and holds:
+
+- What a statement wrote (`Written`, [`written.go`](violation/written.go)): each row's columns with the members a body gave them by, and the constraints of the tables it wrote. `OfInsert`, `OfUpdate`, `OfUpdateBatch`, `OfInsertRelations` and `OfUpdateRelations` read it off the request, once a statement has failed.
+- The constraint's name and columns ([`violation.go`](violation/violation.go)): the descriptor's declared `Unique` or key, or the catalog's unique constraint or foreign key of the name the database reports.
+- The value a column cannot hold ([`fit.go`](violation/fit.go)), found by holding each written value to its column's type, since PostgreSQL and CockroachDB name neither the column nor the row.
 
 ### `sqlplan/`
 
@@ -248,6 +258,7 @@ It holds:
 | [`engine/replace.go`](engine/replace.go) | `ReplaceRequest` and replaces: a row written whole by key as one patch run as an update runs it; the update plan a replace runs, and the comparison between `Current` and `Owner` |
 | [`engine/create.go`](engine/create.go) | Creates: a row composed from its request, defaults, key source, tenant and stamps; `quarryplan.CreatePlan` (`Inserts`, `quarryplan.CreateChunk`, `Relations`, `Reread`, `HasRelations`, `Admits`); the sink that places each returned row at its request |
 | [`engine/upsert.go`](engine/upsert.go) | A create's conflict target resolved and refused before any statement (E2103, E2104, E2131), each row's merge composed as its members written whole with its held members, and the run in one transaction |
+| [`engine/refused_row.go`](engine/refused_row.go) | The row of a create's batch a unique constraint refused: the constraint's columns of the rows stored under the create's values, read once its insert is rolled back, and compared as the column compares |
 | [`engine/body.go`](engine/body.go) | Request bodies, bounded before they are read: a patch request's body in the grammar its media type names; a list request as one JSON document, for QUERY and POST |
 | [`engine/relate.go`](engine/relate.go) | Relations as declared, and the checks a model runs of each relation, and of each belongs-to against the has-many over its columns: key columns, junctions, includes, expansions, facets, writes, policies, references and delete rules |
 | [`engine/scan.go`](engine/scan.go) | The per-column rules a scan runs by, built once per resource (`RowRules`), which `quarryplan.RowScanner` and `quarryplan.KeyScanner` scan through, and the scan state a result's rows reuse (`RowScan`, which a `quarryplan.RowScanner` pools with the row it scans into) |
@@ -282,7 +293,7 @@ It holds:
   - The read a request in a transaction makes in it where the provider reads its catalog there (SQLite, on a pool of one connection).
   - The on-demand read of a policy's lookup tables no resource names (`Check`'s tables, and a request's before it compiles).
   - The columns the reads found, which type every request's statements (`core.Catalog`, `filtersql.Dialect.WithCatalog`).
-  - Each table's key constraint the reads found, which every write request carries so a violation the database names by constraint is told a violation of the key (`backend.UpdateRequest.KeyConstraint`).
+  - Each table's constraints the reads found, which every write request carries (`backend.UpdateRequest.Constraints`), so a violation the database names by constraint is told a violation of the key and names the constraint's columns.
   - A read's panic (`quarryerr.CatalogPanicError`), raised in the caller that started the read and returned to every other caller waiting on it, or held for the next caller to claim the read once the starter has stopped waiting.
 - `engine/verdict.go`:
   - What the check reads (the tables its statements name, their columns but for the computed ones, its key, its declared unique constraints, its has-many relations and its references).

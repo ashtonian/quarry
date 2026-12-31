@@ -10,36 +10,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/patch"
-	"github.com/ashtonian/quarry/quarryerr"
 )
-
-// A NOT NULL violation names the member a body of the write gives its
-// column's value by, for a column of the resource's own table alone.
-func TestConstraintError_NamesTheMemberOfANotNullColumn(t *testing.T) {
-	res := &Resource{Table: "items"}
-	members := map[string]string{"title": "name", "note": "note"}
-	for _, tc := range []struct {
-		name    string
-		v       Violation
-		members map[string]string
-		want    string
-	}{
-		{"a member's column", Violation{Kind: quarryerr.ConstraintNotNull, Columns: []string{"title"}}, members, "name"},
-		{"the resource's table named", Violation{Kind: quarryerr.ConstraintNotNull, Table: "items", Columns: []string{"title"}}, members, "name"},
-		{"another table's column of the same name", Violation{Kind: quarryerr.ConstraintNotNull, Table: "item_tags", Columns: []string{"title"}}, members, ""},
-		{"a column no member is stored in", Violation{Kind: quarryerr.ConstraintNotNull, Columns: []string{"stamp"}}, members, ""},
-		{"no column reported", Violation{Kind: quarryerr.ConstraintNotNull}, members, ""},
-		{"a write no body gives values to", Violation{Kind: quarryerr.ConstraintNotNull, Columns: []string{"title"}}, nil, ""},
-		{"another kind", Violation{Kind: quarryerr.ConstraintCheck, Columns: []string{"title"}}, members, ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			tc.v.Err = assert.AnError
-			got := res.ConstraintError(tc.v, "", 2, tc.members)
-			want := &quarryerr.ConstraintError{Table: "items", Kind: tc.v.Kind, Columns: tc.v.Columns, Member: tc.want, Index: 2, Err: assert.AnError}
-			assert.Equal(t, want, got)
-		})
-	}
-}
 
 // The members an update gives values to are those its patches write, a
 // path below a member writing it; a member no patch writes keeps the

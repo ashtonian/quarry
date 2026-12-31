@@ -15,7 +15,11 @@ import (
 func Cases() []kit.Case {
 	cases := []kit.Case{
 		{Name: "Create_ComposesTheRow", Covers: []kit.Capability{kit.Creates, kit.Lifecycle, kit.Stamps, kit.Tenants}, Run: createComposesTheRow},
+		{Name: "Create_OfARowOfOneColumn", Covers: []kit.Capability{kit.Creates, kit.Upserts}, Run: createOfARowOfOneColumn},
 		{Name: "Create_Conflicts", Covers: []kit.Capability{kit.UniqueConstraints}, Run: createConflicts},
+		{Name: "Conflict_NamesItsMembers", Covers: []kit.Capability{kit.UniqueConstraints, kit.Tenants}, Run: conflictNamesItsMembers},
+		{Name: "Create_NamesTheRefusedRow", Covers: []kit.Capability{kit.UniqueConstraints, kit.CreateBatches, kit.Upserts, kit.ProviderTx}, Run: createNamesTheRefusedRow},
+		{Name: "Create_NamesTheRefusedRowAsCompared", Covers: []kit.Capability{kit.UniqueConstraints, kit.CreateBatches}, Run: createNamesTheRefusedRowAsCompared},
 		{Name: "Create_GeneratesKeys", Covers: []kit.Capability{kit.GeneratedKeys}, Run: createGeneratesKeys},
 		{Name: "Create_MakesUUIDv7Keys", Covers: []kit.Capability{kit.GeneratedKeys}, Run: createMakesUUIDv7Keys},
 		{Name: "Create_RefusesAnInstantNoUUIDv7Holds", Covers: []kit.Capability{kit.GeneratedKeys}, Run: createRefusesAnInstantNoUUIDv7Holds},
@@ -71,6 +75,7 @@ func Cases() []kit.Case {
 
 		{Name: "CatalogCheck_HoldsTheReferences", Covers: []kit.Capability{kit.References}, Run: catalogHoldsTheReferences},
 		{Name: "References_HoldTheRowsTheyName", Covers: []kit.Capability{kit.References, kit.Tenants}, Run: referencesHoldTheRowsTheyName},
+		{Name: "References_NameTheirMembers", Covers: []kit.Capability{kit.References}, Run: referenceNamesItsMembers},
 		{Name: "References_RestrictTheRowsTheyName", Covers: []kit.Capability{kit.References, kit.DeleteRules}, Run: referencesRestrictTheRowsTheyName},
 		{Name: "References_PolicyScopedNamesAnyTenantsRow", Covers: []kit.Capability{kit.References}, Run: referencesPolicyScopedNamesAnyTenantsRow},
 		{Name: "References_UnenforcedWritesAnyRow", Covers: []kit.Capability{kit.References}, Run: referencesUnenforcedWritesAnyRow},

@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# Validate quarry and its provider modules, which release together at one
-# version, through fresh consumers with no workspace replacements.
+# Validate quarry, its provider modules and its observers, which release together
+# at one version, through fresh consumers with no workspace replacements.
 set -euo pipefail
 
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 scratch=$(mktemp -d)
 trap 'chmod -R u+w "$scratch" 2>/dev/null; rm -rf "$scratch"' EXIT
 # The module directories, the root module's first.
-modules=("$repo_root" "$repo_root/internal/pgxconn" "$repo_root/quarrypgx" "$repo_root/quarrycrdb" "$repo_root/quarrysql")
+modules=("$repo_root" "$repo_root/internal/pgxconn" "$repo_root/quarrypgx" "$repo_root/quarrycrdb" "$repo_root/quarrysql"
+         "$repo_root/quarryslog" "$repo_root/quarryprom" "$repo_root/quarryotel")
 quarry_module=github.com/ashtonian/quarry
 # quarry requires quarry/client, which releases with it at one version, so
 # the proxy serves its archive of the working tree too.
@@ -70,16 +71,19 @@ while IFS=$'\t' read -r module module_version source; do
     go list -m -f '{{if .Replace}}unexpected replacement{{end}}' all | awk 'NF {exit 1}'
     # No module or test links a cgo package: a cgo driver one test needs is
     # a requirement in every consumer's module graph and vulnerability scan.
-    go list -deps -test -tags=unit,integration -f '{{if and (not .Standard) .CgoFiles}}{{.ImportPath}}{{end}}' "$module/..." | sort -u |
+    # It is asked of Linux on every host: prometheus' client reads a process's
+    # memory on macOS through cgo, where it is enabled, and nowhere else.
+    GOOS=linux CGO_ENABLED=1 go list -deps -test -tags=unit,integration -f '{{if and (not .Standard) .CgoFiles}}{{.ImportPath}}{{end}}' "$module/..." | sort -u |
       awk -v module="$module" 'NF {print "cgo package in " module " or its tests: " $0 > "/dev/stderr"; bad=1} END {exit bad}'
     if [[ $module == "$quarry_module" ]]; then
       # quarry requires no database driver: a consumer's module graph holds
       # one only through the provider module it requires.
       go list -m all | awk -v module="$module" '/^(github\.com\/jackc\/|modernc\.org\/)/ {print module " requires a database driver: " $0 > "/dev/stderr"; bad=1} END {exit bad}'
     fi
-    if [[ $module != "$quarry_module" ]]; then
-      # A provider built against another release of quarry fails to compile,
-      # naming both releases: quarry's next minor release here.
+    if [[ -f $source/contract.go ]]; then
+      # A provider is built on quarry's internal contract, so against another
+      # release of quarry it fails to compile, naming both releases: quarry's
+      # next minor release here.
       other="$scratch/quarry-other-$name"
       cp -R "$(go list -m -f '{{.Dir}}' "$quarry_module")" "$other"
       chmod -R u+w "$other"

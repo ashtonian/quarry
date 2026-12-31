@@ -98,7 +98,7 @@ type Resource struct {
 	// the database to fill each (core.CatalogColumn.HasDefault).
 	Filled []FilledColumn
 	// Members are the members a client's body may carry, by column, which
-	// a NOT NULL violation names its member by (ConstraintError).
+	// a NOT NULL violation names its member by (violation.Error).
 	Members WriteMembers
 	// SQL is the SQL text the resource's statements are compiled around,
 	// which the engine renders for the provider's dialect.
@@ -152,13 +152,14 @@ type Unique struct {
 // Violation is a statement's violation of a constraint as its driver
 // reports it: the constraint's name where the database reports one, its
 // columns where it reports them instead (SQLite's unique constraints, and
-// the column of a NOT NULL violation), and the driver's error.
+// the column of a NOT NULL violation), and the driver's error. One of
+// quarryerr.ConstraintRange reports neither.
 type Violation struct {
 	Kind       quarryerr.ConstraintKind
 	Constraint string
 	Columns    []string
-	// Table is the table the database names, a NOT NULL violation's the one
-	// its column is a column of; "" where it names none.
+	// Table is the table the database names, whose columns a violation
+	// reported by them names; "" where it names none.
 	Table string
 	Err   error
 }
@@ -208,47 +209,6 @@ func (m WriteMembers) Patched(patches ...*patch.ParsedPatch) map[string]string {
 		}
 	}
 	return patched
-}
-
-// ConstraintError is v, a violation by a write of r's table, as the error
-// the write returns. A unique violation names the declared unique
-// constraint (Unique) or the key it violates, each found by the database's
-// name for it or, where the database reports columns and no name, by its
-// columns: primary is the database's name of the key's constraint, "" when
-// it is not known (UpdateRequest.KeyConstraint). A NOT NULL violation
-// names the member among members, those a body of the write may carry
-// (WriteMembers; nil for a write no body gives values to), whose column
-// it is, unless the database names another table than r's, as
-// PostgreSQL and SQLite do for a row a trigger writes; CockroachDB names
-// no table, so there the column's name alone decides. A violation of
-// anything else names what the database reports. index is
-// the row of the write's batch that violated it, -1 when it is not known.
-func (r *Resource) ConstraintError(v Violation, primary string, index int, members map[string]string) *quarryerr.ConstraintError {
-	err := &quarryerr.ConstraintError{Table: r.Table, Kind: v.Kind, Constraint: v.Constraint, Columns: v.Columns, Index: index, Err: v.Err}
-	if v.Kind == quarryerr.ConstraintNotNull {
-		ours := v.Table == "" || v.Table == r.Table
-		if ours && len(v.Columns) == 1 {
-			err.Member = members[v.Columns[0]]
-		}
-		return err
-	}
-	if v.Kind != quarryerr.ConstraintUnique {
-		return err
-	}
-	for _, u := range r.Unique {
-		named := v.Constraint != "" && v.Constraint == u.Name
-		covered := v.Constraint == "" && SameColumns(v.Columns, u.Columns)
-		if named || covered {
-			err.Constraint, err.Columns = u.Name, slices.Clone(u.Columns)
-			return err
-		}
-	}
-	keyed := v.Constraint != "" && v.Constraint == primary
-	keyCovered := v.Constraint == "" && SameColumns(v.Columns, r.Key)
-	if keyed || keyCovered {
-		err.Key, err.Constraint, err.Columns = true, "", slices.Clone(r.Key)
-	}
-	return err
 }
 
 // SameColumns reports whether a and b name the same columns, in any
@@ -308,6 +268,11 @@ func (r *Resource) Tables() iter.Seq[string] {
 type Column struct {
 	Name string
 	Type core.TypeInfo
+	// Field is the Go field the column is read into, and MaxLen the most
+	// characters the field declares of its string, or of each of its strings
+	// (maxlen), nil for none.
+	Field  string
+	MaxLen *int
 }
 
 // SQLResource is the SQL text a resource's descriptor carries, rendered
@@ -468,13 +433,9 @@ type UpdateRequest struct {
 	MaxPairs int
 	// Catalog types the update's statements (ListRequest.Catalog).
 	Catalog core.Catalog
-	// KeyConstraint is the database's name of Resource.Table's key
-	// constraint, as the provider's catalog check found it: a violation the
-	// database names by its constraint and not its columns (PostgreSQL,
-	// CockroachDB) is a violation of the key when it names this one
-	// (Resource.ConstraintError). Empty where no read found one, as under
-	// a provider's SkipCatalogCheck.
-	KeyConstraint string
+	// Constraints name what a violation the database reports by its
+	// constraint alone violated (Resource.ConstraintError).
+	Constraints Constraints
 	// Operation is the operation the update's stages are reported under: a
 	// replace's (observe.OperationReplace), or observe.OperationUpdate when
 	// it is empty.
@@ -677,8 +638,8 @@ type UpdateBatchRequest struct {
 	Options       UpdateOptions
 	// Catalog types the batch's statements (ListRequest.Catalog).
 	Catalog core.Catalog
-	// KeyConstraint names the key's constraint (UpdateRequest.KeyConstraint).
-	KeyConstraint string
+	// Constraints name what a violation violated (UpdateRequest.Constraints).
+	Constraints Constraints
 }
 
 // BatchRow is one row of an update batch: its key, its column patch, and
@@ -707,6 +668,9 @@ type InsertRequest struct {
 	// Rows are the rows, in the create's order: a value per Columns entry,
 	// each of its column's type as a patch writes it, nil for NULL.
 	Rows [][]any
+	// Bodies are the members each row's body gave, by the row's position in
+	// Rows: the rest of its values are the server's (violation.Written).
+	Bodies []*patch.ParsedPatch
 	// Stamps are the columns the database stamps every row with, each by
 	// its expression (Stamp.SQL, quarry.StampSQL), written after Columns: a
 	// stamp at a time is a value of Rows.
@@ -733,8 +697,8 @@ type InsertRequest struct {
 	MaxParameters int
 	// Catalog types the insert's statements (ListRequest.Catalog).
 	Catalog core.Catalog
-	// KeyConstraint names the key's constraint (UpdateRequest.KeyConstraint).
-	KeyConstraint string
+	// Constraints name what a violation violated (UpdateRequest.Constraints).
+	Constraints Constraints
 	// SkipConflicts are the columns of the key or of a unique constraint
 	// the resource declares (Resource.Unique), in declared order: a row
 	// whose values of them a row of the table holds is skipped, ON
@@ -877,8 +841,8 @@ type DeleteRequest struct {
 	MaxRows int
 	// Catalog types the delete's statements (ListRequest.Catalog).
 	Catalog core.Catalog
-	// KeyConstraint names the key's constraint (UpdateRequest.KeyConstraint).
-	KeyConstraint string
+	// Constraints name what a violation violated (UpdateRequest.Constraints).
+	Constraints Constraints
 	// Pairs are the many-to-many relations whose pairs the delete removes
 	// for the rows it deletes, before it deletes them: those the
 	// resource's patches write (quarry.Writable), in field order. A pair

@@ -101,7 +101,7 @@ With `exchange.WithViews(view)`, the resource's routes parse each request in its
 | Need | Entry point | Guide |
 |---|---|---|
 | Tell a failure's cause and whose it is: the request's, a refusal of the store, a statement the database failed, a declaration the schema contradicts | `errors.Is` with this package's sentinels (`ErrNotFound`, `ErrConflict`, `ErrTenantRequired` and the rest). `errors.As` with `quarryerr.Error`, a request's, and the types of the failures that are not (`quarryerr.StatementError`, `quarryerr.ConstraintError`, `quarryerr.DeclarationError`, `quarryerr.EnumMismatchError`, `quarryerr.UnsupportedError`) | [Server errors](../operations/server-errors.md), [error codes](error-codes.md) |
-| Log, trace or time each statement a request runs, and describe a plan without its values | `quarrysql.Observer` / `quarrypgx.Observer` / `quarrycrdb.Observer` with an `observe.Observer`; `quarryplan.ListPlan.Describe` (a list's or a count's), `quarryplan.UpdatePlan.Describe`, `quarryplan.UpdateBatchPlan.Describe`, `quarryplan.DeletePlan.Describe` | [Observe stages](../operations/observability.md) |
+| Log, trace or time each statement a request runs, and describe a plan without its values | `quarrysql.Observer` / `quarrypgx.Observer` / `quarrycrdb.Observer` with `quarryslog.New`, `quarryprom.New`, `quarryotel.New`, several of them (`observe.Multi`) or an `observe.Observer` of your own; `quarryplan.ListPlan.Describe` (a list's or a count's), `quarryplan.UpdatePlan.Describe`, `quarryplan.UpdateBatchPlan.Describe`, `quarryplan.DeletePlan.Describe` | [Observe stages](../operations/observability.md) |
 
 ## Clients
 

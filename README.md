@@ -175,6 +175,7 @@ The [documentation index](docs/README.md) lists every page. Start points:
 | [`quarryhttp`](quarryhttp/README.md) | The `net/http` binding |
 | [`quarryopenapi`](quarryopenapi/README.md) | The routes as an OpenAPI 3.1 document |
 | [`quarryprovider`](quarryprovider/README.md) | Opens the one provider the configuration names |
+| [`quarryconfig`](quarryconfig/README.md) | The settings the PostgreSQL and CockroachDB providers' `Config` share |
 | [`quarrysql`](quarrysql/README.md) | The SQLite provider. A module of its own |
 | [`quarrypgx`](quarrypgx/README.md) | The PostgreSQL provider. A module of its own |
 | [`quarrycrdb`](quarrycrdb/README.md) | The CockroachDB provider. A module of its own |
@@ -184,7 +185,10 @@ The [documentation index](docs/README.md) lists every page. Start points:
 | [`quarryfield`](quarryfield/README.md) | A row's fields declared in code instead of struct tags |
 | [`rowtype`](rowtype/README.md) | Field types for SQL DATE, TIME, INTERVAL, INET, CIDR and MACADDR columns |
 | [`quarryerr`](quarryerr/README.md) | The errors quarry returns and their codes |
-| [`observe`](observe/README.md) | What a provider reports of each stage it runs |
+| [`observe`](observe/README.md) | What a provider reports of each stage it runs, and several observers as one |
+| [`quarryslog`](quarryslog/README.md) | An observer that logs each stage through `log/slog`. A module of its own |
+| [`quarryprom`](quarryprom/README.md) | An observer that measures each stage with Prometheus. A module of its own |
+| [`quarryotel`](quarryotel/README.md) | An observer that traces each stage with OpenTelemetry. A module of its own |
 | [`filter`](filter/README.md) | The query grammar: filters, sorts, cursors, facets, search, relation predicates, policy constraints |
 | [`filter/filtersql`](filter/filtersql/README.md) | The SQL builders |
 | [`filter/filtermem`](filter/filtermem/README.md) | The reference evaluator for rows held in memory |

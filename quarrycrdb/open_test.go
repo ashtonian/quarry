@@ -54,7 +54,7 @@ func TestConfig_DSNsAloneBuildTheDefaultPools(t *testing.T) {
 	cfg = cfg.withDefaults()
 	writer, err := cfg.pool()
 	require.NoError(t, err)
-	reader, err := poolFor(cfg.Reader.DSN, cfg.Reader.PoolSettings, pgxconn.ReaderPrefix)
+	reader, err := poolFor(cfg.Reader.DSN, cfg.ProviderConfig, cfg.Reader.PoolSettings, pgxconn.ReaderPrefix)
 	require.NoError(t, err)
 	tagged := providertest.Defaults[Config](t)
 	for name, pool := range map[string]*pgxpool.Config{"writer": writer, "reader": reader} {
@@ -111,6 +111,16 @@ func TestOpen_RefusesNamingTheSetting(t *testing.T) {
 		{"a negative attempt limit", func(c *Config) { c.MaxAttempts = -1 }, "quarrycrdb: max_attempts: -1: must be at least 1"},
 		{"a negative backoff", func(c *Config) { c.RetryBackoff = -time.Millisecond }, "quarrycrdb: retry_backoff: -1ms: must be positive"},
 		{"a backoff bound below the backoff", func(c *Config) { c.RetryBackoffMax = c.RetryBackoff / 2 }, "quarrycrdb: retry_backoff_max: 5ms: must be at least retry_backoff (10ms)"},
+		{"a negative statement timeout", func(c *Config) { c.StatementTimeout = -time.Second }, "quarrycrdb: statement_timeout: -1s: must be 0, for none, or at least 1ms"},
+		{"an idle timeout the server would read as none", func(c *Config) { c.IdleInTransactionSessionTimeout = time.Microsecond }, "quarrycrdb: idle_in_transaction_session_timeout: 1\u00b5s: must be 0, for none, or at least 1ms"},
+		{"a statement timeout in the DSN too", func(c *Config) {
+			c.StatementTimeout = time.Second
+			c.DSN = "cockroach://app:" + secret + "@db:26257/app?statement_timeout=6s"
+		}, "quarrycrdb: dsn: statement_timeout: the statement_timeout setting sets it too; set it in one of them"},
+		{"an idle timeout in the reader's DSN too", func(c *Config) {
+			c.IdleInTransactionSessionTimeout = time.Second
+			c.Reader.DSN = "cockroach://app:" + secret + "@replica:26257/app?idle_in_transaction_session_timeout=6s"
+		}, "quarrycrdb: reader.dsn: idle_in_transaction_session_timeout: the idle_in_transaction_session_timeout setting sets it too; set it in one of them"},
 		{"a follower read in the future", func(c *Config) { c.FollowerReadStaleness = -1 }, "quarrycrdb: follower_read_staleness: -1ns: must not be negative"},
 		{"a negative connection limit", func(c *Config) { c.MaxConns = -1 }, "quarrycrdb: max_conns: -1: must be at least 1"},
 		{"more idle connections than the pool holds", func(c *Config) { c.MinConns = 11 }, "quarrycrdb: min_conns: 11: must be from 0 to max_conns (10)"},
@@ -169,7 +179,7 @@ func TestConfig_ReaderPoolTakesItsOwnLimits(t *testing.T) {
 	assert.Empty(t, cfg.Reader.DSN, "no reader by default")
 	assert.Equal(t, cfg.PoolSettings, cfg.Reader.PoolSettings, "a reader's limits default to the writer's")
 	cfg.Reader.MaxConns = 40
-	readerConfig, err := poolFor("crdb://app@replica.example.com:26257/shop", cfg.Reader.PoolSettings, "reader.")
+	readerConfig, err := poolFor("crdb://app@replica.example.com:26257/shop", cfg.ProviderConfig, cfg.Reader.PoolSettings, "reader.")
 	require.NoError(t, err)
 	assert.Equal(t, "replica.example.com", readerConfig.ConnConfig.Host)
 	assert.Equal(t, int32(40), readerConfig.MaxConns)

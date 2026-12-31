@@ -8,13 +8,15 @@ import (
 
 // The Details keys an Error carries: DetailField names the request
 // field a refusal is about, DetailParameter the list parameter,
-// DetailRows the rows of a batch it is about, DetailConstraint the
-// unique constraint they share values of, DetailAccept the media types
-// a refused body may be in, and DetailCount and DetailLimit how many of
+// DetailMembers the members of the body that gave a value the database
+// refuses, DetailRows the rows of a batch it is about, DetailConstraint the
+// constraint a write violates, DetailAccept the media types a refused body
+// may be in, and DetailCount and DetailLimit how many of
 // something the request names and the most it may.
 const (
 	DetailField      = "field"
 	DetailParameter  = "parameter"
+	DetailMembers    = "members"
 	DetailRows       = "rows"
 	DetailConstraint = "constraint"
 	DetailAccept     = "accept"

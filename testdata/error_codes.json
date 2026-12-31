@@ -320,6 +320,11 @@
     "message": "the request body does not parse in its media type"
   },
   {
+    "code": "E2138",
+    "status": 422,
+    "message": "a value its column cannot hold"
+  },
+  {
     "code": "E2139",
     "status": 401,
     "message": "the request is not authenticated"

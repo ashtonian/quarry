@@ -22,7 +22,7 @@ err = quarryerr.NewError(quarryerr.CodePatchValueInvalid, "quantity must be at l
 Two kinds of refusal reach an application:
 
 - **The request's own:** a request quarry refuses for what the request itself says fails with an `*Error` under one of the catalog's codes.
-- **The store's:** a one-row read whose key names no row returns `quarry.ErrNotFound`, and a write the database refuses for a constraint returns a `*ConstraintError`. Neither is an `*Error`. `exchange.Coded` gives each its code (E2101, E2093, E2099, E2100, E2124), which is how every transport answers them.
+- **The store's:** a one-row read whose key names no row returns `quarry.ErrNotFound`, and a write the database refuses for a constraint returns a `*ConstraintError`. Neither is an `*Error`. `exchange.Coded` gives each its code (E2101, E2093, E2099, E2100, E2124, E2138), which is how every transport answers them.
 
 Where to read more:
 
@@ -84,8 +84,8 @@ None of these is an `*Error`. [Handle errors](../docs/guides/error-handling.md#f
 
 | Type | What it is |
 |---|---|
-| `ConstraintError` | A write the database refused for violating a constraint, as its provider classifies it: `Table`, `Kind`, `Key`, `Constraint`, `Columns`, the `Member` a body of the write leaves without a value where its column takes no NULL, the batch row `Index`, the driver's `Err` |
-| `ConstraintKind` | `ConstraintUnique`, `ConstraintReference`, `ConstraintCheck`, `ConstraintNotNull` |
+| `ConstraintError` | A write the database refused for violating a constraint, as its provider classifies it: `Table`, `Kind`, `Key`, `Constraint`, `Columns`, the `Members` a body of the write gave those columns by, the batch row `Index`, the driver's `Err` |
+| `ConstraintKind` | `ConstraintUnique`, `ConstraintReference`, `ConstraintCheck`, `ConstraintNotNull`, `ConstraintRange` |
 | `ErrConflict` | What a unique violation matches. quarry declares its `ErrConflict` from it |
 | `StatementError` | `Table`, `Statement`, `Err`: one statement a resource ran on its provider that failed, named as its stage's observer sees it (`observe.StatementName`) |
 | `UnsupportedError` | `Provider`, `Capability`: an operation a provider does not support. It matches `ErrUnsupported`, which quarry declares its `ErrUnsupported` from |
@@ -100,7 +100,7 @@ None of these is an `*Error`. [Handle errors](../docs/guides/error-handling.md#f
 - **`errors.Is` is false against the code of an error known to carry it:** something re-created the error instead of wrapping it with `%w`. `Error.Is` matches by code through `Unwrap` chains only.
 - **`errors.As` finds no `*Error` in a write's or a read's error:** the store refused the request, not the parser.
   - A constraint violation is a `*ConstraintError` under the `*StatementError` of the statement that failed (`errors.Is(err, quarryerr.ErrConflict)` for the key or a unique constraint), and a missing row is `quarry.ErrNotFound`.
-  - Pass the error to `exchange.Coded` for the code a client is answered with. A NOT NULL violation of a column no body of the write fills (`Member` empty) has none and is the server's failure.
+  - Pass the error to `exchange.Coded` for the code a client is answered with. A NOT NULL or range violation of a column no body of the write fills (`Members` empty) has none and is the server's failure.
 
 **Metrics and logs:** the package writes none. Count refusals by `Error.Code`, a bounded set (`Codes`). Never label a metric by `Message`, `Path` or a `Details` value, which the request chooses.
 

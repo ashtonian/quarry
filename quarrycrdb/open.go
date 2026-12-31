@@ -11,6 +11,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/pgxconn"
+	"github.com/ashtonian/quarry/quarryconfig"
 	"github.com/ashtonian/quarry/quarryprovider"
 )
 
@@ -25,23 +26,22 @@ import (
 // settle and catalog timeouts, skip_catalog_check and the retry backoffs
 // are the embedded provider settings quarrypgx's Config shares, and the
 // pool's limits the embedded pool settings (max_conns, min_conns,
-// max_conn_lifetime and the rest): keys of this Config's own in
-// configuration, set by assignment in code (cfg.SettleTimeout = 5 *
-// time.Second, cfg.MaxConns = 20), so the DSN sets no pool_* parameter.
+// max_conn_lifetime and the rest), both of package quarryconfig: keys of
+// this Config's own in configuration and fields of its own in code
+// (Config{DSN: dsn, MaxConns: 20}), so the DSN sets no pool_* parameter.
 // Reader opens a reader handle's pool with limits of its own (Reader)
 // when its DSN is set. Open checks every setting.
 type Config struct {
-	DSN                    string        `config:"dsn" sensitive:"true" desc:"CockroachDB connection string: a postgresql://, cockroach://, cockroachdb:// or crdb:// URL, or a keyword/value string; required when the application runs on CockroachDB"`
-	ContainmentMaxValues   int           `config:"containment_max_values" default:"0" desc:"Largest $in set a JSONB path compares in a form an inverted index serves; 0 is filtersql.DefaultContainmentMaxValues, negative compares none"`
-	MaxAttempts            int           `config:"max_attempts" default:"5" validate:"min=1" desc:"Most times a write or a one-snapshot list in a transaction of its own, or a Provider.Transact function, runs, its first attempt included: again after a serialization failure (40001), and a list after a COMMIT whose outcome is unknown too; 1 never retries"`
-	FollowerReadStaleness  time.Duration `config:"follower_read_staleness" default:"0s" validate:"gte=0" desc:"How far in the past Database.FollowerRead reads, truncated to whole microseconds and at least 1us; 0 is follower_read_timestamp(), the newest time every replica serves"`
-	pgxconn.ProviderConfig `config:",squash"`
-	pgxconn.PoolSettings   `config:",squash"`
+	DSN                         string        `config:"dsn" sensitive:"true" desc:"CockroachDB connection string: a postgresql://, cockroach://, cockroachdb:// or crdb:// URL, or a keyword/value string; required when the application runs on CockroachDB"`
+	ContainmentMaxValues        int           `config:"containment_max_values" default:"0" desc:"Largest $in set a JSONB path compares in a form an inverted index serves; 0 is filtersql.DefaultContainmentMaxValues, negative compares none"`
+	MaxAttempts                 int           `config:"max_attempts" default:"5" validate:"min=1" desc:"Most times a write or a one-snapshot list in a transaction of its own, or a Provider.Transact function, runs, its first attempt included: again after a serialization failure (40001), and a list after a COMMIT whose outcome is unknown too; 1 never retries"`
+	FollowerReadStaleness       time.Duration `config:"follower_read_staleness" default:"0s" validate:"gte=0" desc:"How far in the past Database.FollowerRead reads, truncated to whole microseconds and at least 1us; 0 is follower_read_timestamp(), the newest time every replica serves"`
+	quarryconfig.ProviderConfig `config:",squash"`
+	quarryconfig.PoolSettings   `config:",squash"`
 	// Reader is the pool of the reader handle the reads outside a
 	// transaction run on (Reader): reader.dsn, and its own limits,
-	// reader.max_conns and the rest, set by assignment in code
-	// (cfg.Reader.DSN = …).
-	Reader pgxconn.ReaderSettings `config:"reader"`
+	// reader.max_conns and the rest.
+	Reader quarryconfig.ReaderSettings `config:"reader"`
 }
 
 // Database is the provider Open opened and the pools under it: Provider,
@@ -88,9 +88,10 @@ func Choice(cfg Config, opts ...Option) quarryprovider.Choice {
 // one on cfg.Reader.DSN's with its own when it is set, and the provider on
 // them (New, Reader) under ctx, configured by cfg and then by opts, such as
 // Observer. It refuses, naming the setting, an empty DSN, one of another
-// database or one pgx does not read, a DSN that sets the pool's limits,
-// and a setting out of its range. A zero setting is its default (Config).
-// Errors never quote a DSN. A failure closes the pools Open opened.
+// database or one pgx does not read, a DSN that sets the pool's limits, or
+// a session timeout cfg sets, and a setting out of its range. A zero
+// setting is its default (Config). Errors never quote a DSN. A failure
+// closes the pools Open opened.
 // An explicit Reader takes precedence over cfg.Reader. Open validates
 // the configuration but opens no additional reader and leaves the
 // supplied pool under the caller's ownership.
@@ -102,7 +103,7 @@ func Open(ctx context.Context, cfg Config, opts ...Option) (*Database, error) {
 	}
 	var readerConfig *pgxpool.Config
 	if cfg.Reader.DSN != "" {
-		readerConfig, err = poolFor(cfg.Reader.DSN, cfg.Reader.PoolSettings, pgxconn.ReaderPrefix)
+		readerConfig, err = poolFor(cfg.Reader.DSN, cfg.ProviderConfig, cfg.Reader.PoolSettings, pgxconn.ReaderPrefix)
 		if err != nil {
 			return nil, err
 		}
@@ -163,7 +164,7 @@ func (cfg Config) pool() (*pgxpool.Config, error) {
 		err = fmt.Errorf("quarrycrdb: follower_read_staleness: %s: must not be negative", cfg.FollowerReadStaleness)
 		return nil, err
 	}
-	poolConfig, err := poolFor(cfg.DSN, cfg.PoolSettings, "")
+	poolConfig, err := poolFor(cfg.DSN, cfg.ProviderConfig, cfg.PoolSettings, "")
 	return poolConfig, err
 }
 
@@ -171,7 +172,7 @@ func (cfg Config) pool() (*pgxpool.Config, error) {
 // cockroachdb:// or crdb:// URL read as the postgresql:// URL pgx reads,
 // each setting named in a refusal by its configuration key under prefix
 // (pgxconn.PoolConfig).
-func poolFor(dsn string, settings pgxconn.PoolSettings, prefix string) (*pgxpool.Config, error) {
+func poolFor(dsn string, provider quarryconfig.ProviderConfig, settings quarryconfig.PoolSettings, prefix string) (*pgxpool.Config, error) {
 	kind, kindErr := dialect.KindOfDSN(dsn)
 	scheme, isURL := dialect.URLScheme(dsn)
 	switch {
@@ -188,7 +189,7 @@ func poolFor(dsn string, settings pgxconn.PoolSettings, prefix string) (*pgxpool
 		err := fmt.Errorf("quarrycrdb: %sdsn: %w", prefix, kindErr)
 		return nil, err
 	}
-	poolConfig, err := pgxconn.PoolConfig(dsn, settings, prefix)
+	poolConfig, err := pgxconn.PoolConfig(dsn, provider, settings, prefix)
 	if err != nil {
 		err = fmt.Errorf("quarrycrdb: %w", err)
 		return nil, err

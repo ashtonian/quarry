@@ -74,9 +74,9 @@ p, err := quarrycrdb.New(ctx, pool)                  // checks the server is Coc
 
 `Open` checks every setting whichever way it was built, and refuses one out of range naming it; its errors never quote a DSN. `TestConfig_ZeroSettingsAreTheTagDefaults` holds the defaults `Open` fills in equal to the `default` tags configuration reads.
 
-The provider settings, `settle_timeout`, `catalog_timeout`, `skip_catalog_check`, `retry_backoff` and `retry_backoff_max`, and the pool settings, `max_conns` to `connect_timeout`, are fields of two embedded structs both pgx providers share. Configuration reads them as keys of `Config` itself, as below, and code sets them by assignment (`cfg.SettleTimeout = 5 * time.Second`, `cfg.MaxConns = 20`), since a composite literal outside quarry cannot name the embedded types.
+The provider settings, `settle_timeout`, `catalog_timeout`, `skip_catalog_check`, `retry_backoff`, `retry_backoff_max`, `statement_timeout` and `idle_in_transaction_session_timeout`, and the pool settings, `max_conns` to `connect_timeout`, are fields of two embedded structs both pgx providers share, [`quarryconfig`](../quarryconfig/README.md)'s `ProviderConfig` and `PoolSettings`. Configuration reads them as keys of `Config` itself, as below, and code sets them as its own fields (`quarrycrdb.Config{DSN: dsn, MaxConns: 20}`).
 
-The reader's, under `reader`, are its DSN and the same pool settings, its own: they default as the pool's do, so code sets `cfg.Reader.DSN` and whichever of the others it wants different (`cfg.Reader.MaxConns`, …).
+The reader's, under `reader`, are its DSN and the same pool settings, its own (`quarryconfig.ReaderSettings`): they default as the pool's do, so code names the DSN and whichever of the others it wants different (`Reader: quarryconfig.ReaderSettings{DSN: replica, MaxConns: 40}`).
 
 | Setting | Type | Default | Description |
 |---|---|---|---|
@@ -88,6 +88,8 @@ The reader's, under `reader`, are its DSN and the same pool settings, its own: t
 | `max_attempts` | int | `5` (`DefaultMaxAttempts`) | The most times a write or a one-snapshot list in a transaction of its own, or a `Provider.Transact` function, runs, its first attempt included; `1` never retries. At least 1 |
 | `retry_backoff` | duration | `10ms` (`core.DefaultRetryBackoff`) | The bound on the random wait before a second attempt; each later bound doubles. Positive |
 | `retry_backoff_max` | duration | `1s` (`core.DefaultRetryBackoffMax`) | The largest bound on a wait between attempts; at least `retry_backoff` |
+| `statement_timeout` | duration | `0` (the server's own) | How long the server runs a statement before it cancels it; the session timeouts, below. 0, or at least `1ms` |
+| `idle_in_transaction_session_timeout` | duration | `0` (the server's own) | How long a session may sit in an open transaction between statements before the server ends it; the session timeouts, below. 0, or at least `1ms` |
 | `follower_read_staleness` | duration | `0s` | How far in the past `Database.FollowerRead` reads: `0` is `follower_read_timestamp()`, the newest time CockroachDB expects every replica to serve (4.2s ago at the cluster's default settings); a positive value reads that long ago, truncated to whole microseconds, as CockroachDB reads an interval, and 1µs at least. Not negative |
 | `max_conns` | int | `10` | Most connections the pool opens; at least 1 |
 | `min_conns` | int | `0` | Connections the pool keeps open while idle; 0 to `max_conns` |
@@ -105,10 +107,11 @@ The reader's, under `reader`, are its DSN and the same pool settings, its own: t
 | `reader.health_check_period` | duration | `1m` | As `health_check_period`, for the reader's pool |
 | `reader.connect_timeout` | duration | `5s` | As `connect_timeout`, for the reader's pool |
 
-More on two of those settings:
+More on some of those settings:
 
-- `dsn`: every other parameter is set on each connection the pool opens, the session variables `statement_timeout` and `idle_in_transaction_session_timeout` among them ([server-side bounds](../docs/operations/limits.md#server-side-bounds)). It has no default and no `validate` tag, so an application that links this provider beside another loads its settings without one while configuration chooses the other; `Open` refuses it empty.
+- `dsn`: every other parameter is set on each connection the pool opens. It has no default and no `validate` tag, so an application that links this provider beside another loads its settings without one while configuration chooses the other; `Open` refuses it empty.
 - `max_attempts`: it runs again after a serialization failure (`40001`), and a one-snapshot list after a `COMMIT` whose outcome is unknown (`40003`, or the connection lost while it was in flight) too.
+- The session timeouts, `statement_timeout` and `idle_in_transaction_session_timeout`, are set as each connection of the pool and of the reader's starts, in whole milliseconds; 0 sends nothing. A DSN that sets the same parameter beside its setting is refused, naming both. How to choose them, and what each does to a `COMMIT`: [server-side bounds](../docs/operations/limits.md#server-side-bounds).
 
 `New` takes these options, and `Open` and `Choice` apply them after the settings `Config` gives (a `Retries` among them replaces the retry settings):
 

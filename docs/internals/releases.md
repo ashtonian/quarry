@@ -4,7 +4,7 @@ How a release is cut, what the API compatibility check compares, how the release
 
 ## How a release is cut
 
-quarry's seven modules and the TypeScript SDK release together at one version.
+quarry's ten modules and the TypeScript SDK release together at one version.
 
 - **Tags.** quarry itself is tagged `vX.Y.Z`. Every module below the root is tagged with its directory as the prefix, as Go expects: `quarrypgx/vX.Y.Z`, `client/quarryclient/vX.Y.Z`.
 - **Versions** follow [semantic versioning](https://semver.org). While the modules are at `v0`, a minor version may change their API. Each module's `CHANGELOG.md` lists what changed.
@@ -58,9 +58,9 @@ A clone whose tags are older than the manifest compares with an older release th
 
 - **`release-please-config.json`** lists every module under `packages`, keyed by its directory.
 - **`.release-please-manifest.json`** holds their released versions.
-- **`linked-versions`** releases the seven together.
+- **`linked-versions`** releases the ten together. A new module joins at the version the others are at, which the configuration check requires, and its first release is the group's next.
 - **`bootstrap-sha`** is the last commit whose changes 0.33.0 holds. release-please reads no further back than it while a module has no GitHub release, so the first release's notes hold what came after 0.33.0 and not the whole history. Once every module has a release, their own release commits are the boundaries and the setting does nothing.
-- **`make-latest`** marks quarry's own release, the root module's `vX.Y.Z`, as the repository's latest GitHub release. A release publishes the seven modules' releases in the same second, and GitHub would otherwise mark whichever came last.
+- **`make-latest`** marks quarry's own release, the root module's `vX.Y.Z`, as the repository's latest GitHub release. A release publishes the ten modules' releases in the same second, and GitHub would otherwise mark whichever came last.
 
 ### Where a version is written
 
@@ -68,8 +68,8 @@ A release writes the version into each place that names it:
 
 - the modules' requirements on one another;
 - the `replace` pins in `go.work`;
-- the version constants in the providers;
-- the examples' requirements;
+- the version constants in the providers and `quarryotel`;
+- the requirements of the modules no release publishes: the examples and `internal/observertest`;
 - the SDK's `package.json`.
 
 Each such line carries an `x-release-please-version` marker, or sits between `x-release-please-start-version` and `x-release-please-end`, and its file is an `extra-files` entry.

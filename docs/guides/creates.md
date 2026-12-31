@@ -140,7 +140,7 @@ A batch is refused whole, before anything is written:
 - Relation members that name more junction rows than `MaxPairs`, counted over every row and relation, are E2098, which matches `ErrTooManyRows`: `index` is the row whose members pass it, `details.field` the relation among them that does, `details.count` the pairs the batch names and `details.limit` the bound ([write limits](write-rules.md#write-limits)).
 - Two rows with one key, or with the values of one declared `Unique`, are E2097. Its `Index` is the later row, `details.rows` names both, and a unique value's adds `details.constraint`. NULLs never duplicate, as in the databases. Two spellings of one value, `abc` and `ABC` under a [case-insensitive column](keys.md#how-keys-compare), are the database's to refuse: `ErrConflict`, or E2097 where the create [resolves conflicts](#resolving-conflicts) on it.
 
-A key or a unique value the table already holds is a `*quarryerr.ConstraintError` matching `quarry.ErrConflict`, under the `*quarryerr.StatementError` of the `insert` stage; its `Index` is the batch row where the provider can tell ([unique constraints](write-rules.md#unique-constraints)).
+A key or a unique value the table already holds is a `*quarryerr.ConstraintError` matching `quarry.ErrConflict`, under the `*quarryerr.StatementError` of the `insert` stage; its `Index` is the batch row and its `Members` the members that gave the held values ([what a conflict returns](write-rules.md#what-a-conflict-returns)).
 
 ## A member without a value
 
@@ -149,10 +149,22 @@ A create stores NULL in the column of a member its body leaves out, unless the r
 Where the column takes no NULL, the database refuses the row; so it does a body or a patch that sets such a member to `null`, and a replace that resets one. Every provider reports the refusal alike:
 
 - The write fails with a `*quarryerr.ConstraintError` of kind `quarryerr.ConstraintNotNull`, under the `*quarryerr.StatementError` of the `insert` or `owner` stage. `Columns` holds the column the database reports, `Index` the batch row where the provider can tell, and nothing of the write is kept.
-- `Member` is the JSON name of the member a body of the write gives that column's value by: a member a create's body may carry, or one the patch or the replace body wrote. `exchange.Coded` answers it E2124 (`quarryerr.CodeNotNullViolated`), 422, naming the member in `details.field` and `path`.
-- `Member` is empty for a column no body of the write fills: a `server` field, the tenant, a lifecycle column, a generated key, or a column an update did not write. That is the server's to fill, so it is not coded, and the error stays the application's to report. So does a column of another table the statement writes, such as a trigger's, on PostgreSQL and SQLite, which name the table; CockroachDB names the column alone ([providers](../reference/providers.md#capabilities)).
+- `Members` holds the JSON name of the member a body of the write gives that column's value by: a member a create's body may carry, or one the patch or the replace body wrote. `exchange.Coded` answers it E2124 (`quarryerr.CodeNotNullViolated`), 422, naming the member in `details.field`, `details.members` and `path`.
+- `Members` is empty for a column no body of the write fills: a `server` field, the tenant, a lifecycle column, a generated key, or a column an update did not write. That is the server's to fill, so it is not coded, and the error stays the application's to report. So does a column of another table the statement writes, such as a trigger's, on PostgreSQL and SQLite, which name the table; CockroachDB names the column alone ([providers](../reference/providers.md#capabilities)).
 
 To refuse the body before any statement runs, declare the member `required:"create"` ([required fields](write-rules.md#required-fields), E2090), or declare the value it takes when a body leaves it out ([defaults](write-rules.md#defaults)).
+
+## A value its column cannot hold
+
+PostgreSQL and CockroachDB refuse a string longer than its column's length (`varchar(n)`) and a number outside its column's range (`int4`, `numeric(p,s)`). SQLite holds a column to neither, and stores the value.
+
+- The write fails with a `*quarryerr.ConstraintError` of kind `quarryerr.ConstraintRange`, under the `*quarryerr.StatementError` of the stage that wrote the value, and nothing of the write is kept.
+- The databases report neither the column nor the row. quarry finds them by holding each value the statement wrote to what the catalog declares of its column: `Columns` holds the column, `Members` the JSON name of the member whose value it is, a relation's for a key its pair table cannot hold, and `Index` the row of the create or the batch update.
+- `exchange.Coded` answers it E2138 (`quarryerr.CodeValueOutOfRange`), 422, naming the member in `details.field`, `details.members` and `path`. The database's message is the error's cause and no part of the answer.
+- Where every value fits its own column, a value derived from them does not, such as a generated column's. `Members` then holds every member the body gave, the answer has no `path`, and `details.members` lists them.
+- `Members` is empty for a value the server filled: a default, a `server` field, a stamp, or a version or counter past its column's range. That is the server's failure, so it is not coded.
+
+To refuse the string before any statement runs, declare the length on the field (`maxlen:"100"`). The [catalog check](../operations/catalog-check.md#lengths-above-the-columns) holds it to the column's.
 
 ## Statements and transaction
 

@@ -94,6 +94,7 @@ const (
 	CodeConflictTargetUnusable Code = "E2131"
 	CodeBodyTooLarge           Code = "E2136"
 	CodeBodyMalformed          Code = "E2137"
+	CodeValueOutOfRange        Code = "E2138"
 	CodeUnauthenticated        Code = "E2139"
 	CodeForbidden              Code = "E2140"
 )
@@ -181,6 +182,7 @@ var catalog = map[Code]codeEntry{ //nolint:gochecknoglobals // the catalog, read
 	CodeTenantUnbound:          {ClassServer, "tenant scope unbound"},
 	CodeUnsupportedMediaType:   {ClassRequest, "unsupported media type"},
 	CodeNotNullViolated:        {ClassRequest, "a member that takes no null has no value"},
+	CodeValueOutOfRange:        {ClassRequest, "a value its column cannot hold"},
 	CodeBodyIncomplete:         {ClassRequest, "the request body was not received whole"},
 	CodeRequestCanceled:        {ClassRequest, "the request was cancelled before it finished"},
 	CodeDeadlineExceeded:       {ClassServer, "the request did not finish within its deadline"},

@@ -15,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/internal/pgxconn"
 	"github.com/ashtonian/quarry/internal/providertest"
+	"github.com/ashtonian/quarry/quarryconfig"
 	"github.com/ashtonian/quarry/quarrypgx"
 	"github.com/ashtonian/quarry/quarrypgx/internal/pgtest"
 	"github.com/ashtonian/quarry/quarryprovider"
@@ -166,6 +167,33 @@ func TestOpen_OpensTheReadersPool(t *testing.T) {
 
 	require.NoError(t, opened.Close())
 	require.Error(t, reader.Ping(ctx), "Close closed the reader's pool")
+}
+
+// A Config is written whole in code, the reader's settings and the pool's own
+// limits by their names, and limits a function returns set either pool.
+func TestOpen_AConfigWrittenInCodeOpensBothPools(t *testing.T) {
+	dsn := serverDSN(t)
+	limits := func(most int32) quarryconfig.PoolSettings {
+		settings := quarryconfig.PoolSettings{MaxConns: most, MaxConnIdleTime: time.Minute}
+		return settings
+	}
+	for _, tc := range []struct {
+		name           string
+		cfg            quarrypgx.Config
+		writer, reader int32
+	}{
+		{"by field", quarrypgx.Config{DSN: dsn, MaxConns: 3, Reader: quarryconfig.ReaderSettings{DSN: dsn, MaxConns: 2}}, 3, 2},
+		{"by a function's limits", quarrypgx.Config{DSN: dsn, PoolSettings: limits(4), Reader: quarryconfig.ReaderSettings{DSN: dsn, PoolSettings: limits(5)}}, 4, 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opened, err := quarrypgx.Open(pgtest.Context(t), tc.cfg)
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, opened.Close()) })
+			assert.Equal(t, tc.writer, opened.Pool().Config().MaxConns)
+			assert.Equal(t, tc.reader, opened.Reader().Config().MaxConns)
+			require.NoError(t, opened.Ping(t.Context()))
+		})
+	}
 }
 
 // The server's version() names PostgreSQL first, the product the provider

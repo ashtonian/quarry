@@ -2,8 +2,8 @@
 
 // Package values holds the corpus's cases of the values a column holds:
 // decimals, bytes, database enums, nullable wrappers, columns that take no
-// NULL, string literals, patterns and their lengths, and tables and
-// columns named by reserved words.
+// NULL, columns that cannot hold a value, string literals, patterns and
+// their lengths, and tables and columns named by reserved words.
 package values
 
 import (
@@ -29,6 +29,11 @@ func Cases() []kit.Case {
 		{Name: "QuoteLiteral_ReadsAsItself", Run: quoteLiteralReadsAsItself},
 
 		{Name: "NotNull_NamesTheMember", Run: notNullNamesTheMember},
+
+		{Name: "ColumnRange_RefusesTheRequestsValue", Covers: []kit.Capability{kit.Creates, kit.MergePatch, kit.Batches, kit.Upserts}, Run: columnRangeRefusesTheRequestsValue},
+		{Name: "ColumnRange_OfTheServersValue", Run: columnRangeOfTheServersValue},
+		{Name: "ColumnRange_OfWhatAMemberLeadsTo", Only: []kit.Kind{kit.Postgres, kit.Cockroach}, Run: columnRangeOfWhatAMemberLeadsTo},
+		{Name: "ColumnRange_CheckHoldsMaxlen", Run: columnRangeCheckHoldsMaxlen},
 
 		{Name: "NullableWrappers_ServerWrites", Covers: []kit.Capability{kit.Creates, kit.Replaces, kit.MergePatch}, Run: nullableWrappersServerWrites},
 

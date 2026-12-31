@@ -127,6 +127,13 @@ func (t *Table) VersionColumnName() string {
 	return versionColumnName
 }
 
+// UniqueConstraints are the unique constraints Unique and LiveUnique declared,
+// in the order they were declared; none for a resource that declares none.
+func (t *Table) UniqueConstraints() []UniqueConstraint {
+	constraints := uniqueConstraints(engine.Of(t).Core.UniqueConstraints())
+	return constraints
+}
+
 // Key reads the row's key from a model value or a pointer to one.
 func (t *Table) Key(item any) (Key, error) {
 	key, err := engine.Of(t).Key(item)

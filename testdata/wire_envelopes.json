@@ -85,6 +85,12 @@
     "$.details.key": [
       "boolean"
     ],
+    "$.details.members": [
+      "array"
+    ],
+    "$.details.members[]": [
+      "string"
+    ],
     "$.details.resource": [
       "string"
     ],
@@ -98,6 +104,9 @@
       "number"
     ],
     "$.message": [
+      "string"
+    ],
+    "$.path": [
       "string"
     ]
   },

@@ -58,6 +58,16 @@ type CatalogColumn struct {
 	// timestamptz(3), a second for timestamptz(0). It is zero for a column of
 	// any other type. quarry.UpdatedAt's stamp steps by it.
 	Resolution time.Duration
+	// Length is the most characters a column of text, or an element of one of
+	// an array of text, holds by the length its type declares, through any
+	// domain: 50 for character varying(50). A bit string's is in bits. It is
+	// zero for a column whose type declares no length.
+	Length int
+	// Numeric is the precision and scale a numeric column, or an element of
+	// one of an array of them, declares, through any domain: the database
+	// rounds a value to the scale, and holds none of more digits than the
+	// precision then. It is nil for a column whose type declares none.
+	Numeric *Numeric
 	// HasDefault reports that the database fills the column when an insert
 	// leaves it out: the column or a domain it is declares a default (a
 	// serial's nextval, gen_random_uuid()), it is an identity or a generated

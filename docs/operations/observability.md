@@ -1,14 +1,105 @@
 # Observe stages
 
-How to log, trace and time what quarry runs: the observer a provider reports each stage to, what a stage carries, the stage names of each provider, and a Prometheus example.
+How to log, trace and time what quarry runs: the three observers it ships, the observer a provider reports each stage to, what a stage carries, and the stage names of each provider.
 
 quarry writes no logs or metrics of its own. A provider opened with an observer reports to it each stage it runs: every statement a provider sends, and every statement that begins or settles a transaction or a savepoint. The observer belongs to the provider, so every resource on it, every transaction it begins (`Provider.Begin`) and every request run in a transaction (`In`) is reported; no resource can be left out.
 
 ```go
-p, err := quarrypgx.New(ctx, pool, quarrypgx.Observer(o))
-db, err := quarrycrdb.Open(ctx, cfg.Cockroach, quarrycrdb.Observer(o))
-db, err := quarrysql.Open(ctx, cfg.SQLite, quarrysql.Observer(o))
+metrics, err := quarryprom.New(registry)
+if err != nil {
+	return err
+}
+o := observe.Multi(quarryotel.New(tracerProvider), quarryslog.New(logger), metrics)
+
+db, err := quarrypgx.Open(ctx, cfg.Postgres, quarrypgx.Observer(o))
 ```
+
+`quarrycrdb.Observer` and `quarrysql.Observer` take the same one, and so does a provider built on the application's own pool (`quarrypgx.New`).
+
+## The shipped observers
+
+Each is a module of its own, so an application downloads the libraries of the ones it uses:
+
+| Module | Keeps | Requires |
+|---|---|---|
+| [`quarryslog`](../../quarryslog/README.md) | A log record a stage | The standard library |
+| [`quarryprom`](../../quarryprom/README.md) | A duration histogram and a row counter | `github.com/prometheus/client_golang` |
+| [`quarryotel`](../../quarryotel/README.md) | A span a stage | `go.opentelemetry.io/otel` |
+
+They measure a stage the same way:
+
+- **How it ended** is its `observe.Outcome`, one of a closed set:
+  - `ok`.
+  - `error`: the statement failed, or the request did as it read the statement's rows.
+  - `canceled`: the request's context was canceled, which is a client that went away.
+  - `timeout`: a deadline passed, the request's or the provider's own bound on a settle or a catalog read.
+  - `not_run`: the statement was in a PostgreSQL or CockroachDB batch whose earlier statement failed, so its result was never read.
+  - `panicked`: the request panicked while the stage ran.
+- **How long it took** is read from a clock the application can inject (`quarryslog.Clock`, `quarryprom.Clock`). A span is timed by its tracer provider.
+- **No value a request binds** is in any of them but where the database's error quotes one. That error's text is a log attribute (`error`) and a span's status, never a metric's label. Where the values are sensitive, redact the attribute in the logger's handler and the status in the span's exporter.
+
+### Logs
+
+```go
+o := quarryslog.New(logger, quarryslog.SuccessLevel(slog.LevelInfo), quarryslog.FailureLevel(slog.LevelError))
+```
+
+One record a stage, as it ends, under the message `quarry stage`:
+
+```json
+{"level":"WARN","msg":"quarry stage","provider":"postgres","table":"devices","operation":"list","stage":"include","relation":"tags","attempt":1,"reader":false,"params":2,"param_types":["string","[]string"],"duration":1204000,"rows":0,"outcome":"error","error":"ERROR: relation \"device_tags\" does not exist (SQLSTATE 42P01)"}
+```
+
+- A success is written at `Debug` and a failure at `Warn` unless the options say otherwise. A failure the database answered for what a client sent is a failure too, and the request returns every one to its caller, so the default is not `Error`.
+- An attribute the stage has nothing for is left out: no `table` for a transaction's own `begin`, no `error` for a success. `param_types` lists the first 32.
+- `slog`'s JSON handler writes `duration` in nanoseconds.
+- The record is written with the stage's context, so a handler that adds a request's or a trace's ids adds them here.
+
+### Prometheus
+
+```go
+metrics, err := quarryprom.New(registry, quarryprom.Buckets(0.001, 0.01, 0.1, 1, 10))
+```
+
+- `quarry_stage_duration_seconds` is a histogram of how long each stage took. Its buckets run from 100µs to 10s in half-decades unless `Buckets` sets them.
+- `quarry_stage_rows_total` counts the rows each stage read or changed.
+
+Both carry the same labels, and every one takes its values from a bounded set:
+
+| Label | Values |
+|---|---|
+| `provider` | `sqlite`, `postgres`, `cockroachdb` |
+| `table` | The tables the application declares resources on; empty for a transaction's own stages |
+| `operation` | [Operation names](#operation-names) |
+| `stage` | [Stage names](#stage-names) |
+| `relation` | The relations the application declares, on an `include` or `expand`; empty otherwise |
+| `reader` | `true` for a stage on the provider's reader handle, otherwise `false` |
+| `outcome` | The outcomes above |
+
+The series an application holds follow from its schema and the requests it serves, not from how many it serves. An application's providers share one observer; a second `quarryprom.New` on the same registry is refused.
+
+[The example server](example-server.md#metrics) opens its provider with `quarryprom`, adds its pools' statistics beside it, and says what to read for pool saturation on each provider.
+
+### Traces
+
+```go
+o := quarryotel.New(tracerProvider)
+```
+
+- One span a stage, a child of the span in the request's context and a root span where there is none. It is named for the operation and the statement: `list page`, `list include tags`.
+- The stage's fields are attributes under `quarry.` (`quarry.table`, `quarry.stage`, `quarry.attempt`, …), with `quarry.rows` and `quarry.outcome` added as it ends. A failed stage's status is `Error` with the error's text.
+- The span's kind is internal. A driver's own tracing (a pgx tracer) gives the client span, a child of it for [a statement sent alone](#contexts-statements-run-under).
+- The spans of one PostgreSQL or CockroachDB batch overlap: each starts when the batch is sent and ends as its result is read. Read them side by side; their durations do not add up to the request's.
+
+### Several observers
+
+`observe.Multi` tells each observer in the order given, at the start and at the end. Each start gets the context the one before returned, so put `quarryotel` ahead of `quarryslog` for a log record that carries the stage's span.
+
+### What they leave to the application
+
+- **Which failures alert.** `error` counts a value a unique constraint refused as well as a statement that broke. Alert on what the request answered ([server errors](server-errors.md)), and use the stages to find where.
+- **Pool saturation.** On PostgreSQL and CockroachDB it is in the duration of the stage `acquire` and no other. SQLite reports no such stage; its wait is in `database/sql`'s pool statistics.
+- **Retries.** A transaction run again reports its stages again, under the next attempt. The attempt is in each log record and span, and the metrics count every attempt's stages.
 
 ## Observer methods
 
@@ -129,14 +220,14 @@ CockroachDB's stages are PostgreSQL's (the column below): both providers send th
 
 | Stage | SQLite | PostgreSQL |
 |---|---|---|
-| `page`, `count`, `facets`, `groups`, `include`, `expand`, `query` | One statement each; an include and an expansion one for each relation | One statement each, a list's first four in one batch and its includes and expansions in a second |
+| `page`, `count`, `facets`, `groups`, `include`, `expand`, `query` | One statement each; an include and an expansion one for each relation. A create of several rows that a unique constraint refused reads a `page` after its `rollback`, to name the row ([what a conflict returns](../guides/write-rules.md#what-a-conflict-returns)) | One statement each, a list's first four in one batch and its includes and expansions in a second |
 | `estimate` | None: an estimated total is counted (`count`) | `EXPLAIN (FORMAT JSON)` of the count's rows, in the first batch in the count's place; `count` follows in the second batch, with the includes and expansions, only for an estimate below the threshold ([estimated totals](../reference/postgresql.md#estimated-totals)). CockroachDB counts |
 | `current`, `conflict`, `lock`, `owner` | One statement each; no `lock` of an update but a bounded filter's count and the keys of several under `quarry.RequireAll`, since the write transaction holds every row (a delete's `lock` is below) | One statement each; `current` or `lock` in a batch of its own, then `conflict` and `owner` in one batch over the rows it locked, and nothing more when it locked none ([locked targets](../guides/updates.md#locked-targets)) |
 | `stale` | The key of a row a write expected a value of and did not reach, read again to tell a row that holds something else (E2094) from a key of no row ([expected values](../guides/write-concurrency.md#expected-values)): after `current`, `lock`, `owner` or `delete` returned no row, and never for a write whose row matched. One statement, or one for each chunk of a batch | As SQLite's, in a batch of its own |
 | `relations`, `touch`, `reread` | A statement each: a relation change is often a `DELETE` and an `INSERT` | As SQLite's, in one batch; when `owner` left rows, `touch` and `reread` in a second batch, once the first's row counts say whose memberships moved |
 | `insert` | A create's rows, as many a statement as its parameter budget holds (999 by default, `MaxParameters`), the statements sent in one transaction, or under a savepoint in one it runs in | One statement of every row, bound as one JSON document; where the database fills the keys and its `RETURNING` keeps no order (CockroachDB), one statement a row; in one transaction, or under a savepoint |
 | `delete` | A hard delete's `DELETE … RETURNING` of the target, after a `lock` that decides a filter target's rows, counted to one row past its bound, or those of a target with pairs, and the `relations` statements that remove their pairs; in one transaction, or under a savepoint | As SQLite's; the `lock` takes a target of several rows, or of rows with pairs, in key order too, in a batch of its own |
-| `keys` | The question which texts of a key or conflict target column the database holds equal, for a request of several keys one of which has no row under its exact text ([how keys compare](../guides/keys.md#how-keys-compare)); it reads no row. After the `page` of a get, and within the transaction of an update, after its `current` or `owner`, or of a delete. A create of several rows asks it after its `insert`, when a row comes back under another text than its request gave; one with `OnConflict` asks it before its `insert`, and again after the read of the rows that conflicted, where one is stored under another text | As SQLite's |
+| `keys` | The question which texts of a key or conflict target column the database holds equal, for a request of several keys one of which has no row under its exact text ([how keys compare](../guides/keys.md#how-keys-compare)); it reads no row. After the `page` of a get, and within the transaction of an update, after its `current` or `owner`, or of a delete. A create of several rows asks it after its `insert`, when a row comes back under another text than its request gave; one with `OnConflict` asks it before its `insert`, and again after the read of the rows that conflicted, where one is stored under another text; and one of several rows that a unique constraint refused asks it where no stored text is the refused one's exactly | As SQLite's |
 | `acquire` | — | The wait for a pool connection: one for each batch a request sends outside a transaction, and one for the life of a write, a one-snapshot list or a transaction `Provider.Begin` begins. Pool saturation shows here and in no other stage |
 | `begin`, `commit`, `rollback` | Taking a connection and its `BEGIN IMMEDIATE` (a write) or `BEGIN DEFERRED` (a one-snapshot list) together, and its `COMMIT` or `ROLLBACK` | A write's or a `Provider.Begin` transaction's `BEGIN`, `COMMIT` and `ROLLBACK`, each sent alone on the connection `acquire` took; a one-snapshot list's `BEGIN` and `COMMIT` ride in its first and last batches, and a `ROLLBACK` after a failure is sent alone |
 | `savepoint`, `release savepoint`, `rollback to savepoint` | A write's savepoint in a transaction it runs in (`In`) | As SQLite's |
@@ -154,31 +245,6 @@ More on two of those rows:
   - An update's membership changes of the rows `owner` left run owner by owner, and one `touch` statement stamps and counts the owners whose memberships alone moved ([membership writes](../guides/updates.md#membership-writes)).
 
 A stage's `Statement()` is the name its failure carries (`quarryerr.StatementError.Statement`): its name, then its relation (`include tags`), so a log line can name a stage that failed as the error the request returned does. The commit and rollback of a transaction the application began and wrapped (`quarrysql.Tx`, `quarrypgx.Tx`, `quarrycrdb.Tx`), and of a follower read (`quarrycrdb.FollowerRead`), are the application's, and no provider reports them; the requests run in it are reported.
-
-## Timing stages with Prometheus
-
-An observer that times each stage by provider, table, operation, stage name and relation, each label a bounded set, since a relation is a field of the schema:
-
-```go
-type stageTimer struct{ seconds *prometheus.HistogramVec }
-
-type stageStartKey struct{}
-
-func (o stageTimer) StageStart(ctx context.Context, _ observe.Stage) context.Context {
-	return context.WithValue(ctx, stageStartKey{}, time.Now())
-}
-
-func (o stageTimer) StageEnd(ctx context.Context, s observe.Stage, end observe.StageEnd) {
-	start, _ := ctx.Value(stageStartKey{}).(time.Time)
-	outcome := "ok"
-	if end.Err != nil {
-		outcome = "error"
-	}
-	o.seconds.WithLabelValues(s.Provider, s.Table, string(s.Operation), string(s.Name), s.Relation, outcome).Observe(time.Since(start).Seconds())
-}
-```
-
-[The example server](example-server.md#metrics) wires such an observer, with its pools' statistics beside it, and serves them on `GET /metrics`: what to read for pool saturation on each provider is there.
 
 ## Describing a plan's stages
 

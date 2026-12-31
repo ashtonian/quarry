@@ -44,7 +44,9 @@ On PostgreSQL 19, the database selected by the environment (the `db` and `auth` 
 ```bash
 docker run -d --name quarry-example-pg -e POSTGRES_PASSWORD=example -p 127.0.0.1:5432:5432 postgres:19
 QUARRY_SERVER_DB_PROVIDER=postgres \
-QUARRY_SERVER_DB_POSTGRES_DSN='postgres://postgres:example@127.0.0.1:5432/postgres?sslmode=disable&statement_timeout=6s&idle_in_transaction_session_timeout=6s' \
+QUARRY_SERVER_DB_POSTGRES_DSN='postgres://postgres:example@127.0.0.1:5432/postgres?sslmode=disable' \
+QUARRY_SERVER_DB_POSTGRES_STATEMENT_TIMEOUT=6s \
+QUARRY_SERVER_DB_POSTGRES_IDLE_IN_TRANSACTION_SESSION_TIMEOUT=6s \
 ./server --addr 127.0.0.1:8080
 ```
 
@@ -53,11 +55,13 @@ On CockroachDB, one insecure node for a local trial:
 ```bash
 docker run -d --name quarry-example-crdb -p 127.0.0.1:26257:26257 cockroachdb/cockroach:v26.4.3 start-single-node --insecure
 QUARRY_SERVER_DB_PROVIDER=cockroachdb \
-QUARRY_SERVER_DB_COCKROACHDB_DSN='postgresql://root@127.0.0.1:26257/defaultdb?sslmode=disable&statement_timeout=6s&idle_in_transaction_session_timeout=6s' \
+QUARRY_SERVER_DB_COCKROACHDB_DSN='postgresql://root@127.0.0.1:26257/defaultdb?sslmode=disable' \
+QUARRY_SERVER_DB_COCKROACHDB_STATEMENT_TIMEOUT=6s \
+QUARRY_SERVER_DB_COCKROACHDB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT=6s \
 ./server --addr 127.0.0.1:8080
 ```
 
-Each DSN bounds the server's side of a request just above `request_timeout` (`5s`) ([server-side bounds](../../docs/operations/limits.md#server-side-bounds)):
+The two timeouts bound the server's side of a request just above `request_timeout` (`5s`) ([server-side bounds](../../docs/operations/limits.md#server-side-bounds)):
 
 - `statement_timeout` ends a statement the server is still running for a request the client has given up on.
 - `idle_in_transaction_session_timeout` ends a session left in an open transaction, releasing its locks.
@@ -439,7 +443,7 @@ The database settings sit under `db`: the provider's name, then each provider's 
 | `db.sqlite.no_foreign_keys` | `QUARRY_SERVER_DB_SQLITE_NO_FOREIGN_KEYS` | bool | `false` | Open connections that enforce no foreign key; the catalog check then refuses every has-many whose `OnDelete` is not `Orphan` |
 | `db.sqlite.reader_max_open_conns` | `QUARRY_SERVER_DB_SQLITE_READER_MAX_OPEN_CONNS` | int, at least 0 | `0` | Connections of a read-only pool on the database's file that lists, facets and gets outside a transaction read on; 0 opens none. Pays off on a file in WAL mode; refused for an in-memory database |
 | `db.sqlite.statement_cache_size` | `QUARRY_SERVER_DB_SQLITE_STATEMENT_CACHE_SIZE` | int | `128` | Prepared statements each SQLite connection, the writer's and the reader's, keeps for the next run of the same SQL, the least recently run finalized to keep another; 0 takes the default, negative keeps none |
-| `db.postgres.dsn` | `QUARRY_SERVER_DB_POSTGRES_DSN` | string, secret | none | A `postgres://` URL or a keyword/value string, without `pool_*` parameters; required on `postgres`. Set `statement_timeout` and `idle_in_transaction_session_timeout` in it just above `request_timeout`, as the [Quick Start](#quick-start)'s does; PostgreSQL's `statement_timeout` does not bound a `COMMIT`, which `settle_timeout` alone bounds. Redacted in the startup entry |
+| `db.postgres.dsn` | `QUARRY_SERVER_DB_POSTGRES_DSN` | string, secret | none | A `postgres://` URL or a keyword/value string, without `pool_*` parameters; required on `postgres`. Redacted in the startup entry |
 | `db.postgres.settle_timeout` | `QUARRY_SERVER_DB_POSTGRES_SETTLE_TIMEOUT` | duration, positive | `10s` | Bound on each statement that settles an update's transaction, or a transaction the provider began (`Provider.Begin`, `Provider.Transact`): commit, rollback, savepoint release. PostgreSQL's `statement_timeout` never cuts a `COMMIT` short, so this alone bounds it |
 | `db.postgres.catalog_timeout` | `QUARRY_SERVER_DB_POSTGRES_CATALOG_TIMEOUT` | duration, positive | `5s` | Bound on the startup read of the catalog that checks the resources' declared column types, unique constraints and has-many rules, its wait for a connection included |
 | `db.postgres.skip_catalog_check` | `QUARRY_SERVER_DB_POSTGRES_SKIP_CATALOG_CHECK` | bool | `false` | Read no constraint, for a role that may not read `pg_index`, `pg_class` or `pg_constraint`: no declared unique constraint or has-many rule is checked |
@@ -447,6 +451,8 @@ The database settings sit under `db`: the provider's name, then each provider's 
 | `db.postgres.max_attempts` | `QUARRY_SERVER_DB_POSTGRES_MAX_ATTEMPTS` | int, at least 1 | `1` | Most times a write, one-snapshot list or `Transact` function PostgreSQL aborts (`40001`, `40P01`) runs, its first attempt included; `1` returns the abort, which the server answers `503` E2128 |
 | `db.postgres.retry_backoff` | `QUARRY_SERVER_DB_POSTGRES_RETRY_BACKOFF` | duration, positive | `10ms` | Bound on the random wait before a retried write's second attempt; each later bound doubles |
 | `db.postgres.retry_backoff_max` | `QUARRY_SERVER_DB_POSTGRES_RETRY_BACKOFF_MAX` | duration, at least `retry_backoff` | `1s` | Largest bound on the wait between a write's attempts |
+| `db.postgres.statement_timeout` | `QUARRY_SERVER_DB_POSTGRES_STATEMENT_TIMEOUT` | duration, 0 or at least `1ms` | `0s` (the server's own) | How long the server runs a statement before it cancels it. Set it just above `request_timeout`, as the [Quick Start](#quick-start) does; it does not bound a `COMMIT`, which `settle_timeout` alone bounds |
+| `db.postgres.idle_in_transaction_session_timeout` | `QUARRY_SERVER_DB_POSTGRES_IDLE_IN_TRANSACTION_SESSION_TIMEOUT` | duration, 0 or at least `1ms` | `0s` (the server's own) | How long a session may sit in an open transaction between statements before the server ends it. Set it just above `request_timeout`, as the [Quick Start](#quick-start) does |
 | `db.postgres.max_conns` | `QUARRY_SERVER_DB_POSTGRES_MAX_CONNS` | int, at least 1 | `10` | Most connections the pool opens |
 | `db.postgres.min_conns` | `QUARRY_SERVER_DB_POSTGRES_MIN_CONNS` | int, 0 to `max_conns` | `0` | Connections the pool keeps open while idle |
 | `db.postgres.max_conn_lifetime` | `QUARRY_SERVER_DB_POSTGRES_MAX_CONN_LIFETIME` | duration, positive | `1h` | Age at which the pool closes a connection once it is released |
@@ -462,7 +468,7 @@ The database settings sit under `db`: the provider's name, then each provider's 
 | `db.postgres.reader.max_conn_idle_time` | `QUARRY_SERVER_DB_POSTGRES_READER_MAX_CONN_IDLE_TIME` | duration, positive | `30m` | Idle time after which the reader's pool closes a connection |
 | `db.postgres.reader.health_check_period` | `QUARRY_SERVER_DB_POSTGRES_READER_HEALTH_CHECK_PERIOD` | duration, positive | `1m` | How often the reader's pool checks idle connections |
 | `db.postgres.reader.connect_timeout` | `QUARRY_SERVER_DB_POSTGRES_READER_CONNECT_TIMEOUT` | duration, positive | `5s` | Bound on opening one of the reader's connections, TLS and authentication included |
-| `db.cockroachdb.dsn` | `QUARRY_SERVER_DB_COCKROACHDB_DSN` | string, secret | none | A `postgresql://`, `cockroach://`, `cockroachdb://` or `crdb://` URL or a keyword/value string, without `pool_*` parameters; required on `cockroachdb`. Set `statement_timeout` and `idle_in_transaction_session_timeout` in it just above `request_timeout`, as the [Quick Start](#quick-start)'s does. Redacted in the startup entry |
+| `db.cockroachdb.dsn` | `QUARRY_SERVER_DB_COCKROACHDB_DSN` | string, secret | none | A `postgresql://`, `cockroach://`, `cockroachdb://` or `crdb://` URL or a keyword/value string, without `pool_*` parameters; required on `cockroachdb`. Redacted in the startup entry |
 | `db.cockroachdb.settle_timeout` | `QUARRY_SERVER_DB_COCKROACHDB_SETTLE_TIMEOUT` | duration, positive | `10s` | Bound on each statement that settles an update's transaction, or a transaction the provider began (`Provider.Begin`, `Provider.Transact`): commit, rollback, savepoint release. CockroachDB's `statement_timeout` bounds a `COMMIT` too, so whichever of the two is shorter ends a slow `COMMIT`, which is answered `E2129` (the outcome unknown) either way |
 | `db.cockroachdb.catalog_timeout` | `QUARRY_SERVER_DB_COCKROACHDB_CATALOG_TIMEOUT` | duration, positive | `5s` | Bound on the startup read of the catalog that checks the resources' declared column types, unique constraints and has-many rules, its wait for a connection included |
 | `db.cockroachdb.skip_catalog_check` | `QUARRY_SERVER_DB_COCKROACHDB_SKIP_CATALOG_CHECK` | bool | `false` | Read no constraint, for a role that may not read `pg_index`, `pg_class` or `pg_constraint`: no declared unique constraint or has-many rule is checked |
@@ -470,6 +476,8 @@ The database settings sit under `db`: the provider's name, then each provider's 
 | `db.cockroachdb.max_attempts` | `QUARRY_SERVER_DB_COCKROACHDB_MAX_ATTEMPTS` | int, at least 1 | `5` | Most times a write runs after serialization failures (`40001`), its first attempt included; 1 never retries |
 | `db.cockroachdb.retry_backoff` | `QUARRY_SERVER_DB_COCKROACHDB_RETRY_BACKOFF` | duration, positive | `10ms` | Bound on the random wait before a write's second attempt; each later bound doubles |
 | `db.cockroachdb.retry_backoff_max` | `QUARRY_SERVER_DB_COCKROACHDB_RETRY_BACKOFF_MAX` | duration, at least `retry_backoff` | `1s` | Largest bound on the wait between a write's attempts |
+| `db.cockroachdb.statement_timeout` | `QUARRY_SERVER_DB_COCKROACHDB_STATEMENT_TIMEOUT` | duration, 0 or at least `1ms` | `0s` (the server's own) | How long the server runs a statement before it cancels it. Set it just above `request_timeout`, as the [Quick Start](#quick-start) does |
+| `db.cockroachdb.idle_in_transaction_session_timeout` | `QUARRY_SERVER_DB_COCKROACHDB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT` | duration, 0 or at least `1ms` | `0s` (the server's own) | How long a session may sit in an open transaction between statements before the server ends it. Set it just above `request_timeout`, as the [Quick Start](#quick-start) does |
 | `db.cockroachdb.follower_read_staleness` | `QUARRY_SERVER_DB_COCKROACHDB_FOLLOWER_READ_STALENESS` | duration, not negative | `0s` | How far in the past `quarrycrdb.Database.FollowerRead` reads; the example's routes read the current state and begin no follower read |
 | `db.cockroachdb.max_conns` | `QUARRY_SERVER_DB_COCKROACHDB_MAX_CONNS` | int, at least 1 | `10` | Most connections the pool opens |
 | `db.cockroachdb.min_conns` | `QUARRY_SERVER_DB_COCKROACHDB_MIN_CONNS` | int, 0 to `max_conns` | `0` | Connections the pool keeps open while idle |
@@ -514,14 +522,14 @@ What each log entry means and what to check is in [troubleshooting](../../docs/o
 
 | File | Responsibility |
 |---|---|
-| `go.mod` | The example's own module: Kong, the released config modules, `httpx/codec/msgpack`, pgx and the Prometheus Go client, quarry, its provider modules and its Go client modules replaced by this working tree; oapi-codegen as a tool and its runtime, and libopenapi-validator and goccy/go-json for the tests |
+| `go.mod` | The example's own module: Kong, the released config modules, `httpx/codec/msgpack`, pgx and the Prometheus Go client, quarry, its provider modules, its Prometheus observer and its Go client modules replaced by this working tree; oapi-codegen as a tool and its runtime, and libopenapi-validator and goccy/go-json for the tests |
 | `main.go` | The command line (`serve`, the default, and `token`), configuration and its reloads, the live log level, the HTTP lifecycle of the API and metrics endpoints (`serve`), and the database (`openDB`) |
 | `cmd/generate/main.go` | The application-owned generator: writes the query catalogs under `internal/catalog` (or `-dir`) from the model the server binds (`quarrygen.WriteModel`), each relation's handle among them, and removes one whose resource has left it. With `-check` it writes nothing and fails on any stale, missing or orphaned catalog, as `make quarry-catalog-check` runs it |
 | `internal/catalogmodel/definition.go` | The resources, declared once with no database (`Define`, returning `Definitions`): `Product` and `Supplier`, both tenant-scoped, and the model relating products to their `supplier`; the server binds them and the generator reads them |
 | `internal/catalog/productsq/catalog_gen.go`, `internal/catalog/suppliersq/catalog_gen.go` | Generated, not edited: each resource's typed field handles and its `Patch` struct |
 | `catalog.go` | `newCatalog`, which binds the model `catalogmodel.Define` declares on a provider with the clock it is given; `Product` and `Supplier` as the server names them, and the batch bound |
 | `auth.go` | The bearer token (`tokens`: mint, verify), the principal and its roles, the principal on a request's context (`withPrincipal`, `principalOf`), and each role's write policy (`writePolicies`) |
-| `metrics.go` | The metrics: the registry with the Go runtime's and the process's collectors, the stage histogram the providers' observer (`stageTimer`) feeds, the verdicts `report` counts, the pools' collectors by provider (`registerDatabase`: `pgxpool`'s, `database/sql`'s and the SQLite statement cache's), and the `GET /metrics` handler |
+| `metrics.go` | The metrics: the registry with the Go runtime's and the process's collectors, the stages' metrics the provider's observer (`quarryprom`) feeds, the verdicts `report` counts, the pools' collectors by provider (`registerDatabase`: `pgxpool`'s, `database/sql`'s and the SQLite statement cache's), and the `GET /metrics` handler |
 | `log.go` | The JSON logger: the TRACE level, the request's facts (its ID, then its principal) on every entry, entries written past the level |
 | `request_log.go` | The request ID and the one entry per request, with its detail by level |
 | `server.go` | The routes: the products' and the schema routes `quarry/exchange` builds, the products' tagged by version (`rowtag.Version`), mounted by a `quarryhttp.Binding` behind authentication (`authenticate`, the 401 challenge) |
@@ -564,13 +572,13 @@ More on five of those files:
 
 The example is a module of its own. It imports:
 
-- Quarry and its provider modules `quarrysql`, `quarrypgx` and `quarrycrdb`, each replaced by the working tree it sits in.
+- Quarry, its provider modules `quarrysql`, `quarrypgx` and `quarrycrdb`, and its Prometheus observer `quarryprom`, each replaced by the working tree it sits in.
 - The released `httpx/codec/msgpack`, the MessagePack codec its binding speaks.
 - The Go client module `quarry/client`, replaced the same way.
 - In its tests, the Go resource client module `quarry/client/quarryclient`, replaced the same way (with the released `httpx` it requires).
 - The released `pkg/config` and Kong provider, and Kong.
 - pgx for the PostgreSQL and CockroachDB seed and their pools' statistics.
-- Prometheus' Go client (`github.com/prometheus/client_golang`) for the metrics endpoint.
+- Prometheus' Go client (`github.com/prometheus/client_golang`) for the metrics endpoint and the metrics beside the stages'.
 
 Through the provider modules it links the pure-Go SQLite driver and pgx's pool. Quarry itself requires no database driver and none of the CLI and configuration modules: a binary that links only `quarrysql` carries no pgx. The bearer token is the standard library's HMAC-SHA256; a service verifies its identity provider's credentials instead.
 

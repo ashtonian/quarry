@@ -27,7 +27,7 @@ Every statement of a list, and of a write up to its settle, takes the caller's c
 A request's deadline bounds the client, not the cluster.
 
 - On cancellation pgx closes the connection once it has sent CockroachDB a cancel request for the statement, which is best effort (CockroachDB refuses cancel requests after too many unsuccessful ones). A cluster it never reaches runs the statement on, and keeps an idle transaction's locks, until it notices the connection is gone.
-- Set the session variables `statement_timeout` and `idle_in_transaction_session_timeout` in the DSN (`postgresql://…?statement_timeout=6s`), which the pool sends as each connection starts, so the cluster ends what the client gave up on: `statement_timeout` at or just above the longest request deadline.
+- Set `StatementTimeout` and `IdleInTransactionSessionTimeout`, which each connection sets as session variables as it starts, so the cluster ends what the client gave up on: `StatementTimeout` at or just above the longest request deadline.
 - CockroachDB times a `COMMIT` by `statement_timeout` too, and answers one it cuts short with `57014` whether or not the commit took effect, which the provider reports as `quarry.ErrCommitUnknown`, as it reports a `COMMIT` `SettleTimeout` cuts short. Whichever of the two is shorter ends a slow `COMMIT`, and the caller reads the rows back before sending the write again.
 - CockroachDB has no `client_connection_check_interval` ([server-side bounds](limits.md#server-side-bounds)).
 

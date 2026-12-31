@@ -414,9 +414,14 @@
         "body": {
           "code": "E2093",
           "message": "a row with this key exists already",
+          "path": "/id",
           "index": 0,
           "details": {
-            "key": true
+            "field": "id",
+            "key": true,
+            "members": [
+              "id"
+            ]
           }
         }
       }

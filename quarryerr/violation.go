@@ -27,6 +27,10 @@ const (
 	// value: one a create's body left out with no default to fill it, or
 	// one a body or a patch set to null.
 	ConstraintNotNull
+	// ConstraintRange is what a column's type holds: a string longer than
+	// the length it declares, or a number outside its range. PostgreSQL and
+	// CockroachDB refuse such a value; SQLite stores it.
+	ConstraintRange
 )
 
 func (k ConstraintKind) String() string {
@@ -39,6 +43,8 @@ func (k ConstraintKind) String() string {
 		return "check"
 	case ConstraintNotNull:
 		return "not null"
+	case ConstraintRange:
+		return "range"
 	}
 	unknown := "constraint kind " + strconv.Itoa(int(k))
 	return unknown
@@ -48,7 +54,7 @@ func (k ConstraintKind) String() string {
 // constraint, as a provider classifies it: every provider classifies a
 // unique constraint the resource declares (quarry.Unique) by its name
 // and its columns, the key by its columns, and a column that takes no
-// NULL by the member a body gives its value by (Member), alike. Err is
+// NULL by the member a body gives its value by (Members), alike. Err is
 // the driver's error. It is the cause of the *StatementError naming
 // the stage whose statement violated it, which names the table: the commit
 // for a constraint the database checks only there.
@@ -56,7 +62,7 @@ type ConstraintError struct {
 	// Table is the table of the resource whose write it was. The COMMIT of a
 	// transaction a caller holds (quarry.Tx) may settle several resources'
 	// writes, so its violation names the table the database reports, empty
-	// where it reports none (SQLite), and no Key, Member or Index.
+	// where it reports none (SQLite), and no Key, Members or Index.
 	Table string
 	Kind  ConstraintKind
 	// Key reports a violation of the key, whose Constraint is empty and
@@ -73,22 +79,40 @@ type ConstraintError struct {
 	Constraint string
 	// Columns are the constraint's columns: a declared unique
 	// constraint's or the key's, in their declared order; otherwise those
-	// the database reports, nil where it reports none. A ConstraintNotNull
-	// violation's is the column that takes no NULL.
+	// the database reports or its catalog declares for a table the write
+	// wrote, nil where neither tells. A ConstraintNotNull
+	// violation's is the column that takes no NULL, and a ConstraintRange
+	// violation's the column that cannot hold the value written, nil where
+	// that is not known.
 	Columns []string
-	// Member is the JSON name of the row's member whose column a
-	// ConstraintNotNull violation names, when the write's body gives the
-	// member its value: a member a create's body may carry, for an insert,
-	// and one the patch or the replace body wrote, for an update. The
-	// write is then the client's to correct. It is empty for a column the
-	// server fills (a key it generates, the tenant, a lifecycle or server
-	// field), whose NULL is the server's failure, for a column the update
-	// did not write, for one the database reports as another table's, and
-	// for every other kind.
-	Member string
-	// Index is the row of the write's batch that violated it, from zero;
-	// -1 where the provider cannot tell, as a SQL provider cannot within a
-	// statement of several rows.
+	// Members are the JSON names of the row's members that gave the refused
+	// value. The write is then the client's to correct. They are none where
+	// the server filled the column (a key it generates, a default, the
+	// tenant, a lifecycle or server field), whose value is the server's
+	// failure, for a column the update did not write, and for one the
+	// database reports as another table's.
+	//
+	// A ConstraintUnique or ConstraintReference violation names the members of
+	// the constraint's columns, in their order, those of the row Index names
+	// or, where it names none, of any row the statement wrote. It names none
+	// where the columns are not known: a foreign key of SQLite, which reports
+	// neither its name nor its columns, or any constraint the database reports
+	// by a name no read of the catalog found (SkipCatalogCheck). A
+	// ConstraintNotNull violation names one member: one a create's body may
+	// carry, for an insert, and one the patch or the replace body wrote, for
+	// an update. A ConstraintRange violation names the member whose value its
+	// column cannot hold, or a relation's whose keys the pair table cannot;
+	// where the values written do not tell, as when a generated column
+	// overflows, it names every member that may have given it. They are none
+	// for a check.
+	Members []string
+	// Index is the row of the write's batch that violated it, from zero; -1
+	// where it is not known. A database names no row of a statement that
+	// wrote several. For the key and a declared unique constraint, a create
+	// reads whose values are held once the database has refused it, and
+	// Index is the first such row: -1 where the read finds none, the value
+	// having been freed since. For a value out of range the values written
+	// tell it.
 	Index int
 	Err   error
 }
@@ -97,13 +121,15 @@ func (e *ConstraintError) Error() string {
 	var b strings.Builder
 	switch {
 	case e.Key:
-		b.WriteString("the key (" + strings.Join(e.Columns, ", ") + ") holds the value already")
+		b.WriteString("the key (" + strings.Join(e.Columns, ", ") + ") holds the value already" + e.givenBy())
 	case e.Kind == ConstraintUnique:
-		b.WriteString("the unique constraint " + e.described() + " holds the value already")
+		b.WriteString("the unique constraint " + e.described() + " holds the value already" + e.givenBy())
 	case e.Kind == ConstraintReference:
-		b.WriteString("the foreign key " + e.described() + " refuses the write")
+		b.WriteString("the foreign key " + e.described() + " refuses the write" + e.givenBy())
 	case e.Kind == ConstraintNotNull:
 		b.WriteString(e.withoutValue())
+	case e.Kind == ConstraintRange:
+		b.WriteString(e.outOfRange())
 	default:
 		b.WriteString("the " + e.Kind.String() + " constraint " + e.described() + " refuses the row")
 	}
@@ -138,10 +164,39 @@ func (e *ConstraintError) withoutValue() string {
 	if len(e.Columns) > 0 {
 		described = "the column " + strings.Join(e.Columns, ", ") + " takes no NULL and has no value"
 	}
-	if e.Member != "" {
-		described += " (member " + strconv.Quote(e.Member) + ")"
-	}
+	described += e.givenBy()
 	return described
+}
+
+// outOfRange describes a ConstraintRange violation: the column, where the
+// values written tell it, and the members that may have given the value.
+func (e *ConstraintError) outOfRange() string {
+	described := "a column cannot hold the value written"
+	if len(e.Columns) > 0 {
+		described = "the column " + strings.Join(e.Columns, ", ") + " cannot hold the value written"
+	}
+	described += e.givenBy()
+	return described
+}
+
+// givenBy names Members after a description, nothing for none.
+func (e *ConstraintError) givenBy() string {
+	if len(e.Members) == 0 {
+		return ""
+	}
+	quoted := make([]string, len(e.Members))
+	for i, member := range e.Members {
+		quoted[i] = strconv.Quote(member)
+	}
+	noun := " (member "
+	if len(quoted) > 1 {
+		noun = " (members "
+	}
+	if len(quoted) > 1 && e.Kind == ConstraintRange {
+		noun = " (one of members "
+	}
+	named := noun + strings.Join(quoted, ", ") + ")"
+	return named
 }
 
 // Is matches ErrConflict for a unique constraint.

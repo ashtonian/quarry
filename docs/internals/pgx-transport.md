@@ -74,9 +74,9 @@ The two statements are the `catalog` and `constraints` stages of operation `chec
 
 ## Settings and assembly
 
-`PoolSettings` is the pool's settings, held once and embedded in both providers' `Config` (`config:",squash"`), so they are keys of each provider's configuration.
+`quarryconfig.PoolSettings` is the pool's settings, held once and embedded in both providers' `Config` (`config:",squash"`), so they are keys of each provider's configuration.
 
-- `PoolConfig` reads a DSN into a `pgxpool.Config` with them, refusing a setting out of range or a DSN that sets them itself (`pool_*`), and never quoting the DSN.
+- `PoolConfig` reads a DSN into a `pgxpool.Config` with them, and with the session timeouts of `quarryconfig.ProviderConfig` among its startup parameters. It refuses a setting out of range and a DSN that sets one itself (`pool_*`, or a session timeout, by its name or among `options`), and never quotes the DSN.
 - `PoolDefaults` and `ProviderDefaults` put each zero setting at its default, which each provider's `Open` does before it checks them, so a `Config` built in code with its DSN alone opens as one configuration loads.
 
 `Assemble` is what both providers' `New` open a provider from (`sqlexec.Config`, which `engine.NewProvider` takes):
@@ -87,7 +87,7 @@ The two statements are the `catalog` and `constraints` stages of operation `chec
 
 A provider supplies only what differs (`Spec`): its name, savepoint and `COMMIT` SQLSTATEs, its server product, its dialect and its own checks.
 
-`ProviderConfig` is the configuration both providers' `Config` embed (`config:",squash"`): `settle_timeout`, `catalog_timeout`, `skip_catalog_check`, `retry_backoff` and `retry_backoff_max`, refused out of range by key with the provider's `max_attempts` (`CheckConfig`) and passed to `New` as `Settings` (`pgxconn.Settings.Configure`). `skip_catalog_check` reads the columns and enums and no constraint on both, where `quarrysql`'s reads no catalog.
+`quarryconfig.ProviderConfig` is the configuration both providers' `Config` embed (`config:",squash"`): `settle_timeout`, `catalog_timeout`, `skip_catalog_check`, `retry_backoff`, `retry_backoff_max`, `statement_timeout` and `idle_in_transaction_session_timeout`, refused out of range by key with the provider's `max_attempts` (`CheckConfig`). All but the two session timeouts, which are the connections' own, are passed to `New` as `Settings` (`pgxconn.Settings.Configure`). `skip_catalog_check` reads the columns and enums and no constraint on both, where `quarrysql`'s reads no catalog.
 
 `Open` opens the pool and a provider on it, closing the pool if the provider refuses it, as both providers' `Open` returns it (`Database`: `Provider`, `Pool`, `Ping`, `Close`).
 

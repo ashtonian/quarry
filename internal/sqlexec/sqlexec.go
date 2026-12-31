@@ -19,8 +19,8 @@ import (
 
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/violation"
 	"github.com/ashtonian/quarry/observe"
-	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // Config is a SQL provider's parts, which its package hands the root
@@ -278,22 +278,24 @@ type Executor struct {
 func (e Executor) TxCatalog() backend.CatalogReader { return e.txCatalog }
 
 // violation is how a statement of a write of res reports a constraint it
-// violates (Step.Violation): as res's *quarryerr.ConstraintError, key naming
-// its key's constraint (backend.UpdateRequest.KeyConstraint), of the batch
-// row index, -1 when the statement wrote several. members are the members
-// the write's body gives values to, by column (backend.WriteMembers), read
-// for a NOT NULL violation alone; nil for a statement that writes no value
-// a body gives.
-func (e Executor) violation(res *backend.Resource, members func() map[string]string, key string, index int) func(backend.Violation) error {
-	violation := func(v backend.Violation) error {
-		var named map[string]string
-		if members != nil && v.Kind == quarryerr.ConstraintNotNull {
-			named = members()
-		}
-		err := res.ConstraintError(v, key, index, named)
+// violates (Step.Violation): as res's *quarryerr.ConstraintError, told by what
+// the statement wrote, which write composes for a violation alone.
+func (e Executor) violation(res *backend.Resource, write func() violation.Written) func(backend.Violation) error {
+	raised := func(v backend.Violation) error {
+		err := violation.Error(res, v, write())
 		return err
 	}
-	return violation
+	return raised
+}
+
+// valueless is what a statement that gives no column of a row a value wrote,
+// constraints being those it may violate.
+func valueless(constraints backend.Constraints) func() violation.Written {
+	write := func() violation.Written {
+		w := violation.Written{Constraints: constraints, Index: -1}
+		return w
+	}
+	return write
 }
 
 // request is the executor's request of operation name on table.

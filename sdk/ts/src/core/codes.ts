@@ -136,6 +136,8 @@ export const Code = {
   BodyTooLarge: "E2136",
   /** 400: the request body does not parse in its media type. */
   BodyMalformed: "E2137",
+  /** 422: a value its column cannot hold. */
+  ValueOutOfRange: "E2138",
   /** 401: the request is not authenticated. */
   Unauthenticated: "E2139",
   /** 403: the request is not allowed. */

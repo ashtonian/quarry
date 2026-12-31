@@ -434,3 +434,51 @@ func TestFollowerRead_RefusesANegativeStaleness(t *testing.T) {
 	_, err := quarrycrdb.FollowerRead(crdbtest.Context(t), l.pool, -time.Second)
 	require.EqualError(t, err, "quarrycrdb: follower read staleness -1s: must not be negative")
 }
+
+func TestOpen_InjectedReader(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		configured bool
+	}{
+		{"alone", false},
+		{"overrides configured reader", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := crdbtest.Context(t)
+			l := newLedger(t)
+			dsn := l.cockroachDSN(t)
+			cfg := configOn(t, dsn)
+			owner, err := quarrycrdb.Open(ctx, cfg)
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, owner.Close()) })
+			reader := owner.Pool()
+			if tt.configured {
+				cfg.Reader.DSN = dsn + "&default_transaction_read_only=on"
+			}
+			opt := quarrycrdb.Reader(reader)
+			_, err = quarrycrdb.Open(ctx, cfg, opt, quarrycrdb.SettleTimeout(-1))
+			require.Error(t, err)
+			require.NoError(t, owner.Ping(ctx))
+
+			first, err := quarrycrdb.Open(ctx, cfg, opt)
+			require.NoError(t, err)
+			require.NoError(t, first.Close())
+			require.NoError(t, owner.Ping(ctx))
+
+			opened, err := quarrycrdb.Open(ctx, cfg, opt)
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, opened.Close()) })
+			require.Same(t, reader, opened.Reader())
+			require.NoError(t, opened.Ping(ctx))
+			r := quarry.MustNew[account](opened.Provider(), "accounts")
+			_, err = r.List(ctx, nil, quarry.Scope{})
+			require.NoError(t, err)
+			require.NoError(t, owner.Close())
+			require.ErrorContains(t, opened.Ping(ctx), "pinging the reader")
+			_, err = r.List(ctx, nil, quarry.Scope{})
+			require.Error(t, err)
+			_, err = r.List(ctx, nil, quarry.Scope{}, quarry.Primary())
+			require.NoError(t, err)
+		})
+	}
+}

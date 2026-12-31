@@ -193,7 +193,25 @@ func Reader(pool *pgxpool.Pool) Option {
 // pool is the application's, and stays open and owned by it; the provider
 // runs every resource's statements on it.
 func New(ctx context.Context, pool *pgxpool.Pool, opts ...Option) (*quarry.Provider, error) {
-	p, err := newBackend(ctx, pool, opts)
+	cfg := resolveOptions(opts)
+	provider, err := cfg.newProvider(ctx, pool)
+	return provider, err
+}
+
+func resolveOptions(opts []Option) config {
+	cfg := config{Settings: pgxconn.Settings{
+		Settle:         core.DefaultSettleTimeout,
+		CatalogTimeout: core.DefaultCatalogTimeout,
+		Retry:          core.RetryPolicy{MaxAttempts: DefaultMaxAttempts, Backoff: core.DefaultRetryBackoff, MaxBackoff: core.DefaultRetryBackoffMax},
+	}}
+	for _, opt := range opts {
+		opt(&cfg)
+	}
+	return cfg
+}
+
+func (cfg config) newProvider(ctx context.Context, pool *pgxpool.Pool) (*quarry.Provider, error) {
+	p, err := cfg.newBackend(ctx, pool)
 	if err != nil {
 		return nil, err
 	}
@@ -203,16 +221,8 @@ func New(ctx context.Context, pool *pgxpool.Pool, opts ...Option) (*quarry.Provi
 }
 
 // newBackend is the configuration New opens the provider from
-// (sqlexec.Config): over pool, as opts configure it.
-func newBackend(ctx context.Context, pool *pgxpool.Pool, opts []Option) (sqlexec.Config, error) {
-	cfg := config{Settings: pgxconn.Settings{
-		Settle:         core.DefaultSettleTimeout,
-		CatalogTimeout: core.DefaultCatalogTimeout,
-		Retry:          core.RetryPolicy{MaxAttempts: DefaultMaxAttempts, Backoff: core.DefaultRetryBackoff, MaxBackoff: core.DefaultRetryBackoffMax},
-	}}
-	for _, opt := range opts {
-		opt(&cfg)
-	}
+// (sqlexec.Config): over pool.
+func (cfg config) newBackend(ctx context.Context, pool *pgxpool.Pool) (sqlexec.Config, error) {
 	spec := pgxconn.Spec{
 		Transport: transportConfig(),
 		Label:     "quarrypgx",

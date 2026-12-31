@@ -235,13 +235,22 @@ func Reader(db *sql.DB) Option {
 // every resource's statements on it. New refuses a nil db, and a settle
 // or catalog timeout that is not positive.
 func New(ctx context.Context, db *sql.DB, opts ...Option) (*quarry.Provider, error) {
-	provider, err := newProvider(ctx, db, MinSQLiteVersion, opts)
+	o := resolveOptions(opts)
+	provider, err := o.newProvider(ctx, db, MinSQLiteVersion)
 	return provider, err
 }
 
+func resolveOptions(opts []Option) options {
+	o := options{settle: core.DefaultSettleTimeout, catalog: core.DefaultCatalogTimeout}
+	for _, opt := range opts {
+		opt(&o)
+	}
+	return o
+}
+
 // newProvider is New requiring SQLite need.
-func newProvider(ctx context.Context, db *sql.DB, need string, opts []Option) (*quarry.Provider, error) {
-	p, err := newBackend(ctx, db, need, opts)
+func (o options) newProvider(ctx context.Context, db *sql.DB, need string) (*quarry.Provider, error) {
+	p, err := o.newBackend(ctx, db, need)
 	if err != nil {
 		return nil, err
 	}
@@ -252,14 +261,10 @@ func newProvider(ctx context.Context, db *sql.DB, need string, opts []Option) (*
 
 // newBackend is the configuration New opens the provider from
 // (sqlexec.Config): over db, requiring SQLite need.
-func newBackend(ctx context.Context, db *sql.DB, need string, opts []Option) (sqlexec.Config, error) {
+func (o options) newBackend(ctx context.Context, db *sql.DB, need string) (sqlexec.Config, error) {
 	if db == nil {
 		err := errors.New("quarrysql: nil database")
 		return sqlexec.Config{}, err
-	}
-	o := options{settle: core.DefaultSettleTimeout, catalog: core.DefaultCatalogTimeout}
-	for _, opt := range opts {
-		opt(&o)
 	}
 	cfg := sqlexec.Config{
 		Name: Name, Dialect: filtersql.SQLite(), Settle: o.settle, CatalogTimeout: o.catalog, Observer: o.observer, RequireTenancy: o.requireTenancy,

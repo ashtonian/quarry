@@ -152,13 +152,13 @@ A write holds a write transaction from its first statement (an update's `Current
 
 ## Health
 
-`Database.Ping(ctx)` answers a readiness probe, pinging the reader too when one is open (`quarrysql: pinging the reader: …`). `Database.Close` closes both.
+`Database.Ping(ctx)` answers a readiness probe, pinging the reader too when one is open (`quarrysql: pinging the reader: …`). An explicit `quarrysql.Reader` overrides `reader_max_open_conns`. `Open` still validates the configuration and skips opening the configured reader. `Database.Reader` returns the pool used for reads. `Database.Close` closes only the pools it opened. Close a supplied reader yourself after draining requests.
 
 ## Observability
 
 The package emits no metrics or logs of its own.
 
-- `quarrysql.Database.Statements()` (`Connector.Statements()` for a database opened through `NewConnector`) counts the statement cache's hits, misses, busy runs and evictions since it opened, for an application to export.
+- `quarrysql.Database.Statements()` (`Connector.Statements()` for a database opened through `NewConnector`) counts the statement cache's hits, misses, busy runs and evictions for the pools it opened. It excludes an application-supplied reader.
 - `Observer` reports each statement as a stage, under its name and relation, whose `Statement()` is the name its failure carries (`quarryerr.StatementError.Statement`), with its parameters' types, the rows it read or changed and its error ([observe stages](observability.md)).
 - It reports every statement of a resource's requests (a create's `insert` and a delete's `lock` and `delete` among them) and the catalog check's `catalog`. It reports the `begin` (taking a connection and its `BEGIN` together), `commit`, `rollback`, `savepoint`, `release savepoint` and `rollback to savepoint` that hold them, and the `begin`, `commit` and `rollback` of a transaction `Provider.Begin` began.
 - The `COMMIT` and `ROLLBACK` of the application's own transaction (`Tx`) are its own, and are not reported.

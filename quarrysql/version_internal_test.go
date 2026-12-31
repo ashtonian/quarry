@@ -68,7 +68,8 @@ func TestNew_RefusesAnOlderSQLite(t *testing.T) {
 		{name: "a later release", need: "99.0.0", refused: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			p, err := newProvider(t.Context(), db, tt.need, nil)
+			o := resolveOptions(nil)
+			p, err := o.newProvider(t.Context(), db, tt.need)
 			if !tt.refused {
 				require.NoError(t, err)
 				assert.Equal(t, Name, p.Name())

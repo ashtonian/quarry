@@ -13,25 +13,25 @@ import (
 type Pools struct {
 	pool *pgxpool.Pool
 	// reader is the reader handle's pool; nil for none.
-	reader *pgxpool.Pool
+	reader     *pgxpool.Pool
+	ownsReader bool
 	// name is the provider package's, which its errors start with.
 	name string
 }
 
-// Open opens a pool from config, and one from readerConfig when it is set
-// (nil for no reader handle), and the provider newProvider opens on them,
-// for the provider package name; reader is nil without a readerConfig. A
-// pool that fails to open, or a provider newProvider refuses, closes the
-// pools opened.
-func Open[P any](ctx context.Context, name string, config, readerConfig *pgxpool.Config, newProvider func(ctx context.Context, pool, reader *pgxpool.Pool) (P, error)) (Pools, P, error) {
+// Open passes the primary pool and active reader to newProvider. An
+// explicit reader overrides readerConfig and stays with its caller on
+// both startup failure and shutdown.
+func Open[P any](ctx context.Context, name string, config, readerConfig *pgxpool.Config, settings Settings, newProvider func(ctx context.Context, pool, reader *pgxpool.Pool) (P, error)) (Pools, P, error) {
 	var none P
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		err = fmt.Errorf("%s: opening the pool: %w", name, err)
 		return Pools{}, none, err
 	}
-	var reader *pgxpool.Pool
-	if readerConfig != nil {
+	reader := settings.Reader
+	ownsReader := readerConfig != nil && !settings.ReaderSet
+	if ownsReader {
 		reader, err = pgxpool.NewWithConfig(ctx, readerConfig)
 		if err != nil {
 			pool.Close()
@@ -42,12 +42,12 @@ func Open[P any](ctx context.Context, name string, config, readerConfig *pgxpool
 	p, err := newProvider(ctx, pool, reader)
 	if err != nil {
 		pool.Close()
-		if reader != nil {
+		if ownsReader {
 			reader.Close()
 		}
 		return Pools{}, none, err
 	}
-	opened := Pools{pool: pool, reader: reader, name: name}
+	opened := Pools{pool: pool, reader: reader, ownsReader: ownsReader, name: name}
 	return opened, p, nil
 }
 
@@ -56,7 +56,7 @@ func Open[P any](ctx context.Context, name string, config, readerConfig *pgxpool
 func (d Pools) Pool() *pgxpool.Pool { return d.pool }
 
 // Reader is the reader handle's pool, for the application's own reads
-// there; nil when none was opened.
+// there. It returns the supplied reader if any, or nil without a reader.
 func (d Pools) Reader() *pgxpool.Pool { return d.reader }
 
 // Ping checks that the database answers, and its reader when one was
@@ -78,11 +78,11 @@ func (d Pools) Ping(ctx context.Context) error {
 	return nil
 }
 
-// Close closes the pools once the work on them is done; it waits for every
+// Close closes only the pools opened here once the work on them is done; it waits for every
 // connection in use to be released.
 func (d Pools) Close() error {
 	d.pool.Close()
-	if d.reader != nil {
+	if d.ownsReader {
 		d.reader.Close()
 	}
 	return nil

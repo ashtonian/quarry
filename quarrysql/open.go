@@ -103,8 +103,7 @@ type Database struct {
 	db       *sql.DB
 	// connector opened db's connections.
 	connector *Connector
-	// reader is the reader handle's pool, and readerConnector opened its
-	// connections; both nil for none.
+	// Only a reader opened here has a connector and is ours to close.
 	reader          *sql.DB
 	readerConnector *Connector
 }
@@ -118,11 +117,11 @@ func (d *Database) Provider() *quarry.Provider { return d.provider }
 func (d *Database) DB() *sql.DB { return d.db }
 
 // Reader is the reader handle's pool, for the application's own reads on
-// it; nil when none was opened (Config.ReaderMaxOpenConns).
+// it. It returns the supplied Reader if any, or nil without a reader.
 func (d *Database) Reader() *sql.DB { return d.reader }
 
 // Statements counts how the statements run on the database's connections,
-// and on its reader's when one was opened, were served
+// including a reader opened here but excluding a supplied Reader, were served
 // (Connector.Statements).
 func (d *Database) Statements() StatementStats {
 	stats := d.connector.Statements()
@@ -153,10 +152,13 @@ func (d *Database) Ping(ctx context.Context) error {
 	return nil
 }
 
-// Close closes the database, and its reader, once the work on them is
-// done.
+// Close closes only the pools opened by Open.
 func (d *Database) Close() error {
-	err := closeAll(d.db, d.reader)
+	var owned *sql.DB
+	if d.readerConnector != nil {
+		owned = d.reader
+	}
+	err := closeAll(d.db, owned)
 	return err
 }
 
@@ -216,7 +218,9 @@ func ownedParams() []ownedParam {
 // of a form the driver does not open, a DSN that sets what a setting
 // owns, a reader of an in-memory database, and a setting out of its
 // range. A zero setting is its default (Config). Errors never quote the
-// DSN. A failure closes what Open opened.
+// DSN. A failure closes what Open opened. An explicit Reader takes
+// precedence over ReaderMaxOpenConns. Open validates the configuration
+// but opens no additional reader and leaves the supplied pool to the caller.
 func Open(ctx context.Context, cfg Config, opts ...Option) (*Database, error) {
 	cfg = cfg.withDefaults()
 	dsns, err := cfg.dsn()
@@ -236,23 +240,24 @@ func Open(ctx context.Context, cfg Config, opts ...Option) (*Database, error) {
 	if cfg.SkipCatalogCheck {
 		configured = append(configured, SkipCatalogCheck())
 	}
+	resolved := resolveOptions(append(configured, opts...))
 	var reader *sql.DB
 	var readerConnector *Connector
-	if dsns.reader != "" {
+	if dsns.reader != "" && !resolved.readerSet {
 		reader, readerConnector, err = openPool(dsns.reader, cfg.ReaderMaxOpenConns, cfg.statementCache())
 		if err != nil {
 			err = fmt.Errorf("quarrysql: opening the reader: %w", err)
 			err = errors.Join(err, closeAll(db, nil))
 			return nil, err
 		}
-		configured = append(configured, Reader(reader))
+		resolved.reader, resolved.readerSet = reader, true
 	}
-	p, err := New(ctx, db, append(configured, opts...)...)
+	p, err := resolved.newProvider(ctx, db, MinSQLiteVersion)
 	if err != nil {
 		err = errors.Join(err, closeAll(db, reader))
 		return nil, err
 	}
-	opened := &Database{provider: p, db: db, connector: connector, reader: reader, readerConnector: readerConnector}
+	opened := &Database{provider: p, db: db, connector: connector, reader: resolved.reader, readerConnector: readerConnector}
 	return opened, nil
 }
 

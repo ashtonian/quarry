@@ -151,7 +151,7 @@ Each of these, with the rest, is in [troubleshooting](../../docs/operations/type
 - Credentials go in `headers` (`Authorization`), sent with every request to `baseURL` and nowhere else.
 - A response body is read to `maxResponseBytes` at most, so a server or proxy answering an unbounded body cannot exhaust the client's memory.
 - Filters, sorts, patch values, create and replace bodies and `request` bodies and queries are encoded as JSON and query parameters with `URLSearchParams`, and each key value is escaped into its own path segment, so a value never changes a request's structure. A number JSON cannot carry is refused rather than sent as `null`, so it never changes a request's meaning.
-- A `request` path is sent as given: a binding that builds one from caller text escapes it. A path that would resolve to another target (a `.` or `..` segment, escaped or not) or change the URL's structure (a query, a fragment, a control character) is refused before sending.
+- A `request` path is sent as given: a binding that builds one from caller text escapes it. A path that would resolve to another target (a `.` or `..` segment, escaped or not, a `\`, a space at the end) or change the URL's structure (a query, a fragment, a control character) is refused before sending.
 - The server validates every request; these refusals are a convenience, not a control.
 - `validateBeforeSend` checks a request against the server's schema before it leaves; the server validates it again whatever the client does, so client-side validation is a convenience, not a control.
 - `ApiError.message` is the server's text: whether to show it to a user is the application's decision.

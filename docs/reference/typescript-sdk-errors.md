@@ -28,7 +28,7 @@ More on three of those errors:
   - The members the call reads are a page's `items` array and `page_info.has_next_page`, a get's row object, a create answer's `created`, a patch, replace or restore answer's `updated`, a delete answer's `deleted`, a schema's `resource`, a schema list's `schemas`.
 - `RangeError` before sending:
   - A key no path segment carries, or under `validateBeforeSend` of another number of values than the schema's `key`.
-  - A `request` path, resource path or `schemaPrefix` with a query, a fragment, an empty, `.` or `..` segment, a control character or a malformed escape.
+  - A `request` path, resource path or `schemaPrefix` with a query, a fragment, an empty, `.` or `..` segment, a `\`, a space at the end, a control character or a malformed escape.
   - An `ifMatch` naming no tag, or beside an `If-Match` header.
   - A batch of no row.
   - An array passed to `create`.

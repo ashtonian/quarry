@@ -1116,7 +1116,11 @@ describe("request", () => {
     expect(() => c.resource("items/../admin")).toThrow(RangeError);
     expect(() => c.resource("items?x=1")).toThrow(RangeError);
     expect(() => c.resource("shop/%2e%2e")).toThrow(RangeError);
+    expect(() => c.resource("items\\..\\admin")).toThrow('holds a "\\", which URL parsing reads as a "/"');
+    expect(() => c.resource("shop/.. ")).toThrow("ends in a space");
+    expect(() => c.resource("items", { schema: ".." })).toThrow(RangeError);
     expect(() => createClient({ baseURL: "https://api.test", schemaPrefix: "meta/../x" })).toThrow(RangeError);
+    expect(() => createClient({ baseURL: "https://api.test", schemaPrefix: "meta\\..\\x" })).toThrow(RangeError);
     expect(() => createClient({ baseURL: "https://api.test", schemaPrefix: "meta\tx" })).toThrow(RangeError);
   });
 

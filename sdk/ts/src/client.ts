@@ -290,9 +290,10 @@ function isDotSegment(segment: string): boolean {
 // its refusals), as escaped path text without the slashes at either end,
 // as Go quarryclient's pathBelow takes one. A query or fragment would
 // change the URL's structure, and a "." or ".." segment, escaped or not,
-// which URL parsing resolves, its target: "items/../admin" is "/admin". A
-// control character and a "%" that escapes no byte are refused rather than
-// left to the URL parser.
+// which URL parsing resolves, its target: "items/../admin" is "/admin". URL
+// parsing also reads a "\" as a "/" and drops a space the URL ends in, so
+// either could spell such a segment. A control character and a "%" that
+// escapes no byte are refused rather than left to the URL parser.
 function pathBelow(p: string, what: string): string {
   const trimmed = trimSlashes(p);
   if (trimmed === "") return "";
@@ -303,6 +304,12 @@ function pathBelow(p: string, what: string): string {
   const control = controlCharacter(trimmed);
   if (control !== undefined) {
     throw refuse(`holds the control character ${JSON.stringify(control)}; escape it`);
+  }
+  if (trimmed.includes("\\")) {
+    throw refuse('holds a "\\", which URL parsing reads as a "/"; escape it');
+  }
+  if (trimmed.endsWith(" ")) {
+    throw refuse("ends in a space, which URL parsing drops; escape it");
   }
   for (const segment of trimmed.split("/")) {
     if (segment === "") {
@@ -1436,8 +1443,8 @@ export function createClient(cfg: ClientConfig): Client {
       // A registry name is one segment (Go: a table), so a nested path's
       // last segment is its default.
       const name = resourceOpts.schema ?? collection.slice(collection.lastIndexOf("/") + 1);
-      if (name === "" || name.includes("/")) {
-        throw new RangeError(`resource schema name must be one non-empty segment, got ${JSON.stringify(name)}`);
+      if (name === "" || name.includes("/") || name === "." || name === "..") {
+        throw new RangeError(`resource schema name must be one non-empty segment, not "." or "..", got ${JSON.stringify(name)}`);
       }
       const collectionURL = joinURL(cfg.baseURL, collection);
       // A list's body form, POST {collection}/query: POST {collection} is

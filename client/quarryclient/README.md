@@ -223,7 +223,7 @@ Each of these, with the rest, is in [when a call fails](../../docs/operations/go
 - Errors name a request's URL without its query, which holds filter and search text, whether the request failed to be built or to be sent: the `*url.Error` net/http returns, which repeats the whole URL, is replaced by the error it wraps.
 - Every answer body is read through `httpx.ReadAtMost` to `max_response_bytes`, an error body included, and a call that reads no answer drains at most 64 KiB before closing it.
 - Values are encoded with encoding/json and query parameters with `net/url`, and each key value is escaped as one path segment, so a value never changes a request's structure.
-- A collection path, `SchemaPrefix` or `Call.Path` with a query, a fragment, a `.` or `..` segment, spelt with dots or escaped (`%2e`), or an ASCII control character is refused before anything is sent, as the TypeScript SDK refuses the same paths. A control character must be escaped (`%0A`).
+- A collection path, `SchemaPrefix` or `Call.Path` with a query, a fragment, a `.` or `..` segment, spelt with dots or escaped (`%2e`), a backslash, a space at the end or an ASCII control character is refused before anything is sent, as the TypeScript SDK refuses the same paths. Escape the last three (`%5C`, `%20`, `%0A`).
 - The server validates every request; this module's refusals are a convenience, not a control.
 - Do not show a `*client.Error`'s `Message` or `Details` to end users as-is.
 

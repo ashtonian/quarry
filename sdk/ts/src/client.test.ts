@@ -368,6 +368,64 @@ describe("list transport", () => {
     expect(received).toEqual([`QUERY /items ${body}`, status === 303 ? "GET /moved/items " : `QUERY /moved/items ${body}`]);
   });
 
+  it.each([301, 302, 303, 307, 308])("protects the list POST through a %i redirect", async (status) => {
+    const received: string[] = [];
+    const server = createServer((req, res) => {
+      let body = "";
+      req.setEncoding("utf8").on("data", (chunk: string) => { body += chunk; }).on("end", () => {
+        received.push(`${req.method ?? ""} ${body}`);
+        if (req.url === "/items/query") {
+          res.writeHead(status, { Location: "/moved" }).end();
+          return;
+        }
+        res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ ...empty, facets: {} }));
+      });
+    });
+    await new Promise<void>((resolve) => { server.listen(0, "127.0.0.1", resolve); });
+    try {
+      const { port } = server.address() as AddressInfo;
+      const items = createClient({ baseURL: `http://127.0.0.1:${String(port)}`, maxURLLength: 1 }).resource<WireItem>("items");
+      const options = { filter: { name: "alpha" } };
+      for (const read of [() => items.list(options), () => items.listAll(options).next(), () => items.facets(["name"], options)]) {
+        received.length = 0;
+        if (status === 307 || status === 308) {
+          await expect(read()).resolves.toBeDefined();
+          expect(received).toHaveLength(2);
+          expect(received[1]).toBe(received[0]);
+        } else {
+          await expect(read()).rejects.toMatchObject({ status });
+          expect(received).toHaveLength(1);
+        }
+        expect(received[0]).toMatch(/^POST /);
+        expect(received[0]).toContain('"filter":{"name":"alpha"}');
+      }
+    } finally {
+      await new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); });
+    }
+  });
+
+  it("does not forward a list body to a different origin", async () => {
+    const calls: string[] = [];
+    const fetch: typeof globalThis.fetch = (input) => {
+      calls.push(input instanceof Request ? input.url : String(input));
+      return Promise.resolve(Response.redirect("https://elsewhere.test/query", 307));
+    };
+    const items = createClient({ baseURL: "https://api.test", fetch }).resource<WireItem>("items");
+    await expect(items.list({ filter: { name: "alpha" } }, { method: "POST" })).rejects.toThrow("outside the API origin");
+    expect(calls).toEqual(["https://api.test/items/query"]);
+  });
+
+  it("refuses an automatically followed list POST from a custom fetch", async () => {
+    const fetch: typeof globalThis.fetch = (_url, init) => {
+      expect(init?.redirect).toBe("manual");
+      const response = json(empty);
+      Object.defineProperty(response, "redirected", { value: true });
+      return Promise.resolve(response);
+    };
+    const items = createClient({ baseURL: "https://api.test", fetch }).resource<WireItem>("items");
+    await expect(items.list({ filter: { name: "alpha" } }, { method: "POST" })).rejects.toThrow("preserved the list POST");
+  });
+
   it.each(["POST", "QUERY"] as const)("follows cursors through %s pages", async (method) => {
     const server = fakeServer(({ body }) => {
       const cursor = (body as Record<string, unknown> | undefined)?.[p("ParamCursor")] ?? "";
@@ -1504,6 +1562,20 @@ describe("validation before sending", () => {
     return json(isNoRows(call) ? noRows() : page(0));
   });
 
+  it.each([true, false])("refuses a malformed serialized filter before sending (validation %s)", async (validate) => {
+    const server = facetServer();
+    const items = client(server.fetch, validate).resource<WireItem>("items", { schema: "wire_items" });
+    for (const method of ["GET", "POST", "QUERY"] as const) {
+      for (const value of [[{ name: "alpha" }], 0, "alpha", { toJSON: () => [] }]) {
+        const filter = value as never;
+        const refusal = { code: "E2067", field: "filter" };
+        await expect(items.list({ filter }, { method })).rejects.toMatchObject(refusal);
+        await expect(items.facets(["name"], { filter }, { method })).rejects.toMatchObject(refusal);
+      }
+    }
+    expect(server.calls).toHaveLength(0);
+  });
+
   it("validates facets' fields and their filter's relation predicates as list does", async () => {
     const server = facetServer();
     const items = client(server.fetch, true).resource<WireItem>("items", { schema: "wire_items" });
@@ -1607,6 +1679,21 @@ describe("validation before sending", () => {
     }
     const sent = server.calls.filter((call) => !call.url.pathname.includes("/schemas/"));
     expect(sent).toHaveLength(c.refused ? 0 : 1);
+
+    for (const method of ["GET", "POST", "QUERY"] as const) {
+      const other = fakeServer((call) => json(call.url.pathname.includes("/schemas/") ? document : noRows()));
+      const facets = client(other.fetch, true).resource<WireItem>("items", { schema: "wire_items" });
+      const result = facets.facets(["name"], { includeDeleted: true }, { method });
+      if (c.refused) {
+        await expect(result).rejects.toMatchObject({ code: "E2067", field: "include_deleted" });
+        expect(other.calls).toHaveLength(1);
+        continue;
+      }
+      await expect(result).resolves.toEqual({});
+      const request = other.calls[1];
+      if (method === "GET") expect(request?.url.searchParams.get("include_deleted")).toBe("true");
+      else expect(request?.body).toMatchObject({ include_deleted: true });
+    }
   });
 
   // The document states the include_total values a list may give
@@ -1659,9 +1746,12 @@ describe("validation before sending", () => {
     await expect(items.list({ expand: ["tags"] })).rejects.toMatchObject({ code: "E2083", field: "tags" });
     await expect(items.list({ expand: ["name"] })).rejects.toMatchObject({ code: "E2083", field: "name" });
     await expect(items.list({ expandFields: { parts: ["state"] } })).rejects.toMatchObject({ code: "E2067", field: "fields[parts]" });
+    const targetReads = () => server.calls.filter((c) => c.url.pathname.endsWith("/schemas/wire_parts"));
+    expect(targetReads()).toHaveLength(1);
     await expect(items.list({ expand: ["parts"], expandFields: { parts: ["name"] } })).rejects.toMatchObject({ code: "E2071", field: "name" });
+    expect(targetReads(), "recheck the cached target before refusing its field").toHaveLength(2);
     await expect(items.list({ expand: ["parts"], expandFields: { parts: [] } })).resolves.toBeDefined();
-    expect(server.calls.filter((c) => c.url.pathname.endsWith("/schemas/wire_parts"))).toHaveLength(1);
+    expect(targetReads(), "an empty mask fetches nothing").toHaveLength(2);
   });
 
   // An endpoint may have page sizes of its own (quarry.PageBounds), which the
@@ -2130,6 +2220,77 @@ describe("the schema cache", () => {
     expect(fetches()).toBe(2);
     await expect(r.facets(["name"], { filter: { color: "red" } })).resolves.toEqual({});
     expect(fetches(), "the new revision is cached").toBe(2);
+  });
+
+  it.each(["list", "get"] as const)("refreshes a cached expansion target before refusing a %s mask", async (method) => {
+    const parts = related["wire_parts"];
+    if (!parts) throw new Error("missing parts schema");
+    let served = parts;
+    const server = fakeServer(({ url }) => {
+      if (url.pathname.endsWith("/schemas/wire_parts")) return json(served);
+      if (url.pathname.endsWith("/schemas/wire_items")) return json(schema);
+      return json(method === "list" ? empty : { id: "a", name: "alpha" });
+    });
+    const items = caching(server.fetch, Infinity).resource<WireItem>("items", { schema: "wire_items" });
+    const read = (field: string) => {
+      const opts = { expand: ["parts"], expandFields: { parts: [field] } };
+      return method === "list" ? items.list(opts) : items.get("a", opts);
+    };
+    await read("state");
+    served = { ...parts, revision: "added-color", mask: { fields: ["id", "state", "color"] } };
+    await expect(read("color")).resolves.toBeDefined();
+    await expect(read("unknown")).rejects.toMatchObject({ code: "E2071", field: "unknown" });
+    expect(server.calls.filter(({ url }) => url.pathname.endsWith("/schemas/wire_parts"))).toHaveLength(3);
+  });
+
+  it("shares a target refresh when one of two readers cancels", async () => {
+    const parts = related["wire_parts"];
+    if (!parts) throw new Error("missing parts schema");
+    let release: () => void = () => { throw new Error("no target refresh"); };
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let refreshes = 0;
+    let waiting = false;
+    const server = fakeServer(({ url }) => {
+      if (url.pathname.endsWith("/schemas/wire_items")) return json(schema);
+      if (url.pathname.endsWith("/schemas/wire_parts")) return json(parts);
+      return json(empty);
+    });
+    const fetchFn: typeof globalThis.fetch = async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (!waiting || !url.endsWith("/schemas/wire_parts")) return server.fetch(input, init);
+      refreshes++;
+      await held;
+      init?.signal?.throwIfAborted();
+      return json({ ...parts, revision: "color", mask: { fields: ["id", "color"] } });
+    };
+    const items = caching(fetchFn, Infinity).resource<WireItem>("items", { schema: "wire_items" });
+    await items.list({ expand: ["parts"], expandFields: { parts: ["state"] } });
+    waiting = true;
+    const opts = { expand: ["parts"], expandFields: { parts: ["color"] } };
+    const caller = new AbortController();
+    const first = items.list(opts, { signal: caller.signal });
+    const second = items.list(opts);
+    await vi.waitFor(() => { expect(refreshes).toBe(1); });
+    caller.abort(new Error("left"));
+    await expect(first).rejects.toThrow("left");
+    release();
+    await expect(second).resolves.toEqual(empty);
+    expect(refreshes).toBe(1);
+    expect(server.calls.filter(({ url }) => url.searchParams.has("fields[parts]"))).toHaveLength(2);
+  });
+
+  it("sends a mask for server validation when refreshing its target fails", async () => {
+    let fail = false;
+    const server = fakeServer(({ url }) => {
+      if (url.pathname.endsWith("/schemas/wire_parts")) return fail ? json({ code: "E5030", message: "down" }, 503) : json(related["wire_parts"]);
+      if (url.pathname.endsWith("/schemas/wire_items")) return json(schema);
+      return json(empty);
+    });
+    const items = caching(server.fetch, Infinity).resource<WireItem>("items", { schema: "wire_items" });
+    await items.list({ expand: ["parts"], expandFields: { parts: ["state"] } });
+    fail = true;
+    await expect(items.list({ expand: ["parts"], expandFields: { parts: ["color"] } })).resolves.toEqual(empty);
+    expect(server.calls.at(-1)?.url.searchParams.get("fields[parts]")).toBe("color");
   });
 
   it("refuses a request the document it fetches again refuses too", async () => {

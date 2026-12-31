@@ -65,7 +65,11 @@ function encode(value: unknown, payload: Payload): Encoded<unknown> {
 function encodeFilter(f: object | undefined): Encoded<Record<string, unknown>> | undefined {
   if (f === undefined) return undefined;
   const encoded = encode(f, "filter");
-  if (!isRecord(encoded.value) || Object.keys(encoded.value).length === 0) return undefined;
+  if (encoded.value === null) return undefined;
+  if (!isRecord(encoded.value)) {
+    throw new SchemaValidationError("filter", Code.InvalidListParam, "filter must be a filter document (an object)");
+  }
+  if (Object.keys(encoded.value).length === 0) return undefined;
   return { text: encoded.text, value: encoded.value };
 }
 
@@ -1075,9 +1079,7 @@ export function createClient(cfg: ClientConfig): Client {
     return AbortSignal.any([callerSignal, timeoutSignal]);
   }
 
-  // send is every request the client makes: its headers, its deadline and
-  // the configured fetch.
-  async function send(method: string, url: string, body: JSONText | undefined, reqOpts?: RequestOptions): Promise<Response> {
+  function requestInit(method: string, body: JSONText | undefined, reqOpts?: RequestOptions): RequestInit {
     const hasBody = body !== undefined;
     const init: RequestInit = {
       method,
@@ -1087,7 +1089,38 @@ export function createClient(cfg: ClientConfig): Client {
     if (hasBody) {
       init.body = body;
     }
-    return fetchFn(url, init);
+    return init;
+  }
+
+  function send(method: string, url: string, body: JSONText | undefined, reqOpts?: RequestOptions): Promise<Response> {
+    return fetchFn(url, requestInit(method, body, reqOpts));
+  }
+
+  // Fetch can turn a redirected POST into an unfiltered GET. Replay the
+  // encoded list only when the redirect explicitly preserves the body.
+  async function fetchList<R>(method: string, url: string, body: JSONText | undefined, reqOpts: RequestOptions | undefined, shape: Shape): Promise<R> {
+    if (method !== "POST") return fetchJSON<R>(method, url, body, reqOpts, shape);
+    const init = requestInit(method, body, reqOpts);
+    init.redirect = "manual";
+    let target = url;
+    for (let hop = 0; ; hop++) {
+      const res = await fetchFn(target, init);
+      if (res.redirected || res.type === "opaqueredirect") {
+        await res.body?.cancel();
+        throw new ResponseError(res.status, url, "cannot verify that a redirect preserved the list POST");
+      }
+      const location = res.headers.get("Location");
+      if ((res.status !== 307 && res.status !== 308) || !location || hop >= 9) {
+        return parseResponse<R>(res, url, maxResponseBytes, shape);
+      }
+      await res.body?.cancel();
+      const from = new URL(target);
+      const next = new URL(location, from);
+      if (next.origin !== from.origin || next.username || next.password) {
+        throw new ResponseError(res.status, url, "refusing a list redirect outside the API origin");
+      }
+      target = next.href;
+    }
   }
 
   async function fetchJSON<R>(method: string, url: string, body: JSONText | undefined, reqOpts: RequestOptions | undefined, shape: Shape): Promise<R> {
@@ -1382,7 +1415,7 @@ export function createClient(cfg: ClientConfig): Client {
       await Promise.all(masks.map(async ([relation, fields]) => {
         const target = v.relationTarget(relation);
         if (target !== undefined) {
-          validatorFor(await fetchSchema(target, reqOpts)).validateExpandFields(relation, fields);
+          validatorFor(await fetchSchema(target, reqOpts, reads)).validateExpandFields(relation, fields);
         }
       }));
     }
@@ -1437,7 +1470,7 @@ export function createClient(cfg: ClientConfig): Client {
           await validated((reads) => validateRequest(name, opts, filter, reqOpts, reads), reqOpts?.signal);
         }
         const r = listRequest(opts, filter, reqOpts);
-        return { page: await fetchJSON<ListResult<T>>(r.method, r.url, r.body, reqOpts, pageShape), url: r.url };
+        return { page: await fetchList<ListResult<T>>(r.method, r.url, r.body, reqOpts, pageShape), url: r.url };
       }
 
       // listRequest is the request that lists opts: a GET of the collection,
@@ -1613,12 +1646,12 @@ export function createClient(cfg: ClientConfig): Client {
         const listOpts: ListOptions<C> = { facets: fields, noRows: true };
         checkRows(listOpts);
         if (opts.search !== undefined) listOpts.search = opts.search;
+        if (opts.includeDeleted !== undefined) listOpts.includeDeleted = opts.includeDeleted;
         if (validate) {
           await validated((reads) => validateRequest(name, listOpts, filter, reqOpts, reads), reqOpts?.signal);
         }
-        if (opts.includeDeleted) listOpts.includeDeleted = true;
         const r = listRequest(listOpts, filter, reqOpts);
-        const page = await fetchJSON<{ facets: FacetResult }>(r.method, r.url, r.body, reqOpts, facetsShape);
+        const page = await fetchList<{ facets: FacetResult }>(r.method, r.url, r.body, reqOpts, facetsShape);
         return page.facets;
       }
 

@@ -45,7 +45,9 @@ With `validateBeforeSend: true` the schema is fetched from the [cache](#the-sche
 
 A list is checked in the order the server parses it (`include_total`, `include_deleted`, search, the filter, sort, include, facets, the field mask, the expansions), so a list with several faults is refused with the server's first, naming the same field or parameter. `testdata/filter_conformance.json` holds a search beside an unknown filter field, `include_deleted` beside a search and an exact `include_total` beside `include_deleted`, each with what the server's refusal names.
 
-Validation reads the JSON the request sends, encoded once and read by the transport too:
+`list` and `facets` encode the filter once. An omitted filter, `null` or an empty object means no filter. A non-null value that encodes as an array or scalar raises E2067 on `filter` before any request, even with schema validation off. This includes the result of a custom `toJSON` method.
+
+Validation and transport use the same JSON.
 
 - A `Date` is checked as the RFC 3339 text it travels as.
 - An `undefined` member, which the wire never carries, is neither refused nor counted against `max_operations`.
@@ -79,7 +81,7 @@ A server whose grammar differs per request (Go `exchange.RegisterResourceViews`,
 
 `client.invalidateSchemas(name)` drops one document and `client.invalidateSchemas()` every one, so the next use fetches it; call it when what picks the view changes, such as the user or tenant a `fetch` wrapper authenticates as. A fetch in flight at the call still answers its callers, and caches nothing.
 
-A cached document can be out of date: for up to `schemaMaxAge`, and past it until its background fetch brings back the current one. So with `validateBeforeSend`, a request refused against a document the call took from the cache is validated once more against the documents the server serves now, the resource's and its relation targets', fetched again: a field the view has just gained is sent rather than refused.
+A cached document can be out of date: for up to `schemaMaxAge`, and past it until its background fetch brings back the current one. So with `validateBeforeSend`, a request refused against a document the call took from the cache is validated once more against the documents the server serves now, including the targets of expansion field masks on both list and get, fetched again: a field the view has just gained is sent rather than refused.
 
 - The request is refused only when that second pass refuses it too, at the cost of one schema request per refusal.
 - The second pass waits for its fetch, joining one in flight.

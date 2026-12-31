@@ -242,11 +242,17 @@ func (r request) unread(status int, reason string, err error) error {
 	return unread
 }
 
-// sender is the client r goes through: a.http, with httpx's QUERY redirect
-// policy for a QUERY when the caller set none. net/http's own, before Go
-// 1.28, sends a QUERY on after a 301 or 302 as a GET without its body, which
-// lists every row; from Go 1.28 it sends the QUERY on, to any origin.
+// sender protects a list POST's body and supplies httpx's QUERY policy
+// when the caller sets none. Before Go 1.28, net/http follows a QUERY's
+// 301 or 302 as a GET without the body. From Go 1.28 it forwards the QUERY
+// to any origin.
 func (a *API) sender(r request) *http.Client {
+	if r.replaySafe && r.method == http.MethodPost {
+		following := *a.http
+		following.CheckRedirect = listRedirect(a.http.CheckRedirect)
+		sender := &following
+		return sender
+	}
 	if r.method != httpx.MethodQuery || a.http.CheckRedirect != nil {
 		return a.http
 	}
@@ -255,6 +261,31 @@ func (a *API) sender(r request) *http.Client {
 	following.CheckRedirect = httpx.CheckQueryRedirect
 	sender := &following
 	return sender
+}
+
+// A list POST redirected as a GET would silently drop the filter. A
+// custom policy can veto a hop, but cannot opt into losing the query.
+func listRedirect(policy func(*http.Request, []*http.Request) error) func(*http.Request, []*http.Request) error {
+	check := func(next *http.Request, via []*http.Request) error {
+		if policy != nil {
+			err := policy(next, via)
+			if err != nil {
+				return err
+			}
+		}
+		first := via[0].URL
+		sameOrigin := first.Scheme == next.URL.Scheme && strings.EqualFold(first.Host, next.URL.Host)
+		status := next.Response.StatusCode
+		preservesBody := status == http.StatusTemporaryRedirect || status == http.StatusPermanentRedirect
+		if len(via) >= 10 || !sameOrigin || next.URL.User != nil || !preservesBody {
+			return http.ErrUseLastResponse
+		}
+		if next.Method != http.MethodPost || next.Body == nil || next.Body == http.NoBody {
+			return http.ErrUseLastResponse
+		}
+		return nil
+	}
+	return check
 }
 
 // droppedQuery is the status of the redirect after which net/http sent a

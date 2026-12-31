@@ -236,6 +236,8 @@ const page = await products.list({ filter: { id: { $in: ids } }, pageSize: 100 }
 const viaPost = await products.list({ filter: { id: { $in: ids } } }, { method: "POST" });
 ```
 
+A list POST follows a visible 307 or 308 on the same origin with its original body. A 301, 302 or 303 could turn the request into a GET and lose the filter, so the call fails. Browsers hide manual redirects, which also fails the call. Configure the final collection URL and make a custom `fetch` honor `redirect: "manual"`. This applies to page walks and facets too.
+
 `QUERY` is safe and idempotent by its method, where a `POST` says nothing of being a read. It needs more of what lies between:
 
 - **Browsers.** A page at another origin than the API's sends a `QUERY` only once a preflight allows it: the server's answer must name `QUERY` in `Access-Control-Allow-Methods`, and `Content-Type` and any credential header (`Authorization`) in `Access-Control-Allow-Headers`. Otherwise the call rejects with the `TypeError` `fetch` throws ([an example policy](../reference/http-requests.md#http-query)). The `POST` needs `Content-Type` allowed, for its JSON, but no method.

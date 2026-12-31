@@ -80,6 +80,8 @@ Proxies and load balancers cap URL length, commonly at 8 or 16 KB, below what a 
 
 Each answers the page the GET does, and a cursor from one continues on another, so a walk may change transports between its pages. A QUERY that is refused, a 405 or 501 included, is the call's error: the client does not send it again as a POST.
 
+For a list POST, including a walk or facet request, a same-origin 307 or 308 preserves the method and body. The client returns a 301, 302 or 303 as an error because following it as a GET would discard the query. The caller's `CheckRedirect` can refuse a hop. This policy applies only to list POSTs.
+
 Before Go 1.28, net/http follows a 301 or 302 to a QUERY with a GET that has no body, which would list every row; from Go 1.28 it sends the QUERY on with its body, to another origin too.
 
 The client follows a QUERY's redirect by `httpx.CheckQueryRedirect` instead, whether the `*http.Client` was built by httpx or not:

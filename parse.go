@@ -509,6 +509,21 @@ func (t *Table) ServerCreateMap(values map[string]any) (*CreateRequest, error) {
 	return converted, err
 }
 
+// ServerCreateStruct is ServerCreateMap of the members a struct of the
+// caller's own encodes as JSON, each by its JSON name, so a create may leave
+// members out without naming them by string: a member its omitzero or
+// omitempty option leaves out is absent and takes its default, and a null is
+// stored as a create body's is. The Go client's create structs are of this shape, their optional
+// members a client.Nullable tagged omitzero. members is a struct or a pointer
+// to one, and each value is spelled as a create body spells it. What
+// ServerCreateMap refuses it refuses, with the same code and path; a member
+// that does not encode, one of text that is not UTF-8 included, is an error.
+func (t *Table) ServerCreateStruct(members any) (*CreateRequest, error) {
+	createRequest, err := engine.Of(t).ServerCreateStruct(members)
+	converted := (*CreateRequest)(createRequest)
+	return converted, err
+}
+
 // GetInput is a get request in transport-neutral form: the parameters
 // ParseGet reads from a query string, already split. ParseGetInput
 // validates it as ParseGet validates a query, with the same limits and

@@ -74,8 +74,9 @@ func (r *Resource[T]) Replace(ctx context.Context, req *ReplaceRequest, key Key,
 // Update composes p for target under scope s, as quarryplan.Update does,
 // applies it, and reports the target rows as the update left them: split
 // into the rows whose columns it wrote and the rows it left, with how many
-// junction rows its membership changes touched. Neither split holding a row
-// means the target is not found.
+// junction rows its membership changes touched. A key the scope reaches no row
+// of is in neither split, and the rest are written, unless RequireAll.
+// Neither split holding a row means the target is not found.
 //
 // The update runs in one transaction, or under a savepoint of the one the
 // resource is scoped to (In), settled only once every row has scanned: an
@@ -314,10 +315,12 @@ func Hard() DeleteOption {
 	return option
 }
 
-// RequireAll refuses a delete of keys one of which names no row the scope
-// reaches: ErrNotFound, and nothing is deleted. A filter target names no
-// key, so it is never refused.
-func RequireAll() DeleteOption {
+// RequireAll refuses an update, a restore or a delete of keys one of which
+// names no row the scope reaches, such as one the tenant or the policy hides:
+// ErrNotFound, naming the caller's index of the first, and nothing is
+// written. A filter target names no key, so it is never refused. An update
+// batch and a replace refuse such a key without it.
+func RequireAll() TargetOption {
 	option := engine.RequireAll()
 	return option
 }
@@ -381,7 +384,9 @@ func (r *Resource[T]) Delete(ctx context.Context, target Target, s Scope, opts .
 // ExpectVersion or Expect, the row of a one-key target that holds something
 // else is E2094, and nothing is written. A resource without a deleted column
 // refuses it (ErrUnsupported); the zero Target is ErrNoTarget, and Governance
-// ErrWriteScope. Neither split holding a row means the target is not found.
+// ErrWriteScope. A key of no row is in neither split, and the rest are
+// restored, unless RequireAll. Neither split holding a row means the target is
+// not found.
 func (r *Resource[T]) Restore(ctx context.Context, target Target, s Scope, opts ...UpdateOption) (UpdateResult[T], error) {
 	restored, err := engine.Of(r.table).Core.Restore(ctx, target, engine.Scope(s), opts)
 	if err != nil {
@@ -582,6 +587,9 @@ type (
 	// WriteOption configures every write: a create, an update and a
 	// delete.
 	WriteOption = engine.WriteOption
+	// TargetOption configures every write of a target: Update, Restore and
+	// Delete (RequireAll).
+	TargetOption = engine.TargetOption
 )
 
 // Stamp sets column to at on every row the write writes: an update's

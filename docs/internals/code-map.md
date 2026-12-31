@@ -46,12 +46,12 @@ Where each thing is declared: the root package's files, then every package under
   - `ParseFacets` reads a facets request, refusing the parameters that shape a page.
   - Bodies, bounded before they are read: `ParseListBody`, a list request as one JSON document, `ParseListRequest` for QUERY and POST, and the `ParseListPost` compatibility wrapper; `Accepts`.
   - Gets: `GetInput`, `ParseGetInput`, `GetRequest` (sealed: a list request of one row's mask, includes and expansions), `ParseGet`.
-  - Creates: `CreateRequest` (sealed: a resource's own; `Members`, what its create writes, as JSON), `ParseCreate`, `ParseCreateBatch`, `ParseCreateRequest`, `ServerCreateMap`.
+  - Creates: `CreateRequest` (sealed: a resource's own; `Members`, what its create writes, as JSON), `ParseCreate`, `ParseCreateBatch`, `ParseCreateRequest`, `ServerCreateMap`, `ServerCreateStruct`.
   - Replaces: `ReplaceRequest` (`Members`), `ParseReplace`, `ParseReplaceRequest`, `ServerReplaceMap`.
   - Keys: `ParseKey`, a key read from its columns' texts, and `KeyTexts`, a key's column texts, an item path's segments.
 - **`patch.go`**
   - `ParsePatchRequest` reads a patch request's body, bounded before it is read, in the grammar its media type names (`MediaTypeMergePatch`, `MediaTypeJSONPatch`, `application/json`).
-  - The patch entry points: `Merge`, `ParsePatch`, `ParseMergePatch`, `ParseServerMergePatch`, `MergePatchMap`, `ServerMergePatchMap`, `ValidateOperations`, `ValidateServerOperations`, `PatchOption`, `WithPatchConstraints`, `WithPatchValidators`, `WithPatchFindings`.
+  - The patch entry points: `Merge`, `ParsePatch`, `ParseMergePatch`, `ParseServerMergePatch`, `MergePatchMap`, `ServerMergePatchMap`, `ServerPatchMap`, `ValidateOperations`, `ValidateServerOperations`, `PatchOption`, `WithPatchConstraints`, `WithPatchValidators`, `WithPatchFindings`.
   - `Resource[T]`'s typed patch application (`ApplyPatch`, `ApplyValidatedPatch`) goes through `patch.Applier`.
 - **`query.go`**
   - `Query` is held as the `*Query[T]` `Resource.Query` and each refining method return, a copy that leaves the query it was called on as it was.
@@ -79,7 +79,7 @@ Where each thing is declared: the root package's files, then every package under
   - Deletes and restores: `Delete`, `Restore`, `DeleteResult`, `Hard`, `RequireAll`.
   - `Judge` and `JudgedRow`: the functions an update holds its target rows to.
   - A create's conflicts: `OnConflict`, `KeyConflict`, `ConflictResolution` (`SkipExisting`, `MergeExisting` and its `MergeOption`s, `MergeMembers` and `Revive`), `CreateIndexes`.
-  - The per-verb option interfaces: `CreateOption`, `UpdateOption`, `DeleteOption`, `WriteOption`.
+  - The per-verb option interfaces: `CreateOption`, `UpdateOption`, `DeleteOption`, `TargetOption`, `WriteOption`.
   - The options: `Stamp`, `StampSQL`, `WithLimits`, `Increment`, `SkipUnchanged`.
 - **`provider.go`**
   - `Provider` has `Name`, `Begin`, `Transact`, `Provider.Check` ([the catalog check](../operations/catalog-check.md)), and the operations it supports, refused otherwise with `ErrUnsupported`.

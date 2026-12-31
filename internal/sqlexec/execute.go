@@ -235,15 +235,8 @@ func (e Executor) Update(ctx context.Context, req backend.UpdateRequest, sink ba
 		if op.Attempt > 1 {
 			sink.Reset()
 		}
-		judge := func() error {
-			pairErr := sink.Pair(e.compareTexts(ctx, tx, op, req.Resource, req.Catalog))
-			if pairErr != nil {
-				return pairErr
-			}
-			judgeErr := sink.Judge()
-			return judgeErr
-		}
-		attemptErr := updateTargets(ctx, tx, op, plan, sink, judge, violation)
+		compare := e.compareTexts(ctx, tx, op, req.Resource, req.Catalog)
+		attemptErr := updateTargets(ctx, tx, op, plan, sink, compare, violation)
 		if attemptErr != nil {
 			return attemptErr
 		}
@@ -251,7 +244,7 @@ func (e Executor) Update(ctx context.Context, req backend.UpdateRequest, sink ba
 		if attemptErr != nil {
 			return attemptErr
 		}
-		attemptErr = sink.Pair(e.compareTexts(ctx, tx, op, req.Resource, req.Catalog))
+		attemptErr = sink.Pair(compare)
 		if attemptErr != nil || !plan.HasRelations() {
 			return attemptErr
 		}
@@ -271,11 +264,11 @@ func (e Executor) Update(ctx context.Context, req backend.UpdateRequest, sink ba
 // itself, counted against the bound, and the sink judges its rows before
 // any relation changes. A constraint Owner violates is reported as
 // violation reports it.
-func updateTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.Update, sink backend.UpdateSink, judge func() error, violation func(backend.Violation) error) error {
+func updateTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.Update, sink backend.UpdateSink, compare backend.CompareTexts, violation func(backend.Violation) error) error {
 	var locked []core.Key
 	var err error
 	if plan.Owner.Keyed() {
-		locked, err = lockTargets(ctx, tx, op, plan, sink, judge)
+		locked, err = lockTargets(ctx, tx, op, plan, sink, compare)
 		if err != nil || len(locked) == 0 {
 			return err
 		}
@@ -333,11 +326,40 @@ func updateTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlpl
 		if err != nil {
 			return err
 		}
+		err = requireTargets(plan, sink, compare)
+		if err != nil {
+			return err
+		}
 	}
 	if !plan.Judged || plan.Current != nil {
 		return nil
 	}
-	err = judge()
+	err = judgeTargets(sink, compare)
+	return err
+}
+
+// requireTargets refuses plan's update when it requires every key to reach a
+// row (backend.UpdateRequest.RequireAll) and one reached none.
+func requireTargets(plan *sqlplan.Update, sink backend.UpdateSink, compare backend.CompareTexts) error {
+	if !plan.RequireAll {
+		return nil
+	}
+	err := sink.Pair(compare)
+	if err != nil {
+		return err
+	}
+	err = sink.Require()
+	return err
+}
+
+// judgeTargets hands a judged update's targets to its sink
+// (backend.UpdateSink.Judge), each paired with its key.
+func judgeTargets(sink backend.UpdateSink, compare backend.CompareTexts) error {
+	err := sink.Pair(compare)
+	if err != nil {
+		return err
+	}
+	err = sink.Judge()
 	return err
 }
 
@@ -382,10 +404,11 @@ func countStale(ctx context.Context, tx Conn, op backend.Request, stmts ...sqlpl
 // returns the keys of the rows it locked, which the update's later
 // statements are bound to. A filter target that reads more rows than its
 // bound (sqlplan.Update.MaxRows) is ErrTooManyRows, a row that does not hold
-// what the update expects of it is E2094 (refuseStale), and a judged update's
-// targets are judged (backend.UpdateSink.Judge), before anything is
+// what the update expects of it is E2094 (refuseStale), a key that reached no
+// row of an update that requires every one is refused (requireTargets), and a
+// judged update's targets are judged (judgeTargets), before anything is
 // written.
-func lockTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.Update, sink backend.UpdateSink, judge func() error) ([]core.Key, error) {
+func lockTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.Update, sink backend.UpdateSink, compare backend.CompareTexts) ([]core.Key, error) {
 	bound := &targetBound{max: plan.MaxRows, refusal: plan.TooManyRows, counts: plan.Stale != nil}
 	var first Step
 	if plan.Current != nil {
@@ -405,8 +428,12 @@ func lockTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan
 	if err != nil {
 		return nil, err
 	}
+	err = requireTargets(plan, sink, compare)
+	if err != nil {
+		return nil, err
+	}
 	if plan.Judged && plan.Current != nil {
-		err = judge()
+		err = judgeTargets(sink, compare)
 		if err != nil {
 			return nil, err
 		}

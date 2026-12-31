@@ -8,7 +8,7 @@ JSON Patch bodies must be arrays of operations; resource Merge Patch bodies must
 
 Every patch schema — generated, or built with `patch.NewPatchSchema` — has `PatchSchema.MaxOperations` `patch.DefaultMaxOperations` (50) unless it is set (0 is unlimited).
 
-- It bounds the operations a patch counts, never a create or a replace body, which names each member of its schema once however many there are (`ParseCreateMembers`, `Parser.ParseMembers`).
+- It bounds the operations a patch counts, never a create or a replace body, which names each member of its schema once however many there are (`ParseCreateMembers`, `Parser.ParseMembers`), nor a server's patch of whole members (`ParsePatchMembers`).
 - Code generators can read this constant without constructing a resource.
 - JSON Patch may repeat an operation on one field up to this count; a body budget must account for each operation's path and value envelope.
 - The parser's raw-input byte limit and declared field-value bounds remain independent limits.

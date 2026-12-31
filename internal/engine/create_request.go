@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"encoding/json"
 	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
 	"maps"
 	"reflect"
 	"slices"
+
+	"github.com/ashtonian/pkg/gowalker"
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
@@ -477,6 +480,50 @@ func (a *Resource) ServerCreateMap(values map[string]any) (*CreateRequest, error
 		return nil, err
 	}
 	return req, nil
+}
+
+// ServerCreateStruct is a create the server makes of members, a struct.
+func (a *Resource) ServerCreateStruct(members any) (*CreateRequest, error) {
+	values, err := a.Core.structMembers(members)
+	if err != nil {
+		return nil, err
+	}
+	req, err := a.ServerCreateMap(values)
+	return req, err
+}
+
+// structMembers are the members v, a struct or a pointer to one, encodes as
+// JSON, decoded as a create body's are: one its type leaves out (omitzero,
+// omitempty) is absent. Text that is not UTF-8 is refused, where encoding/json
+// alone would store it changed.
+func (r *Core) structMembers(v any) (map[string]any, error) {
+	rv := reflect.ValueOf(v)
+	for rv.Kind() == reflect.Pointer && !rv.IsNil() {
+		rv = rv.Elem()
+	}
+	kind := rv.Kind()
+	name := gowalker.TypeText(reflect.TypeOf(v))
+	if kind != reflect.Struct {
+		err := fmt.Errorf("quarry: %s: ServerCreateStruct takes a struct, not %s", r.Table, name)
+		return nil, err
+	}
+	encoded, err := jsonv2.Marshal(v, json.DefaultOptionsV1(), jsontext.AllowInvalidUTF8(false))
+	if err != nil {
+		err = fmt.Errorf("quarry: %s: encoding the members of %s: %w", r.Table, name, err)
+		return nil, err
+	}
+	var document any
+	err = r.decoder.Decode(encoded, &document)
+	if err != nil {
+		err = fmt.Errorf("quarry: %s: decoding the members of %s: %w", r.Table, name, err)
+		return nil, err
+	}
+	members, isObject := document.(map[string]any)
+	if !isObject {
+		err = fmt.Errorf("quarry: %s: ServerCreateStruct takes a struct that encodes as a JSON object, which %s does not", r.Table, name)
+		return nil, err
+	}
+	return members, nil
 }
 
 // memberValue is the value row, a reflect.Value of T, holds for member, a

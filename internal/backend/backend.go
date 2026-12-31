@@ -479,6 +479,12 @@ type UpdateRequest struct {
 	// to stop when the sink refuses them (UpdateSink.Judge). A batch's are
 	// always handed over, since it reads them all (BatchSink.Judge).
 	Judged bool
+	// RequireAll asks the executor to stop when the sink finds a key of Keys
+	// that reached no row (UpdateSink.Require), once the statement that
+	// reaches the rows has run: before anything is written where that
+	// statement locks them, and before the transaction commits where the
+	// write's own statement reaches the row of a single key.
+	RequireAll bool
 }
 
 // Op is the operation the update's stages are reported under
@@ -995,8 +1001,12 @@ type UpdateSink interface {
 	RelationRows(int64)
 	// Pair learns through compare which of the target's keys selected each row
 	// the sink scanned. The executor calls it before Judge and once Split
-	// has run; a sink that has asked does not ask again.
+	// has run, and before Require; a sink that has asked does not ask again.
 	Pair(compare CompareTexts) error
+	// Require refuses a request that asks (UpdateRequest.RequireAll) when one
+	// of its keys reached no row. The executor calls it once, after Pair and
+	// before Judge.
+	Require() error
 	// Judge refuses the target rows of a request that asks
 	// (UpdateRequest.Judged) before the update writes them: the rows
 	// Targets read, or, for an update whose owner statement writes no

@@ -32,6 +32,9 @@ func Cases() []kit.Case {
 		{Name: "Create_ReadsBackTheDatabasesDefaults", Covers: []kit.Capability{kit.DatabaseFills, kit.Upserts}, Run: createReadsBackTheDatabasesDefaults},
 		{Name: "Create_WritesThePairs", Covers: []kit.Capability{kit.CreateRelations, kit.CreateBatches}, Run: createWritesThePairs},
 
+		{Name: "ServerCreate_FromAStruct", Covers: []kit.Capability{kit.Creates, kit.CreateRelations}, Run: serverCreateFromAStruct},
+		{Name: "ServerCreate_AStructIsRefusedAsItsMembersAre", Covers: []kit.Capability{kit.Creates}, Run: serverCreateStructRefusesWhatTheMapDoes},
+
 		{Name: "CatalogCheck_HoldsTheDeleteRules", Covers: []kit.Capability{kit.DeleteRules}, Run: catalogHoldsTheDeleteRules},
 		{Name: "BuildDeleteAndRestore_DescribeWhatRuns", Covers: []kit.Capability{kit.SQLBuilders, kit.Deletes, kit.HardDeletes, kit.Restores}, Run: buildDeleteAndRestoreDescribeWhatRuns},
 		{Name: "Delete_ByAMembership", Covers: []kit.Capability{kit.HardDeletes, kit.Memberships, kit.RawPolicies}, Run: deleteByAMembership},

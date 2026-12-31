@@ -397,7 +397,10 @@ func (r *Core) Update(ctx context.Context, p patch.Input, target Target, s Scope
 	if err != nil {
 		return RowsUpdate{}, err
 	}
-	sink := &updateSink{r: r, keys: len(req.Keys), pairs: r.newKeyPairs(keys), judge: r.judging(ctx, cfg, req.Options, onePatch(req.Patch))}
+	pairs := r.newKeyPairs(keys)
+	require := r.requiring(cfg.requireAll, "update", pairs)
+	req.RequireAll = require != nil
+	sink := &updateSink{r: r, keys: len(req.Keys), pairs: pairs, require: require, judge: r.judging(ctx, cfg, req.Options, onePatch(req.Patch))}
 	err = r.exec.Update(ctx, req, sink)
 	if err != nil {
 		err = refusedBy(err)

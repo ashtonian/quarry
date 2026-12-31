@@ -10,7 +10,7 @@ A field is written one way, named by one word of its `quarry` tag, and the schem
 |---|---|---|
 | `patch` | A client's create, replace and update (`ParseMergePatch`, `ParsePatch`) | `["create", "replace", "update"]` |
 | `create` | A client's create alone: the value a row is created with, never changed by a request after | `["create"]` |
-| `server` | The server alone (`ParseServerMergePatch`, `ServerMergePatchMap`), never a request | none |
+| `server` | The server alone (`ParseServerMergePatch`, `ServerMergePatchMap`, `ServerPatchMap`), never a request | none |
 | none | No write: the database's, or quarry's (below) | none |
 
 Two writability words on one field fail schema generation.

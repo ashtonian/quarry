@@ -43,6 +43,10 @@ type Update struct {
 	// writes (backend.UpdateRequest.Judged): Current, which an Owner that
 	// assigns always has then, or else Owner, reads them.
 	Judged bool
+	// RequireAll reports an update whose sink refuses it when a key reached no
+	// row (backend.UpdateRequest.RequireAll): Lock counts the rows of several
+	// keys before Owner writes them, on every dialect.
+	RequireAll bool
 	// MaxRows is the most rows a filter target may hold
 	// (backend.UpdateRequest.PairBound: its MaxRows, or fewer where its
 	// MaxPairs admits fewer), zero for a key target: Current or Lock,
@@ -174,7 +178,7 @@ func CompileUpdate(untyped filtersql.Dialect, req backend.UpdateRequest) (*Updat
 		bound = " LIMIT " + strconv.Itoa(maxRows+1)
 	}
 	locked := order + bound + lock
-	plan := &Update{relations: set.RelationOps, table: res.Table, MaxRows: maxRows, Judged: req.Judged}
+	plan := &Update{relations: set.RelationOps, table: res.Table, MaxRows: maxRows, Judged: req.Judged, RequireAll: req.RequireAll}
 	if byPairs {
 		plan.pastPairs, plan.pastRelation = backend.RelationPairs(set.RelationOps, maxRows+1, req.MaxPairs)
 		plan.maxPairs = req.MaxPairs
@@ -199,7 +203,9 @@ func CompileUpdate(untyped filtersql.Dialect, req backend.UpdateRequest) (*Updat
 		// its plan reads the rows, so Lock takes them in key order first,
 		// and counts a filter target's rows before the UPDATE writes them.
 		ordersLocks := lock != "" && len(req.Keys) != 1
-		if guardedByCurrent || ordersLocks || maxRows > 0 {
+		// A missing key among several is found before the others are written.
+		countsKeys := req.RequireAll && len(req.Keys) > 1
+		if guardedByCurrent || ordersLocks || countsKeys || maxRows > 0 {
 			bare, bareArgs, err := compileWhere(d, res, req.Where, req.Relations, 0)
 			if err != nil {
 				return nil, err

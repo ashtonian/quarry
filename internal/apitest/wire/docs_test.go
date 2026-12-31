@@ -456,7 +456,7 @@ func optionTables() []optionTable {
 		{"options-bind", []string{"BindOption", "ModelBindOption"}},
 		{"options-parse", []string{"ListParseOption", "PatchOption"}},
 		{"options-read", []string{"ReadOption", "GetOption", "CountOption", "TotalOption"}},
-		{"options-write", []string{"WriteOption", "CreateOption", "UpdateOption", "DeleteOption", "Expectation", "MergeOption"}},
+		{"options-write", []string{"WriteOption", "CreateOption", "UpdateOption", "DeleteOption", "TargetOption", "Expectation", "MergeOption"}},
 	}
 	return tables
 }

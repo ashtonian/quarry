@@ -46,6 +46,12 @@ func Cases() []kit.Case {
 		{Name: "LifecycleColumns_OnUpdate", Covers: []kit.Capability{kit.Lifecycle}, Run: lifecycleColumnsOnUpdate},
 		{Name: "WriteLimits_BoundUpdates", Covers: []kit.Capability{kit.WriteLimits}, Run: writeLimitsBoundUpdates},
 
+		{Name: "ServerPatch_WritesWholeMembers", Covers: []kit.Capability{kit.ServerPatches, kit.MergePatch, kit.RelationWrites}, Run: serverPatchWritesWholeMembers},
+		{Name: "ServerPatch_RefusesByMember", Covers: []kit.Capability{kit.ServerPatches}, Run: serverPatchRefusesByMember},
+		{Name: "RequireAll_RefusesAMissingKey", Covers: []kit.Capability{kit.RequiredKeys, kit.Restores, kit.Deletes, kit.HardDeletes}, Run: requireAllRefusesAMissingKey},
+		{Name: "RequireAll_SendsNoStatementMore", Covers: []kit.Capability{kit.RequiredKeys}, Run: requireAllSendsNoStatementMore},
+		{Name: "RequireAll_PassesWhatNamesNoKey", Covers: []kit.Capability{kit.RequiredKeys, kit.Judges}, Run: requireAllPassesWhatNamesNoKey},
+
 		{Name: "DropEmptyMember_DropsOnlyAnEmptyMember", Run: dropEmptyMemberDropsOnlyAnEmptyMember},
 
 		{Name: "Judge_RefusalWritesNothing", Covers: []kit.Capability{kit.Judges, kit.Batches, kit.Replaces, kit.Restores}, Run: judgeRefusalWritesNothing},

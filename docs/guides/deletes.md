@@ -31,7 +31,7 @@ A delete is held to the scope a list in the same scope reads: the tenant, live r
 ### Targets and missing keys
 
 - A key target's keys the scope reaches no row of are `Missing`, each once, as the call named it: another tenant's, one the policy refuses, one a soft delete finds deleted, or none. The rest are deleted.
-- `quarry.RequireAll()` refuses a delete with a missing key: `quarry.ErrNotFound`, naming the caller's index of the first, and nothing is deleted. A soft delete judges the targets under their lock before it writes, and a hard delete judges the rows it deleted before it commits.
+- `quarry.RequireAll()` refuses a delete with a missing key: `quarry.ErrNotFound`, naming the caller's index of the first, and nothing is deleted. A soft delete is judged as an update is ([missing keys](updates.md#missing-keys)), and a hard delete judges the rows it deleted before it commits.
 - `quarry.ExpectVersion(version)` and `quarry.Expect(column, value)` delete the row of one key only while it holds what the caller read. A row that holds something else is E2094, and nothing is deleted; a key the scope reaches no row of is `Missing`, or `ErrNotFound` under `RequireAll`, as without them ([expected values](write-concurrency.md#expected-values)).
 - A target naming more keys than `MaxRows` (`WriteLimits`, or the call's `WithLimits`) is `ErrTooManyRows` before anything runs. A `ByFilter` target that matches more rows than `MaxRows` is `ErrTooManyRows` too, and nothing is deleted: a hard delete counts the target under its lock to one row past the bound before it deletes, and a soft delete counts it as an update does.
 - The zero `Target` is `quarry.ErrNoTarget`, and a filter another resource parsed `quarry.ErrForeign`.
@@ -67,7 +67,7 @@ quarry.Related(owners, "devices", quarry.HasMany(devices, "owner_id", quarry.OnD
 
 A delete runs in one transaction, or under a savepoint of the transaction the resource runs in (`Resource.In`), which a failed delete leaves usable. An error means nothing it wrote is kept, unless `errors.Is(err, quarry.ErrCommitUnknown)`.
 
-- A soft delete runs as an update ([update rows](updates.md)): under `RequireAll` it reads the target's rows under their lock first (`current`); otherwise it locks a filter's or several keys' rows in key order (`lock`). Then one `UPDATE … RETURNING` writes the rows that statement locked (`owner`).
+- A soft delete runs as an update ([update rows](updates.md)): it locks a filter's or several keys' rows in key order first (`lock`). Then one `UPDATE … RETURNING` writes the rows that statement locked (`owner`).
 - A hard delete of a filter target or of rows with pairs reads the target's keys first (`lock`), and so does one of several keys on PostgreSQL and CockroachDB, where the statement locks the rows in key order (`SELECT <key columns> … ORDER BY … FOR UPDATE`). So two deletes over overlapping rows lock them in one order, and a filter is counted before anything is deleted. SQLite's write transaction already holds every other writer off, so there it locks nothing.
   - `lock` decides the delete's rows. What follows reaches the rows it returned and no other ([locked targets](updates.md#locked-targets)), and does not test the filter or the policy again.
   - A resource with computed columns then has the rows read whole (`reread`), so that `Deleted` holds a column computed over the pairs as it stood.
@@ -102,7 +102,7 @@ res, err := devices.Restore(ctx, quarry.ByID(id), quarry.Scope{Tenant: tenantID}
 ```
 
 - It reaches the target's rows deleted or not, as `Scope.IncludeDeleted` would, and is held to the rest of the scope: the tenant and `Scope.Policy`, which judges each row as it stands. The rows its relations reach stay live rows.
-- A live target row is `Unchanged` and keeps its stamps and version, as under `SkipUnchanged`. A key the scope reaches no row of is in neither list.
+- A live target row is `Unchanged` and keeps its stamps and version, as under `SkipUnchanged`. A key the scope reaches no row of is in neither list, and `quarry.RequireAll()` refuses the restore for it ([missing keys](updates.md#missing-keys)).
 - A `ByFilter` target that matches more rows than `MaxRows` is `ErrTooManyRows`, and nothing is restored. The zero `Target` is `ErrNoTarget`, and `Scope.Governance` `ErrWriteScope`.
 - A resource without a deleted column refuses it (`quarry.ErrUnsupported`) and serves no restore route: its `Operations` list `restore` only with a `DeletedColumn`.
 - It runs in one transaction, or under a savepoint of the one the resource runs in, as an update under `SkipUnchanged`: `current` reads the target's rows under their lock, and `owner` writes those it restores. Its stages run under `quarry.OperationRestore`, and it needs no executor operation of its own.

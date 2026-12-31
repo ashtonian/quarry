@@ -49,6 +49,13 @@ func (a *Resource) ServerMergePatchMap(m map[string]any) (*patch.ParsedPatch, er
 	return parsed, err
 }
 
+// ServerPatchMap is a patch the server makes of values, each written whole.
+func (a *Resource) ServerPatchMap(values map[string]any) (*patch.ParsedPatch, error) {
+	r := a.Core
+	parsed, err := patch.ParsePatchMembers(values, r.ServerPatchSchema, r.Cfg)
+	return parsed, err
+}
+
 // ValidateOperations validates JSON Patch operations built in code.
 func (a *Resource) ValidateOperations(ops []patch.RawPatchOp, opts ...PatchOption) (*patch.ParsedPatch, error) {
 	r := a.Core

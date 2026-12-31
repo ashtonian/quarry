@@ -45,6 +45,7 @@ How it runs:
 | `WithLimits(l)` | Bound the call's rows, over the resource's `WriteLimits` limit by limit: a target naming more keys than `l.MaxRows`, or a filter matching more rows, fails with `ErrTooManyRows` and writes nothing, as does a patch whose relation operations name more junction rows over the target than `l.MaxPairs` (E2098) ([write limits](write-rules.md#write-limits)) |
 | `SkipUnchanged()` | Update only the target rows the patch's columns change, so a row the patch leaves as it is keeps its stamp and counters and `RETURNING` omits it; `plan.Current` reads every target row. See [Skipping unchanged rows](#skipping-unchanged-rows) |
 | `ExpectVersion(version)`, `Expect(column, value)` | Update the row of one key only while it holds the version, or the value, the caller read; one that holds another is E2094 and nothing is written ([expected values](write-concurrency.md#expected-values)) |
+| `RequireAll()` | Refuse a target of keys when the scope reaches no row of one, such as another tenant's: `ErrNotFound`, naming the caller's index of the first, and nothing is written. Without it the rest are written. A filter names no key, so it is never refused. The builds refuse the option. See [Missing keys](#missing-keys) |
 | `Judge(fn)` | Call `fn` with every target row, as it stands and as the patch leaves it, under the row locks and before anything is written; its error stops the update and is returned as it is. `fn` must not use the resource's provider. The builds refuse it. See [Judging rows](#judging-rows) |
 | `Scope.Governance`, `Scope.IncludeDeleted` | Refused with `ErrWriteScope`: an update reaches only its own tenant's live rows |
 
@@ -53,7 +54,20 @@ More on two of those rows:
 - The targets: `ByID` and `ByIDs` name a one-column key's values; `ByKey` and `ByKeys` name `quarry.Key`s, a value per key column, and a key of another length is `ErrKeyInvalid` naming both.
 - `Stamp(column, at)`: a stamp of the resource's `UpdatedAt` column replaces its [update stamp](lifecycle-columns.md#update-stamps) for the call, an earlier time than the row's stamp included.
 
-The options are typed by the writes they apply to: `Stamp`, `StampSQL` and `WithLimits` are `WriteOption`s, which every write takes, and `Increment` and `SkipUnchanged` are `UpdateOption`s, which `Update`, `UpdateBatch`, `quarryplan.Update` and `quarryplan.UpdateBatch` take; an `Expectation` (`Expect`, `ExpectVersion`) is an `UpdateOption` and a `DeleteOption`; a `CreateOption` or `DeleteOption` configures only its own verb. The compiler refuses an option a call does not take.
+The options are typed by the writes they apply to: `Stamp`, `StampSQL` and `WithLimits` are `WriteOption`s, which every write takes, and `Increment` and `SkipUnchanged` are `UpdateOption`s, which `Update`, `UpdateBatch`, `quarryplan.Update` and `quarryplan.UpdateBatch` take; `RequireAll` is a `TargetOption`, which `Update`, `Restore` and `Delete` take; an `Expectation` (`Expect`, `ExpectVersion`) is an `UpdateOption` and a `DeleteOption`; a `CreateOption` or `DeleteOption` configures only its own verb. The compiler refuses an option a call does not take.
+
+### Missing keys
+
+A key the scope reaches no row of, since no row has it, another tenant's does or the policy hides it, is in neither `Changed` nor `Unchanged`, and the update writes the rest. `quarry.RequireAll()` refuses the update instead:
+
+```go
+res, err := products.Update(ctx, parsed, quarry.ByIDs("p1", "p2"), scope, quarry.RequireAll())
+if errors.Is(err, quarry.ErrNotFound) { /* one of the two is missing, and neither was written */ }
+```
+
+- An update of one key sends nothing more: a missing key's update writes nothing, so its own statement tells.
+- An update of several keys judges the keys its first statement locked, before it writes and before `Judge` runs. On SQLite, which otherwise locks nothing there, that is one more read of the keys (`lock`).
+- `UpdateBatch` and `Replace` need no option: a batch of a missing key is `ErrUpdateBatchTargets`, and a replace of one `ErrNotFound`.
 
 ## Lifecycle, key and stamp columns
 
@@ -259,7 +273,7 @@ The routes take both options for each request: `exchange.WithPatchOptions` the p
 | Changes relations only | `SELECT <columns> … WHERE …` plus the dialect's row lock (`FOR UPDATE` on PostgreSQL), so two replacements of one relation cannot interleave their delete and insert | true | false |
 | Empty | `SELECT <columns> … WHERE …` — a scoped read | false | false |
 
-For a successful single-key update, check both `Changed` and `Unchanged`. If both are empty, the scope reached no row. An unchanged match is a success. For example, setting the current price with `SkipUnchanged` can return no row from `Owner` even though `Current` found the product. If the same patch adds a new tag, the membership change puts the product in `Changed`.
+For a successful single-key update, check both `Changed` and `Unchanged`, or pass [`RequireAll`](#missing-keys). If both are empty, the scope reached no row. An unchanged match is a success. For example, setting the current price with `SkipUnchanged` can return no row from `Owner` even though `Current` found the product. If the same patch adds a new tag, the membership change puts the product in `Changed`.
 
 The plan's other statements:
 

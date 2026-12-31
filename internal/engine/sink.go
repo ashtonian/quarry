@@ -213,11 +213,17 @@ type updateSink struct {
 	locked    []core.Key
 	changed   RowSlice
 	unchanged RowSlice
+	// ownerRead reports that the owner statement has run: the rows it
+	// returned are changed's or unchanged's.
+	ownerRead bool
 	relations int64
 	// pairs are the target's keys, nil for a filter's target, and match the
 	// rows they selected (Pair).
 	pairs *keyPairs
 	match keyMatch
+	// require refuses the update when a key of pairs selected no row
+	// (Require); nil requires none.
+	require requirement
 	// judge refuses the targets before the update writes them (Judge); nil
 	// judges nothing.
 	judge func(targets RowSlice) error
@@ -247,13 +253,13 @@ func (s *updateSink) LockedKeys() ([]core.Key, error) {
 
 func (s *updateSink) Changed(rows backend.Rows) error {
 	items, err := s.r.scanRowsOver(rows, nil, s.keys)
-	s.changed = items
+	s.changed, s.ownerRead = items, true
 	return err
 }
 
 func (s *updateSink) Unchanged(rows backend.Rows) error {
 	items, err := s.r.scanRowsOver(rows, nil, s.keys)
-	s.unchanged = items
+	s.unchanged, s.ownerRead = items, true
 	return err
 }
 
@@ -285,21 +291,42 @@ func (s *updateSink) Keys() (changed, unchanged []core.Key, err error) {
 
 func (s *updateSink) RelationRows(n int64) { s.relations += n }
 
-// Pair pairs the target's keys with the rows the update reached: the rows
-// Targets read, until Split has given each to the changed or the unchanged.
+// Pair pairs the target's keys with the rows the update reached
+// (reachedKeys).
 func (s *updateSink) Pair(compare backend.CompareTexts) error {
 	if s.pairs == nil || s.match.row != nil {
 		return nil
 	}
-	reached := concatRows(s.changed, s.unchanged)
-	if s.targetsRead {
-		reached = s.targets
-	}
-	keys, err := s.r.storedKeys(reached)
+	keys, err := s.reachedKeys()
 	if err != nil {
 		return err
 	}
 	s.match, err = s.pairs.pair(keys, compare)
+	return err
+}
+
+// reachedKeys are the keys of the rows the update reached: the rows Targets
+// read, until Split has given each to the changed or the unchanged, or those
+// Lock locked, until the owner statement has returned them.
+func (s *updateSink) reachedKeys() ([]Key, error) {
+	if s.targetsRead {
+		keys, err := s.r.storedKeys(s.targets)
+		return keys, err
+	}
+	if !s.ownerRead {
+		return s.locked, nil
+	}
+	keys, err := s.r.storedKeys(concatRows(s.changed, s.unchanged))
+	return keys, err
+}
+
+// Require refuses the update when one of its keys reached no row
+// (requiring).
+func (s *updateSink) Require() error {
+	if s.require == nil {
+		return nil
+	}
+	err := s.require(s.match)
 	return err
 }
 
@@ -378,7 +405,9 @@ func (s *updateSink) Touched(rows backend.Rows) error {
 	return nil
 }
 
-func (s *updateSink) Reset() { *s = updateSink{r: s.r, keys: s.keys, pairs: s.pairs, judge: s.judge} }
+func (s *updateSink) Reset() {
+	*s = updateSink{r: s.r, keys: s.keys, pairs: s.pairs, require: s.require, judge: s.judge}
+}
 
 func (s *updateSink) result() RowsUpdate {
 	res := RowsUpdate{Changed: s.changed, Unchanged: s.unchanged, RelationRows: s.relations}

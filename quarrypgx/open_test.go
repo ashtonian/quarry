@@ -45,6 +45,16 @@ func TestOpen_RefusesNamingTheSetting(t *testing.T) {
 		{"a negative attempt limit", func(c *quarrypgx.Config) { c.MaxAttempts = -1 }, "quarrypgx: max_attempts: -1: must be at least 1"},
 		{"a negative backoff", func(c *quarrypgx.Config) { c.RetryBackoff = -time.Millisecond }, "quarrypgx: retry_backoff: -1ms: must be positive"},
 		{"a backoff bound below the backoff", func(c *quarrypgx.Config) { c.RetryBackoffMax = c.RetryBackoff / 2 }, "quarrypgx: retry_backoff_max: 5ms: must be at least retry_backoff (10ms)"},
+		{"a negative statement timeout", func(c *quarrypgx.Config) { c.StatementTimeout = -time.Second }, "quarrypgx: statement_timeout: -1s: must be 0, for none, or at least 1ms"},
+		{"an idle timeout the server would read as none", func(c *quarrypgx.Config) { c.IdleInTransactionSessionTimeout = time.Microsecond }, "quarrypgx: idle_in_transaction_session_timeout: 1\u00b5s: must be 0, for none, or at least 1ms"},
+		{"a statement timeout in the DSN too", func(c *quarrypgx.Config) {
+			c.StatementTimeout = time.Second
+			c.DSN = "postgres://app:" + secret + "@db/app?statement_timeout=6s"
+		}, "quarrypgx: dsn: statement_timeout: the statement_timeout setting sets it too; set it in one of them"},
+		{"an idle timeout in the reader's DSN too", func(c *quarrypgx.Config) {
+			c.IdleInTransactionSessionTimeout = time.Second
+			c.Reader.DSN = "postgres://app:" + secret + "@replica/app?idle_in_transaction_session_timeout=6s"
+		}, "quarrypgx: reader.dsn: idle_in_transaction_session_timeout: the idle_in_transaction_session_timeout setting sets it too; set it in one of them"},
 		{"a SQLite DSN", func(c *quarrypgx.Config) { c.DSN = "./app.db" }, "quarrypgx: dsn: a sqlite connection string"},
 		{"CockroachDB", func(c *quarrypgx.Config) { c.DSN = "cockroach://root:" + secret + "@db:26257/app" }, "quarrypgx: dsn: a cockroachdb connection string; open CockroachDB with quarrycrdb"},
 		{"no PostgreSQL connection string", func(c *quarrypgx.Config) { c.DSN = "host=db port=notaport password=" + secret }, "quarrypgx: dsn: not a PostgreSQL connection string pgx reads"},

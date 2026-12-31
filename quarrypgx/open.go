@@ -79,9 +79,9 @@ func Choice(cfg Config, opts ...Option) quarryprovider.Choice {
 // provider on them (New, Reader) under ctx, configured by cfg and then by
 // opts, such as Observer. It refuses, naming the setting, an empty DSN,
 // one of another database or one pgx does not read, a DSN that sets the
-// pool's limits, and a setting out of its range. A zero setting is its
-// default (Config). Errors never quote a DSN. A failure closes the pools
-// Open opened.
+// pool's limits, or a session timeout cfg sets, and a setting out of its
+// range. A zero setting is its default (Config). Errors never quote a DSN.
+// A failure closes the pools Open opened.
 // An explicit Reader takes precedence over cfg.Reader. Open validates
 // the configuration but opens no additional reader and leaves the
 // supplied pool under the caller's ownership.
@@ -93,7 +93,7 @@ func Open(ctx context.Context, cfg Config, opts ...Option) (*Database, error) {
 	}
 	var readerConfig *pgxpool.Config
 	if cfg.Reader.DSN != "" {
-		readerConfig, err = poolFor(cfg.Reader.DSN, cfg.Reader.PoolSettings, pgxconn.ReaderPrefix)
+		readerConfig, err = poolFor(cfg.Reader.DSN, cfg.ProviderConfig, cfg.Reader.PoolSettings, pgxconn.ReaderPrefix)
 		if err != nil {
 			return nil, err
 		}
@@ -148,13 +148,13 @@ func (cfg Config) pool() (*pgxpool.Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	poolConfig, err := poolFor(cfg.DSN, cfg.PoolSettings, "")
+	poolConfig, err := poolFor(cfg.DSN, cfg.ProviderConfig, cfg.PoolSettings, "")
 	return poolConfig, err
 }
 
 // poolFor is the pool configuration for dsn with settings, each named in a
 // refusal by its configuration key under prefix (pgxconn.PoolConfig).
-func poolFor(dsn string, settings quarryconfig.PoolSettings, prefix string) (*pgxpool.Config, error) {
+func poolFor(dsn string, provider quarryconfig.ProviderConfig, settings quarryconfig.PoolSettings, prefix string) (*pgxpool.Config, error) {
 	kind, kindErr := dialect.KindOfDSN(dsn)
 	switch {
 	case kindErr == nil && kind == dialect.KindCockroach:
@@ -171,7 +171,7 @@ func poolFor(dsn string, settings quarryconfig.PoolSettings, prefix string) (*pg
 		err := fmt.Errorf("quarrypgx: %sdsn: %w", prefix, kindErr)
 		return nil, err
 	}
-	poolConfig, err := pgxconn.PoolConfig(dsn, settings, prefix)
+	poolConfig, err := pgxconn.PoolConfig(dsn, provider, settings, prefix)
 	if err != nil {
 		err = fmt.Errorf("quarrypgx: %w", err)
 		return nil, err

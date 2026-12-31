@@ -13,7 +13,7 @@ db, err := quarrypgx.Open(ctx, quarrypgx.Config{
 })
 ```
 
-- **`ProviderConfig`** is how a provider settles a transaction, reads the catalog and waits between attempts. Each `Config` embeds it.
+- **`ProviderConfig`** is how a provider settles a transaction, reads the catalog, bounds what the server runs for it and waits between attempts. Each `Config` embeds it.
 - **`PoolSettings`** are a pool's limits. Each `Config` embeds the writer's, and `ReaderSettings` its own.
 - **`ReaderSettings`** are the reader handle's pool: the replica's DSN and its limits.
 
@@ -25,3 +25,11 @@ The types are data alone, with no function of their own and no driver behind the
 - **A reader handle**, and which reads run on it: [reader handles](../docs/reference/providers.md#reader-handles).
 - **API reference:** [pkg.go.dev](https://pkg.go.dev/github.com/ashtonian/quarry/quarryconfig). Every exported name's rules are in its doc comment.
 - **Everything else:** the [documentation index](../docs/README.md).
+
+## Code map
+
+| File | Responsibility |
+|------|----------------|
+| [`quarryconfig.go`](quarryconfig.go) | `ProviderConfig`, `PoolSettings` and `ReaderSettings`, with each setting's configuration tags |
+
+The defaults and ranges the tags name are applied by the transport the two providers share ([`internal/pgxconn`](../internal/pgxconn/README.md)), whose tests hold them equal to the tags.

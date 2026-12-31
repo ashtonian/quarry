@@ -17,7 +17,8 @@ package quarryconfig
 import "time"
 
 // ProviderConfig is how a pgx provider settles a transaction, reads the
-// catalog and waits between the attempts of one it runs again. Each provider's
+// catalog, bounds what the server runs for it and waits between the attempts of
+// a transaction it runs again. Each provider's
 // Config embeds it, squashed, so its keys are the Config's own in
 // configuration, and its fields are set and written in a composite literal as
 // the Config's own.
@@ -27,6 +28,11 @@ type ProviderConfig struct {
 	SkipCatalogCheck bool          `config:"skip_catalog_check" default:"false" desc:"Read no constraint from the catalog, for a role that cannot inspect the schema's indexes: no declared unique constraint or has-many rule is checked, and a violation of the key is not told from one of another unique constraint (SkipCatalogCheck)"`
 	RetryBackoff     time.Duration `config:"retry_backoff" default:"10ms" validate:"gt=0" desc:"Bound on the random wait before a retried write's or one-snapshot list's second attempt; each later bound doubles"`
 	RetryBackoffMax  time.Duration `config:"retry_backoff_max" default:"1s" validate:"gt=0" desc:"Largest bound on the wait between a retried write's or one-snapshot list's attempts; at least retry_backoff"`
+	// StatementTimeout and IdleInTransactionSessionTimeout reach the server as
+	// each connection starts, so they are unset by default: PgBouncer refuses a
+	// connection that sends a startup parameter it neither tracks nor ignores.
+	StatementTimeout                time.Duration `config:"statement_timeout" default:"0s" validate:"gte=0" desc:"How long the server runs a statement before it cancels it, set as the session parameter statement_timeout on every connection of the pool and the reader's; in whole milliseconds, at least 1ms; 0 sends none and leaves the server's own default"`
+	IdleInTransactionSessionTimeout time.Duration `config:"idle_in_transaction_session_timeout" default:"0s" validate:"gte=0" desc:"How long a session may sit in an open transaction between statements before the server ends it, set as the session parameter idle_in_transaction_session_timeout on every connection of the pool and the reader's; in whole milliseconds, at least 1ms; 0 sends none and leaves the server's own default"`
 }
 
 // PoolSettings are a connection pool's limits: the writer's, embedded in each

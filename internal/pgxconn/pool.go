@@ -2,6 +2,8 @@ package pgxconn
 
 import (
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -76,14 +78,58 @@ func checkPool(s quarryconfig.PoolSettings, prefix string) error {
 // their refusals name them.
 const ReaderPrefix = "reader."
 
+// sessionTimeout is a bound the server keeps on a session, 0 for its own
+// default. Its setting's configuration key is its parameter's name.
+type sessionTimeout struct {
+	parameter string
+	bound     time.Duration
+}
+
+// sessionTimeouts are the bounds c sets on every session.
+func sessionTimeouts(c quarryconfig.ProviderConfig) []sessionTimeout {
+	timeouts := []sessionTimeout{
+		{parameter: "statement_timeout", bound: c.StatementTimeout},
+		{parameter: "idle_in_transaction_session_timeout", bound: c.IdleInTransactionSessionTimeout},
+	}
+	return timeouts
+}
+
+// optionParameter is a session parameter set among a connection's
+// command-line options, the startup parameter options: -c name=value or
+// --name=value.
+var optionParameter = regexp.MustCompile(`(?:^|\s)(?:-c\s*|--)([\w-]+)=`)
+
+// sets reports whether startup, a connection's startup parameters, sets the
+// session parameter name, itself or among its options. The server reads a
+// parameter's name whatever its case, and a dash among the options' as an
+// underscore.
+func sets(startup map[string]string, name string) bool {
+	for parameter, value := range startup {
+		if strings.EqualFold(parameter, name) {
+			return true
+		}
+		if parameter != "options" {
+			continue
+		}
+		for _, option := range optionParameter.FindAllStringSubmatch(value, -1) {
+			given := strings.ReplaceAll(option[1], "-", "_")
+			if strings.EqualFold(given, name) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // PoolConfig is the pool configuration for dsn, a connection string pgx
 // reads, with settings as the pool's limits, each named in a refusal by its
 // configuration key under prefix ("" for the writer's, ReaderPrefix for a
-// reader's). It refuses a limit out of its range and a DSN that sets the
-// pool's limits itself (pool_max_conns and the other pool_* parameters),
-// so the settings are the one place they are set. A DSN pgx cannot read
-// is refused without pgx's error, which quotes it.
-func PoolConfig(dsn string, settings quarryconfig.PoolSettings, prefix string) (*pgxpool.Config, error) {
+// reader's), and the session timeouts provider sets on each connection as it
+// starts. It refuses a limit out of its range and a DSN that sets what the
+// settings do, so each is set in one place: the pool's limits (pool_max_conns
+// and the other pool_* parameters), and a session timeout that provider sets
+// too. A DSN pgx cannot read is refused without pgx's error, which quotes it.
+func PoolConfig(dsn string, provider quarryconfig.ProviderConfig, settings quarryconfig.PoolSettings, prefix string) (*pgxpool.Config, error) {
 	err := checkPool(settings, prefix)
 	if err != nil {
 		return nil, err
@@ -110,5 +156,16 @@ func PoolConfig(dsn string, settings quarryconfig.PoolSettings, prefix string) (
 	poolConfig.MaxConnIdleTime = settings.MaxConnIdleTime
 	poolConfig.HealthCheckPeriod = settings.HealthCheckPeriod
 	poolConfig.ConnConfig.ConnectTimeout = settings.ConnectTimeout
+	for _, timeout := range sessionTimeouts(provider) {
+		if timeout.bound == 0 {
+			continue
+		}
+		if sets(poolConfig.ConnConfig.RuntimeParams, timeout.parameter) {
+			err = fmt.Errorf("%sdsn: %s: the %s setting sets it too; set it in one of them", prefix, timeout.parameter, timeout.parameter)
+			return nil, err
+		}
+		// Both databases read a bare number as milliseconds.
+		poolConfig.ConnConfig.RuntimeParams[timeout.parameter] = strconv.FormatInt(timeout.bound.Milliseconds(), 10)
+	}
 	return poolConfig, nil
 }

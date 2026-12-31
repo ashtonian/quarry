@@ -54,6 +54,13 @@ func CheckConfig(prefix string, c quarryconfig.ProviderConfig, maxAttempts int) 
 		err := fmt.Errorf("%s: retry_backoff_max: %s: must be at least retry_backoff (%s)", prefix, c.RetryBackoffMax, c.RetryBackoff)
 		return err
 	}
+	for _, timeout := range sessionTimeouts(c) {
+		// The server reads less than a millisecond as 0, which is no timeout.
+		if timeout.bound < 0 || timeout.bound > 0 && timeout.bound < time.Millisecond {
+			err := fmt.Errorf("%s: %s: %s: must be 0, for none, or at least 1ms", prefix, timeout.parameter, timeout.bound)
+			return err
+		}
+	}
 	return nil
 }
 

@@ -1085,3 +1085,40 @@ func TestClient_ALongListIsItsBodyByTheConfiguredMethod(t *testing.T) {
 		}
 	}
 }
+
+type encodedBatch struct{}
+
+func (encodedBatch) MarshalJSON() ([]byte, error) {
+	data := []byte(`[{"id":"d1"},{"id":"d2"}]`)
+	return data, nil
+}
+
+func TestClient_CreateRejectsNonObjectsAndInvalidConflictOptions(t *testing.T) {
+	srv, rec := serve(t, answer(http.StatusCreated, jsonMediaType, `{"created":[]}`))
+	api := newAPI(t, srv, Config{})
+	devices := newClient[device, any, devicePatch](t, api, "devices", WithWriteChecks())
+	for _, body := range []any{[]device{{ID: "d1"}}, json.RawMessage(`[{"id":"d1"}]`), encodedBatch{}, nil, 42} {
+		_, err := devices.Create(t.Context(), body)
+		checkErrorHas(t, err, "object")
+	}
+	for _, option := range []CreateOption{OnConflict("", ""), OnConflict("", Merge), OnConflict("id", ""), OnConflict("id", "invalid")} {
+		_, err := devices.Create(t.Context(), device{ID: "d1"}, option)
+		checkErrorIs(t, err, ErrConflictTarget)
+		_, err = devices.CreateMany(t.Context(), []any{device{ID: "d1"}}, option)
+		checkErrorIs(t, err, ErrConflictTarget)
+	}
+	check(t, 0, len(rec.sent()))
+}
+
+func TestClient_CreateManyOneRow(t *testing.T) {
+	srv, _ := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("ETag", `"1"`)
+		w.Header().Set("Location", "/devices/d1")
+		answer(http.StatusCreated, jsonMediaType, `{"created":[{"id":"d1"}]}`)(w, r)
+	})
+	devices := newClient[device, device, devicePatch](t, newAPI(t, srv, Config{}), "devices")
+	result, err := devices.CreateMany(t.Context(), []device{{ID: "d1"}})
+	must(t, err)
+	check(t, `"1"`, result.ETag)
+	check(t, "/devices/d1", result.Location)
+}

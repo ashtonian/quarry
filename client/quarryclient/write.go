@@ -145,7 +145,7 @@ func createQuery(opts []CreateOption) (url.Values, error) {
 	for _, opt := range opts {
 		opt(&o)
 	}
-	if o == (createOptions{}) {
+	if len(opts) == 0 {
 		return nil, nil
 	}
 	if o.target == "" || (o.resolution != Merge && o.resolution != Skip) {
@@ -156,14 +156,15 @@ func createQuery(opts []CreateOption) (url.Values, error) {
 }
 
 // Create writes the row body describes: a POST of the collection with body
-// as its JSON. The answer holds the row as the create wrote it, its ETag
+// as its JSON. The body must encode as one object, checked before any
+// request is sent. The answer holds the row as the create wrote it, its ETag
 // and its Location. A key or a unique value another row holds is a
 // *client.Error matching client.CodeConflict, its details naming a declared
 // constraint, unless OnConflict resolves it: the answer then holds the row
 // in Updated or Existing, its ETag, and no Location.
 func (c *Client[T, C, P]) Create(ctx context.Context, body C, opts ...CreateOption) (client.CreateAnswer[T], error) {
 	var answer client.CreateAnswer[T]
-	err := c.collection.create(ctx, body, "body", opts, &answer, &answer.ETag, &answer.Location)
+	err := c.collection.create(ctx, body, false, opts, &answer, &answer.ETag, &answer.Location)
 	if err != nil {
 		return client.CreateAnswer[T]{}, err
 	}
@@ -172,7 +173,8 @@ func (c *Client[T, C, P]) Create(ctx context.Context, body C, opts ...CreateOpti
 
 // CreateMany writes the rows bodies describe, all or none: a POST of the
 // collection with bodies as a JSON array. The answer holds the rows in
-// bodies' order, and no ETag or Location. A batch past the server's
+// bodies' order. A one-row batch can carry that row's ETag and, for a
+// newly created row, Location. A batch past the server's
 // MaxRows is client.CodeTooManyCreateRows, and one whose rows share a key or
 // a unique value, OnConflict's target among them,
 // client.CodeDuplicateBatchRows; a refused row is named by the error's
@@ -183,21 +185,25 @@ func (c *Client[T, C, P]) CreateMany(ctx context.Context, bodies []C, opts ...Cr
 		return client.CreateAnswer[T]{}, err
 	}
 	var answer client.CreateAnswer[T]
-	err := c.collection.create(ctx, bodies, "bodies", opts, &answer, &answer.ETag, &answer.Location)
+	err := c.collection.create(ctx, bodies, true, opts, &answer, &answer.ETag, &answer.Location)
 	if err != nil {
 		return client.CreateAnswer[T]{}, err
 	}
 	return answer, nil
 }
 
-// create posts sent, a create's body or bodies (what names which), under
+// create posts sent, a single object or a batch, under
 // opts, and reads the answer into answer, a *client.CreateAnswer of the
 // caller's row type, its entity-tag into etag and its Location into
 // location.
-func (c *Collection) create(ctx context.Context, sent any, what string, opts []CreateOption, answer any, etag, location *string) error {
+func (c *Collection) create(ctx context.Context, sent any, batch bool, opts []CreateOption, answer any, etag, location *string) error {
 	data, err := json.Marshal(sent)
 	if err != nil {
-		err = fmt.Errorf("resource: creating in %s: encoding the %s: %w", c.path, what, err)
+		err = fmt.Errorf("resource: creating in %s: encoding the body: %w", c.path, err)
+		return err
+	}
+	if !batch && data[0] != '{' {
+		err = fmt.Errorf("resource: creating in %s: Create requires one JSON object, use CreateMany for a batch", c.path)
 		return err
 	}
 	query, err := createQuery(opts)

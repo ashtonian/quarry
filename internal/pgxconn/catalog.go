@@ -21,10 +21,10 @@ import (
 // column, and one with no column for a table the search path finds none of.
 // Each column's type is resolved through any domains it is over
 // (typbasetype, recursively) to the base its values are, and an enum base's
-// labels are read in their sort order. A timestamp base's precision, and an
-// array of timestamps', is the column's type modifier (timestamptz(3)), else
-// the first a domain over it declares, -1 when none does. A column the
-// database fills when an insert leaves it out has a default of its own
+// labels are read in their sort order. The base's type modifier, the length
+// of a varchar(50) or the precision of a timestamptz(3), is the column's, else
+// the first a domain over it declares, -1 when none does (modified). A column
+// the database fills when an insert leaves it out has a default of its own
 // (atthasdef, a generation expression's included) or of a domain it is
 // (typdefault), or is an identity (attidentity). A column compares byte for
 // byte (core.CatalogColumn.Bytewise) when it is an enum, or text or varchar of
@@ -100,9 +100,7 @@ SELECT named.name, named.rel IS NOT NULL,
 	COALESCE(format_type(resolved.base, NULL), ''),
 	COALESCE(resolved.enum, false),
 	(SELECT array_agg(e.enumlabel::text ORDER BY e.enumsortorder) FROM pg_catalog.pg_enum AS e WHERE resolved.enum AND e.enumtypid = resolved.base),
-	CASE WHEN resolved.base IN ('timestamp'::regtype::oid, 'timestamptz'::regtype::oid, 'timestamp[]'::regtype::oid, 'timestamptz[]'::regtype::oid)
-		THEN CASE WHEN cols.typmod <> -1 THEN cols.typmod ELSE resolved.typmod END
-	END,
+	COALESCE(CASE WHEN cols.typmod <> -1 THEN cols.typmod ELSE resolved.typmod END, -1),
 	COALESCE(cols.filled OR resolved.defaulted, false),
 	COALESCE(resolved.enum OR resolved.base IN ('text'::regtype::oid, 'varchar'::regtype::oid) AND EXISTS (
 		SELECT 1 FROM pg_catalog.pg_collation AS o
@@ -423,16 +421,16 @@ func scanCatalog(rows filtersql.Rows, catalog core.Catalog) error {
 			table, column string
 			present       bool
 			c             core.CatalogColumn
-			precision     *int32
+			modifier      int32
 		)
-		err := rows.Scan(&table, &present, &column, &c.Type, &c.Domain, &c.Base, &c.Enum, &c.Labels, &precision, &c.HasDefault, &c.Bytewise)
+		err := rows.Scan(&table, &present, &column, &c.Type, &c.Domain, &c.Base, &c.Enum, &c.Labels, &modifier, &c.HasDefault, &c.Bytewise)
 		if err != nil {
 			return err
 		}
 		if !present {
 			continue
 		}
-		c.Resolution = timestampResolution(precision)
+		c = modified(c, modifier)
 		columns, ok := catalog[table]
 		if !ok {
 			columns = map[string]core.CatalogColumn{}
@@ -446,18 +444,58 @@ func scanCatalog(rows filtersql.Rows, catalog core.Catalog) error {
 	return err
 }
 
+// undeclared is the type modifier of a type that declares none.
+const undeclared = -1
+
+// modifierHeader is what the length of a character type and the packed
+// precision of a numeric are above in a type modifier: the size of the
+// header PostgreSQL stores the value under.
+const modifierHeader = 4
+
+// A numeric's modifier holds its precision above its scale, a signed number
+// of numericScaleBits bits.
+const (
+	numericPrecisionShift = 16
+	numericScaleBits      = 11
+)
+
+// modified is c with what modifier, the type modifier of its base, or of its
+// base's elements, declares of the values it holds: a timestamp's step, the
+// length of a character or a bit string, and a numeric's digits.
+func modified(c core.CatalogColumn, modifier int32) core.CatalogColumn {
+	element := strings.TrimSuffix(c.Base, "[]")
+	switch element {
+	case "timestamp without time zone", "timestamp with time zone":
+		c.Resolution = timestampResolution(modifier)
+		return c
+	}
+	if modifier == undeclared {
+		return c
+	}
+	switch element {
+	case "character varying", "character":
+		c.Length = int(modifier) - modifierHeader
+	case "bit varying", "bit":
+		c.Length = int(modifier)
+	case "numeric":
+		packed := modifier - modifierHeader
+		unused := 32 - numericScaleBits
+		precision := int(packed >> numericPrecisionShift)
+		scale := int(packed << unused >> unused)
+		c.Numeric = &core.Numeric{Precision: precision, Scale: scale}
+	}
+	return c
+}
+
 // microsecondDigits are the fractional digits of a second a timestamp
 // stores when its type declares no precision.
 const microsecondDigits = 6
 
 // timestampResolution is the step a timestamp column stores at precision,
-// its fractional digits of a second (-1 for the default, a microsecond),
-// and zero for nil, a column that holds no timestamps.
-func timestampResolution(precision *int32) time.Duration {
-	if precision == nil {
-		return 0
-	}
-	digits := int(*precision)
+// its fractional digits of a second: undeclared for the default, a
+// microsecond.
+func timestampResolution(precision int32) time.Duration {
+	digits := int(precision)
 	if digits < 0 || digits > microsecondDigits {
 		digits = microsecondDigits
 	}

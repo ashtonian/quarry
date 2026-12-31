@@ -41,6 +41,15 @@ func (d cockroachDialect) InsertRows(table string, columns []string, types []cor
 // InsertParams is one, as on PostgreSQL.
 func (cockroachDialect) InsertParams(int, int) int { return 1 }
 
+// cutsPopulated reports true: json_populate_record cuts a string, or an
+// array's element, to the length its column declares, where every other write
+// of one too long is refused.
+func (cockroachDialect) cutsPopulated() bool { return true }
+
+// cutsPopulated reports false: json_populate_record refuses a value longer
+// than its column.
+func (postgresDialect) cutsPopulated() bool { return false }
+
 // populatedColumns names the column of a table of one, as the catalog
 // declares it (WithCatalog): CockroachDB names a populated row's only column
 // by the row's alias.
@@ -73,7 +82,10 @@ func (cockroachDialect) ReturnsInsertOrder() bool { return false }
 // declares JSON leaves a JSON null out, so it stays SQL NULL, as every
 // other write stores it. The text a type writes itself for an array
 // column ({1,2}, or {}, which is JSON too) is read from there with ->>,
-// since an array is populated from a JSON array's elements.
+// since an array is populated from a JSON array's elements. So is a value
+// for a column that declares a length, where the database populates a row by
+// cutting it to that length (cutsPopulated): cast to the type without its
+// length, it is assigned to the column whole, which refuses one too long.
 func pgInsertRows(d postgresFamily, table string, columns []string, types []core.TypeInfo, rows [][]any, exprs []string, bind func(any) string) (string, error) {
 	var records, documents []insertMember
 	selected := make([]string, len(columns), len(columns)+len(exprs))
@@ -97,7 +109,9 @@ func pgInsertRows(d postgresFamily, table string, columns []string, types []core
 			continue
 		}
 		array := core.SQLType(declared.Base).IsArray()
-		if array && member.kind.WritesItself() {
+		cut := declared.Length > 0 && d.cutsPopulated()
+		member.literal = array && cut && !member.kind.WritesItself()
+		if cut || array && member.kind.WritesItself() {
 			member.text = true
 			documents = append(documents, member)
 			selected[j] = "(src.doc -> 1 ->> " + d.QuoteLiteral(column) + ")::" + castable(declared.Base)
@@ -156,6 +170,9 @@ type insertMember struct {
 	// column the catalog declares one of text does, and binary one of a
 	// column it declares bytea.
 	text, binary bool
+	// literal marks a list's member written as the text of an array literal
+	// (pgArray), which a cast to the column's type reads.
+	literal bool
 	// holdsJSON marks a member of a column the catalog declares json or
 	// jsonb.
 	holdsJSON bool
@@ -171,6 +188,10 @@ type insertMember struct {
 // as encoding/json writes them and a read of the column decodes them, and in
 // one of text are that text.
 func (m insertMember) value(stored any) (json.RawMessage, error) {
+	if m.literal && stored != nil {
+		value, err := pgLiteralMember(stored)
+		return value, err
+	}
 	raw, isBytes := stored.([]byte)
 	if m.binary && isBytes {
 		value, err := pgBytesMember(raw)
@@ -315,6 +336,28 @@ func pgJSONMember(stored any) (json.RawMessage, error) {
 // a boolean as its literal, an object or an array as its JSON text. A NULL
 // element is an error, as an array parameter refuses one.
 func pgArrayMember(stored any) (json.RawMessage, error) {
+	texts, err := storedElements(stored)
+	if err != nil {
+		return nil, err
+	}
+	member, err := json.Marshal(texts)
+	return member, err
+}
+
+// pgLiteralMember is stored, a native array's storage form, as a JSON string
+// of its array literal.
+func pgLiteralMember(stored any) (json.RawMessage, error) {
+	texts, err := storedElements(stored)
+	if err != nil {
+		return nil, err
+	}
+	literal := pgArray(texts)
+	member, err := json.Marshal(literal)
+	return member, err
+}
+
+// storedElements are the elements' texts pgArrayMember writes.
+func storedElements(stored any) ([]string, error) {
 	text, ok := stored.(string)
 	if !ok {
 		err := fmt.Errorf("an array column's stored value is %s, not its JSON text", gowalker.TypeText(reflect.TypeOf(stored)))
@@ -341,8 +384,7 @@ func pgArrayMember(stored any) (json.RawMessage, error) {
 			texts[i] = string(element)
 		}
 	}
-	member, err := json.Marshal(texts)
-	return member, err
+	return texts, nil
 }
 
 // pgTextValue is stored, a value of type t in its storage form, as the member

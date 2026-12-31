@@ -297,6 +297,46 @@ func TestInsertRows_CastsTheTextATypeWritesToAnArray(t *testing.T) {
 	}
 }
 
+// CockroachDB cuts a populated row's value to the length its column declares,
+// so a value for such a column is read from the document as text and assigned
+// whole, a list of them as an array literal. PostgreSQL refuses one too long
+// as it populates the row.
+func TestInsertRows_AssignsAColumnOfADeclaredLengthWhole(t *testing.T) {
+	text := core.TypeInfo{Type: core.FieldTypeString}
+	list := core.TypeInfo{Type: core.FieldTypeArray, Elem: core.FieldTypeString}
+	for _, tt := range []struct {
+		base, cast string
+		kind       core.TypeInfo
+		stored     any
+		populated  string
+		assigned   string
+	}{
+		{"character varying", "character varying", text, "toolong", `"toolong"`, `"toolong"`},
+		{"character", "text", text, "ab", `"ab"`, `"ab"`},
+		{"bit varying", "bit varying", text, "101", `"101"`, `"101"`},
+		{"character varying[]", "character varying[]", list, `["a b","c"]`, `["a b","c"]`, `"{\"a b\",c}"`},
+	} {
+		catalog := core.Catalog{"docs": {"id": {Base: "text"}, "held": {Type: tt.base, Base: tt.base, Length: 5}}}
+		for _, d := range catalogDialects(t, catalog) {
+			var doc string
+			bind := func(v any) string {
+				doc, _ = v.(string)
+				return "$1"
+			}
+			query, err := d.InsertRows("docs", []string{"held"}, []core.TypeInfo{tt.kind}, [][]any{{tt.stored}, {nil}}, nil, bind)
+			require.NoError(t, err)
+			name := d.Name()
+			if name == "postgres" {
+				assert.Equal(t, `[{"held":`+tt.populated+`},{"held":null}]`, doc, tt.base)
+				assert.Contains(t, query, "SELECT rec.\"held\" FROM ", tt.base)
+				continue
+			}
+			assert.Equal(t, `[[{},{"held":`+tt.assigned+`}],[{},{}]]`, doc, tt.base)
+			assert.Contains(t, query, "SELECT (src.doc -> 1 ->> 'held')::"+tt.cast+" FROM ", tt.base)
+		}
+	}
+}
+
 // CockroachDB names a populated row's only column by the row's alias, so the
 // alias of a table of one column names it.
 func TestInsertRows_NamesTheColumnOfATableOfOne(t *testing.T) {

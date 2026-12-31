@@ -40,6 +40,8 @@ func Cases() []kit.Case {
 		{Name: "ComparedRange_OfAKeyOfSeveral", Run: comparedRangeOfAKeyOfSeveral},
 		{Name: "ComparedRange_OfAnOwner", Run: comparedRangeOfAnOwner},
 
+		{Name: "GivenText_NotUTF8IsRefused", Run: givenTextNotUTF8IsRefused},
+
 		{Name: "NullableWrappers_ServerWrites", Covers: []kit.Capability{kit.Creates, kit.Replaces, kit.MergePatch}, Run: nullableWrappersServerWrites},
 
 		{Name: "PatternLength_AtTheBound", Covers: []kit.Capability{kit.FilterOn(core.FieldTypeString), kit.Search}, Run: patternLengthAtTheBound},

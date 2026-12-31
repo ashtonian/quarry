@@ -13,12 +13,18 @@ func (p *ParsedPatch) prepare(_ *PatchSchema, _ *core.ParserConfig) (*ParsedPatc
 	return p, nil
 }
 
+// mergeBody is a merge document encoded from a Go value, or why it has none.
 type mergeBody struct {
 	data []byte
 	err  error
 }
 
 func (m mergeBody) prepare(s *PatchSchema, cfg *core.ParserConfig) (*ParsedPatch, error) {
+	_, located := unfitOf(m.err)
+	if located {
+		err := operationFailures(invalidValue(m.err), PatchOpReplace, "", position{})
+		return nil, err
+	}
 	if m.err != nil {
 		return nil, m.err
 	}
@@ -36,7 +42,11 @@ func Prepare(body Input, s *PatchSchema, cfg *core.ParserConfig) (*ParsedPatch, 
 	return p, err
 }
 
-// Merge encodes a Go merge-patch value once. Validation uses the destination's schema.
+// Merge encodes a Go merge-patch value once. Validation uses the destination's
+// schema. A text of value that is not valid UTF-8, at any depth and member names
+// included, is E2077 at its member, as [ParseMergePatchMap] refuses it. What
+// takes the input returns that error, or the one of a value that has no JSON
+// form, and writes nothing.
 func Merge(value any) Input {
 	data, err := encodeJSON(value)
 	body := mergeBody{data: data, err: err}

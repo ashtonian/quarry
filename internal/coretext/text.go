@@ -23,8 +23,13 @@ func CheckText(s string) error {
 		return err
 	}
 	if !utf8.ValidString(s) {
-		err := fmt.Errorf("%w: it is not valid UTF-8", ErrInvalidText)
+		err := errNotUTF8()
 		return err
 	}
 	return nil
+}
+
+func errNotUTF8() error {
+	err := fmt.Errorf("%w: it is not valid UTF-8", ErrInvalidText)
+	return err
 }

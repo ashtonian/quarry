@@ -94,14 +94,14 @@ func (p *FilterParser) ParseBytes(data []byte) (*FilterAST, error) {
 		return bytes, nil
 	}
 
-	if p.config.MaxInputSize > 0 && len(data) > p.config.MaxInputSize {
-		err := quarryerr.NewError(quarryerr.CodeInputTooLarge, fmt.Sprintf("input size %d exceeds maximum %d bytes", len(data), p.config.MaxInputSize))
+	err := p.checkInputSize(len(data))
+	if err != nil {
 		return nil, err
 	}
 
 	p = p.At(p.now())
 	var raw map[string]any
-	err := p.decoder.Decode(data, &raw)
+	err = p.decoder.Decode(data, &raw)
 	if err != nil {
 		err = quarryerr.NewError(quarryerr.CodeInvalidJSON, "invalid JSON syntax", quarryerr.WithCause(err))
 		return nil, err
@@ -124,6 +124,27 @@ func (p *FilterParser) ParseBytes(data []byte) (*FilterAST, error) {
 
 	bytes := &FilterAST{Root: root}
 	return bytes, nil
+}
+
+// checkInputSize refuses a filter of size bytes past MaxInputSize.
+func (p *FilterParser) checkInputSize(size int) error {
+	limit := p.config.MaxInputSize
+	if limit <= 0 || size <= limit {
+		return nil
+	}
+	err := quarryerr.NewError(quarryerr.CodeInputTooLarge, fmt.Sprintf("input size %d exceeds maximum %d bytes", size, limit))
+	return err
+}
+
+// checkArraySize refuses a list of size values for field past MaxArraySize.
+func (p *FilterParser) checkArraySize(field *FieldSchema, size int) error {
+	limit := p.config.MaxArraySize
+	if size <= limit {
+		return nil
+	}
+	err := quarryerr.NewError(quarryerr.CodeArrayTooLarge, fmt.Sprintf("array size %d exceeds maximum %d", size, limit),
+		quarryerr.WithField(field.ExternalName))
+	return err
 }
 
 // And combines filters parsed apart — a request's JSON filter and its flat

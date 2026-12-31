@@ -30,8 +30,9 @@ type ParserConfig struct {
 	// condition, 10 per unindexed one, more for documents, relations,
 	// unanchored patterns and $or.
 	MaxCost int
-	// MaxInputSize bounds a filter or patch body in bytes. Unlimited, a
-	// request body is still bounded (ListBodyLimit, PatchBodyLimit).
+	// MaxInputSize bounds a filter or patch body in bytes, and the names
+	// and values of a request's flat filter parameters together. Unlimited,
+	// a request body is still bounded (ListBodyLimit, PatchBodyLimit).
 	MaxInputSize int
 	// MaxListBodySize bounds a list request sent as a POST body, in bytes;
 	// zero derives the bound from MaxInputSize (ListBodyLimit).
@@ -265,9 +266,10 @@ func WithMaxCost(cost int) Option {
 	return option
 }
 
-// WithMaxInputSize sets the maximum size of a filter or patch body in bytes;
-// zero or less is unlimited. A list body's bound derives from it unless
-// WithMaxListBodySize sets one (ListBodyLimit).
+// WithMaxInputSize sets the maximum size in bytes of a filter or patch body,
+// and of a request's flat filter parameters together; zero or less is
+// unlimited. A list body's bound derives from it unless WithMaxListBodySize
+// sets one (ListBodyLimit).
 func WithMaxInputSize(size int) Option {
 	option := func(c *ParserConfig) { c.MaxInputSize = size }
 	return option

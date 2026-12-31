@@ -65,8 +65,8 @@ func QueryParamFieldsOnly() QueryParamOption {
 	return paramFieldsOnly
 }
 
-// QueryParamConfig applies parser limits (MaxArraySize, MaxConditions,
-// MaxCost, MaxDepth), the relative-time clock and the JSON decoder to query-param
+// QueryParamConfig applies parser limits (MaxInputSize, MaxArraySize,
+// MaxConditions, MaxCost, MaxDepth), the relative-time clock and the JSON decoder to query-param
 // filters. Default: core.DefaultConfig().
 func QueryParamConfig(cfg *core.ParserConfig) QueryParamOption {
 	paramConfig := func(c *queryParamConfig) { c.parser = cfg }
@@ -77,7 +77,8 @@ func QueryParamConfig(cfg *core.ParserConfig) QueryParamOption {
 // name the fields the JSON grammar does ([ResourceSchema.RequestField]),
 // compile to the same operator map and run through [FilterParser.ParseMap],
 // so operator allowlists, enums, custom validators, array limits and cost
-// limits apply identically on both ingresses.
+// limits apply identically on both ingresses. MaxInputSize bounds the names
+// and values of the field filters together, as it bounds the JSON text.
 type QueryParamParser struct {
 	schema     *ResourceSchema
 	fieldsOnly bool
@@ -169,12 +170,14 @@ func (p *QueryParamParser) At(now time.Time) *QueryParamParser {
 
 // Parse converts url.Values to a FilterAST.
 func (p *QueryParamParser) Parse(params url.Values) (*FilterAST, error) {
+	keys, size := p.fieldFilters(params)
+	err := p.parser.checkInputSize(size)
+	if err != nil {
+		return nil, err
+	}
 	operands := flatOperands{}
-	for _, key := range slices.Sorted(maps.Keys(params)) { // deterministic SQL text
+	for _, key := range keys {
 		values := params[key]
-		if len(values) == 0 || (IsListParam(key) && !p.fieldsOnly) || p.accepted[key] {
-			continue
-		}
 		fieldName, op := p.splitFieldOp(key)
 		field, ok := p.schema.RequestField(fieldName)
 		if !ok {
@@ -189,7 +192,7 @@ func (p *QueryParamParser) Parse(params url.Values) (*FilterAST, error) {
 				quarryerr.WithField(fieldName))
 			return nil, err
 		}
-		opKey, value, err := queryParamOperand(field, op, values)
+		opKey, value, err := p.operand(field, op, values)
 		if err != nil {
 			return nil, err
 		}
@@ -200,6 +203,23 @@ func (p *QueryParamParser) Parse(params url.Values) (*FilterAST, error) {
 	}
 	parser, err := p.parser.ParseMap(operands.operatorMap())
 	return parser, err
+}
+
+// fieldFilters are the names of params that p reads as field filters, sorted
+// so one request always renders the same SQL text, and the bytes they and
+// their values hold, each repeated value with the name it was sent under.
+func (p *QueryParamParser) fieldFilters(params url.Values) (keys []string, size int) {
+	for _, key := range slices.Sorted(maps.Keys(params)) {
+		values := params[key]
+		if len(values) == 0 || (IsListParam(key) && !p.fieldsOnly) || p.accepted[key] {
+			continue
+		}
+		keys = append(keys, key)
+		for _, value := range values {
+			size += len(key) + len(value)
+		}
+	}
+	return keys, size
 }
 
 // flatOperands are the operator objects flat parameters build, by field and
@@ -334,12 +354,13 @@ func (p *QueryParamParser) splitFieldOp(key string) (string, FilterOperator) {
 	return key, OpEq
 }
 
-// queryParamOperand converts a param's text values into the JSON-grammar
-// operator key and operand. Each value is its text as sent, the space around
-// it included, whether alone, repeated or a member of a list. Numbers stay
-// textual (json.Number) so integers reach normalization exactly; type
-// validation is ParseMap's job.
-func queryParamOperand(field *FieldSchema, op FilterOperator, values []string) (string, any, error) {
+// operand converts a param's text values into the JSON-grammar operator key
+// and operand. Each value is its text as sent, the space around it included,
+// whether alone, repeated or a member of a list. Numbers stay textual
+// (json.Number) so integers reach normalization exactly; type validation is
+// ParseMap's job. A list is held to MaxArraySize by its commas, before it is
+// split into values.
+func (p *QueryParamParser) operand(field *FieldSchema, op FilterOperator, values []string) (string, any, error) {
 	switch {
 	case op == OpNull || op == OpNotNull:
 		b, err := strconv.ParseBool(values[0])
@@ -350,9 +371,17 @@ func queryParamOperand(field *FieldSchema, op FilterOperator, values []string) (
 		s := "$" + string(op)
 		return s, b, nil
 	case len(values) > 1:
+		err := p.parser.checkArraySize(field, len(values))
+		if err != nil {
+			return "", nil, err
+		}
 		items, err := queryParamValues(field, values)
 		return "$" + string(OpIn), items, err
 	case op == OpIn || op == OpNin:
+		err := p.parser.checkArraySize(field, strings.Count(values[0], ",")+1)
+		if err != nil {
+			return "", nil, err
+		}
 		items, err := queryParamValues(field, strings.Split(values[0], ","))
 		s := "$" + string(op)
 		return s, items, err

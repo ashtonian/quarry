@@ -101,9 +101,8 @@ func (p *FilterParser) normalizeOperand(field *FieldSchema, op FilterOperator, v
 			err := filterbase.FieldError(quarryerr.CodeInvalidArray, field.ExternalName, fmt.Sprintf("$%s requires an array value", op))
 			return nil, err
 		}
-		if len(arr) > p.config.MaxArraySize {
-			err := quarryerr.NewError(quarryerr.CodeArrayTooLarge, fmt.Sprintf("array size %d exceeds maximum %d", len(arr), p.config.MaxArraySize),
-				quarryerr.WithField(field.ExternalName))
+		err := p.checkArraySize(field, len(arr))
+		if err != nil {
 			return nil, err
 		}
 		out := make([]any, len(arr))
@@ -227,24 +226,22 @@ func (p *FilterParser) normalizeElements(field *FieldSchema, value any) (any, er
 	if !ok {
 		arr = []any{value}
 	}
-	if len(arr) > p.config.MaxArraySize {
-		err := quarryerr.NewError(quarryerr.CodeArrayTooLarge, fmt.Sprintf("array size %d exceeds maximum %d", len(arr), p.config.MaxArraySize),
-			quarryerr.WithField(field.ExternalName))
+	err := p.checkArraySize(field, len(arr))
+	if err != nil {
 		return nil, err
 	}
 	// Enum values constrain elements; Validate judges a whole field value.
 	elem := &FieldSchema{ExternalName: field.ExternalName, DataType: field.Elem, NumberKind: field.NumberKind, EnumValues: field.EnumValues}
 	out := make([]any, len(arr))
 	for i, item := range arr {
-		v, err := p.normalizeMember(elem, item)
+		out[i], err = p.normalizeMember(elem, item)
 		if err != nil {
 			return nil, err
 		}
-		out[i] = v
 	}
 	// SQLite stores arrays as JSON text and compares their elements as JSON
 	// numbers, so elements share the document domain.
-	err := portableNumbers(out)
+	err = portableNumbers(out)
 	if err != nil {
 		err = filterbase.ValueMismatch(field.ExternalName, err)
 		return nil, err

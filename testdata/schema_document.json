@@ -1,7 +1,7 @@
 {
   "version": 2,
   "resource": "doc_entities",
-  "revision": "f86d497b714e48a44d70215d3d71df4e",
+  "revision": "7442485323795290e778e42d78a8234a",
   "key": [
     "id"
   ],
@@ -30,6 +30,7 @@
           "in",
           "nin"
         ],
+        "indexed": true,
         "writable": [
           "create"
         ]

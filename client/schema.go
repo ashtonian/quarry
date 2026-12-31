@@ -529,7 +529,9 @@ type FilterFieldSchema struct {
 	// their $: those it declares, then the NULL tests a declared one
 	// implies.
 	Operators []string `json:"operators"`
-	Indexed   bool     `json:"indexed,omitempty"`
+	// Indexed is a field the server prices a filter on as indexed: the
+	// key's, one a unique constraint's index serves, or one declared so.
+	Indexed bool `json:"indexed,omitempty"`
 	// Writable are the verbs that take the field from a client: "create",
 	// "replace" and "update" for a patch field or a writable relation,
 	// "update" alone for one whose operations allow no replace, which no

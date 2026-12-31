@@ -406,6 +406,9 @@ func (r *Declared) resolveSchemas(cfg resourceConfig) error {
 	if err != nil {
 		return err
 	}
+	indexed := indexedColumns(cfg)
+	markIndexed(r.FilterSchema.Fields, indexed)
+	markIndexed(r.FilterSchema.SystemFields, indexed)
 	r.FilterSchema.PrimaryKey = slices.Clone(cfg.pk)
 	r.FilterSchema.TenantColumn = cfg.tenant
 	r.setSearchParam()

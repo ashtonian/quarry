@@ -2713,14 +2713,14 @@
       "response": {
         "status": 200,
         "header": {
-          "ETag": "\"c6982d8779e3e0599959152e1a0e5faa\"",
+          "ETag": "\"a7e1db07798584ca9ff7c9aa60668735\"",
           "Vary": "Prefer"
         },
         "content_type": "application/json",
         "body": {
           "version": 2,
           "resource": "wire_items",
-          "revision": "c6982d8779e3e0599959152e1a0e5faa",
+          "revision": "a7e1db07798584ca9ff7c9aa60668735",
           "key": [
             "id"
           ],
@@ -2749,6 +2749,7 @@
                   "in",
                   "nin"
                 ],
+                "indexed": true,
                 "writable": [
                   "create"
                 ]
@@ -2986,13 +2987,13 @@
         "method": "GET",
         "path": "/schemas/wire_items",
         "header": {
-          "If-None-Match": "\"c6982d8779e3e0599959152e1a0e5faa\""
+          "If-None-Match": "\"a7e1db07798584ca9ff7c9aa60668735\""
         }
       },
       "response": {
         "status": 304,
         "header": {
-          "ETag": "\"c6982d8779e3e0599959152e1a0e5faa\"",
+          "ETag": "\"a7e1db07798584ca9ff7c9aa60668735\"",
           "Vary": "Prefer"
         }
       }
@@ -3005,14 +3006,14 @@
       "response": {
         "status": 200,
         "header": {
-          "ETag": "\"0820c0399c080ac4324b095ad96c5838\"",
+          "ETag": "\"ea7add24b7d6e37e09deb52fb9c371ed\"",
           "Vary": "Prefer"
         },
         "content_type": "application/json",
         "body": {
           "version": 2,
           "resource": "wire_notes",
-          "revision": "0820c0399c080ac4324b095ad96c5838",
+          "revision": "ea7add24b7d6e37e09deb52fb9c371ed",
           "key": [
             "id"
           ],
@@ -3041,6 +3042,7 @@
                   "in",
                   "nin"
                 ],
+                "indexed": true,
                 "writable": [
                   "create"
                 ]
@@ -3123,14 +3125,14 @@
       "response": {
         "status": 200,
         "header": {
-          "ETag": "\"0d136a0dd423260b8a6c3adc22039f46\"",
+          "ETag": "\"2433897c7b4efbf20577bee93d8fe258\"",
           "Vary": "Prefer"
         },
         "content_type": "application/json",
         "body": {
           "version": 2,
           "resource": "wire_items",
-          "revision": "0d136a0dd423260b8a6c3adc22039f46",
+          "revision": "2433897c7b4efbf20577bee93d8fe258",
           "key": [
             "id"
           ],
@@ -3159,6 +3161,7 @@
                   "in",
                   "nin"
                 ],
+                "indexed": true,
                 "writable": [
                   "create"
                 ]
@@ -3410,7 +3413,7 @@
             {
               "version": 2,
               "resource": "wire_items",
-              "revision": "c6982d8779e3e0599959152e1a0e5faa",
+              "revision": "a7e1db07798584ca9ff7c9aa60668735",
               "key": [
                 "id"
               ],
@@ -3439,6 +3442,7 @@
                       "in",
                       "nin"
                     ],
+                    "indexed": true,
                     "writable": [
                       "create"
                     ]
@@ -3652,7 +3656,7 @@
             {
               "version": 2,
               "resource": "wire_notes",
-              "revision": "0820c0399c080ac4324b095ad96c5838",
+              "revision": "ea7add24b7d6e37e09deb52fb9c371ed",
               "key": [
                 "id"
               ],
@@ -3681,6 +3685,7 @@
                       "in",
                       "nin"
                     ],
+                    "indexed": true,
                     "writable": [
                       "create"
                     ]
@@ -3753,7 +3758,7 @@
             {
               "version": 2,
               "resource": "wire_parts",
-              "revision": "832ca4f818845f447a4bd617c19c264f",
+              "revision": "596ac9329cde6b3739a3079dd01dfc0d",
               "key": [
                 "id"
               ],
@@ -3782,6 +3787,7 @@
                       "in",
                       "nin"
                     ],
+                    "indexed": true,
                     "writable": [
                       "create"
                     ]

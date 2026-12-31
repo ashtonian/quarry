@@ -556,6 +556,9 @@ func DatabaseDefault(column string) ResourceOption {
 // constraint. Define refuses a name that is no SQL identifier or that two
 // declarations share, no column, a column named twice, and a column that is
 // not one of T's or is computed (ReadExpr).
+//
+// A filter on the constraint's first column, or on its first beside the
+// tenant's, costs as one on an indexed field (core.WithMaxCost).
 func Unique(name string, columns ...string) ResourceOption {
 	option := engine.Unique(name, columns...)
 	return option
@@ -571,7 +574,9 @@ func Unique(name string, columns ...string) ResourceOption {
 //
 // Define refuses it on a resource without a deleted column (DeletedColumn),
 // whose every row is live, and refuses what it refuses of Unique. A foreign
-// key cannot reference a partial index, so no relation references it.
+// key cannot reference a partial index, so no relation references it, and
+// a filter on its columns costs as indexed only where a field's indexed tag
+// says so: the index serves no request that reads deleted rows.
 func LiveUnique(name string, columns ...string) ResourceOption {
 	option := engine.LiveUnique(name, columns...)
 	return option

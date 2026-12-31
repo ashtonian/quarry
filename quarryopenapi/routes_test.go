@@ -268,7 +268,7 @@ func filterRefusals() map[quarryerr.Code]string {
 		deep = `{"$and":[` + deep + `]}`
 	}
 	refusals := map[quarryerr.Code]string{
-		quarryerr.CodeQueryTooExpensive: `{"$or":[` + repeat(def.MaxConditions, `{"name":{"$ilike":"%d%"}}`, ",") + `]}`,
+		quarryerr.CodeQueryTooExpensive: `{"$or":[` + repeat(def.MaxConditions, `{"name":{"$ilike":"%%d"}}`, ",") + `]}`,
 		quarryerr.CodeInvalidArray:      `{"name":{"$in":"a"}}`,
 		quarryerr.CodeUnknownField:      `{"colour":"red"}`,
 		quarryerr.CodeInvalidOperator:   `{"rank":{"$like":"1%"}}`,

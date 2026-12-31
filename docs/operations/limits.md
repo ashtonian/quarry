@@ -12,7 +12,16 @@ It prices a filter's conditions alone ([what totals and facets cost](../guides/l
 - `quarry.EstimatedTotalsOnly` refuses exact totals.
 - A facets request reads the matched population once and aggregates it once per facet, which nothing bounds.
 
-`indexed:"true"` describes an actual index you created; it does not create one or make a scan cheap. A filter on the resource's key costs as indexed without a tag, since a primary key is an index.
+A condition costs as indexed on a field whose column an index quarry knows of serves. The schema document's `indexed` says the same of each filter field, so a client can price a filter before it sends one. These fields count:
+
+- **Every column of the key**, however its field is tagged, since a primary key is an index.
+- **The first column of a declared `quarry.Unique`**, or its first beside the tenant column on a resource that has one, since a list there binds the tenant. The constraint's later columns count as they did before it.
+- **A field tagged `indexed:"true"`**, which describes an index you created and quarry is told of no other way. The tag creates no index and makes no scan cheap.
+
+These need the tag, where you created an index that serves them:
+
+- **A column of a `quarry.LiveUnique`.** Its index holds the live rows alone, so it serves no request with `include_deleted`, and a filter is priced the same whether or not its request reads deleted rows. Tag the field where an index serves the requests you take.
+- **A field a column mapper reads through an expression**, which an index on the column may not serve.
 
 Set limits deliberately for your endpoint. [Parser and generator options](../reference/parser-options.md) covers nesting, input size, filter condition/array sizes, pattern and search term length, written document depth, and cumulative copied-source bytes. List limits default to 50 with a maximum of 1000; patch schemas default to 50 operations. Keep database deadlines and resource limits independently of parser limits.
 

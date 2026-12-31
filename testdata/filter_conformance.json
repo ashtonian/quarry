@@ -162,7 +162,7 @@
     "conf_entities": {
       "version": 2,
       "resource": "conf_entities",
-      "revision": "02398240d4b6b100f5c4f1920b850ddc",
+      "revision": "6c77d830a7cbf8eff420cf006643daa3",
       "key": [
         "id"
       ],
@@ -283,6 +283,7 @@
               "in",
               "nin"
             ],
+            "indexed": true,
             "writable": [
               "create"
             ]
@@ -850,7 +851,7 @@
     "owners": {
       "version": 2,
       "resource": "owners",
-      "revision": "5b970ccfa5d07d6b725a44bd0209ee87",
+      "revision": "5c4674db23d00809c01293d94d8a8c50",
       "key": [
         "id"
       ],
@@ -874,6 +875,7 @@
               "eq",
               "in"
             ],
+            "indexed": true,
             "writable": [
               "create"
             ]
@@ -937,7 +939,7 @@
     "parts": {
       "version": 2,
       "resource": "parts",
-      "revision": "7d838859f739d86ca2982f79a9f1cbfd",
+      "revision": "4f4e3260f95c2ae89433bce786274f9d",
       "key": [
         "id"
       ],
@@ -961,6 +963,7 @@
               "eq",
               "in"
             ],
+            "indexed": true,
             "writable": [
               "create"
             ]

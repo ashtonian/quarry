@@ -15,6 +15,7 @@ import (
 func Cases() []kit.Case {
 	cases := []kit.Case{
 		{Name: "Create_ComposesTheRow", Covers: []kit.Capability{kit.Creates, kit.Lifecycle, kit.Stamps, kit.Tenants}, Run: createComposesTheRow},
+		{Name: "Create_OfARowOfOneColumn", Covers: []kit.Capability{kit.Creates, kit.Upserts}, Run: createOfARowOfOneColumn},
 		{Name: "Create_Conflicts", Covers: []kit.Capability{kit.UniqueConstraints}, Run: createConflicts},
 		{Name: "Create_GeneratesKeys", Covers: []kit.Capability{kit.GeneratedKeys}, Run: createGeneratesKeys},
 		{Name: "Create_NamesOrGeneratesKeys", Covers: []kit.Capability{kit.NamedOrGeneratedKeys, kit.CreateBatches, kit.Upserts}, Run: createNamesOrGeneratesKeys},

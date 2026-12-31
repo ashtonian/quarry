@@ -54,6 +54,26 @@ func openCreatesOn(t *testing.T, b kit.SQLBackend, items kit.SQLTable, opts ...q
 	return f
 }
 
+// loneKey is a row of a table that holds its key alone.
+type loneKey struct {
+	ID string `json:"id" db:"id" quarry:"filter,sort"`
+}
+
+// createOfARowOfOneColumn: a table of one column takes a create's rows, a row
+// it holds already kept, as one of several does.
+func createOfARowOfOneColumn(t *testing.T, engine kit.Engine) {
+	kit.RunInExecModes(t, engine, func(t *testing.T, b kit.SQLBackend) {
+		p, db := b.Open(t)
+		b.Load(t, db, kit.SQLTable{Name: "lone_keys", Key: []string{"id"}, Columns: []kit.SQLColumn{kit.Column[string]("id").Required()}}, [][]any{{"a"}})
+		keys := quarry.MustNew[loneKey](p, "lone_keys", quarry.ClientKeys())
+		require.NoError(t, p.Check(t.Context()))
+		res, err := keys.Create(t.Context(), kit.Batch(t, keys, `[{"id":"b"},{"id":"a"},{"id":"c"}]`), quarry.Scope{}, quarry.OnConflict(quarry.KeyConflict, quarry.SkipExisting()))
+		require.NoError(t, err)
+		assert.Equal(t, []loneKey{{ID: "b"}, {ID: "c"}}, res.Created)
+		assert.Equal(t, []loneKey{{ID: "a"}}, res.Existing)
+	})
+}
+
 // createComposesTheRow: a created row holds what its request names, and
 // for each member it leaves out, its default: Default's value, the
 // GeneratedDefault function's, or NULL. Its tenant is the scope's, its

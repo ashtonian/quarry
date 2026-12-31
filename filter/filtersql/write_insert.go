@@ -41,6 +41,26 @@ func (d cockroachDialect) InsertRows(table string, columns []string, types []cor
 // InsertParams is one, as on PostgreSQL.
 func (cockroachDialect) InsertParams(int, int) int { return 1 }
 
+// populatedColumns names the column of a table of one, as the catalog
+// declares it (WithCatalog): CockroachDB names a populated row's only column
+// by the row's alias.
+func (d cockroachDialect) populatedColumns(table string) string {
+	columns, _ := d.catalogTable(table)
+	if len(columns) != 1 {
+		return ""
+	}
+	var only string
+	for column := range columns {
+		only = column
+	}
+	named := "(" + d.QuoteIdent(only) + ")"
+	return named
+}
+
+// populatedColumns names none: PostgreSQL names a populated row's columns as
+// its table does.
+func (postgresDialect) populatedColumns(string) string { return "" }
+
 // ReturnsInsertOrder reports false: CockroachDB spreads an insert across
 // ranges and promises no order of the rows RETURNING reports.
 func (cockroachDialect) ReturnsInsertOrder() bool { return false }
@@ -118,9 +138,10 @@ func pgInsertRows(d postgresFamily, table string, columns []string, types []core
 	selected = append(selected, exprs...)
 	param := bind(doc.String()) + "::json"
 	rowType := "NULL::" + quoteTable(d, table)
-	from := "json_populate_recordset(" + rowType + ", " + param + ") AS rec"
+	populated := "rec" + d.populatedColumns(table)
+	from := "json_populate_recordset(" + rowType + ", " + param + ") AS " + populated
 	if len(documents) != 0 {
-		from = "json_array_elements(" + param + ") AS src(doc) CROSS JOIN LATERAL json_populate_record(" + rowType + ", src.doc -> 0) AS rec"
+		from = "json_array_elements(" + param + ") AS src(doc) CROSS JOIN LATERAL json_populate_record(" + rowType + ", src.doc -> 0) AS " + populated
 	}
 	source := "SELECT " + strings.Join(selected, ", ") + " FROM " + from
 	return source, nil

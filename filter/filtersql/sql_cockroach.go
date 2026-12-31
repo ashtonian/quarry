@@ -339,6 +339,10 @@ type postgresFamily interface {
 	// and the database reads the document as JSONB (CockroachDB), which
 	// re-renders a member's text as a column of text would not keep it.
 	insertedColumn(table, column string) (core.CatalogColumn, error)
+	// populatedColumns is the column list that follows the alias of table's
+	// rows as json_populate_record returns them, "" where they keep the
+	// table's names.
+	populatedColumns(table string) string
 	// keyIn is KeyIn with each column read as read renders it (pgKeyIn).
 	keyIn(table string, read func(column string) string, columns []string, types []core.TypeInfo, keys []core.Key, member bool, bind func(any) string) (string, error)
 }

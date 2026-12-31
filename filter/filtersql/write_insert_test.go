@@ -4,6 +4,7 @@ package filtersql_test
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -292,6 +293,26 @@ func TestInsertRows_CastsTheTextATypeWritesToAnArray(t *testing.T) {
 			assert.Contains(t, query, "SELECT (src.doc -> 1 ->> 'held')::"+tt.cast+" FROM ", "%s, %s", d.Name(), tt.base)
 			insert(core.TypeInfo{Type: core.FieldTypeArray, Elem: core.FieldTypeString, Valuer: true}, `["1"]`)
 			assert.JSONEq(t, `[{"held":["1"]}]`, doc, "%s, %s", d.Name(), tt.base)
+		}
+	}
+}
+
+// CockroachDB names a populated row's only column by the row's alias, so the
+// alias of a table of one column names it.
+func TestInsertRows_NamesTheColumnOfATableOfOne(t *testing.T) {
+	bind := func(any) string { return "$1" }
+	for _, tt := range []struct {
+		name    string
+		columns map[string]core.CatalogColumn
+		want    map[string]string
+	}{
+		{"one", map[string]core.CatalogColumn{"id": {Base: "text"}}, map[string]string{"postgres": " AS rec", "cockroachdb": ` AS rec("id")`}},
+		{"several", map[string]core.CatalogColumn{"id": {Base: "text"}, "name": {Base: "text"}}, map[string]string{"postgres": " AS rec", "cockroachdb": " AS rec"}},
+	} {
+		for _, d := range catalogDialects(t, core.Catalog{"docs": tt.columns}) {
+			query, err := d.InsertRows("docs", []string{"id"}, []core.TypeInfo{{Type: core.FieldTypeString}}, [][]any{{"a"}}, nil, bind)
+			require.NoError(t, err)
+			assert.True(t, strings.HasSuffix(query, tt.want[d.Name()]), "a table of %s: %s", tt.name, query)
 		}
 	}
 }

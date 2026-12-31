@@ -141,6 +141,9 @@ const (
 	ApplicationTx Capability = "The application's own (`quarrysql.Tx`, `quarrypgx.Tx`, `quarrycrdb.Tx`)"
 	LockingReads  Capability = "Locking reads (`quarry.ForUpdate`)"
 	Transact      Capability = "Transactions run again on a serialization failure (`Provider.Transact`)"
+	// ApplicationWrites is the application's own statement committed with
+	// what a route, or its own handler, writes.
+	ApplicationWrites Capability = "A route's write beside the application's statements (`exchange.WithTransaction`, `StatementsIn`)"
 	// RowTags is a row's state named for its ETag: alike for every read
 	// of one state on every provider, and by the keys the scope relates.
 	RowTags Capability = "Row tags (`rowtag.Version`, `rowtag.Digest`, an application's `exchange.Tagger`)"
@@ -298,6 +301,7 @@ func CapabilityTables() []CapabilityTable {
 			{Capability: ApplicationTx},
 			{Capability: LockingReads},
 			{Capability: Transact},
+			{Capability: ApplicationWrites},
 		}},
 		{Name: "capabilities-conditions", Header: "Condition", Rows: []CapabilityRow{
 			{Capability: RowTags},

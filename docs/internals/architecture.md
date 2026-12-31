@@ -25,7 +25,7 @@ flowchart LR
 - **A resource:** `Define` declares a resource with no provider and `Definition.Bind` builds it on one, `New` doing both.
 - **Related resources:** a `Model` relates definitions and `Model.Bind` builds them together.
 - **Requests:** `ParseList`, `List`, `ListPartial`, `Facets`, `ParseGet`, `Get`, `GetPartial`, `GetMany`, `ParseCreateRequest`, `ServerCreate`, `Create`, `ParseReplaceRequest`, `ServerReplace`, `Replace`, `ParsePatchRequest`, `Update`, `UpdateBatch`, `Delete`, `Restore`, `quarryplan.QueryStatement` and the filter/patch methods serve requests.
-- **Transactions:** `In` runs a resource in a transaction (`Provider.Begin`, or the application's own through `quarrysql.Tx` / `quarrypgx.Tx` / `quarrycrdb.Tx`).
+- **Transactions:** `In` runs a resource in a transaction (`Provider.Begin`, or the application's own through `quarrysql.Tx` / `quarrypgx.Tx` / `quarrycrdb.Tx`), and each provider's `StatementsIn` sends the application's statements in it. A route's write runs in the application's transaction under `exchange.WithTransaction`.
 - **HTTP:** `exchange.Routes` and `exchange.SchemaRoutes` build a resource's route table and the discovery routes, which a binding (`quarryhttp` on `net/http`) mounts ([HTTP routes](../reference/http-routes.md)).
 
 ## Exit points

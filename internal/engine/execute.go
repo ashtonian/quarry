@@ -33,10 +33,29 @@ func (r *Core) In(tx *Tx) (*Core, error) {
 		return nil, err
 	}
 	exec := r.provider.db.Join(tx.tx)
+	scoped := r.on(exec)
+	return scoped, nil
+}
+
+// on is the view of r that runs every request on exec, a transaction's.
+func (r *Core) on(exec sqlexec.Executor) *Core {
 	scoped := new(Core)
 	*scoped = *r
 	scoped.exec, scoped.reads, scoped.View, scoped.inTx = exec, exec, true, true
-	return scoped, nil
+	return scoped
+}
+
+// Atomically runs fn on r, scoped to a transaction (In), with all fn's
+// requests under one savepoint of it (sqlexec.Executor.Atomic): an error fn
+// returns undoes what each of them wrote and leaves the transaction as one
+// failed write does.
+func (r *Core) Atomically(ctx context.Context, fn func(ctx context.Context, in *Core) error) error {
+	err := r.exec.Atomic(ctx, r.Desc, "", func(ctx context.Context, exec sqlexec.Executor) error {
+		in := r.on(exec)
+		err := fn(ctx, in)
+		return err
+	})
+	return err
 }
 
 // joins refuses a transaction the resource cannot run in (In).

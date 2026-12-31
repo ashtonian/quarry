@@ -98,7 +98,7 @@ Where each thing is declared: the root package's files, then every package under
   - `SchemaRoutes` is the discovery routes, and `SchemaRegistry` what they serve (`RegisterResource`, `RegisterResources`, `RegisterResourceViews`).
   - `Found` and `Problem` are the answers to a read and an error for a route of the application's own.
   - `Coded` is an error as the coded error a client is answered with: a parse error as it is and each store refusal as its code.
-  - `Status`, entity-tags and conditional writes (`Tagger`, `Tag`, `Conditional`), `Prefer`, `ParseQuery`, views (`WithViews`).
+  - `Status`, entity-tags and conditional writes (`Tagger`, `Tag`, `Conditional`), a route's write in the application's transaction (`WithTransaction`), the answers a handler of the application's own sends (`Created`, `Updated`, `Deleted`), `Prefer`, `ParseQuery`, views (`WithViews`).
 - **`quarryhttp`**
   - `New`, `Mount` and `Handler`: exchange's routes on a `ServeMux`.
   - `Read` and `Send`: one request and its answer for a handler of the application's own.

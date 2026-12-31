@@ -3,11 +3,15 @@ package exchange
 import (
 	"crypto/sha256"
 	"fmt"
+	"net/url"
 	"slices"
+	"strings"
 
+	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/client"
 	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/httpjson"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // The statuses the answers send.
@@ -51,6 +55,160 @@ func Found(req Request, row any, etag string) Response {
 	h.ETag = etag
 	res := evaluated(req, h, etag, Response{Status: statusOK, Header: h, Body: row})
 	return res
+}
+
+// Created answers a create of res, for a handler of the application's own,
+// as the create route answers one: 201 with the rows it created, or 200 when
+// it created none or fewer than it names, as under quarry.OnConflict; and
+// for one row its ETag, etag when not "" (Tag), and when it created it its
+// Location, below the path the request addressed the collection by
+// (Request.Collection). Prefer: return=minimal is an answer without the
+// rows. Refuse what handling=strict refuses before the write
+// (CheckPreferences). An error is a row whose key res cannot read.
+func Created[T any](req Request, res *quarry.Resource[T], created quarry.CreateResult[T], etag string) (Response, error) {
+	rows := untypedCreate(created)
+	location, err := locationOf(res.Table(), req, rows.Created)
+	if err != nil {
+		return Response{}, err
+	}
+	answer := answerCreate(req, rows, location, etag)
+	return answer, nil
+}
+
+// Updated answers an update, a replace or a restore of res, for a handler of
+// the application's own, as those routes answer one: 200 with the rows it
+// left, changed or not, and under "failed" the target's keys that name no
+// row (quarry.UpdateResult.Missing), each E2101 with its text, a key of
+// several columns as an item's path writes it. One row, with no key
+// missing, sends its ETag, etag when not "" (Tag). Under Prefer:
+// return=minimal it is 204, or 200 with the failures alone when there are
+// any. A write that must reach its row returns quarry.ErrNotFound itself
+// when it reached none. Refuse what handling=strict refuses before the write
+// (CheckPreferences). An error is a missing key res cannot read.
+func Updated[T any](req Request, res *quarry.Resource[T], updated quarry.UpdateResult[T], etag string) (Response, error) {
+	failed, err := missingKeys(res.Table(), updated.Missing)
+	if err != nil {
+		return Response{}, err
+	}
+	answer := answerUpdate(req, untypedUpdate(updated), failed, etag)
+	return answer, nil
+}
+
+// Deleted answers a delete of res, for a handler of the application's own,
+// as the delete routes answer one: 200 with the rows it deleted and under
+// "failed" the target's keys that name no row (quarry.DeleteResult.Missing),
+// and under Prefer: return=minimal as Updated does. A deleted row has no
+// ETag. An error is a missing key res cannot read.
+func Deleted[T any](req Request, res *quarry.Resource[T], deleted quarry.DeleteResult[T]) (Response, error) {
+	failed, err := missingKeys(res.Table(), deleted.Missing)
+	if err != nil {
+		return Response{}, err
+	}
+	answer := answerDelete(req, untypedDelete(deleted), failed)
+	return answer, nil
+}
+
+// A write's result crosses between quarry's typed one and the engine's,
+// which the routes and the answers hold: typedCreate and its like give an
+// application the rows a route wrote (Written), and untypedCreate and its
+// like give the answers the rows a handler wrote. The rows are shared.
+
+func typedCreate[T any](c engine.RowsCreate) quarry.CreateResult[T] {
+	res := quarry.CreateResult[T]{
+		Created: engine.TypedRows[T](c.Created), Updated: engine.TypedRows[T](c.Updated), Existing: engine.TypedRows[T](c.Existing),
+		Indexes: (*quarry.CreateIndexes)(c.Indexes), RelationRows: c.RelationRows,
+	}
+	return res
+}
+
+func untypedCreate[T any](c quarry.CreateResult[T]) engine.RowsCreate {
+	res := engine.RowsCreate{
+		Created: engine.RowsOf(c.Created), Updated: engine.RowsOf(c.Updated), Existing: engine.RowsOf(c.Existing),
+		Indexes: (*engine.CreateIndexes)(c.Indexes), RelationRows: c.RelationRows,
+	}
+	return res
+}
+
+func typedUpdate[T any](u engine.RowsUpdate) quarry.UpdateResult[T] {
+	res := quarry.UpdateResult[T]{
+		Changed: engine.TypedRows[T](u.Changed), Unchanged: engine.TypedRows[T](u.Unchanged),
+		Missing: u.Missing, RelationRows: u.RelationRows,
+	}
+	return res
+}
+
+func untypedUpdate[T any](u quarry.UpdateResult[T]) engine.RowsUpdate {
+	res := engine.RowsUpdate{
+		Changed: engine.RowsOf(u.Changed), Unchanged: engine.RowsOf(u.Unchanged),
+		Missing: u.Missing, RelationRows: u.RelationRows,
+	}
+	return res
+}
+
+func typedDelete[T any](d engine.RowsDelete) quarry.DeleteResult[T] {
+	res := quarry.DeleteResult[T]{Deleted: engine.TypedRows[T](d.Deleted), Missing: d.Missing, RelationRows: d.RelationRows}
+	return res
+}
+
+func untypedDelete[T any](d quarry.DeleteResult[T]) engine.RowsDelete {
+	res := engine.RowsDelete{Deleted: engine.RowsOf(d.Deleted), Missing: d.Missing, RelationRows: d.RelationRows}
+	return res
+}
+
+// locationOf is the Location of rows, a create's rows of table: the
+// collection's path and the path of the one row's key (keyPath); "" for any
+// other number of rows.
+func locationOf(table *quarry.Table, req Request, rows engine.RowSlice) (string, error) {
+	n := rows.Len()
+	if n != 1 {
+		return "", nil
+	}
+	key, err := table.Key(rows.Row(0))
+	if err != nil {
+		return "", err
+	}
+	texts, err := table.KeyTexts(key)
+	if err != nil {
+		return "", err
+	}
+	location := strings.TrimSuffix(req.Collection, "/") + "/" + keyPath(texts)
+	return location, nil
+}
+
+// keyPath is the path of the key of texts below its collection: each text
+// escaped as a segment of its own.
+func keyPath(texts []string) string {
+	segments := make([]string, len(texts))
+	for i, text := range texts {
+		segments[i] = url.PathEscape(text)
+	}
+	path := strings.Join(segments, "/")
+	return path
+}
+
+// missingKeys are keys, those of a write's target the scope reaches no row
+// of, as the answer's failures.
+func missingKeys(table *quarry.Table, keys []quarry.Key) ([]client.Failure, error) {
+	var failed []client.Failure
+	for _, key := range keys {
+		texts, err := table.KeyTexts(key)
+		if err != nil {
+			return nil, err
+		}
+		id := texts[0]
+		if len(texts) > 1 {
+			id = keyPath(texts)
+		}
+		failed = append(failed, unreached(id))
+	}
+	return failed, nil
+}
+
+// unreached is the failure of a key the scope reaches no row of, id its
+// text.
+func unreached(id string) client.Failure {
+	failure := client.Failure{ID: id, Code: quarryerr.CodeNotFound.String(), Message: "the scope reaches no row with key " + id}
+	return failure
 }
 
 func answerList(req Request, tenant string, page any) (Response, error) {

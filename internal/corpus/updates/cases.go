@@ -31,6 +31,11 @@ func Cases() []kit.Case {
 		{Name: "Conditional_OnTheRoutes", Covers: []kit.Capability{kit.ConditionalWrites}, Run: conditionalOnTheRoutes},
 		{Name: "RowTags_NameTheState", Covers: []kit.Capability{kit.RowTags}, Run: rowTagsNameTheState},
 		{Name: "RowTags_DigestWhatTheScopeRelates", Covers: []kit.Capability{kit.RowTags}, Run: rowTagsDigestWhatTheScopeRelates},
+		{Name: "WithTransaction_CommitsTheApplicationsRowWithTheWrite", Covers: []kit.Capability{kit.ApplicationWrites}, Run: applicationsRowCommitsWithTheWrite},
+		{Name: "WithTransaction_InTheDriversOwnTransaction", Covers: []kit.Capability{kit.ApplicationWrites, kit.ApplicationTx}, Run: routesWriteInTheDriversTransaction},
+		{Name: "WithTransaction_AnswersWithTheWritesError", Covers: []kit.Capability{kit.ApplicationWrites}, Run: routesAnswerWithTheWritesError},
+		{Name: "WithTransaction_CalledAgainForEachAttempt", Only: []kit.Kind{kit.Postgres, kit.Cockroach}, Covers: []kit.Capability{kit.ApplicationWrites, kit.Transact}, Run: applicationIsCalledForEachAttempt},
+		{Name: "Conditional_CommitsTheHandlersOwnStatement", Covers: []kit.Capability{kit.ApplicationWrites, kit.ConditionalWrites}, Run: conditionalCommitsTheHandlersStatement},
 		{Name: "RowTags_ExcludeServerFields", Covers: []kit.Capability{kit.RowTags, kit.ConditionalWrites}, Run: rowTagsExcludeServerFields},
 		{Name: "RowTags_AnUnencodableAnswerCarriesNone", Run: unencodableAnswersCarryNoTag},
 

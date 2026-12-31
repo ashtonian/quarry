@@ -70,7 +70,7 @@ func conditionalWritersRace(t *testing.T, r *quarry.Resource[quarrytest.Gadget],
 	require.NoError(t, err)
 	require.NotEmpty(t, read)
 	req := ifMatch(read)
-	writes := make([]func(context.Context, *quarry.Resource[quarrytest.Gadget]) (quarry.UpdateResult[quarrytest.Gadget], error), writers)
+	writes := make([]gadgetWrite, writers)
 	for i := range writers {
 		writes[i] = renaming(t, r, "g1", "writer "+strconv.Itoa(i))
 	}
@@ -548,11 +548,14 @@ func ifMatch(etag string) exchange.Request {
 	return req
 }
 
+// gadgetWrite is a write of gadgets Conditional runs.
+type gadgetWrite = func(ctx context.Context, tx *quarry.Tx, in *quarry.Resource[quarrytest.Gadget]) (quarry.UpdateResult[quarrytest.Gadget], error)
+
 // renaming is Conditional's write of the name of the row of id.
-func renaming(t *testing.T, r *quarry.Resource[quarrytest.Gadget], id, name string) func(context.Context, *quarry.Resource[quarrytest.Gadget]) (quarry.UpdateResult[quarrytest.Gadget], error) {
+func renaming(t *testing.T, r *quarry.Resource[quarrytest.Gadget], id, name string) gadgetWrite {
 	t.Helper()
 	renamed := gadgetPatch(t, r, `{"name":"`+name+`"}`)
-	write := func(ctx context.Context, in *quarry.Resource[quarrytest.Gadget]) (quarry.UpdateResult[quarrytest.Gadget], error) {
+	write := func(ctx context.Context, _ *quarry.Tx, in *quarry.Resource[quarrytest.Gadget]) (quarry.UpdateResult[quarrytest.Gadget], error) {
 		res, err := in.Update(ctx, renamed, quarry.ByID(id), quarry.Scope{Tenant: "t1"})
 		return res, err
 	}

@@ -60,8 +60,7 @@ Its `quarry.UpdateResult` holds the target rows as the update left them:
 
 - `Changed`: the rows whose columns it wrote.
 - `Unchanged`: the rows it left — every row of an empty or relation-only patch, and under `quarry.SkipUnchanged()` the rows the patch already described ([Skipping unchanged rows](updates.md#skipping-unchanged-rows)).
-
-Neither holding a row means not found.
+- `Missing`: the target's keys that reached no row, which the route answers 404, or a batch under `failed`.
 
 A patch that changes relations runs the owner statement and the membership changes for the rows it matched in one transaction (a savepoint in the resource's transaction, under `In`), and `RelationRows` counts the junction rows they deleted and inserted. `devices.UpdateBatch(ctx, rows, scope, limits)` applies a [varied batch](../operations/concurrency.md#varied-native-update-batches) in one transaction.
 
@@ -73,6 +72,36 @@ The other write routes read their body as the update route does, bounded by the 
 - **Replace**, `PUT /api/devices/{id}` with the row whole: `devices.Table().ParseReplaceRequest(contentType, body)`, then `devices.Replace(ctx, req, key, scope)`, which writes every member the body writes and resets every member it leaves out. A member the replace holds (the key, the lifecycle columns, a read-only or create-only field) may be left out, or carry its stored value; another value is 409 E2092.
 - **Delete**, `DELETE /api/devices/{id}` or the batch's `id[]`: `devices.Delete(ctx, target, scope)`, which stamps the deleted column on a resource that declares `DeletedColumn` and removes the rows otherwise, with their pairs.
 - **Restore**, `POST /api/devices/{id}/restore`: `devices.Restore(ctx, quarry.ByKey(key), scope)`, which clears the deleted column.
+
+## A row of your own with each write
+
+`exchange.WithTransaction(fn)` runs every write of a resource's routes in a transaction `fn` begins, so an outbox or an audit row commits with the rows it tells of, or not at all. `fn` is given the request and the write, calls the write in its transaction, and adds its own statements before it commits:
+
+```go
+routes, err := exchange.Routes(devices, scopeOf,
+	exchange.WithTagger(digest),
+	exchange.WithTransaction(func(ctx context.Context, req exchange.Request, write exchange.WriteFunc[Device]) error {
+		return provider.Transact(ctx, func(ctx context.Context, tx *quarry.Tx) error {
+			written, err := write(ctx, tx)
+			if err != nil {
+				return err
+			}
+			statements, err := quarrypgx.StatementsIn(tx)
+			if err != nil {
+				return err
+			}
+			return insertOutbox(ctx, statements, written)
+		})
+	}))
+```
+
+- **What `fn` is given.** `exchange.Written` holds the operation, the scope and the rows the verb returns (`Create`, `Update` or `Delete`), whatever the client's `Prefer` asks the answer to hold. A batch is one write with all of its rows and its missing keys.
+- **What runs in it.** The comparison of `If-Match` under the row's lock, the write, the read that tags the row it leaves and `fn`'s statements share the one transaction. No write of the routes begins another. A request refused before it writes, and a read, call no `fn`.
+- **An error keeps nothing.** One quarry codes is answered as its problem (a `quarryerr.NewError(quarryerr.CodeForbidden, "")` is a 403), and any other goes to the application as every route's does ([failures](../operations/http-binding.md#failures-no-route-answers)). The client reads a success only once `fn` returned nil.
+- **It may run more than once.** `Provider.Transact` runs its function again after a serialization failure: on CockroachDB by default, on PostgreSQL under `quarrypgx.Retries`. Each run is given the rows that run wrote. Send no message from inside it: send it from the outbox, or once `Transact` has returned.
+- **A transaction of the driver's.** `fn` may begin its own instead, wrap it (`quarrypgx.Tx`, `quarrysql.Tx`, `quarrycrdb.Tx`) and commit it. Nothing runs that one again.
+
+A handler outside the route table writes the same way with `exchange.Conditional`, which gives its function the transaction and the resource bound to it, and answers as the routes do with `exchange.Created`, `Updated` and `Deleted` ([in a handler of your own](../reference/conditional-requests.md#in-a-handler-of-your-own)).
 
 ## Errors from failed statements
 
@@ -132,7 +161,7 @@ JSON is always spoken. `quarryhttp.WithCodec(codec)` adds an encoding whose code
 
 - A get and a one-row create, replace, patch or restore send it as the `ETag`.
 - A get whose `If-None-Match` names it is 304. The tag of a get with `include` or `expand` also names the related rows it answers, so it is 304 only while those are unchanged too, with no work of the tagger's ([answers](../reference/conditional-requests.md#conditional-requests)).
-- A one-row replace, patch or delete under `If-Match` reads the row under its lock in a transaction of its own, compares the tag, and only then writes, 412 E2094 otherwise ([conditional requests](../reference/conditional-requests.md)).
+- A one-row replace, patch or delete under `If-Match` reads the row under its lock in the write's transaction, compares the tag, and only then writes, 412 E2094 otherwise ([conditional requests](../reference/conditional-requests.md)).
 
 `exchange.RequirePreconditions()` has every write of an existing row carry `If-Match`, and refuses one without it (428 E2095): the row's tag, or `*` to write it whatever its state. A batch and a create that merges name no one row's state, so they take only `*`. A restore needs none ([required preconditions](../reference/conditional-requests.md#conditional-requests)).
 

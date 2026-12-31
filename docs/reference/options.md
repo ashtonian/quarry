@@ -164,7 +164,7 @@ More on `Limits.MaxPairs`:
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `exchange.Routes` options | `exchange.Option` | no tagger, no views | `WithTagger`, `RequirePreconditions`, `WithPatchOptions`, `WithUpdateOptions`, `WithListOptions`, `WithViews`: [exchange configuration](../../exchange/README.md#configuration) |
+| `exchange.Routes` options | `exchange.Option` | no tagger, no views | `WithTagger`, `RequirePreconditions`, `WithPatchOptions`, `WithUpdateOptions`, `WithListOptions`, `WithViews`, `WithTransaction`: [exchange configuration](../../exchange/README.md#configuration) |
 | `quarryhttp.New` options | `quarryhttp.Option` | JSON alone, written by encoding/json; every failure answered by the binding, nothing reported | `WithCodec`, `WithJSONEncoder`, `WithErrorHandler` (what no route answers), `WithReporter` (what an answer could not carry: details or a schema document that do not encode, a view function's failure, a failed `Write`): [quarryhttp configuration](../../quarryhttp/README.md#configuration) |
 | `filter.QueryParamAccept(names...)` | `filter.QueryParamOption` | none | Parameters `ParseRequestFilter` / `NewQueryParamParser` leave to the endpoint; any other unknown parameter is E2071. A name that is a list parameter or a flat filter on a field (`price`, `price_gte`) is refused with an error that is not a `*quarryerr.Error`, as `AcceptParams` refuses it at `New` (`filter.CheckAcceptedParam`) |
 | `quarrysql.Config` | struct | in-memory SQLite | The SQLite database's DSN, connection limits, busy timeout and settle timeout; [quarrysql settings](../../quarrysql/README.md#configuration) |

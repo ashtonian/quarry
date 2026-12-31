@@ -67,9 +67,11 @@ The [server example](../examples/server) is a complete server built this way.
 | Build a resource's route table | `Routes`, `Route`, `ScopeFunc` | [HTTP routes](../docs/reference/http-routes.md) |
 | Authenticate a request, and allow or refuse its verb | `ScopeFunc`, `Request.Operation`, `Unauthenticated`, `Forbidden` | [Who may do what](../docs/guides/serve-over-http.md#who-may-do-what) |
 | Serve schema discovery | `NewSchemaRegistry`, `RegisterResource`, `RegisterResources`, `RegisterResourceViews`, `SchemaRoutes` | [Schema discovery](../docs/guides/schema-discovery.md), [schema routes](../docs/reference/schema-routes.md) |
+| Commit a row of your own with each write a route makes | `WithTransaction`, `TransactFunc`, `WriteFunc`, `Written` | [A row of your own with each write](../docs/guides/serve-over-http.md#a-row-of-your-own-with-each-write) |
 | Name a row's state and hold a write to it | `WithTagger`, `Tagger`, `TagFunc`, `Tag`, `Conditional` | [Conditional requests](../docs/reference/conditional-requests.md) |
 | Read a request and send an answer in a binding of your own | `Request`, `Response`, `ResponseHeader`, `ParseQuery`, `Negotiate`, `JSONText` | [Another router](../docs/guides/serve-over-http.md#another-router) |
 | Answer a read or an error in a route of your own | `Found`, `Problem`, `Failure`, `Coded`, `Status` | [Error handling](../docs/guides/error-handling.md) |
+| Write in a route of your own, and answer it as the table's | `Conditional`, `Tag`, `Created`, `Updated`, `Deleted`, `CheckPreferences` | [In a handler of your own](../docs/reference/conditional-requests.md#in-a-handler-of-your-own) |
 | Serve each request the view its schema document describes | `WithViews`, `ViewFunc` | [Schema discovery](../docs/guides/schema-discovery.md) |
 
 ## Configuration
@@ -84,10 +86,12 @@ The [server example](../examples/server) is a complete server built this way.
 | `WithUpdateOptions(fn)` | `UpdateOptionsFunc` | none | The options each update, replace and restore runs with for its request, such as the application's judgment of the rows it would leave (`quarry.Judge`, [judging rows](../docs/guides/updates.md#judging-rows)). A `quarryerr.Error` its function returns is answered as a problem, any other error returned to the application |
 | `WithListOptions(opts...)` | `...quarry.ListParseOption` | none: the resource's page sizes | The options every list is parsed with, over GET, QUERY and POST alike (`quarry.PageBounds(def, max)`). Refused when the bounds are none, or the resource serves no list |
 | `WithViews(fn)` | `ViewFunc[T]` | none: every request is served by the resource itself | Picks the view of the resource each request is parsed and run with, after its scope: the function the resource was registered with (`RegisterResourceViews`), so a request names what its schema document advertises (a tenant's declared fields). A function of another row type is refused |
+| `WithTransaction(fn)` | `TransactFunc[T]` | none: a write runs in a transaction quarry begins and commits | Runs each write in a transaction `fn` begins and commits, with the application's own statements beside it. A nil function and one of another row type are refused |
 
-More on two of those options:
+More on three of those options:
 
 - `WithListOptions`: `quarry.PageBounds(def, max)` gives these routes' lists a default page size of their own, above or below the resource's, and may lower its maximum; the lists the server reads for itself keep the resource's sizes.
+- `WithTransaction`: `fn` must call the write it is given and commit. A write that fails keeps nothing, and is answered with its error though `fn` drops it and commits what it wrote beside it. A `fn` that returns nil without calling the write fails the request. `Provider.Transact` may run its function more than once.
 - `WithViews`: the function runs on every request. Its parse error is answered as its problem; any other error, and a resource that is not the routes' nor a view of it, is left to the application.
 
 The body limits are the resource's: a list body's `core.WithMaxListBodySize`, a write body's `core.WithMaxInputSize`; each route states its own as `Route.BodyLimit`. A batch's row cap is the resource's `quarry.WriteLimits` `MaxRows`.
@@ -99,6 +103,7 @@ The body limits are the resource's: a list body's `core.WithMaxListBodySize`, a 
   - A 500 E2129 is the exception to both: a `COMMIT` settles past the request's cancellation and deadline, so its unknown outcome is the database's verdict whatever the context says, and the write may have been applied.
 - **A route answers 404 for a row the client can read elsewhere**: E2101 covers a row outside the request's scope as well as one that does not exist. Check the scope `scopeOf` gives the request (the tenant), and the key's text: an integer column reads decimal digits only.
 - **Every conditional write is 412**: the client's `If-Match` names a tag the tagger no longer gives. A tagger whose encoding changed (`rowtag.Digest` across a release that changes what it covers) changes every tag once; clients read the row again. A tagger that reads a relation cut at its cap gives no tag (`ErrNoTag`), so its rows send no `ETag` and `If-Match` holds only as `*`: raise `rowtag.WithMaxKeys`.
+- **A write fails with `WithTransaction: the function returned without running the write`**: the application's function returned nil and never called `write`, so nothing was written, and the request is a 500 E2130. Return the error that kept it from writing.
 - **A batch is 422 E2098**: it names more rows than `quarry.WriteLimits` `MaxRows` allows; split it, or raise the limit. An E2098 with `details.count`, `details.limit` and `details.field`, the relation whose changes pass the bound, is the membership bound instead: the batch's rows times the keys its patch's relation operations name, or a create's relation members over its rows, pass `MaxPairs`; split the batch or the keys, or raise `MaxPairs`.
 - **A batch is 422 E2067 naming a parameter**: the client sent a filter beside `id[]`; a batch reads `id[]` alone.
 - **A list that names facets is 422 E2067 "serves no facets"**: the resource does not declare `quarry.OperationFacets`.
@@ -116,7 +121,8 @@ The body limits are the resource's: a list body's `core.WithMaxListBodySize`, a 
 - Every request value is untrusted: path parameters are read by `Table.ParseKey`, which refuses text its column cannot hold before a statement binds it; the query is decoded whole or refused; bodies are bounded by the route's `BodyLimit`.
 - A batch reads `id[]` alone, so a filter cannot widen it, and it is capped by `MaxRows`, and its membership changes by `MaxPairs`, before any statement runs.
 - A schema document for a resource registered with views is the request's own (a tenant's declared fields), so it carries `Cache-Control: private, no-cache` and no shared cache serves it to another tenant.
-- `Conditional` holds the row's lock from the comparison to the write, so no lost update passes an `If-Match`.
+- `Conditional`, and a route under `WithTransaction`, hold the row's lock from the comparison to the write, so no lost update passes an `If-Match`.
+- `Written` holds every column of the rows, those a client never reads (`quarry:"server"` fields) included: choose what an outbox message carries.
 
 ## Code map
 
@@ -126,16 +132,17 @@ The body limits are the resource's: a list body's `core.WithMaxListBodySize`, a 
 | `request.go` | `Request`, `Header`, `QueryResult`, `Response`, `ResponseHeader` and `All`, `ParseQuery` |
 | `routes.go` | `Routes`, its options, `ScopeFunc`, `PatchOptionsFunc`, `UpdateOptionsFunc`, `ViewFunc`, `Route`, `JSONText`: the route table and each verb's route, each request's view, item paths, batches, failures, one-row writes' parameter refusal; the query parameters a conflict-resolving create and a batch read (`ParamOnConflict`, `ParamResolution` and its values `ResolutionMerge` and `ResolutionSkip`, `ParamIDs`) |
 | `refusal.go` | `Unauthenticated`, `Forbidden`: what a scope function refuses a request with, and a 401's challenge |
-| `answer.go` | `Found` and each verb's answer under preconditions and preferences |
+| `answer.go` | `Found`, `Created`, `Updated`, `Deleted` and each verb's answer under preconditions and preferences; a write's result between its typed form and the engine's |
+| `transaction.go` | `WithTransaction`, `TransactFunc`, `WriteFunc`, `Written`, `Conditional`: a write in the application's transaction or one of its own, held to the row's tag under its lock |
 | `schema.go` | `SchemaRoutes`: the documents as JSON text, their `ETag` and 304, `Cache-Control` for views, E2078, E2120, E2121 |
 | `registry.go` | `SchemaRegistry`, `NewSchemaRegistry`, `RegisterResource`, `RegisterResources`, `RegisterResourceViews`, `ErrRegistered`, `EncodedSchema`: the registry over the engine's, and what it refuses to register |
 | `problem.go` | `Problem`, `ErrNoError`, the contract's codes and their errors |
 | `failure.go` | `Failure`: the answer to an error no route answers, by the database's verdict, the request's context and the error |
 | `coded.go` | `Coded`: a parse error as it is and each store refusal as its code, disclosing no more than the request named |
 | `status.go` | `Status` and the status table, the module's one table of each code's HTTP status |
-| `tag.go` | `Tagger`, `TagFunc`, `Tag`, `Conditional`, `ErrNoTag`: tags and the locked compare-and-write |
+| `tag.go` | `Tagger`, `TagFunc`, `Tag`, `ErrNoTag`: a row's tag, and its comparison with a request's preconditions |
 | `etag.go` | Entity-tags and preconditions: `If-Match` and `If-None-Match` read and evaluated as RFC 9110 §13.2.2 orders them, `ErrPrecondition` |
-| `prefer.go` | The `Prefer` grammar (RFC 7240 §2: a name lower-cased, a value unquoted, one the grammar does not read malformed and never dropped), what a route applies, refuses and reports |
+| `prefer.go` | `CheckPreferences`, and the `Prefer` grammar (RFC 7240 §2: a name lower-cased, a value unquoted, one the grammar does not read malformed and never dropped), what a route applies, refuses and reports |
 | `negotiate.go` | `Negotiate`: `Accept`'s media ranges, their specificity, parameters and qualities, held to the offers |
 | `codes_test.go` | Every catalog code raised through a route or the store and answered with its status; the catalog is the grammars', the verbs', discovery's and the contract's codes |
 | `status_test.go` | A status for every code the catalog defines, and none for another |
@@ -143,6 +150,7 @@ The body limits are the resource's: a list body's `core.WithMaxListBodySize`, a 
 | `failure_test.go` | Failures: the verdict before why the request stopped, each answer's status and catalog message, the failure returned to report |
 | `etag_test.go` | Entity-tags sent strong, preconditions evaluated in order, a malformed `If-Match` refused |
 | `prefer_test.go` | The `Prefer` grammar, and what a route applies, refuses and reports |
+| `transaction_test.go` | `WithTransaction`'s refusals and a write that never ran; what `Created`, `Updated` and `Deleted` answer; `CheckPreferences`; a result's every field kept between its two forms |
 | `negotiate_test.go` | `Negotiate`'s choice for each form of `Accept`, and `ExampleNegotiate` |
 | `example_test.go` | `ExampleSchemaRegistry`: a registered resource's document |
 | `views_test.go` | `WithViews`: a request parsed in its view, the view function's refusals, a resource that is no view, a function of another type |
@@ -159,7 +167,7 @@ The body limits are the resource's: a list body's `core.WithMaxListBodySize`, a 
 
 ```sh
 make test-quarry-unit                                     # go test -tags=unit ./... includes ./exchange
-go test -tags=integration -run 'TestCorpus/(SDKWire|Conditional|RowTags)' ./quarrysql   # every route on SQLite
+go test -tags=integration -run 'TestCorpus/(SDKWire|Conditional|RowTags|WithTransaction)' ./quarrysql   # every route on SQLite
 ```
 
 The unit tests need no database:
@@ -175,3 +183,9 @@ On every engine, the corpus (`internal/corpus/updates/conditional.go`) holds `Co
 - one writer of many under one `If-Match`;
 - refusing a tag the row has left, whether another writer changed its columns or its memberships alone;
 - the routes' `If-Match` and `If-None-Match`, with `Digest`, with an application's tagger and with none.
+
+It holds every write route under `WithTransaction` (`internal/corpus/updates/application_transaction.go`) to:
+
+- keeping the application's row and the write together or neither, in the provider's transaction and in the driver's own;
+- giving the application the operation, the scope and the rows, whatever `Prefer` asks;
+- running the application's function again for each attempt, and keeping the last attempt's rows alone.

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"net/url"
 	"reflect"
 	"slices"
 	"strings"
@@ -106,12 +105,15 @@ type options struct {
 	// tagger is the Tagger WithTagger named, and views the ViewFunc
 	// WithViews named, each without its row type: Routes holds the row type
 	// to its resource's.
-	tagger  *rowTagger
-	views   *rowViews
-	require bool
-	patch   PatchOptionsFunc
-	update  UpdateOptionsFunc
-	list    []quarry.ListParseOption
+	tagger *rowTagger
+	views  *rowViews
+	// transact is the TransactFunc WithTransaction named, without its row
+	// type.
+	transact *rowTransact
+	require  bool
+	patch    PatchOptionsFunc
+	update   UpdateOptionsFunc
+	list     []quarry.ListParseOption
 }
 
 // WithTagger has the routes name each row's state with tagger: a one-row
@@ -232,9 +234,12 @@ type routes struct {
 	views   func(ctx context.Context) (*quarry.Table, error)
 	scopeOf ScopeFunc
 	tagger  *rowTagger
-	require bool
-	patch   PatchOptionsFunc
-	update  UpdateOptionsFunc
+	// transact runs each write in the application's transaction
+	// (rowTransact.run); nil without WithTransaction.
+	transact func(ctx context.Context, req Request, scope quarry.Scope, write txWrite) error
+	require  bool
+	patch    PatchOptionsFunc
+	update   UpdateOptionsFunc
 	// listOptions are what each list is parsed with, and pageSize the rows
 	// one that names no page size reads under them.
 	listOptions []quarry.ListParseOption
@@ -312,6 +317,17 @@ func buildRoutes(table *quarry.Table, scopeOf ScopeFunc, opts []Option) ([]Route
 			return nil, err
 		}
 		r.views = o.views.pick
+	}
+	if o.transact != nil {
+		if o.transact.run == nil {
+			err := fmt.Errorf("exchange: %s: WithTransaction: nil function", name)
+			return nil, err
+		}
+		if o.transact.rowType != rowType {
+			err := fmt.Errorf("exchange: %s: WithTransaction: %s writes rows of another type", name, gowalker.TypeText(o.transact.source))
+			return nil, err
+		}
+		r.transact = o.transact.run
 	}
 	if r.require && r.tagger == nil {
 		err := fmt.Errorf("exchange: %s: RequirePreconditions needs a tagger (WithTagger)", name)
@@ -729,14 +745,10 @@ func (r *routes) create(ctx context.Context, req Request, scope quarry.Scope) (R
 	if err != nil {
 		return Response{}, err
 	}
-	// Only a create of one row leaves a row to tag, so only it runs in the
+	// Only a create of one row leaves a row to tag, so only it needs the
 	// tag's transaction.
-	tagger := r.tagger
-	if len(rows) != 1 {
-		tagger = nil
-	}
-	var made tagged[engine.RowsCreate]
-	err = tagging(ctx, r.table, tagger, r.creating(rows, scope, createOpts, &made))
+	tags := r.tagger != nil && len(rows) == 1
+	made, err := r.write(ctx, req, scope, tags, r.creating(rows, scope, createOpts))
 	if errors.Is(err, quarry.ErrConflictTarget) {
 		err = quarryerr.NewError(quarryerr.CodeInvalidListParam, fmt.Sprintf("%s declares no unique constraint %q", r.table.Name(), req.Query.Get(ParamOnConflict)),
 			quarryerr.WithParameter(ParamOnConflict), quarryerr.WithCause(err))
@@ -744,11 +756,11 @@ func (r *routes) create(ctx context.Context, req Request, scope quarry.Scope) (R
 	if err != nil {
 		return Response{}, err
 	}
-	location, err := r.location(req, made.result.Created)
+	location, err := locationOf(r.table, req, made.create.Created)
 	if err != nil {
 		return Response{}, err
 	}
-	created := answerCreate(req, made.result, location, made.etag)
+	created := answerCreate(req, made.create, location, made.etag)
 	return created, nil
 }
 
@@ -817,32 +829,27 @@ func (r *routes) createOptions(req Request) ([]quarry.CreateOption, error) {
 	return opts, nil
 }
 
-// creating is the write a create runs into made: rows created under scope
-// with opts, with the ETag of the one row a write of one leaves, created,
-// merged into or left as it stood.
-func (r *routes) creating(rows []*quarry.CreateRequest, scope quarry.Scope, opts []quarry.CreateOption, made *tagged[engine.RowsCreate]) txWrite {
+// creating is the write of a create: rows created under scope with opts,
+// with the ETag of the one row a write of one leaves, created, merged into
+// or left as it stood.
+func (r *routes) creating(rows []*quarry.CreateRequest, scope quarry.Scope, opts []quarry.CreateOption) rowWrite {
 	reqs := make([]*engine.CreateRequest, len(rows))
 	for i, row := range rows {
 		reqs[i] = (*engine.CreateRequest)(row)
 	}
-	write := func(ctx context.Context, tx *quarry.Tx) error {
-		*made = tagged[engine.RowsCreate]{}
-		in, err := bound(r.table, tx)
-		if err != nil {
-			return err
-		}
+	write := func(ctx context.Context, in *engine.Resource) (wrote, error) {
 		res, err := in.Core.Create(ctx, reqs, engine.Scope(scope), opts)
 		if err != nil {
-			return err
+			return wrote{}, err
 		}
-		made.result = res
-		written := res.Created.Len() + res.Updated.Len() + res.Existing.Len()
-		if written != 1 {
-			return nil
+		made := wrote{create: res}
+		left := res.Created.Len() + res.Updated.Len() + res.Existing.Len()
+		if left != 1 {
+			return made, nil
 		}
 		row := firstRow(res.Created, res.Updated, res.Existing)
 		made.etag, err = tagRow(ctx, in, scope, r.tagger, row)
-		return err
+		return made, err
 	}
 	return write
 }
@@ -858,37 +865,6 @@ func firstRow(parts ...engine.RowSlice) any {
 		}
 	}
 	return nil
-}
-
-// tagged is a write's result with the ETag of the one row it left, "" for
-// none.
-type tagged[R any] struct {
-	result R
-	etag   string
-}
-
-// location is the Location of rows, a create's rows: the collection's
-// path and the one row's key texts, each escaped as a path segment; "" for
-// any other number of rows.
-func (r *routes) location(req Request, rows engine.RowSlice) (string, error) {
-	n := rows.Len()
-	if n != 1 {
-		return "", nil
-	}
-	key, err := r.table.Key(rows.Row(0))
-	if err != nil {
-		return "", err
-	}
-	texts, err := r.table.KeyTexts(key)
-	if err != nil {
-		return "", err
-	}
-	segments := make([]string, len(texts))
-	for i, text := range texts {
-		segments[i] = url.PathEscape(text)
-	}
-	location := strings.TrimSuffix(req.Collection, "/") + "/" + strings.Join(segments, "/")
-	return location, nil
 }
 
 // required refuses a one-row write without If-Match on routes that
@@ -944,39 +920,33 @@ func (r *routes) replace(ctx context.Context, req Request, scope quarry.Scope) (
 		res, replaceErr := in.Core.Replace(ctx, (*engine.ReplaceRequest)(put), key, engine.Scope(scope), writing)
 		return res, replaceErr
 	}
-	var written tagged[engine.RowsUpdate]
-	err = conditional(ctx, r.table, key, scope, req, r.tagger, r.taggedUpdates(scope, replacing, &written))
+	written, err := r.writeRow(ctx, req, scope, key, r.updatingRow(scope, replacing))
 	if err != nil {
 		return Response{}, err
 	}
-	updated := answerUpdate(req, written.result, nil, written.etag)
+	updated := answerUpdate(req, written.update, nil, written.etag)
 	return updated, nil
 }
 
-// taggedUpdates is write, a one-row write, run into written with the ETag
-// of the row it left beside its result; quarry.ErrNotFound when it matched
-// none.
-func (r *routes) taggedUpdates(scope quarry.Scope, write func(ctx context.Context, in *engine.Resource) (engine.RowsUpdate, error), written *tagged[engine.RowsUpdate]) txWrite {
-	run := func(ctx context.Context, tx *quarry.Tx) error {
-		*written = tagged[engine.RowsUpdate]{}
-		in, err := bound(r.table, tx)
+// updatingRow is the write of a replace, a patch or a restore of one row,
+// which update runs: its result with the ETag of the row it left;
+// quarry.ErrNotFound when it matched none.
+func (r *routes) updatingRow(scope quarry.Scope, update func(ctx context.Context, in *engine.Resource) (engine.RowsUpdate, error)) rowWrite {
+	write := func(ctx context.Context, in *engine.Resource) (wrote, error) {
+		res, err := update(ctx, in)
 		if err != nil {
-			return err
-		}
-		res, err := write(ctx, in)
-		if err != nil {
-			return err
+			return wrote{}, err
 		}
 		row := firstRow(res.Changed, res.Unchanged)
 		if row == nil {
 			err = fmt.Errorf("exchange: %s: %w", r.table.Name(), quarry.ErrNotFound)
-			return err
+			return wrote{}, err
 		}
-		written.result = res
+		written := wrote{update: res}
 		written.etag, err = tagRow(ctx, in, scope, r.tagger, row)
-		return err
+		return written, err
 	}
-	return run
+	return write
 }
 
 func (r *routes) updateOne(ctx context.Context, req Request, scope quarry.Scope) (Response, error) {
@@ -1008,12 +978,11 @@ func (r *routes) updateOne(ctx context.Context, req Request, scope quarry.Scope)
 		res, updateErr := in.Core.Update(ctx, parsed, quarry.ByKey(key), engine.Scope(scope), writing)
 		return res, updateErr
 	}
-	var written tagged[engine.RowsUpdate]
-	err = conditional(ctx, r.table, key, scope, req, r.tagger, r.taggedUpdates(scope, updating, &written))
+	written, err := r.writeRow(ctx, req, scope, key, r.updatingRow(scope, updating))
 	if err != nil {
 		return Response{}, err
 	}
-	updated := answerUpdate(req, written.result, nil, written.etag)
+	updated := answerUpdate(req, written.update, nil, written.etag)
 	return updated, nil
 }
 
@@ -1038,15 +1007,20 @@ func (r *routes) updateMany(ctx context.Context, req Request, scope quarry.Scope
 	if err != nil {
 		return Response{}, err
 	}
-	var res engine.RowsUpdate
+	updating := func(ctx context.Context, in *engine.Resource) (wrote, error) {
+		res, updateErr := in.Core.Update(ctx, parsed, quarry.ByKeys(targets.keys...), engine.Scope(scope), writing)
+		written := wrote{update: res}
+		return written, updateErr
+	}
+	var written wrote
 	if len(targets.keys) > 0 {
-		res, err = engine.Of(r.table).Core.Update(ctx, parsed, quarry.ByKeys(targets.keys...), engine.Scope(scope), writing)
+		written, err = r.write(ctx, req, scope, false, updating)
 		if err != nil {
 			return Response{}, err
 		}
 	}
-	failed := targets.failures(res.Reached)
-	updated := answerUpdate(req, res, failed, "")
+	failed := targets.failures(written.update.Reached)
+	updated := answerUpdate(req, written.update, failed, "")
 	return updated, nil
 }
 
@@ -1063,27 +1037,21 @@ func (r *routes) deleteOne(ctx context.Context, req Request, scope quarry.Scope)
 	if err != nil {
 		return Response{}, err
 	}
-	var res engine.RowsDelete
-	err = conditional(ctx, r.table, key, scope, req, r.tagger, r.deleting(key, scope, &res))
+	// A one-row delete deletes its row or fails.
+	written, err := r.writeRow(ctx, req, scope, key, r.deleting(quarry.ByKey(key), scope, quarry.RequireAll()))
 	if err != nil {
 		return Response{}, err
 	}
-	deleted := answerDelete(req, res, nil)
+	deleted := answerDelete(req, written.delete, nil)
 	return deleted, nil
 }
 
-// deleting is the write a one-row delete of key runs into deleted, under
-// scope: every key named or nothing (quarry.RequireAll).
-func (r *routes) deleting(key quarry.Key, scope quarry.Scope, deleted *engine.RowsDelete) txWrite {
-	opts := []quarry.DeleteOption{quarry.RequireAll()}
-	write := func(ctx context.Context, tx *quarry.Tx) error {
-		*deleted = engine.RowsDelete{}
-		in, err := bound(r.table, tx)
-		if err != nil {
-			return err
-		}
-		*deleted, err = in.Core.Delete(ctx, quarry.ByKey(key), engine.Scope(scope), opts)
-		return err
+// deleting is the write of a delete of target under scope with opts.
+func (r *routes) deleting(target quarry.Target, scope quarry.Scope, opts ...quarry.DeleteOption) rowWrite {
+	write := func(ctx context.Context, in *engine.Resource) (wrote, error) {
+		res, err := in.Core.Delete(ctx, target, engine.Scope(scope), opts)
+		deleted := wrote{delete: res}
+		return deleted, err
 	}
 	return write
 }
@@ -1097,15 +1065,15 @@ func (r *routes) deleteMany(ctx context.Context, req Request, scope quarry.Scope
 	if err != nil {
 		return Response{}, err
 	}
-	var res engine.RowsDelete
+	var written wrote
 	if len(targets.keys) > 0 {
-		res, err = engine.Of(r.table).Core.Delete(ctx, quarry.ByKeys(targets.keys...), engine.Scope(scope), nil)
+		written, err = r.write(ctx, req, scope, false, r.deleting(quarry.ByKeys(targets.keys...), scope))
 		if err != nil {
 			return Response{}, err
 		}
 	}
-	failed := targets.failures(res.Reached)
-	deleted := answerDelete(req, res, failed)
+	failed := targets.failures(written.delete.Reached)
+	deleted := answerDelete(req, written.delete, failed)
 	return deleted, nil
 }
 
@@ -1133,12 +1101,11 @@ func (r *routes) restore(ctx context.Context, req Request, scope quarry.Scope) (
 		res, restoreErr := in.Core.Restore(ctx, quarry.ByKey(key), engine.Scope(scope), writing)
 		return res, restoreErr
 	}
-	var written tagged[engine.RowsUpdate]
-	err = tagging(ctx, r.table, r.tagger, r.taggedUpdates(scope, restoring, &written))
+	written, err := r.write(ctx, req, scope, r.tagger != nil, r.updatingRow(scope, restoring))
 	if err != nil {
 		return Response{}, err
 	}
-	updated := answerUpdate(req, written.result, nil, written.etag)
+	updated := answerUpdate(req, written.update, nil, written.etag)
 	return updated, nil
 }
 
@@ -1229,8 +1196,7 @@ func (k batchKeys) failures(reached []bool) []client.Failure {
 			continue
 		}
 		answered[id] = true
-		failure := client.Failure{ID: id, Code: quarryerr.CodeNotFound.String(), Message: "the scope reaches no row with key " + id}
-		failed = append(failed, failure)
+		failed = append(failed, unreached(id))
 	}
 	return failed
 }

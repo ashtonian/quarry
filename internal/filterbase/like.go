@@ -11,9 +11,11 @@ import (
 // matches any run of characters, `_` exactly one, and `\` makes the next
 // character literal. `$like` is case-sensitive. `$ilike` compares each
 // character lower-cased (unicode.ToLower), as PostgreSQL's ILIKE does under
-// pg_c_utf8: ſ is no s and ς no σ, while İ is i. SQLite, and a PostgreSQL
-// column under the C collation, lower-case ASCII letters only. `$contains`
-// on a string is a literal, case-sensitive substring.
+// pg_c_utf8: ſ is no s and ς no σ, while İ is i. SQLite's own lower() folds
+// ASCII letters alone, so quarry folds there through corevalue.FoldText and
+// quarry_fold, a function quarrysql registers on the connections it opens. A
+// PostgreSQL column under the C collation folds ASCII letters alone.
+// `$contains` on a string is a literal, case-sensitive substring.
 
 // likeEscaper makes a literal safe inside a LIKE pattern.
 var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`) //nolint:gochecknoglobals // read-only

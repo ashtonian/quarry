@@ -159,8 +159,9 @@ To refuse the body before any statement runs, declare the member `required:"crea
 A create runs in one transaction, or under a savepoint of the transaction the resource runs in (`Resource.In`), which a failed create leaves usable. An error means nothing it wrote is kept, unless `errors.Is(err, quarry.ErrCommitUnknown)`: the `COMMIT`'s outcome is unknown and the create may have been applied, so read before retrying ([which commits](write-concurrency.md#transactions-run-again)).
 
 1. **Rows.** One `INSERT … RETURNING` a chunk of at most `MaxParameters` parameters.
-   - On PostgreSQL and CockroachDB a chunk binds its rows as one JSON document, so one statement writes every row; where the database fills the keys and CockroachDB's `RETURNING` keeps no order, one statement a row.
+   - On PostgreSQL and CockroachDB a chunk binds its rows as one JSON document, so one statement writes every row.
    - On SQLite every value is a parameter, so a statement holds as many rows as the budget holds all their values: 99 rows of ten columns at the default 999, six statements for 500 rows.
+   - Under `DatabaseKeys`, CockroachDB and SQLite insert one row a statement, 500 statements for 500 rows: their `RETURNING` promises no order that would tell which row took which key. PostgreSQL's does, so its chunks stay whole.
 2. **Pairs.** One statement a `Writable` many-to-many whose rows name targets, binding every row's targets as one parameter. A target the scope may not relate is skipped, as a membership add skips it: another tenant's, a soft-deleted one, one the relation's `Scope.Related` policy refuses, or none at all. `CreateResult.RelationRows` counts the pairs written.
 3. **Reread.** One statement that reads the rows again: under a policy (below), or for a resource whose computed columns (`ReadExpr`) may read the pairs the create wrote. `Created` holds the rows it read.
 

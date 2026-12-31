@@ -11,25 +11,12 @@ import (
 // Groups writes the rows a filter matches a bounded group at a time, for a
 // target that may match more rows than one write takes (Limits.MaxRows).
 //
-// It is not atomic. Each group is a write of its own, in a transaction of
-// its own: a failure leaves the groups before it written, and a reader sees
-// some groups written and others not. A write that must be whole is one
-// Update, Delete or Restore under a bound that holds it. On a resource
-// scoped to a transaction (In), each group is under a savepoint of it, and
-// all of them are kept or lost with it.
-//
-// The walk goes through the target's rows in key order. A group is the next
-// Limits.MaxRows rows (WithLimits; fewer where Limits.MaxPairs bounds a
-// patch of memberships), and the walk goes on after its last key whatever
-// the write did to its rows, so it visits no row twice and ends though every
-// row still matches. A row is written only if it still matches the filter,
-// and the scope admits it, once its group's write has locked it. A row that
-// starts to match behind the walk is not visited.
-//
-// The scope, the policy and the options apply to each group as to one write
-// of ByFilter: time is read again for each, Judge is handed each group's
-// rows, and RequireAll, which holds keys the caller named, refuses nothing.
-// A target of keys is refused.
+// It is not atomic. Each group is a write of its own, in a transaction of its
+// own: a failure leaves the groups before it written, and a reader sees some
+// groups written and others not. A write that must be whole is one Update,
+// Delete or Restore under a bound that holds it. On a resource scoped to a
+// transaction (In), each group is under a savepoint of it, and all of them are
+// kept or lost with it.
 //
 // The rows are ranged over as they are written:
 //
@@ -41,9 +28,27 @@ import (
 //		last = group.Last
 //	}
 //
-// An error is the last value of the range, and leaving the range stops the
-// walk before its next group. A group whose error is ErrCommitUnknown may
-// have been written.
+// An error is the last value of the range, and leaving the range stops the walk
+// before its next group. A group whose error is ErrCommitUnknown may have been
+// written.
+//
+// # The walk
+//
+//   - It goes through the target's rows in key order. A group is the next
+//     Limits.MaxRows rows (WithLimits; fewer where Limits.MaxPairs bounds a
+//     patch of memberships).
+//   - It goes on after a group's last key whatever the write did to its rows, so
+//     it visits no row twice and ends though every row still matches.
+//   - A row is written only if it still matches the filter, and the scope admits
+//     it, once its group's write has locked it.
+//   - A row that starts to match behind the walk is not visited.
+//
+// # Scope and options
+//
+// The scope, the policy and the options apply to each group as to one write of
+// ByFilter: time is read again for each, Judge is handed each group's rows, and
+// RequireAll, which holds keys the caller named, refuses nothing. A target of
+// keys is refused.
 type Groups[T any] struct {
 	table *Table
 	after Key

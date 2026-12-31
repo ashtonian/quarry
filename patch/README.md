@@ -82,7 +82,7 @@ What bounds a patch ([patch configuration](../docs/guides/patches.md#configurati
 - A patch by `MaxOperations` (`DefaultMaxOperations`).
 - A document's members (`ParseMembers`, `ParseCreateMembers`) by its schema alone.
 - A relation operation by `MaxRelationValues` (`DefaultMaxRelationValues`).
-- Every written value by `MaxDocumentDepth`.
+- Every written value by `MaxDocumentDepth`, one a `move` or `copy` places included.
 - Typed copies by `MaxPatchCopyBytes`.
 
 ## Dialects

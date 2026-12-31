@@ -44,10 +44,10 @@ type ParserConfig struct {
 	MaxArraySize int
 	// MaxDocumentDepth bounds the nesting, arrays and objects alike, of the
 	// document a written value leaves at its field: a create or replace
-	// member, a merge patch member, and a JSON Patch add, replace, test or
-	// array_append value, counted from the field at the depth its path
-	// places the value. At most 1,000, the deepest document SQLite's JSON
-	// functions read.
+	// member, a merge patch member, a JSON Patch add, replace, test or
+	// array_append value, and what a move or copy places, counted from the
+	// field at the depth its path places the value. At most 1,000, the
+	// deepest document SQLite's JSON functions read.
 	MaxDocumentDepth int
 	// MaxPatternLength bounds, in characters, a filter's $like or $ilike
 	// pattern, a string's $contains substring and a search term. At most
@@ -303,8 +303,9 @@ func WithMaxArraySize(n int) Option {
 // WithMaxDocumentDepth bounds how deeply, arrays and objects alike, the
 // document a written value leaves at its field may nest: a create or
 // replace member, a merge patch member, a JSON Patch add, replace, test or
-// array_append value (E2074). Zero selects the default, 64; quarry.New
-// refuses one above 1,000, the deepest document SQLite reads.
+// array_append value, and what a move or copy places (E2074). Zero selects
+// the default, 64; quarry.New refuses one above 1,000, the deepest document
+// SQLite reads.
 func WithMaxDocumentDepth(depth int) Option {
 	option := func(c *ParserConfig) { c.MaxDocumentDepth = depth }
 	return option

@@ -107,7 +107,7 @@ A declaration states the document it was emitted from, so the generator emits it
 
 ## Authentication and retry
 
-Static credentials go in `ClientConfig.headers`. Anything that changes per request is a `fetch` wrapper, which every request goes through, the schema fetches and `request` included:
+Static credentials go in `ClientConfig.headers`. Anything that changes per request is a `fetch` wrapper, which every request goes through, the schema fetches, `request` and a followed redirect included:
 
 ```typescript
 import { createClient } from "@ashtonian/quarry";

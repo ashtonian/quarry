@@ -5,6 +5,7 @@ What the [TypeScript SDK](../../sdk/ts/README.md) does under failure and load: w
 ## Troubleshooting
 
 - A `ResponseError` is a 2xx without the JSON the call reads, usually a proxy or a route that is not quarry's.
+- A `ResponseError` saying "it redirects" names a redirect the client does not follow: to another origin, to a URL with credentials, or, with status 0, any in a browser. Set `baseURL` to where it leads, if that is the API ([redirects](#redirects)).
 - A `ResponseTooLargeError` is a body past `maxResponseBytes`: lower the page size, narrow a field mask, or raise the bound.
 - A `SchemaResourceError` means `schemaPrefix` or the resource's registry name points at another resource's document.
 - A 414 from a proxy on a long filter means the list needs `maxURLLength` set, so it goes as a body.
@@ -19,6 +20,17 @@ What the [TypeScript SDK](../../sdk/ts/README.md) does under failure and load: w
 - A `ResponseError` with status 204 from `request` means the route answers no body: pass `response: "none"` and type the call `request<undefined>`.
 - A `request` that reaches the wrong URL: compare `ResponseError.url` or the 404's route with the binding's `path` and `key`; a dynamic segment of `path` needs `encodeURIComponent`, which the `key` segments already have.
 - A `RangeError` naming a segment `".."` or `"%2e%2e"`: the path would resolve above its target; a value that may be a dot segment cannot be sent as a path segment at all.
+
+## Redirects
+
+quarry's own routes answer no redirect; a proxy or gateway in front of them can. The client asks `fetch` for each redirect rather than letting it follow (`redirect: "manual"`), and follows one itself only within the origin of the request:
+
+- **Within the origin**, it sends the request on with its headers, as `fetch` does: a 307 or 308 keeps the method and body, a 303 becomes a GET, and a 301 or 302 makes a POST a GET. A call sends at most 10 requests.
+- **To another origin** (another scheme, host or port), the call is a `ResponseError` naming it. No header, `Authorization` or any other, and no body is sent there.
+- **A list POST** follows a 307 or 308 alone, since a GET without its body would list every row. Any other redirect is the call's `ApiError`.
+- **In a browser**, no redirect is followed: it hides where one leads, so each is a `ResponseError` of status 0. Set `baseURL` to the API's final URL, trailing slash and scheme included.
+
+A `fetch` wrapper passes `init` on, `redirect` included. One that follows redirects itself decides where the headers and the body go, and a list POST it redirected is refused.
 
 ## Deadlines and retries
 

@@ -7,6 +7,7 @@ What the [TypeScript SDK](../../sdk/ts/README.md) does under failure and load: w
 - A `ResponseError` is a 2xx without the JSON the call reads, usually a proxy or a route that is not quarry's.
 - A `ResponseError` saying "it redirects" names a redirect the client does not follow: to another origin, to a URL with credentials, or, with status 0, any in a browser. Set `baseURL` to where it leads, if that is the API ([redirects](#redirects)).
 - A `ResponseTooLargeError` is a body past `maxResponseBytes`: lower the page size, narrow a field mask, or raise the bound.
+- An `InexactNumberError` names a number past what a JavaScript number holds (`err.pointer`, `err.text`). Set `exactIntegers` if the schema document types the member as a 64-bit integer; otherwise have the server carry it as a string, `json:",string"` on a scalar field ([integers past 2^53](../guides/typescript-rows.md#integers-past-253)). If the call was a write, it was performed: read the row instead of retrying.
 - A `SchemaResourceError` means `schemaPrefix` or the resource's registry name points at another resource's document.
 - A 414 from a proxy on a long filter means the list needs `maxURLLength` set, so it goes as a body.
 - A 405 or 501 without a code on a `QUERY`, or in a browser a `TypeError`, means something on the way does not take the method: allow it there ([large filters](../guides/typescript-queries.md#large-filters)), or set `listBodyMethod` to `"POST"`.
@@ -53,7 +54,9 @@ Every response body, an error body included, is read up to `maxResponseBytes` (1
 
 ## Encoding
 
-A JSON payload without `null` is written by `JSON.stringify` alone. One holding `null` (a removal, a NULL filter) may hide a value written as `null`, so it is written again with a replacer that checks every member, several times `JSON.stringify`'s cost on that payload: microseconds for a patch, tens of microseconds for a 1000-element document.
+A JSON payload without `null` or a `bigint` is written by `JSON.stringify` alone. One holding `null` (a removal, a NULL filter) may hide a value written as `null`, and `JSON.stringify` refuses a `bigint`, so the client writes either itself, checking every member. That costs several times what `JSON.stringify` does on that payload: about a microsecond for a patch, tens of microseconds for a 1000-element document.
+
+A response is parsed by `JSON.parse`, and its text is then searched for a number long enough to be rounded. Only a response with one, or any under `exactIntegers`, has its numbers checked one by one, which takes a few times as long as the parse.
 
 ## Schema requests
 

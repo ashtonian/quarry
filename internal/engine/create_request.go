@@ -127,7 +127,7 @@ func (r *Core) decodeMembers(body []byte, request string) (map[string]any, error
 // clientCreate validates members, a client's create body decoded, as
 // ParseCreate does.
 func (r *Core) clientCreate(members map[string]any, opts []PatchOption) (*CreateRequest, error) {
-	err := r.checkCreateMembers(members, r.createSchema)
+	err := r.checkCreateMembers(members, r.members.create)
 	if err != nil {
 		return nil, err
 	}
@@ -225,20 +225,18 @@ func (r *Core) checkKeyPath(body *patch.ParsedPatch) error {
 // schema does not write (writesWhole) and that names a response field or
 // a path of schema: E2091, naming the first in member order. A member no
 // field has is left to the members' validation (E2076).
-func (r *Core) checkCreateMembers(members map[string]any, schema *patch.PatchSchema) error {
-	responseColumns := r.responseColumns()
+func (r *Core) checkCreateMembers(members map[string]any, schema *bodyMembers) error {
 	for _, name := range slices.Sorted(maps.Keys(members)) {
-		pointer := core.FormatPointer(name)
-		ps, inSchema := schema.Path(pointer)
-		_, responds := responseColumns[name]
-		if inSchema && writesWhole(ps) {
+		member, inSchema := schema.byName[name]
+		_, responds := r.members.responds[name]
+		if member.whole {
 			continue
 		}
 		if !inSchema && !responds {
 			continue
 		}
 		err := quarryerr.NewError(quarryerr.CodeMemberNotWritable, fmt.Sprintf("member %q is not written by a create", name),
-			quarryerr.WithPath(pointer), quarryerr.WithField(name))
+			quarryerr.WithPath(core.FormatPointer(name)), quarryerr.WithField(name))
 		return err
 	}
 	return nil
@@ -251,14 +249,6 @@ func (r *Core) checkCreateMembers(members map[string]any, schema *patch.PatchSch
 func writesWhole(p *patch.PathSchema) bool {
 	writes := p.AllowsOp(patch.PatchOpReplace)
 	return writes
-}
-
-// responseColumns are the JSON members of the fields a response carries
-// (maskable), each with its column: "" for a field the resource fills
-// from no column of its own.
-func (r *Core) responseColumns() map[string]string {
-	columns := memberColumns(r.maskable)
-	return columns
 }
 
 // memberColumns are the JSON members of maskable's fields, each with its
@@ -280,27 +270,16 @@ func memberColumns(maskable map[string]maskField) map[string]string {
 // the create schema requires on create (patch.PathSchema.Required): E2090,
 // naming the first such member in member order.
 func (r *Core) checkRequired(members map[string]any) error {
-	var missing []string
-	for key, ps := range r.createSchema.Paths() {
-		if !ps.Required.Has(core.WriteCreate) {
+	for _, name := range r.members.required {
+		_, present := members[name]
+		if present {
 			continue
 		}
-		name, err := core.ParsePointer(key)
-		if err != nil || len(name) != 1 {
-			continue
-		}
-		_, present := members[name[0]]
-		if !present {
-			missing = append(missing, name[0])
-		}
+		err := quarryerr.NewError(quarryerr.CodeRequiredMember, fmt.Sprintf("a create body must name member %q", name),
+			quarryerr.WithPath(core.FormatPointer(name)), quarryerr.WithField(name))
+		return err
 	}
-	if len(missing) == 0 {
-		return nil
-	}
-	slices.Sort(missing)
-	err := quarryerr.NewError(quarryerr.CodeRequiredMember, fmt.Sprintf("a create body must name member %q", missing[0]),
-		quarryerr.WithPath(core.FormatPointer(missing[0])), quarryerr.WithField(missing[0]))
-	return err
+	return nil
 }
 
 // ParseCreateBatch validates body, a JSON array, as a batch create. It is
@@ -402,22 +381,18 @@ func (a *Resource) ParseCreateRequest(contentType string, body io.Reader, opts .
 // their JSON names (ServerCreateMap).
 func (r *Core) ServerCreateMembers(rv reflect.Value) (map[string]any, error) {
 	members := map[string]any{}
-	for _, schema := range []*patch.PatchSchema{r.createSchema, r.ServerPatchSchema} {
-		for key, ps := range schema.Paths() {
-			name, err := core.ParsePointer(key)
-			if err != nil || len(name) != 1 {
+	for _, schema := range []*bodyMembers{r.members.create, r.members.server} {
+		for _, member := range schema.ordered {
+			_, done := members[member.name]
+			if done || !member.whole {
 				continue
 			}
-			_, done := members[name[0]]
-			if done || !writesWhole(ps) {
-				continue
-			}
-			value, held, err := r.memberValue(rv, name[0], ps)
+			value, held, err := r.memberValue(rv, member.name, member.path)
 			if err != nil {
 				return nil, err
 			}
 			if held {
-				members[name[0]] = value
+				members[member.name] = value
 			}
 		}
 	}
@@ -444,22 +419,20 @@ func (r *Declared) leaveZeroKey(members map[string]any) {
 // ServerCreateMap is a create the server makes of values.
 func (a *Resource) ServerCreateMap(values map[string]any) (*CreateRequest, error) {
 	r := a.Core
-	bodyMembers := map[string]any{}
+	clientMembers := map[string]any{}
 	serverMembers := map[string]any{}
 	for name, value := range values {
-		pointer := core.FormatPointer(name)
-		ps, created := r.createSchema.Path(pointer)
-		if created && writesWhole(ps) {
-			bodyMembers[name] = value
+		if r.members.create.byName[name].whole {
+			clientMembers[name] = value
 			continue
 		}
 		serverMembers[name] = value
 	}
-	err := r.checkCreateMembers(serverMembers, r.ServerPatchSchema)
+	err := r.checkCreateMembers(serverMembers, r.members.server)
 	if err != nil {
 		return nil, err
 	}
-	body, err := patch.ParseCreateMembers(bodyMembers, r.createSchema, r.Cfg)
+	body, err := patch.ParseCreateMembers(clientMembers, r.createSchema, r.Cfg)
 	if err != nil {
 		return nil, err
 	}

@@ -38,6 +38,9 @@ type Resource struct {
 type Core struct {
 	Declared
 
+	// members are what a write reads of the resource's patch schemas, fixed
+	// at construction and shared by its views.
+	members *writeSchemas
 	// expansions are the Expandable relations, by field name.
 	expansions map[string]*expansion
 	// tenantNode holds the tenant key, read from every tenant column the

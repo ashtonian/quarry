@@ -22,9 +22,12 @@ From Go, an application-owned `main` calls `Write(dir, defs...)` with each defin
 |---|---|---|---|
 | dir | directory | required by Go API | Parent of each resource's sibling package |
 | OwnPackage | bool | false | Emit one definition's Fields catalog into its row package in dir |
+| Prune | bool | false | A write also removes each [orphan](#check-and-prune) |
 | -dir | path | . | Output parent for the command |
 | -schema | file | required: without it the command prints its usage and exits 2 | Served schema or schema-list JSON |
 | -row | repeated binding | required per document | Bind resource=import/path.Type to the SDK's actual model |
+| -check | bool | false | Write nothing and [compare](#check-and-prune) the catalogs with the files: exit 1 when one differs. Refused with -prune |
+| -prune | bool | false | Prune, for the command |
 
 ## Choose an entry point
 
@@ -39,6 +42,24 @@ From Go, an application-owned `main` calls `Write(dir, defs...)` with each defin
 - **Definition generation** takes a named struct row.
 - **The schema-file command** uses exported SDK row names.
 - **A resource with no query fields** still gets its typed `Patch`.
+
+## Check and prune
+
+A check generates the catalogs in memory and compares them with the files. Run it in CI with the flags the catalogs are written with:
+
+```sh
+go run ./cmd/quarrygen -schema schemas.json -dir sdk -row devices=example.org/model.Device -check
+```
+
+It changes no file, prints each one that differs and exits 1 when there is any:
+
+- **stale (`Stale`):** the file holds other contents than its schema generates.
+- **missing (`Missing`):** the catalog has no file.
+- **orphaned (`Orphaned`):** the file is a generated catalog that no resource of the run generates, usually one whose resource was removed.
+
+A write with `-prune` removes the orphans, each with its directory when that leaves it empty; without it they stay. From Go, `Check`, `CheckModel` and `CheckSchema` stand beside the three writers and return a `*DriftError`, whose `Files` hold each `DriftedFile` with its path and its `Drift`, one of the three above. `Options` has `Prune`.
+
+Orphans are looked for only where the run writes: in the subdirectories directly under `-dir`, or in `-dir` itself with `OwnPackage`. Give each run a directory of its own, since a catalog another run writes there is an orphan of this one. A `catalog_gen.go` without the generator's header is neither reported nor removed.
 
 ## What a catalog holds
 
@@ -69,7 +90,7 @@ Run generation during development or CI, and check generated files into the cons
 
 - **Publication.** The generator renders and stages all changed catalogs before replacing any. A schema, rendering or staging error leaves every destination unchanged. It then renames each staged file atomically, in path order. If publication fails, the error names the destination and how many files were replaced. Correct the failure and rerun the same command to finish the set.
 - **Only generated files are overwritten.** A catalog must carry the generator header to be replaced.
-- **Exit status.** The command exits 0 once every catalog is written, 1 when the schema file cannot be read or a catalog cannot be generated (the reason on stderr), and 2 with its usage on stderr for a command line it refuses.
+- **Exit status.** The command exits 0 once every catalog is written, or found as written by `-check`; 1 when the schema file cannot be read, a catalog cannot be generated or `-check` finds a difference (the reason on stderr); and 2 with its usage on stderr for a command line it refuses.
 - **Security.** Generation performs no network access and executes no schema content.
 
 ## Troubleshooting
@@ -77,6 +98,8 @@ Run generation during development or CI, and check generated files into the cons
 Each entry starts with the text the command prints, or the Go API returns; `<…>` stands for the name in the message.
 
 - **`quarrygen: -schema is required` or `quarrygen: unexpected argument "<file>"` (exit 2).** The schema file was not named with its flag. Run `quarrygen -schema <file> …`; every flag goes before the first argument that is not one.
+- **`quarrygen: -check writes nothing, and -prune removes files` (exit 2).** Both flags were given. Check in CI, and prune where the catalogs are written.
+- **`quarrygen: the catalogs are not what their schemas generate:`.** A check found the files listed below it. Run the same command without `-check` to write the stale and missing ones, and with `-prune` to remove the orphans. If a write changes nothing, the check ran with another `-schema`, `-dir` or quarrygen version.
 - **`open <file>: no such file or directory`.** The path is read relative to the working directory: from `go run ./cmd/quarrygen` at the repository root, a file beside the SDK needs its path from there.
 - **`invalid character …` or `json: cannot unmarshal …`.** The file is not a schema document. Check that it holds the body of `GET <api>/schemas/{resource}` or `GET <api>/schemas`, not an error answer or an HTML page (a missing bearer token, a wrong base path).
 - **`quarrygen: empty schema list`.** The file is a schema list with no document: the server registered no resource for discovery. Check the server's registry, then the URL the file was saved from.
@@ -99,12 +122,14 @@ Each entry starts with the text the command prints, or the Go API returns; `<…
 | File | Responsibility |
 |---|---|
 | [`write.go`](write.go) | Definition input, package naming and file output |
+| [`check.go`](check.go) | The check of the files against what a run generates, and the removal of orphans |
 | [`types.go`](types.go) | Go operand types and imports |
 | [`patch.go`](patch.go) | Merge-patch structs and nullable members |
 | [`handles.go`](handles.go) | Schema capabilities and typed vocabulary methods |
 | [`schema.go`](schema.go) | Served schema documents and SDK model bindings |
 | [`handles_test.go`](handles_test.go) | Compiler checks on generated catalogs |
-| [`../cmd/quarrygen/main.go`](../cmd/quarrygen/main.go) | The command: its flags, the refusal of a command line without `-schema`, exit statuses |
+| [`check_test.go`](check_test.go) | What a check names and leaves, and what a prune removes and keeps |
+| [`../cmd/quarrygen/main.go`](../cmd/quarrygen/main.go) | The command: its flags, the command lines it refuses, exit statuses |
 
 - **Dependencies.** The generator reads quarry and its client vocabulary. Generated catalogs import the vocabulary and the row packages they use.
 - **Tests:** `go test -tags unit ./quarrygen`, from the repository root.

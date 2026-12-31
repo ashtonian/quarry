@@ -170,7 +170,9 @@ export function membershipFailures(at: Place, value: unknown, path: ValueSchema,
 // undefined when it holds none.
 function keyValue(v: unknown, type: FieldType, wire?: string, kind?: string): unknown {
   if (wire === "string") return quotedValue(v, type, kind);
-  return scalarOK(v, type, kind) ? v : undefined;
+  if (!scalarOK(v, type, kind)) return undefined;
+  // One integer is one key, whether a number or a bigint holds it.
+  return type === "int" || typeof v === "bigint" ? String(v) : v;
 }
 
 // quotedValue is the value a quoted value's JSON string holds, or undefined
@@ -261,9 +263,9 @@ function checkValueTags(at: Place, value: unknown, type: FieldType, path: ValueS
 // float32 0.1), an integer or decimal exactly. Anything else is not the
 // bound's to judge (0).
 function compareBound(value: unknown, bound: string, type: FieldType, kind?: string): number {
-  if (type === "float" && typeof value === "number") {
+  if (type === "float" && (typeof value === "number" || typeof value === "bigint")) {
     const round = kind === "float32" ? Math.fround : (n: number) => n;
-    const v = round(value);
+    const v = round(Number(value));
     const b = round(Number(bound));
     if (v < b) return -1;
     return v > b ? 1 : 0;
@@ -272,8 +274,8 @@ function compareBound(value: unknown, bound: string, type: FieldType, kind?: str
   return 0;
 }
 
-// Integer ranges a JavaScript number holds exactly; 64-bit kinds are the
-// server's to range-check.
+// Integer ranges a JavaScript number holds exactly; a number of a 64-bit kind
+// is the server's to range-check, as its text may not say what it holds.
 const INT_RANGES: Record<string, [number, number]> = {
   int8: [-128, 127], int16: [-32768, 32767], int32: [-2147483648, 2147483647],
   uint8: [0, 255], uint16: [0, 65535], uint32: [0, 4294967295],
@@ -296,12 +298,13 @@ function scalarOK(v: unknown, type: string, kind?: string): boolean {
     case "bool":
       return typeof v === "boolean";
     case "int": {
+      if (typeof v === "bigint") return intInKind(v, kind);
       if (typeof v !== "number" || !Number.isInteger(v)) return false;
       const range = kind ? INT_RANGES[kind] : undefined;
       return !range || (v >= range[0] && v <= range[1]);
     }
     case "float":
-      return typeof v === "number" && Number.isFinite(v);
+      return typeof v === "bigint" || Number.isFinite(v);
     case "decimal":
       return isDecimal(v);
     default:

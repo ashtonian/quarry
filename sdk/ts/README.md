@@ -100,6 +100,7 @@ console.log(page.items, page.page_info.total_count, page.page_info.end_cursor);
 | `listBodyMethod` | `"POST"` or `"QUERY"` | `"POST"` | The method of a list past `maxURLLength`: `POST /{resource}/query`, or `QUERY /{resource}` ([RFC 10008](https://www.rfc-editor.org/rfc/rfc10008.html)), which a browser's preflight and every proxy on the way must allow ([large filters](../../docs/guides/typescript-queries.md#large-filters)). It has no effect without `maxURLLength`. `createClient` throws `RangeError` for any other value |
 | `schemaMaxAge` | non-negative integer (ms), or `Infinity` | `60000` | How long a cached schema document is fresh ([the schema cache](../../docs/guides/typescript-validation.md#the-schema-cache)); `0` fetches it again on every use, `Infinity` keeps it until `invalidateSchemas`. `createClient` throws `RangeError` for any other value |
 | `maxResponseBytes` | positive integer | `10485760` (10 MiB) | The most bytes of a response body the client reads, as Go `quarryclient`'s `max_response_bytes`: past it the client reads no more and cancels the body. `createClient` throws `RangeError` for any other value |
+| `exactIntegers` | boolean | `false` | Read every member a schema document types as a 64-bit integer as a `bigint`, whatever its magnitude ([integers past 2^53](../../docs/guides/typescript-rows.md#integers-past-253)). Off, a number a JavaScript number would round is an `InexactNumberError` |
 
 More on two of those options:
 
@@ -141,6 +142,7 @@ The client calls the routes Go `exchange.Routes` and `exchange.SchemaRoutes` bui
 - **`SchemaValidationError`.** The client refused the request before sending it, under `validateBeforeSend`.
 - **`ResponseError`.** A 2xx without the JSON the call reads, usually a proxy or a route that is not quarry's.
 - **`ResponseTooLargeError`.** A body past `maxResponseBytes`: lower the page size or narrow the field mask.
+- **`InexactNumberError`.** An answer holds an integer or decimal a JavaScript number would round. Set `exactIntegers`, or declare the server's field `json:",string"` so that it travels as a string.
 - **A 414 on a long filter.** The list needs `maxURLLength` set, so that it goes as a body ([large filters](../../docs/guides/typescript-queries.md#large-filters)).
 - **A 412 `E2094`.** Another write moved the row since its tag was read: get it again, reapply the change and send it.
 
@@ -162,6 +164,7 @@ Each of these, with the rest, is in [troubleshooting](../../docs/operations/type
 | File | Responsibility |
 |---|---|
 | `src/client.ts` | `createClient` — requests, schema cache, pagination, the reads and writes of a row with their `etag` and `ifMatch`, facets, and `request` for the server's own routes |
+| `src/exact.ts` | Where an answer holds the 64-bit integers a schema document types, which `exactIntegers` reads as bigints |
 | `src/rows.ts` | The row types: `GetOptions`, `Row`, `CreateResult`, `DeleteResult` |
 | `src/validate.ts` | `SchemaValidator` — validation + schema introspection per resource |
 | `src/filter/builder.ts` | `FilterBuilder` (immutable field conjunctions), `and` / `or` / `not`, `SortBuilder` |
@@ -176,8 +179,9 @@ Each of these, with the rest, is in [troubleshooting](../../docs/operations/type
 | `src/patch/types.ts` | Patch schema, result and input types: `PatchInput`, and the merge documents of JSON object fields (`MergeDocument`, `MergeValue`); `ValueSchema`, what a patch path's or a body member's value must be, and the create and replace bodies (`BodySchema`, `BodyFieldSchema`) |
 | `src/schema.ts` | `ResourceSchema` (the schema document), `SCHEMA_VERSION`, `KEY_CONFLICT`, `KeySource`, `UniqueSchema` |
 | `src/core/codes.ts` | `Code`, the codes quarry answers by name, held to the server's catalog (`testdata/error_codes.json`) |
-| `src/core/errors.ts` | `ApiError`, `ResponseError`, `ResponseTooLargeError`, `UnencodableValueError`, `NonFiniteNumberError`, `SchemaResourceError`, `SchemaValidationError`, `SchemaValidationErrors`, `SchemaVersionError` |
-| `src/core/json.ts` | `encodeJSON`, the one encoder of every JSON payload the client sends, refusing every value it would write as `null` that is not `null`; RFC 6901 pointer tokens |
+| `src/core/errors.ts` | `ApiError`, `ResponseError`, `ResponseTooLargeError`, `InexactNumberError`, `UnencodableValueError`, `NonFiniteNumberError`, `SchemaResourceError`, `SchemaValidationError`, `SchemaValidationErrors`, `SchemaVersionError` |
+| `src/core/json.ts` | `encodeJSON`, the one encoder of every JSON payload the client sends, which writes a bigint as a number and refuses every value it would write as `null` that is not `null`; `decodeJSON`, the reader of every response, which finds the numbers `JSON.parse` rounds; RFC 6901 pointer tokens |
+| `src/core/decimal.ts` | Decimals and integers compared exactly, and whether a JavaScript number holds one |
 | `src/core/problem.ts` | RFC 9457 `Problem` and `FieldError`: recognition and normalization |
 | `src/core/wire.ts` | `Wire` and `fromWire`, a string-wire operand's value as Go's `core.FromWire` reads it; `trimSpace`, text trimmed as the server's `strings.TrimSpace` trims an include, expand or fields name and a search (U+0085 trimmed, U+FEFF kept, unlike `String.prototype.trim`) |
 | `src/core/types.ts` | Shared types: `ErrorBody`, `FieldType`, `KeyValue`, `ResourceKey`, `RequestOptions`, `ListRequestOptions`, `WriteRequestOptions` (a write's `ifMatch`), `SendOptions` and `ResourceSendOptions` (a `request`'s query, body and response), `ResourceOperation` and `WriteOperation` (the verbs a schema document names) |
@@ -188,7 +192,7 @@ Each of these, with the rest, is in [troubleshooting](../../docs/operations/type
 | Import | Contents |
 |---|---|
 | `@ashtonian/quarry` | `createClient`, `SchemaValidator`, `SCHEMA_VERSION`, `KEY_CONFLICT`, builders and combinators, validators, all types, the row types (`GetOptions`, `Row`, `CreateResult`, `CreateIndexes`, `DeleteResult`) and the create options (`CreateRequestOptions`, `ConflictOptions`) among them |
-| `@ashtonian/quarry/core` | `Code`, `ApiError`, `ResponseError`, `ResponseTooLargeError`, `UnencodableValueError`, `NonFiniteNumberError`, `SchemaResourceError`, `SchemaValidationError`, `SchemaValidationErrors`, `SchemaVersionError`, `ConstraintName`, `ConstraintFailure`, `ErrorBody`, `Payload`, `Problem`, `FieldError`, `FieldType`, `KeyValue`, `ResourceKey`, `RequestOptions`, `ListRequestOptions`, `WriteRequestOptions`, `SendOptions`, `ResourceSendOptions`, `ResourceOperation`, `WriteOperation` |
+| `@ashtonian/quarry/core` | `Code`, `ApiError`, `ResponseError`, `ResponseTooLargeError`, `InexactNumberError`, `UnencodableValueError`, `NonFiniteNumberError`, `SchemaResourceError`, `SchemaValidationError`, `SchemaValidationErrors`, `SchemaVersionError`, `ConstraintName`, `ConstraintFailure`, `ErrorBody`, `Payload`, `Problem`, `FieldError`, `FieldType`, `KeyValue`, `ResourceKey`, `RequestOptions`, `ListRequestOptions`, `WriteRequestOptions`, `SendOptions`, `ResourceSendOptions`, `ResourceOperation`, `WriteOperation` |
 | `@ashtonian/quarry/filter` | `filter`, `and`, `or`, `not`, `sort`, `validateFilter`, `validateSort`, list / facet / schema types, `ResourceCapabilities`, `FieldCapability`, `WriteCapability`, `BodyCapabilities`, `ReplaceCapabilities` and the types they derive, `CreateInput` and `ReplaceInput` among them |
 | `@ashtonian/quarry/patch` | `validatePatch`, `validateCreateBody`, `validateReplaceBody`, patch schema and result types, `PatchInput`, `MergeDocument`, `MergeValue`, `ValueSchema`, `BodySchema`, `BodyFieldSchema` |
 

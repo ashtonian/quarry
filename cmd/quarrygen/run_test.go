@@ -24,6 +24,7 @@ func TestRun_RefusesACommandLineWithoutASchema(t *testing.T) {
 		{"an empty -schema", []string{"-schema", ""}, "-schema is required"},
 		{"the file without its flag", []string{"schemas.json"}, `unexpected argument "schemas.json"`},
 		{"an unknown flag", []string{"-schema", "schemas.json", "-rows", "x=y"}, "flag provided but not defined: -rows"},
+		{"a check that prunes", []string{"-schema", "schemas.json", "-check", "-prune"}, "-check writes nothing, and -prune removes files"},
 		{"a repeated row", []string{"-schema", "schemas.json", "-row", "items=example.org/sdk.Item", "-row", "items=example.org/sdk.Other"}, "expected a unique resource=import/path.Type"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -112,4 +113,49 @@ func TestRun_PreflightsEveryCatalog(t *testing.T) {
 	actual, err = os.ReadFile(first)
 	require.NoError(t, err)
 	assert.Equal(t, generated, actual)
+}
+
+// -check names each catalog that is stale, missing or orphaned and exits 1,
+// changing no file; -prune removes the orphan as it writes the rest.
+func TestRun_ChecksAndPrunes(t *testing.T) {
+	src, out := t.TempDir(), t.TempDir()
+	schema := filepath.Join(src, "schemas.json")
+	both := `{"schemas":[{"version":2,"resource":"items"},{"version":2,"resource":"parts"}]}`
+	require.NoError(t, os.WriteFile(schema, []byte(both), 0o600))
+	args := []string{"-schema", schema, "-dir", out, "-row", "items=example.org/sdk.Item", "-row", "parts=example.org/sdk.Part"}
+	invoke := func(mode ...string) (int, string) {
+		var stderr bytes.Buffer
+		status := run(append(mode, args...), &stderr)
+		printed := stderr.String()
+		return status, printed
+	}
+	items := filepath.Join(out, "itemsq", "catalog_gen.go")
+	parts := filepath.Join(out, "partsq", "catalog_gen.go")
+
+	status, printed := invoke("-check")
+	assert.Equal(t, exitFailed, status)
+	assert.Contains(t, printed, "missing: "+items)
+	assert.Contains(t, printed, "missing: "+parts)
+	assert.NoFileExists(t, items)
+
+	status, printed = invoke()
+	require.Equal(t, exitOK, status, printed)
+	status, printed = invoke("-check")
+	assert.Equal(t, exitOK, status)
+	assert.Empty(t, printed)
+
+	require.NoError(t, os.WriteFile(schema, []byte(`{"version":2,"resource":"items"}`), 0o600))
+	status, printed = invoke()
+	require.Equal(t, exitOK, status, printed)
+	assert.FileExists(t, parts, "a write without -prune")
+	status, printed = invoke("-check")
+	assert.Equal(t, exitFailed, status)
+	assert.Contains(t, printed, "orphaned: "+parts)
+	assert.NotContains(t, printed, items)
+
+	status, printed = invoke("-prune")
+	require.Equal(t, exitOK, status, printed)
+	assert.NoDirExists(t, filepath.Dir(parts))
+	status, printed = invoke("-check")
+	assert.Equal(t, exitOK, status, printed)
 }

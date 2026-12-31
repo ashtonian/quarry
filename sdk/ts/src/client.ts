@@ -7,11 +7,12 @@
  */
 
 import { Code } from "./core/codes.js";
-import { ApiError, type Payload, ResponseError, ResponseTooLargeError, SchemaResourceError, SchemaValidationError, SchemaVersionError } from "./core/errors.js";
-import { encodeJSON, type JSONText } from "./core/json.js";
+import { ApiError, InexactNumberError, type Payload, ResponseError, ResponseTooLargeError, SchemaResourceError, SchemaValidationError, SchemaVersionError } from "./core/errors.js";
+import { decodeJSON, encodeJSON, type Decoded, type JSONText, type ReadPlace, type ReadPlaceOf, sentValue } from "./core/json.js";
 import { hasProblemMembers, isProblemMediaType, isRecord, PROBLEM_MEDIA_TYPE, type Problem, readProblem } from "./core/problem.js";
 import type { CreateRequestOptions, ErrorBody, KeyValue, ListRequestOptions, RequestOptions, ResourceKey, ResourceSendOptions, SendOptions, WriteRequestOptions } from "./core/types.js";
 import { trimSpace, wireNames } from "./core/wire.js";
+import { answerPlace, gotPlace, rowPlace, schemaPlace } from "./exact.js";
 import type { CreateInput, FacetableField, ReplaceInput } from "./filter/capabilities.js";
 import type { FacetOptions, FacetResult, FilterSchema, ListOptions, ListResult, SortField } from "./filter/types.js";
 import type { RelatedSchemas } from "./filter/validate.js";
@@ -45,10 +46,10 @@ function deepFreeze<V>(value: V): V {
   return value;
 }
 
-// A payload as it travels: its JSON text and the value that text parses
-// to. Validation reads the value, so it judges the JSON the server will
-// read (a Date as its text, no undefined members), and the transports send
-// the text.
+// A payload as it travels: its JSON text and the value that text holds.
+// Validation reads the value, so it judges the JSON the server will read (a
+// Date as its text, no undefined members, an integer of any size exactly),
+// and the transports send the text.
 interface Encoded<V> {
   readonly text: JSONText;
   readonly value: V;
@@ -56,7 +57,7 @@ interface Encoded<V> {
 
 function encode(value: unknown, payload: Payload): Encoded<unknown> {
   const text = encodeJSON(value, payload);
-  return { text, value: JSON.parse(text) as unknown };
+  return { text, value: sentValue(text) };
 }
 
 // A list's or a facet request's filter as it travels, or undefined for one
@@ -439,7 +440,10 @@ async function readText(res: Response, limit: number): Promise<string | undefine
 // A body in quarry's shape keeps its own code, message and details, and is
 // also read as a problem when it is one. A body in neither shape (a proxy's
 // HTML error page, an empty body, unrelated JSON) keeps only the status, as
-// does one past limit, which is the error's cause.
+// does one past limit, which is the error's cause. So is a number the body
+// holds that a JavaScript number would round, and the body keeps its code
+// and message alone: neither details nor a problem's extensions are handed
+// over with a number the server did not send.
 async function readApiError(res: Response, url: string, limit: number): Promise<ApiError> {
   const statusMessage = res.statusText || `HTTP ${String(res.status)}`;
   const text = await readText(res, limit);
@@ -447,24 +451,33 @@ async function readApiError(res: Response, url: string, limit: number): Promise<
     const cause = new ResponseTooLargeError(res.status, url, limit);
     return new ApiError(res.status, { code: "", message: statusMessage }, undefined, { cause });
   }
-  let doc: unknown;
-  try {
-    doc = JSON.parse(text);
-  } catch {
-    doc = undefined;
-  }
+  const { value: doc, inexact } = decodeOrNothing(text);
   if (!isRecord(doc)) {
     return new ApiError(res.status, { code: "", message: statusMessage });
   }
   const isProblem = isProblemMediaType(res.headers.get("Content-Type")) || hasProblemMembers(doc);
   const problem = isProblem ? readProblem(doc, res.url) : undefined;
+  let body: ErrorBody = { code: "", message: statusMessage };
   if (isErrorBody(doc)) {
-    return new ApiError(res.status, doc, problem);
+    body = doc;
+  } else if (problem) {
+    body = problemBody(problem, statusMessage);
   }
-  if (problem) {
-    return new ApiError(res.status, problemBody(problem, statusMessage), problem);
+  if (inexact !== undefined) {
+    const cause = new InexactNumberError(res.status, url, inexact.pointer, inexact.text);
+    return new ApiError(res.status, { code: body.code, message: body.message }, undefined, { cause });
   }
-  return new ApiError(res.status, { code: "", message: statusMessage });
+  return new ApiError(res.status, body, problem);
+}
+
+// decodeOrNothing is decodeJSON for a body that may be no JSON, which reads
+// as undefined.
+function decodeOrNothing(text: string): Decoded {
+  try {
+    return decodeJSON(text);
+  } catch {
+    return { value: undefined, inexact: undefined };
+  }
 }
 
 // An answer's shape: what a 2xx body lacks that the call reads, or
@@ -650,8 +663,9 @@ const schemaListShape: Shape = (doc) =>
 // A 2xx is read as text once, up to limit bytes, so a body that is past
 // them, empty, not JSON or not of the answer's shape is a ResponseError
 // carrying the status, never a bare SyntaxError or a TypeError where a
-// caller reads a member.
-async function parseResponse<R>(res: Response, url: string, limit: number, shape?: Shape): Promise<R> {
+// caller reads a member. The integers exact places are read as bigints; any
+// other number the parse would round is refused.
+async function parseResponse<R>(res: Response, url: string, limit: number, shape?: Shape, exact?: ReadPlaceOf): Promise<R> {
   if (!res.ok) {
     throw await readApiError(res, url, limit);
   }
@@ -662,17 +676,21 @@ async function parseResponse<R>(res: Response, url: string, limit: number, shape
   if (text.trim() === "") {
     throw new ResponseError(res.status, url, "the response has no body");
   }
-  let doc: unknown;
+  let decoded: Decoded;
   try {
-    doc = JSON.parse(text);
-  } catch {
+    decoded = decodeJSON(text, exact);
+  } catch (err) {
+    if (!(err instanceof SyntaxError)) throw err;
     throw new ResponseError(res.status, url, `the body is not JSON (Content-Type ${res.headers.get("Content-Type") ?? "unset"})`);
   }
-  const lacks = shape?.(doc);
+  const lacks = shape?.(decoded.value);
   if (lacks !== undefined) {
     throw new ResponseError(res.status, url, lacks);
   }
-  return doc as R;
+  if (decoded.inexact !== undefined) {
+    throw new InexactNumberError(res.status, url, decoded.inexact.pointer, decoded.inexact.text);
+  }
+  return decoded.value as R;
 }
 
 // A call that reads no body takes any 2xx as its answer. The body is
@@ -824,6 +842,22 @@ export interface ClientConfig {
    *  the {@link ApiError} carrying its status and that error as its
    *  `cause`. The client reads no more of such a body and cancels it. */
   maxResponseBytes?: number;
+  /** Reads every member a resource's schema document types as a 64-bit
+   *  integer (`int`, `int64`, `uint`, `uint64`), and each element of a list
+   *  of them, as a `bigint`, whatever its magnitude, in every row the
+   *  resource methods answer: a list's items, a get's row, the rows either
+   *  expands and a write's answer. Declare such members `bigint` in the row
+   *  type. Off by default, when each number is a JavaScript `number`. Either
+   *  way a number that a JavaScript number would round is an
+   *  {@link InexactNumberError}, never a rounded value, and a `bigint` in a
+   *  request is sent as the number it is.
+   *
+   *  The client fetches the schema documents of the resource, and of each
+   *  relation a request expands, before the request, and caches them for
+   *  {@link ClientConfig.schemaMaxAge}: a call whose document cannot be
+   *  fetched fails before it is sent. A member no document lists, and an
+   *  answer of {@link Client.request}, follow the default. */
+  exactIntegers?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -1094,6 +1128,7 @@ export function createClient(cfg: ClientConfig): Client {
   const listBodyMethod = cfg.listBodyMethod ?? "POST";
   const schemaMaxAge = cfg.schemaMaxAge ?? DEFAULT_SCHEMA_MAX_AGE_MS;
   const maxResponseBytes = cfg.maxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES;
+  const exactIntegers = cfg.exactIntegers ?? false;
   // Outside this range AbortSignal.timeout throws on each request or fires
   // at once: refuse it here, once.
   if (!(Number.isSafeInteger(timeoutMs) && timeoutMs > 0 && timeoutMs <= MAX_TIMEOUT_MS)) {
@@ -1177,33 +1212,33 @@ export function createClient(cfg: ClientConfig): Client {
 
   // fetchList is fetchJSON for a list, which a POST's body filters: sent on
   // as a GET without it, the list would be every row's.
-  async function fetchList<R>(method: string, url: string, body: JSONText | undefined, reqOpts: RequestOptions | undefined, shape: Shape): Promise<R> {
+  async function fetchList<R>(method: string, url: string, body: JSONText | undefined, reqOpts: RequestOptions | undefined, shape: Shape, exact?: ReadPlaceOf): Promise<R> {
     const res = await send(method, url, body, reqOpts, method === "POST");
-    return parseResponse<R>(res, url, maxResponseBytes, shape);
+    return parseResponse<R>(res, url, maxResponseBytes, shape, exact);
   }
 
-  async function fetchJSON<R>(method: string, url: string, body: JSONText | undefined, reqOpts: RequestOptions | undefined, shape: Shape): Promise<R> {
-    return (await fetchAnswer<R>(method, url, body, reqOpts, shape)).body;
+  async function fetchJSON<R>(method: string, url: string, body: JSONText | undefined, reqOpts: RequestOptions | undefined, shape: Shape, exact?: ReadPlaceOf): Promise<R> {
+    return (await fetchAnswer<R>(method, url, body, reqOpts, shape, exact)).body;
   }
 
   // fetchAnswer is fetchJSON's answer with its header, whose ETag and
   // Location the body does not carry.
-  async function fetchAnswer<R>(method: string, url: string, body: JSONText | undefined, reqOpts: RequestOptions | undefined, shape: Shape): Promise<Answer<R>> {
+  async function fetchAnswer<R>(method: string, url: string, body: JSONText | undefined, reqOpts: RequestOptions | undefined, shape: Shape, exact?: ReadPlaceOf): Promise<Answer<R>> {
     const res = await send(method, url, body, reqOpts);
-    const doc = await parseResponse<R>(res, url, maxResponseBytes, shape);
+    const doc = await parseResponse<R>(res, url, maxResponseBytes, shape, exact);
     return { body: doc, headers: res.headers };
   }
 
   // fetchBatch is fetchJSON for a write of the rows id[] parameters name,
   // whose 204, the answer under Prefer: return=minimal, says it wrote every
   // one. It reads as an answer with no members.
-  async function fetchBatch<R>(method: string, url: string, body: JSONText | undefined, reqOpts: RequestOptions | undefined, shape: Shape): Promise<Partial<R>> {
+  async function fetchBatch<R>(method: string, url: string, body: JSONText | undefined, reqOpts: RequestOptions | undefined, shape: Shape, exact?: ReadPlaceOf): Promise<Partial<R>> {
     const res = await send(method, url, body, reqOpts);
     if (res.status === 204) {
       await discardResponse(res, url, maxResponseBytes);
       return {};
     }
-    return parseResponse<Partial<R>>(res, url, maxResponseBytes, shape);
+    return parseResponse<Partial<R>>(res, url, maxResponseBytes, shape, exact);
   }
 
   // sendRequest is the request methods' call. Its query and body are encoded
@@ -1332,7 +1367,7 @@ export function createClient(cfg: ClientConfig): Client {
     const opts: RequestOptions = { signal: cancel.signal };
     if (headers) opts.headers = headers;
     const start = generation;
-    const fetched = fetchJSON<ResourceSchema>("GET", schemaURL(name), undefined, opts, schemaShape);
+    const fetched = fetchJSON<ResourceSchema>("GET", schemaURL(name), undefined, opts, schemaShape, exactIntegers ? schemaPlace : undefined);
     const shared: SharedSchemaFetch = {
       schema: fetched.then((doc) => {
         const schema = checkDocument(doc);
@@ -1400,6 +1435,31 @@ export function createClient(cfg: ClientConfig): Client {
         if (refetchErr instanceof SchemaValidationError || !second.fetchFailed || signal?.aborted) throw refetchErr;
       }
     }
+  }
+
+  // exactRow is a row of the resource registered as name with the rows
+  // `expand` names of it by path, as exactIntegers reads them; undefined
+  // when the client does not. A cached document answers, as it does a
+  // validation pass, and one that cannot be fetched fails the call: awaited
+  // before the request is sent, it never fails a write that was performed.
+  interface ExactRow {
+    readonly row: ReadPlace;
+    readonly expanded: ReadonlyMap<string, ReadPlace>;
+  }
+  async function exactRow(name: string, reqOpts: RequestOptions | undefined, expand: readonly string[] = []): Promise<ExactRow | undefined> {
+    if (!exactIntegers) return undefined;
+    const held = (resource: string) => fetchSchema(resource, reqOpts, { refetch: false, fromCache: false, fetchFailed: false });
+    const doc = await held(name);
+    const targets = validatorFor(doc).expandedTargets(expand);
+    const expanded = await Promise.all([...targets].map(async ([path, target]) => [path, rowPlace(await held(target))] as const));
+    return { row: rowPlace(doc), expanded: new Map(expanded) };
+  }
+
+  // exactAnswer is where a page or a write's answer of the resource
+  // registered as name holds bigints, as exactRow finds them.
+  async function exactAnswer(name: string, reqOpts: RequestOptions | undefined, expand?: readonly string[]): Promise<ReadPlaceOf | undefined> {
+    const exact = await exactRow(name, reqOpts, expand);
+    return exact && (() => answerPlace(exact.row, exact.expanded));
   }
 
   // relatedSchemas fetches the schemas of the relation targets a filter's
@@ -1521,7 +1581,8 @@ export function createClient(cfg: ClientConfig): Client {
           await validated((reads) => validateRequest(name, opts, filter, reqOpts, reads), reqOpts?.signal);
         }
         const r = listRequest(opts, filter, reqOpts);
-        return { page: await fetchList<ListResult<T>>(r.method, r.url, r.body, reqOpts, pageShape), url: r.url };
+        const exact = await exactAnswer(name, reqOpts, opts.expand);
+        return { page: await fetchList<ListResult<T>>(r.method, r.url, r.body, reqOpts, pageShape, exact), url: r.url };
       }
 
       // listRequest is the request that lists opts: a GET of the collection,
@@ -1584,7 +1645,8 @@ export function createClient(cfg: ClientConfig): Client {
         const item = itemPath(values);
         await checkKey(values, reqOpts, (_, reads) => validateRequest(name, opts, undefined, reqOpts, reads));
         const url = `${collectionURL}/${item}${buildGetQuery(opts)}`;
-        const answer = await fetchAnswer<Record<string, unknown>>("GET", url, undefined, reqOpts, rowShape);
+        const exact = await exactRow(name, reqOpts, opts.expand);
+        const answer = await fetchAnswer<Record<string, unknown>>("GET", url, undefined, reqOpts, rowShape, exact && (() => gotPlace(exact.row, exact.expanded)));
         return readRow<T>(answer.body, answer.headers);
       }
 
@@ -1602,7 +1664,7 @@ export function createClient(cfg: ClientConfig): Client {
           }, reqOpts?.signal);
         }
         const shape = query === "" ? createShape : upsertShape;
-        const answer = await fetchAnswer<CreateResult<T>>("POST", collectionURL + query, body.text, reqOpts, shape);
+        const answer = await fetchAnswer<CreateResult<T>>("POST", collectionURL + query, body.text, reqOpts, shape, await exactAnswer(name, reqOpts));
         return created(answer.body, answer.headers);
       }
 
@@ -1620,7 +1682,7 @@ export function createClient(cfg: ClientConfig): Client {
           }, reqOpts?.signal);
         }
         const shape = query === "" ? createShape : upsertShape;
-        const answer = await fetchAnswer<CreateResult<T>>("POST", collectionURL + query, body.text, reqOpts, shape);
+        const answer = await fetchAnswer<CreateResult<T>>("POST", collectionURL + query, body.text, reqOpts, shape, await exactAnswer(name, reqOpts));
         return created(answer.body, answer.headers);
       }
 
@@ -1632,7 +1694,7 @@ export function createClient(cfg: ClientConfig): Client {
         await checkKey(values, reqOpts, (v) => {
           v.validateReplace(body.value);
         });
-        const answer = await fetchAnswer<PatchResult<T>>("PUT", `${collectionURL}/${item}`, body.text, sent, patchShape);
+        const answer = await fetchAnswer<PatchResult<T>>("PUT", `${collectionURL}/${item}`, body.text, sent, patchShape, await exactAnswer(name, reqOpts));
         return tagged(answer.body, answer.headers);
       }
 
@@ -1644,7 +1706,7 @@ export function createClient(cfg: ClientConfig): Client {
         await checkKey(values, reqOpts, (v) => {
           v.validatePatch(body.value as Record<string, unknown>);
         });
-        const answer = await fetchAnswer<PatchResult<T>>("PATCH", `${collectionURL}/${item}`, body.text, sent, patchShape);
+        const answer = await fetchAnswer<PatchResult<T>>("PATCH", `${collectionURL}/${item}`, body.text, sent, patchShape, await exactAnswer(name, reqOpts));
         return tagged(answer.body, answer.headers);
       }
 
@@ -1659,7 +1721,7 @@ export function createClient(cfg: ClientConfig): Client {
             v.validatePatch(body.value as Record<string, unknown>);
           }, reqOpts?.signal);
         }
-        const answer = await fetchBatch<PatchResult<T>>("PATCH", `${collectionURL}${targets}`, body.text, sent, patchManyShape);
+        const answer = await fetchBatch<PatchResult<T>>("PATCH", `${collectionURL}${targets}`, body.text, sent, patchManyShape, await exactAnswer(name, reqOpts));
         return { updated: [], ...answer };
       }
 
@@ -1668,7 +1730,7 @@ export function createClient(cfg: ClientConfig): Client {
         const item = itemPath(values);
         const sent = preconditioned(reqOpts);
         await checkKey(values, reqOpts);
-        return fetchJSON<DeleteResult<T>>("DELETE", `${collectionURL}/${item}`, undefined, sent, deleteShape);
+        return fetchJSON<DeleteResult<T>>("DELETE", `${collectionURL}/${item}`, undefined, sent, deleteShape, await exactAnswer(name, reqOpts));
       }
 
       async function deleteMany(ids: readonly Extract<K, KeyValue>[], reqOpts?: WriteRequestOptions): Promise<DeleteResult<T>> {
@@ -1679,7 +1741,7 @@ export function createClient(cfg: ClientConfig): Client {
             checkBatchKey("deleteMany", name, validatorFor(await fetchSchema(name, reqOpts, reads)).keyColumns());
           }, reqOpts?.signal);
         }
-        const answer = await fetchBatch<DeleteResult<T>>("DELETE", `${collectionURL}${targets}`, undefined, sent, deleteManyShape);
+        const answer = await fetchBatch<DeleteResult<T>>("DELETE", `${collectionURL}${targets}`, undefined, sent, deleteManyShape, await exactAnswer(name, reqOpts));
         return { deleted: [], ...answer };
       }
 
@@ -1687,7 +1749,7 @@ export function createClient(cfg: ClientConfig): Client {
         const values = keyValues(key);
         const item = itemPath(values);
         await checkKey(values, reqOpts);
-        const answer = await fetchAnswer<PatchResult<T>>("POST", joinURL(collectionURL, item, "restore"), undefined, reqOpts, patchShape);
+        const answer = await fetchAnswer<PatchResult<T>>("POST", joinURL(collectionURL, item, "restore"), undefined, reqOpts, patchShape, await exactAnswer(name, reqOpts));
         return tagged(answer.body, answer.headers);
       }
 
@@ -1721,7 +1783,7 @@ export function createClient(cfg: ClientConfig): Client {
     // client refuses changes no cached document.
     async schemas(reqOpts?: RequestOptions): Promise<ResourceSchema[]> {
       const start = generation;
-      const resp = await fetchJSON<{ schemas: ResourceSchema[] }>("GET", joinURL(cfg.baseURL, schemaPrefix, "schemas"), undefined, reqOpts, schemaListShape);
+      const resp = await fetchJSON<{ schemas: ResourceSchema[] }>("GET", joinURL(cfg.baseURL, schemaPrefix, "schemas"), undefined, reqOpts, schemaListShape, exactIntegers ? schemaPlace : undefined);
       const docs = resp.schemas.map(checkDocument);
       if (start !== generation) return docs;
       return docs.map((doc) => keep(doc.resource, doc));

@@ -137,7 +137,7 @@ Every argument that carries a field's value, a `bytea` column's bytes aside, bin
 
 - Its canonical text, or for a set or an array one array literal of its elements' canonical text.
 - An array literal is written as PostgreSQL writes an array (`{a,"b c","d\"e"}`: an element quoted where it is empty, spells NULL or holds a delimiter, a brace, a quote, a backslash or white space).
-- The string is typed by the column it is compared with or written to, or by the cast the statement gives it where no column types it (`::jsonb` for a document, `::numeric` for a decimal path or a range facet's bound, `::double precision` for a geo coordinate).
+- The string is typed by the column it is compared with or written to, or by the cast the statement gives it where no column types it (`::jsonb` for a document, `::numeric` for a decimal path or a range facet's bound, `::double precision` for a geo coordinate), and as a wider type where [its column is narrower than its field](providers.md#a-number-past-a-narrower-column).
 
 pgx sends a string in the text format, which every type reads, without trying the binary format first: a `[]string` bound to an array of another type (`bigint[]`, `uuid[]`) it would encode in binary, fail, and format the whole slice into the error it discards before sending the text.
 

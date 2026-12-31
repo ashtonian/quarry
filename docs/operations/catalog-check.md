@@ -218,7 +218,7 @@ A violation of a declared constraint is still named by it on every provider.
 
 What a read finds types the provider's statements too: the provider keeps the columns of every table its reads found, each table as its latest read found it, and compiles each request for the dialect they type (`filtersql.Dialect.WithCatalog`).
 
-- PostgreSQL types every parameter itself, and takes from the catalog only which columns hold a document as `json` or text ([json and text columns](../reference/value-model.md#documents-in-json-and-text-columns)).
+- PostgreSQL types every parameter itself, and takes two things from the catalog: which columns hold a document as `json` or text ([json and text columns](../reference/value-model.md#documents-in-json-and-text-columns)), and which number columns are narrower than their fields ([a number past a narrower column](../reference/providers.md#a-number-past-a-narrower-column)).
 - On CockroachDB an array compared with a `CITEXT` column, and a value written to a domain-typed or a `CITEXT[]` column, are cast to the catalog's type, so every pgx execution mode runs them. A `CITEXT` key equated with a `STRING` one is read as a `STRING` ([CockroachDB's differences](../reference/cockroachdb.md#differences-from-postgresql)).
 
 A request is checked before it is compiled, so it is always typed.

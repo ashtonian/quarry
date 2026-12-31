@@ -219,6 +219,13 @@ type Dialect interface {
 	// column of table, as the database must be told it is typed to compare
 	// it as the column does: param itself wherever the database types it.
 	ComparedParam(table, column, param string) string
+	// widerNumber is the type a value of a field of type kind binds as to
+	// compare with a column the catalog declares of type base, which may
+	// not hold it: "" where the column's own type serves.
+	widerNumber(kind core.FieldType, base string) string
+	// numberParam is param, the placeholder of one number compared with f's
+	// values, as the database must be told it is typed (widerNumber).
+	numberParam(f *filter.FieldSchema, param string) string
 	// StoredKeyValue is a key column of type t's canonical value
 	// (corevalue.NormalizeScalar) as the database holds it, so two values the
 	// database holds equal have one: a timestamp at the database's

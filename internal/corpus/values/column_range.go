@@ -255,6 +255,13 @@ type taggedNarrow struct {
 	Tags []string `json:"tags" db:"-"  quarry:"patch" relation:"cr_row_tags,row_id,tag_id"`
 }
 
+// numberedNarrow is a row whose related keys are numbers wider than the column
+// their pairs keep them in.
+type numberedNarrow struct {
+	ID      string  `json:"id"      db:"id" quarry:"filter,sort"`
+	Numbers []int64 `json:"numbers" db:"-"  quarry:"patch" relation:"cr_row_numbers,row_id,number_id"`
+}
+
 // totalled is a row of cr_totals, whose total the database computes from
 // members that each fit their own columns.
 type totalled struct {
@@ -276,10 +283,14 @@ func columnRangeOfWhatAMemberLeadsTo(t *testing.T, engine kit.Engine) {
 		b.Load(t, db, kit.SQLTable{Name: "cr_row_tags", Key: []string{"row_id", "tag_id"}, Columns: []kit.SQLColumn{
 			kit.Column[string]("row_id").Required(), narrow(kit.Column[string]("tag_id").Required(), "varchar(5)"),
 		}}, nil)
+		b.Load(t, db, kit.SQLTable{Name: "cr_row_numbers", Key: []string{"row_id", "number_id"}, Columns: []kit.SQLColumn{
+			kit.Column[string]("row_id").Required(), narrow(kit.Column[int64]("number_id").Required(), "int4"),
+		}}, nil)
 		_, err := db.ExecContext(ctx, `CREATE TABLE cr_totals (id text PRIMARY KEY, price int4 NOT NULL, amount int4 NOT NULL,
 			total int4 GENERATED ALWAYS AS (price * amount) STORED)`)
 		require.NoError(t, err)
 		tagged := quarry.MustNew[taggedNarrow](p, "cr_tagged", quarry.ClientKeys())
+		numbered := quarry.MustNew[numberedNarrow](p, "cr_tagged", quarry.ClientKeys())
 		totals := quarry.MustNew[totalled](p, "cr_totals", quarry.ClientKeys())
 		require.NoError(t, p.Check(ctx))
 		retag, err := tagged.Table().ParseMergePatch([]byte(`{"tags":["ok","toolong"]}`))
@@ -293,6 +304,13 @@ func columnRangeOfWhatAMemberLeadsTo(t *testing.T, engine kit.Engine) {
 		tag.Index = -1
 		assertRefusedValue(t, updateErr, "relations", tag)
 		assert.Empty(t, b.TableRows(t, db, "cr_row_tags", "row_id"), "no pair is written")
+
+		renumber, err := numbered.Table().ParseMergePatch([]byte(`{"numbers":[7,9999999999]}`))
+		require.NoError(t, err)
+		number := outOfRange{Table: "cr_tagged", Kind: quarryerr.ConstraintRange, Columns: []string{"number_id"}, Members: []string{"numbers"}, Index: -1}
+		_, numberErr := numbered.Update(ctx, renumber, quarry.ByID("r1"), scope)
+		assertRefusedValue(t, numberErr, "relations", number)
+		assert.Empty(t, b.TableRows(t, db, "cr_row_numbers", "row_id"), "no pair is written")
 
 		_, overflowErr := totals.Create(ctx, kit.Batch(t, totals, `[{"id":"n1","price":100000,"count":100000}]`), scope)
 		got := outOfRangeOf(t, overflowErr, "insert")

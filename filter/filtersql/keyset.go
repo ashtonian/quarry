@@ -265,7 +265,12 @@ func bindSeek(d Dialect, keys []filter.CursorKey, token *filter.PageToken, bind 
 			err = quarryerr.NewError(quarryerr.CodeInvalidCursor, fmt.Sprintf("invalid cursor value for field %q", k.Name), quarryerr.WithCause(err))
 			return seekBounds{}, err
 		}
-		ph := bind(param)
+		boundary := &filter.FieldSchema{Table: k.Table, Column: k.Column, Expr: k.Expr, Path: k.Path, DataType: k.DataType, NumberKind: k.NumberKind}
+		compared := bind
+		if comparesNumbers(boundary) {
+			compared = comparedBinder(d, boundary, bind)
+		}
+		ph := compared(param)
 		switch {
 		case k.DataType == core.FieldTypeDecimal:
 			ph = d.decimalOrder(DecimalParam(ph))

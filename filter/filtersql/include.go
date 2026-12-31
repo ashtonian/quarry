@@ -92,7 +92,8 @@ func WithMaxIncludePerRelation(n int) IncludeQueryOption {
 // Text keys use code-point order; numeric and UUID keys use native order.
 // Both IDs come back as text in the database's canonical spelling, the
 // form items carry, whatever the column type and driver (a native UUID
-// scanned into any is a byte array). On PostgreSQL:
+// scanned into any is a byte array). On PostgreSQL, where <source> is not a
+// number narrower than the owners' keys, which bind as `$1::bigint[]` then:
 //
 //	SELECT CAST("quarry__owners"."quarry__owner" AS TEXT), CAST(include__.quarry__target AS TEXT)
 //	FROM unnest(COALESCE($1, ARRAY[(NULL::<junction>).<source>])) AS "quarry__owners"("quarry__owner")

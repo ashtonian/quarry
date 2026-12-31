@@ -5,25 +5,40 @@
 INSERT INTO device_audit (tenant_id, device_id, action, actor, at)
 VALUES (?1, ?2, ?3, ?4, ?5);
 
+-- name: PruneAudit :exec
+DELETE FROM device_audit
+WHERE device_audit.tenant_id = ?1 AND device_audit.device_id = ?2
+  AND device_audit.id <= (
+      SELECT older.id FROM device_audit AS older
+      WHERE older.tenant_id = ?1 AND older.device_id = ?2
+      ORDER BY older.id DESC LIMIT 1 OFFSET 100
+  );
+
 -- name: AuditTrail :many
 SELECT id, action, actor, at
 FROM device_audit
 WHERE tenant_id = ?1 AND device_id = ?2
-ORDER BY id;
+ORDER BY id DESC LIMIT 100;
 
 -- name: ActivityByActor :many
 SELECT actor, count(*) AS changes, CAST(max(at) AS TEXT) AS last_change
-FROM device_audit
-WHERE tenant_id = ?1
+FROM (
+    SELECT actor, at FROM device_audit
+    WHERE tenant_id = ?1
+    ORDER BY id DESC LIMIT 100
+) AS recent
 GROUP BY actor
 ORDER BY changes DESC, actor;
 
 -- name: UnchangedDevices :many
 SELECT d.*
 FROM devices d
+WHERE d.tenant_id = ?1 AND d.version = 1
+ORDER BY d.id LIMIT 100;
+
+-- name: UnchangedDevicesAfter :many
+SELECT d.*
+FROM devices d
 WHERE d.tenant_id = ?1
-  AND NOT EXISTS (
-      SELECT 1 FROM device_audit a
-      WHERE a.tenant_id = d.tenant_id AND a.device_id = d.id AND a.action = 'updated'
-  )
-ORDER BY d.id;
+  AND d.version = 1 AND d.id > ?2
+ORDER BY d.id LIMIT 100;

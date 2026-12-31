@@ -4,6 +4,7 @@ package fleet
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
@@ -292,4 +293,123 @@ func TestNewPostgres_RefusesAPoolDecodingLocalTime(t *testing.T) {
 	pool := openPool(t, nil)
 	_, err := NewPostgres(t.Context(), pool, clock)
 	require.ErrorIs(t, err, ErrLocalTimestamps)
+}
+
+func TestReports_RetainDeviceStateAfterPruning(t *testing.T) {
+	eachDatabase(t, func(t *testing.T, db database) {
+		fleet := db.open(t, clock)
+		ctx := t.Context()
+		for _, id := range []string{"a", "b"} {
+			_, err := fleet.Register(ctx, acme, "ops", sensor(id, id))
+			require.NoError(t, err)
+		}
+		_, err := fleet.Register(ctx, globex, "other", sensor("c", "c"))
+		require.NoError(t, err)
+		_, err = fleet.Update(ctx, acme, "ops", "a", mergePatch, strings.NewReader(`{"online":true}`))
+		require.NoError(t, err)
+		count, err := fleet.devices.Table().Count(ctx, nil, acme)
+		require.NoError(t, err)
+		assert.EqualValues(t, 2, count.N)
+		check := func() {
+			t.Helper()
+			own, ownErr := fleet.UnchangedDevices(ctx, acme)
+			require.NoError(t, ownErr)
+			assert.Equal(t, []string{"b"}, ids(own))
+			other, otherErr := fleet.UnchangedDevices(ctx, globex)
+			require.NoError(t, otherErr)
+			assert.Equal(t, []string{"c"}, ids(other))
+		}
+		check()
+		const purge = "DELETE FROM device_audit WHERE tenant_id = 'acme'"
+		switch store := fleet.store.(type) {
+		case *postgresStore:
+			_, err = store.pool.Exec(ctx, purge)
+		case *sqliteStore:
+			_, err = store.db.ExecContext(ctx, purge)
+		default:
+			t.Fatal("unknown store")
+		}
+		require.NoError(t, err)
+		check()
+		trail, err := fleet.AuditTrail(ctx, acme, "a")
+		require.NoError(t, err)
+		assert.Empty(t, trail)
+		activity, err := fleet.Activity(ctx, globex)
+		require.NoError(t, err)
+		require.Len(t, activity, 1)
+		assert.Equal(t, "other", activity[0].Actor)
+	})
+}
+
+func TestReports_BoundHistoryAndPages(t *testing.T) {
+	eachDatabase(t, func(t *testing.T, db database) {
+		fleet := db.open(t, clock)
+		ctx := t.Context()
+		for i := range 102 {
+			id := fmt.Sprintf("d%03d", i)
+			_, err := fleet.Register(ctx, acme, "ops", sensor(id, id))
+			require.NoError(t, err)
+		}
+		for i := range 101 {
+			patch := fmt.Sprintf(`{"name":"sensor %d"}`, i)
+			_, err := fleet.Update(ctx, acme, "editor", "d000", mergePatch, strings.NewReader(patch))
+			require.NoError(t, err)
+		}
+		first, err := fleet.UnchangedDevices(ctx, acme)
+		require.NoError(t, err)
+		require.Len(t, first, 100)
+		next, err := fleet.UnchangedDevicesAfter(ctx, acme, first[99].ID)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"d101"}, ids(next))
+
+		const count = "SELECT count(*) FROM device_audit WHERE tenant_id = 'acme' AND device_id = 'd000'"
+		var stored int
+		switch store := fleet.store.(type) {
+		case *postgresStore:
+			err = store.pool.QueryRow(ctx, count).Scan(&stored)
+		case *sqliteStore:
+			err = store.db.QueryRowContext(ctx, count).Scan(&stored)
+		}
+		require.NoError(t, err)
+		assert.Equal(t, 100, stored)
+		trail, err := fleet.AuditTrail(ctx, acme, "d000")
+		require.NoError(t, err)
+		require.Len(t, trail, 100)
+		assert.Equal(t, ActionUpdated, trail[0].Action)
+		assert.Less(t, trail[0].ID, trail[99].ID)
+		activity, err := fleet.Activity(ctx, acme)
+		require.NoError(t, err)
+		require.Len(t, activity, 1)
+		assert.Equal(t, int64(100), activity[0].Changes)
+		assert.Equal(t, "editor", activity[0].Actor)
+	})
+}
+
+func TestListPartial_EncodesTheFieldMask(t *testing.T) {
+	eachDatabase(t, func(t *testing.T, db database) {
+		fleet := db.open(t, clock)
+		ctx := t.Context()
+		_, err := fleet.Register(ctx, acme, "ops", sensor("a", "Boiler"))
+		require.NoError(t, err)
+		page, err := fleet.ListPartial(ctx, acme, url.Values{"fields": {"name"}, "sort": {"id"}})
+		require.NoError(t, err)
+		data, err := json.Marshal(page.Items)
+		require.NoError(t, err)
+		assert.JSONEq(t, `[{"name":"Boiler"}]`, string(data))
+	})
+}
+
+func TestUnchangedDevices_EmptyKey(t *testing.T) {
+	eachDatabase(t, func(t *testing.T, db database) {
+		fleet := db.open(t, clock)
+		ctx := t.Context()
+		_, err := fleet.Register(ctx, acme, "ops", sensor("", "Boiler"))
+		require.NoError(t, err)
+		devices, err := fleet.UnchangedDevices(ctx, acme)
+		require.NoError(t, err)
+		assert.Equal(t, []string{""}, ids(devices))
+		next, err := fleet.UnchangedDevicesAfter(ctx, acme, "")
+		require.NoError(t, err)
+		assert.Empty(t, next)
+	})
 }

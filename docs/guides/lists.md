@@ -30,7 +30,42 @@ A list endpoint declares its resource once, on the application's provider — `q
    - On a SQL provider each of those statements reads the database as it finds it; `List(ctx, req, scope, quarry.OneSnapshot())` reads them all from one snapshot, so the total, facets and includes describe the state the page was read from ([Providers](integrate.md#providers)).
    - A list composed into the application's own SQL builds its page with `quarryplan.Page` (or `quarryplan.PagePointers`) the same way.
 
-Off HTTP — an RPC, a message, a saved view — build a `ListInput` (the JSON filter, `FieldFilters` keyed `field` or `field_<op>`, sort, cursor, offset, page size, flags and name lists) and call `ParseListInput`. `ParseList` is that call behind a query-string adapter, with the same limits and codes; a `ListInput` page size of zero is the default and a negative one E2067.
+Off HTTP — an RPC, a message, a saved view — build a `ListInput` (the filter, `FieldFilters` keyed `field` or `field_<op>`, sort, cursor, offset, page size, flags and name lists) and call `ParseListInput`. `ParseList` is that call behind a query-string adapter, with the same limits and codes; a `ListInput` page size of zero is the default and a negative one E2067.
+
+A `ListInput` takes its filter in any of these forms, and ANDs those it is given:
+
+- `Filter`, a document in the JSON grammar.
+- `FilterMap`, the same document as a map, for code that holds values: `map[string]any{"status": "active", "id": map[string]any{"$in": ids}}`, where `ids` is a slice of any type the field takes.
+- `ParsedFilter`, a filter the resource parsed (`ParseFilter`, `ListRequest.Filter`). It was held to the limits of the call that parsed it, and is held to no others here.
+- `FieldFilters`, flat filters as text.
+
+## The server's own lists
+
+A list the server builds for itself goes through `ParseServerList` with the same `ListInput`, or through a [typed query](typed-queries.md). Its filter is the server's code, so it is trusted as a policy is:
+
+```go
+req, err := devices.Table().ParseServerList(quarry.ListInput{
+	FilterMap: map[string]any{"id": map[string]any{"$in": ids}}, // any number of them
+	PageSize:  500,
+})
+// …
+page, err := devices.List(ctx, req, scope)
+```
+
+It is not held to these [parser limits](../reference/parser-options.md#parser-limits), so a resource needs none of them raised for the server's reads:
+
+- `WithMaxArraySize`, the values in a set.
+- `WithMaxConditions` and `WithMaxCost`, the conditions and what they cost, a grouping's among them.
+- `WithMaxInputSize`, the filter's bytes.
+
+It is held to everything else a request is:
+
+- The schema: a field, operator, value type, sort, include or expansion it does not take is refused with the same code.
+- `WithMaxDepth` and `WithMaxPatternLength`.
+- The page: a `PageSize` above the resource's maximum is clamped to it, so check `PageInfo.HasNextPage`, walk the pages with a typed query's `All`, or read rows by their keys with [`GetMany`](gets.md#gets), which takes any number.
+- The caps on included and expanded rows, on facets and on groups.
+
+Never pass on a filter a client sent: `ParseListInput` is the call for one. `ParseList`, `ParseListBody`, `ParseListRequest` and `ParseListPost` keep every limit, and nothing in a query or a body selects the server's form.
 
 ## Endpoint page sizes
 

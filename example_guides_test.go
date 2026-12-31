@@ -192,31 +192,52 @@ type Pump struct {
 	Name string `json:"name" db:"name" quarry:"filter"`
 }
 
-// The route the typed queries guide gives server code for a filter past a
-// client request's cost.
-func ExampleTable_ParseFilterWithCost() {
+// A list the server builds names as many values and conditions as it needs,
+// on a resource whose clients keep the default limits.
+func ExampleTable_ParseServerList() {
 	pumps := quarry.MustNew[Pump](onPostgres, "pumps")
-	name := client.NewText[Pump]("name")
-	names := client.Or(name.Eq("a"), name.Eq("b"), name.Eq("c"), name.Eq("d"), name.Eq("e"))
-	_, err := pumps.Query().Where(names).Request()
+	ids := make([]string, 1000)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("p%d", i)
+	}
+	in := quarry.ListInput{FilterMap: map[string]any{"id": map[string]any{"$in": ids}}}
+	_, err := pumps.Table().ParseListInput(in)
 	fmt.Println(err)
 
-	wide, err := json.Marshal(names)
+	request, err := pumps.Table().ParseServerList(in)
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
-	parsed, err := pumps.Table().ParseFilterWithCost(string(wide), 200)
+	fmt.Println(request.Filter().ConditionCount())
+
+	id := client.NewSortableText[Pump]("id")
+	request, err = pumps.Query().Where(id.In(ids...)).Request()
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
-	request, err := pumps.Query().Take(20).Request()
+	fmt.Println(request.Filter().ConditionCount())
+	// Output:
+	// [E2088] array size 1000 exceeds maximum 100
+	// 1
+	// 1
+}
+
+// A stored filter is read under a budget the server chose for it, and listed
+// as it was parsed.
+func ExampleTable_ParseFilterWithCost() {
+	pumps := quarry.MustNew[Pump](onPostgres, "pumps")
+	const saved = `{"$or":[{"name":"a"},{"name":"b"},{"name":"c"},{"name":"d"},{"name":"e"}]}`
+	_, err := pumps.Table().ParseFilter(saved)
+	fmt.Println(err)
+
+	parsed, err := pumps.Table().ParseFilterWithCost(saved, 200)
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
-	request, err = request.WithFilter(parsed)
+	request, err := pumps.Table().ParseListInput(quarry.ListInput{ParsedFilter: parsed, PageSize: 20})
 	if err != nil {
 		fmt.Println(err)
 		return

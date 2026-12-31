@@ -6,6 +6,8 @@ The limits and switches of the request parsers (`core.ParserConfig`) and of sche
 
 `Option`s build a `*ParserConfig` (start from `DefaultConfig()`); `quarry.New` accepts them through `quarry.ParserOptions`.
 
+The limits hold what a client sends. A list the server builds for itself, through `ParseServerList` or a typed query, is held to `MaxDepth` and `MaxPatternLength` alone of the filter's ([the server's own lists](../guides/lists.md#the-servers-own-lists)), so none of them is raised for the server's reads.
+
 The limits follow one rule, which filters and patches read alike through `(*ParserConfig).Effective`:
 
 - Zero selects the default for `MaxDepth`, `MaxCost`, `MaxConditions`, `MaxArraySize`, `MaxDocumentDepth` and `MaxPatternLength`, so a hand-built `&core.ParserConfig{MaxDepth: 10}` keeps the other defaults and no value forbids nesting altogether (the smallest depth is 1).
@@ -97,4 +99,4 @@ Builder options (`filtersql.List*`, `filtersql.With*`, `patch.With*`) are in [th
 
 ## Per-call filter cost
 
-`Table.ParseFilterWithCost(query, maxCost)` applies a positive server-selected budget to one filter parse. It preserves the Resource's schema, JSON decoder, clock and other limits without mutating shared configuration. Use `ParseFilter` and `ParseRequestFilter` for untrusted requests under the configured request budget; never accept a larger cost limit from request input. Stored filters can use a separately approved server-policy budget.
+`Table.ParseFilterWithCost(query, maxCost)` applies a positive server-selected budget to one filter parse. It preserves the Resource's schema, JSON decoder, clock and other limits without mutating shared configuration. Use `ParseFilter` and `ParseRequestFilter` for untrusted requests under the configured request budget; never accept a larger cost limit from request input. Stored filters can use a separately approved server-policy budget. It is for a filter document that a budget should still bound, such as one a user saved; a filter the server writes itself needs none ([the server's own lists](../guides/lists.md#the-servers-own-lists)).

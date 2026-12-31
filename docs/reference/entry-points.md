@@ -37,6 +37,7 @@ Each table names the entry points for a need and the guide that covers it. The [
 | Serve a list too large for a URL | `ParseListBody`, `ParseListRequest` (`QUERY {collection}` and `POST {collection}/query`), `WithMaxListBodySize`, `ListParams.Body` in `quarry/client`, the clients' opt-in `MaxURLLength`, `maxURLLength` and the `QUERY` or `POST` past it | [The same request as a POST body](http-requests.md#the-same-request-as-a-post-body) |
 | Serve lists, facets and gets from a read replica, or a read-only pool of a SQLite file, and read what must follow a write on the writer | `quarrypgx.Reader` / `quarrycrdb.Reader` (`reader.dsn`), `quarrysql.Reader` (`reader_max_open_conns`); `quarry.Primary` | [Reader handles](providers.md#reader-handles) |
 | Parse an HTTP filter alone, including flat parameters | `Table.ParseRequestFilter` | [List and page rows](../guides/lists.md) |
+| List rows for the server itself: a filter of any size, as a map or a typed query | `ParseServerList` with a `ListInput`, `Resource.Query` | [The server's own lists](../guides/lists.md#the-servers-own-lists) |
 | Parse a stored/server-policy filter with a per-call cost budget | `Table.ParseFilterWithCost` | [Parser and generator options](parser-options.md) |
 
 ## Write

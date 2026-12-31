@@ -59,7 +59,7 @@ type xpTag struct {
 // devices, whose lists expand paths of three relations. Beside t1's rows it
 // holds what no hop may show t1: a deleted row and t2's row at each, and
 // t2's rows naming t1's.
-func loadPaths(t *testing.T, b kit.SQLBackend) *quarry.Resource[xpDevice] {
+func loadPaths(t *testing.T, b kit.SQLBackend, opts ...quarry.ResourceOption) *quarry.Resource[xpDevice] {
 	t.Helper()
 	p, db := b.Open(t)
 	text := func(name string) kit.SQLColumn {
@@ -82,7 +82,8 @@ func loadPaths(t *testing.T, b kit.SQLBackend) *quarry.Resource[xpDevice] {
 		[][]any{{"c1", "old", "t1"}, {"c1", "red", "t1"}, {"c2", "t2red", "t1"}, {"c3", "red", "t1"}, {"c3", "red", "t2"}})
 
 	sites := quarry.MustDefine[xpSite]("xp_sites", quarry.Global())
-	devices := quarry.MustDefine[xpDevice]("xp_devices", quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"), quarry.ExpandDepth(3))
+	opts = append(opts, quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"), quarry.ExpandDepth(3))
+	devices := quarry.MustDefine[xpDevice]("xp_devices", opts...)
 	commands := quarry.MustDefine[xpCommand]("xp_commands", quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"))
 	receipts := quarry.MustDefine[xpReceipt]("xp_receipts", quarry.TenantColumn("tenant_id"))
 	tags := quarry.MustDefine[xpTag]("xp_tags", quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"))
@@ -259,6 +260,51 @@ func expandPathsOfGets(t *testing.T, engine kit.Engine) {
 		}, many.Relations)
 		assert.Equal(t, map[string][]string{"commands.receipts": {"c1"}}, many.Truncated)
 		assert.Len(t, many.Expanded["commands.receipts"], 3)
+	})
+}
+
+// expandPathsOfGetsInStatements reads what a get of several rows carries in one
+// statement when it takes several: a related row that rows of two statements
+// share owns what the statement that cut it least read.
+func expandPathsOfGetsInStatements(t *testing.T, engine kit.Engine) {
+	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
+		t1 := quarry.Scope{Tenant: "t1"}
+		keys := []quarry.Key{{"d1"}, {"d3"}, {"d2"}, {"dx"}}
+		whole := loadPaths(t, b)
+		single := loadPaths(t, b, quarry.PageSize(1, 1))
+		for _, expand := range []string{"commands", "commands.receipts,commands.tags", "site.devices"} {
+			t.Run(expand, func(t *testing.T) {
+				query := url.Values{filter.ParamExpand: {expand}}
+				req, err := whole.Table().ParseGet(query)
+				require.NoError(t, err)
+				want, err := whole.GetMany(t.Context(), req, keys, t1)
+				require.NoError(t, err)
+				req, err = single.Table().ParseGet(query)
+				require.NoError(t, err)
+				got, err := single.GetMany(t.Context(), req, keys, t1)
+				require.NoError(t, err)
+				assert.Equal(t, want, got)
+				assert.Equal(t, []quarry.Key{{"dx"}}, got.Missing)
+			})
+		}
+
+		t.Run("cut at a share of each statement's own", func(t *testing.T) {
+			// Two rows of each of two expansions: d1 and d3 take one each, and
+			// d2, in a statement of its own, both devices of the site it shares
+			// with d1.
+			shared := loadPaths(t, b, quarry.MaxExpandRows(4))
+			req, err := shared.Table().ParseGet(url.Values{filter.ParamExpand: {"site.devices"}})
+			require.NoError(t, err)
+			first, err := shared.GetMany(t.Context(), req, keys[:2], t1)
+			require.NoError(t, err)
+			assert.Equal(t, map[string][]string{"s1": {"d1"}, "s2": {"d3"}}, first.Relations["site.devices"])
+			assert.Equal(t, map[string][]string{"site.devices": {"s1"}}, first.Truncated)
+			both, err := shared.GetMany(t.Context(), req, keys[:3], t1)
+			require.NoError(t, err)
+			assert.Equal(t, map[string][]string{"s1": {"d1", "d2"}, "s2": {"d3"}}, both.Relations["site.devices"])
+			assert.Empty(t, both.Truncated)
+			assert.Len(t, both.Expanded["site.devices"], 3)
+		})
 	})
 }
 

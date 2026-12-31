@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"net/url"
 	"slices"
 	"strconv"
@@ -111,6 +112,12 @@ func SetPageSize(req *ListRequest, size int) {
 	req.pageSize = size
 }
 
+// RowsAlone leaves req's includes and expansions out: the root's Query.First
+// and Query.All return no related row.
+func RowsAlone(req *ListRequest) {
+	req.include, req.expand = nil, nil
+}
+
 // ContinueList turns req into the request for the page after cursor, read
 // at now: the root's Query.All walks pages this way, its filter fixed. The
 // cursor says where the page starts, so a first page's offset goes.
@@ -191,6 +198,11 @@ func (req *ListRequest) EveryField() bool {
 type ListInput struct {
 	// Filter is a filter document in the JSON grammar; empty filters nothing.
 	Filter string
+	// FilterMap is a filter document already decoded, ANDed with Filter.
+	FilterMap map[string]any
+	// ParsedFilter is a filter the resource parsed, ANDed with the others as
+	// it is.
+	ParsedFilter *filter.ParsedFilter
 	// FieldFilters are flat filters, ANDed with Filter: a filterable field's
 	// name, or the name with an operator suffix (rank_gte, tags_in), to its
 	// values as text. Several values on an equality key match any of them.
@@ -244,16 +256,18 @@ type ListInput struct {
 	ExpandFields map[string][]string
 }
 
-// ListParseOption configures how one client's list request is read.
+// ListParseOption configures how one list request is read.
 type ListParseOption func(*listParse)
 
-// listParse is the page sizes a list request is read under. maxPageSize is
+// listParse is the bounds a list request is read under. maxPageSize is
 // the least maximum in force, the resource's among them. pageSize is the
 // least default the PageBounds read so far give, 0 for none: the resource's
-// joins only after every option, so their order decides nothing. err is a
+// joins only after every option, so their order decides nothing. limits are
+// the parser limits its filter and groups are held to. err is a
 // bound the server misdeclared.
 type listParse struct {
 	pageSize, maxPageSize int
+	limits                *core.ParserConfig
 	err                   error
 }
 
@@ -272,9 +286,31 @@ func PageBounds(def, max int) ListParseOption {
 	return pageBounds
 }
 
-// listParse is r's page sizes under opts.
+// ServerLimits reads a list the server built (serverLimits). No option the
+// root exports is this one: it gives it to Table.ParseServerList and to a
+// Query alone, so no list read from a request takes it.
+func ServerLimits() ListParseOption {
+	server := func(p *listParse) { p.limits = serverLimits(p.limits) }
+	return server
+}
+
+// serverLimits is cfg for a filter the server built, trusted as a policy's
+// is: any number of values in a set, of conditions, of bytes and any cost.
+// Its depth and its patterns' length, which the filter's shape and not its
+// data decides, stay cfg's.
+func serverLimits(cfg *core.ParserConfig) *core.ParserConfig {
+	own := *cfg
+	limits := &own
+	limits.MaxArraySize = math.MaxInt
+	limits.MaxConditions = math.MaxInt
+	limits.MaxCost = math.MaxInt
+	limits.MaxInputSize = 0
+	return limits
+}
+
+// listParse is r's bounds under opts.
 func (r *Core) listParse(opts []ListParseOption) (listParse, error) {
-	parse := listParse{maxPageSize: r.maxPageSize}
+	parse := listParse{maxPageSize: r.maxPageSize, limits: r.Cfg}
 	for _, opt := range opts {
 		opt(&parse)
 	}
@@ -349,7 +385,7 @@ func (r *Core) parseListInputAt(in ListInput, now time.Time, opts ...ListParseOp
 		}
 	}
 
-	req.filter, err = r.parseListFilter(in.Filter, in.FieldFilters, req.now)
+	req.filter, err = r.parseListFilter(in, parse.limits, req.now)
 	if err != nil {
 		return nil, err
 	}
@@ -375,7 +411,7 @@ func (r *Core) parseListInputAt(in ListInput, now time.Time, opts ...ListParseOp
 	if err != nil {
 		return nil, err
 	}
-	req.grouping, err = r.parseGrouping(in, req.filter)
+	req.grouping, err = r.parseGrouping(in, req.filter, parse.limits)
 	if err != nil {
 		return nil, err
 	}
@@ -383,8 +419,8 @@ func (r *Core) parseListInputAt(in ListInput, now time.Time, opts ...ListParseOp
 }
 
 // parseGrouping reads in's grouping members against r's schema and bounds,
-// and refuses one that costs more than MaxCost beside the filter.
-func (r *Core) parseGrouping(in ListInput, filtered *filter.ParsedFilter) (*filter.Grouping, error) {
+// and refuses one that costs more than limits' MaxCost beside the filter.
+func (r *Core) parseGrouping(in ListInput, filtered *filter.ParsedFilter, limits *core.ParserConfig) (*filter.Grouping, error) {
 	grouping, err := filter.ParseGrouping(r.FilterSchema, in.grouping(), r.groupBounds)
 	if err != nil || grouping == nil {
 		return nil, err
@@ -394,7 +430,7 @@ func (r *Core) parseGrouping(in ListInput, filtered *filter.ParsedFilter) (*filt
 	if ast != nil {
 		root = ast.Root
 	}
-	err = filter.CheckGroupingCost(grouping, root, r.Cfg)
+	err = filter.CheckGroupingCost(grouping, root, limits)
 	if err != nil {
 		return nil, err
 	}
@@ -621,25 +657,43 @@ func (r *Core) offsetValue(q url.Values) (int, error) {
 	return n, nil
 }
 
-// parseListFilter is the JSON filter ANDed with the field filters, strictly:
-// a field filter naming no field is E2071.
-func (r *Core) parseListFilter(doc string, fields map[string][]string, now time.Time) (*filter.ParsedFilter, error) {
-	fp := filter.NewFilterParser(r.FilterSchema, r.Cfg).At(now)
-	jsonAST, err := fp.Parse(doc)
+// parseListFilter is in's filters ANDed, those it parses bounded by limits
+// as one filter and strictly read: a field filter naming no field is E2071.
+// A ParsedFilter was bounded when it was parsed, by the limits its caller
+// chose (ParseFilterWithCost), and is not bounded again.
+func (r *Core) parseListFilter(in ListInput, limits *core.ParserConfig, now time.Time) (*filter.ParsedFilter, error) {
+	if in.ParsedFilter != nil && !in.ParsedFilter.ParsedFor(r.FilterSchema) {
+		err := fmt.Errorf("quarry: %s: list filter: %w", r.Table, ErrForeign)
+		return nil, err
+	}
+	fp := filter.NewFilterParser(r.FilterSchema, limits).At(now)
+	jsonAST, err := fp.Parse(in.Filter)
 	if err != nil {
 		return nil, err
 	}
-	qp, err := filter.NewQueryParamParser(r.FilterSchema, filter.QueryParamFieldsOnly(), filter.QueryParamConfig(r.Cfg))
+	mapAST, err := fp.ParseMap(in.FilterMap)
 	if err != nil {
 		return nil, err
 	}
-	flatAST, err := qp.At(now).Parse(fields)
+	qp, err := filter.NewQueryParamParser(r.FilterSchema, filter.QueryParamFieldsOnly(), filter.QueryParamConfig(limits))
 	if err != nil {
 		return nil, err
 	}
-	ast, err := fp.And(jsonAST, flatAST)
+	flatAST, err := qp.At(now).Parse(in.FieldFilters)
 	if err != nil {
 		return nil, err
+	}
+	ast, err := fp.And(jsonAST, mapAST, flatAST)
+	if err != nil {
+		return nil, err
+	}
+	if in.ParsedFilter != nil {
+		joined := serverLimits(limits)
+		joined.MaxDepth = math.MaxInt
+		ast, err = filter.NewFilterParser(r.FilterSchema, joined).And(ast, in.ParsedFilter.AST())
+		if err != nil {
+			return nil, err
+		}
 	}
 	if ast == nil || ast.Root == nil {
 		return nil, nil

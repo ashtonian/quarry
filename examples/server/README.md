@@ -516,7 +516,7 @@ What each log entry means and what to check is in [troubleshooting](../../docs/o
 |---|---|
 | `go.mod` | The example's own module: Kong, the released config modules, `httpx/codec/msgpack`, pgx and the Prometheus Go client, quarry, its provider modules and its Go client modules replaced by this working tree; oapi-codegen as a tool and its runtime, and libopenapi-validator and goccy/go-json for the tests |
 | `main.go` | The command line (`serve`, the default, and `token`), configuration and its reloads, the live log level, the HTTP lifecycle of the API and metrics endpoints (`serve`), and the database (`openDB`) |
-| `cmd/generate/main.go` | The application-owned generator: writes the query catalogs under `internal/catalog` (or `-dir`) from the model the server binds (`quarrygen.WriteModel`), each relation's handle among them; `make quarry-catalog-check` regenerates them into a temporary directory and fails on any added, missing or changed file |
+| `cmd/generate/main.go` | The application-owned generator: writes the query catalogs under `internal/catalog` (or `-dir`) from the model the server binds (`quarrygen.WriteModel`), each relation's handle among them, and removes one whose resource has left it. With `-check` it writes nothing and fails on any stale, missing or orphaned catalog, as `make quarry-catalog-check` runs it |
 | `internal/catalogmodel/definition.go` | The resources, declared once with no database (`Define`, returning `Definitions`): `Product` and `Supplier`, both tenant-scoped, and the model relating products to their `supplier`; the server binds them and the generator reads them |
 | `internal/catalog/productsq/catalog_gen.go`, `internal/catalog/suppliersq/catalog_gen.go` | Generated, not edited: each resource's typed field handles and its `Patch` struct |
 | `catalog.go` | `newCatalog`, which binds the model `catalogmodel.Define` declares on a provider with the clock it is given; `Product` and `Supplier` as the server names them, and the batch bound |
@@ -584,7 +584,7 @@ GOWORK=off go test -tags=integration -run TestOpenAPI_TheDocumentIsRendered . -u
 GOWORK=off go generate ./internal/productsapi    # the oapi-codegen client, from openapi.json
 ```
 
-The example's CI job regenerates the catalogs into a temporary directory and diffs them against the tracked files, and `make quarry-openapi-client-check` from the repository root does the same for the client.
+The example's CI job checks the catalogs with `go run ./cmd/generate -check`, and `make quarry-openapi-client-check` from the repository root regenerates the client into a temporary directory and diffs it against the tracked one.
 
 ### Tests
 

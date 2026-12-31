@@ -1,4 +1,5 @@
-// Command quarrygen writes Go catalogs from saved Quarry schema documents.
+// Command quarrygen writes Go catalogs from saved Quarry schema documents, or
+// checks the ones on disk against them.
 package main
 
 import (
@@ -19,10 +20,13 @@ const (
 	exitUsage  = 2
 )
 
-const usageMessage = "usage: quarrygen -schema FILE [-dir DIR] [-row resource=import/path.Type ...]"
+const usageMessage = "usage: quarrygen -schema FILE [-dir DIR] [-row resource=import/path.Type ...] [-check | -prune]"
 
 // errNoSchema is a command line without -schema.
 var errNoSchema = errors.New("-schema is required: the served schema or schema-list JSON file to generate from")
+
+// errCheckPrunes is a command line with both -check and -prune.
+var errCheckPrunes = errors.New("-check writes nothing, and -prune removes files: give one of them")
 
 func main() {
 	status := run(os.Args[1:], os.Stderr)
@@ -34,10 +38,13 @@ type invocation struct {
 	schema string
 	dir    string
 	rows   map[string]string
+	// check compares the catalogs with the files instead of writing them, and
+	// prune removes the orphans once they are written.
+	check, prune bool
 }
 
-// run generates the catalogs args name, writing every failure to stderr,
-// and returns the process's exit status.
+// run generates or checks the catalogs args name, writing every failure to
+// stderr, and returns the process's exit status.
 func run(args []string, stderr io.Writer) int {
 	inv, err := parseArgs(args, stderr)
 	if errors.Is(err, flag.ErrHelp) {
@@ -48,13 +55,24 @@ func run(args []string, stderr io.Writer) int {
 	}
 	data, err := os.ReadFile(inv.schema)
 	if err == nil {
-		err = quarrygen.WriteSchema(inv.dir, data, inv.rows)
+		err = inv.apply(data)
 	}
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, err)
 		return exitFailed
 	}
 	return exitOK
+}
+
+// apply writes the catalogs of data, a schema file's contents, or checks them.
+func (inv invocation) apply(data []byte) error {
+	options := quarrygen.Options{Prune: inv.prune}
+	if inv.check {
+		err := options.CheckSchema(inv.dir, data, inv.rows)
+		return err
+	}
+	err := options.WriteSchema(inv.dir, data, inv.rows)
+	return err
 }
 
 // parseArgs reads args into an invocation. A command line it refuses is
@@ -78,6 +96,8 @@ func parseArgs(args []string, stderr io.Writer) (invocation, error) {
 		inv.rows[name] = model
 		return nil
 	})
+	fs.BoolVar(&inv.check, "check", false, "write nothing: name each catalog that is stale, missing or orphaned, and exit 1 when there is one")
+	fs.BoolVar(&inv.prune, "prune", false, "remove each generated catalog in a subdirectory of -dir that no schema of the file generates")
 	err := fs.Parse(args)
 	if err != nil {
 		return invocation{}, err
@@ -92,6 +112,10 @@ func parseArgs(args []string, stderr io.Writer) (invocation, error) {
 	if inv.schema == "" {
 		refuse(fs, stderr, errNoSchema)
 		return invocation{}, errNoSchema
+	}
+	if inv.check && inv.prune {
+		refuse(fs, stderr, errCheckPrunes)
+		return invocation{}, errCheckPrunes
 	}
 	return inv, nil
 }

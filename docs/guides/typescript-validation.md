@@ -110,7 +110,7 @@ Patch validation checks what the server checks per path:
 - Patchable.
 - Null only where `nullable`.
 - The value's type.
-- An integer within its Go kind (`number_kind`, exactly for kinds of 32 bits or fewer, and for every kind when the path's `wire` is `"string"`).
+- An integer within its Go kind (`number_kind`, exactly for kinds of 32 bits or fewer, and for every kind when the value is a `bigint` or the path's `wire` is `"string"`).
 - The enum.
 - The bounds (`min_length` / `max_length` in code points; `minimum` / `maximum`, exact decimal text compared exactly with an integer or decimal and at the kind's precision with a float).
 - An array's element type and element counts (`min_items` / `max_items`, and `exact_items` for a fixed-size array) with each element's enum and bounds.

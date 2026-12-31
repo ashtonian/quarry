@@ -35,7 +35,13 @@ func For(t reflect.Type) Decoder {
 		decoder := held.(Decoder)
 		return decoder
 	}
-	options := jsonv2.JoinOptions(json.DefaultOptionsV1(), jsonv2.WithUnmarshalers(client.ExactNumbers(t)))
+	// A type no document reaches an interface in has no number rule, and
+	// decodes as encoding/json decodes it.
+	unmarshalers := client.ExactNumbers(t)
+	if unmarshalers != nil {
+		unmarshalers = withUntyped(unmarshalers)
+	}
+	options := jsonv2.JoinOptions(json.DefaultOptionsV1(), jsonv2.WithUnmarshalers(unmarshalers))
 	decoder := Decoder{
 		options: options,
 		strict:  jsonv2.JoinOptions(options, jsontext.AllowDuplicateNames(false), jsontext.AllowInvalidUTF8(false)),

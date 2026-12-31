@@ -30,10 +30,17 @@ type Definition interface {
 	RowType() reflect.Type
 }
 
-// Options controls where a catalog lives.
+// Options controls where a catalog lives and what a write removes.
 type Options struct {
 	// OwnPackage emits Fields in dir, which must be the row's package.
 	OwnPackage bool
+	// Prune has a write remove each orphan under dir once its catalogs are
+	// written: a generated catalog in a place the write puts catalogs, dir's
+	// own subdirectories or dir itself under OwnPackage, that no resource of
+	// the write generates. Its directory goes too when that leaves it empty.
+	// A catalog_gen.go without quarrygen's header is left as it is. A check
+	// reports every orphan, whatever Prune says.
+	Prune bool
 }
 
 // Write emits one sibling package under dir for each definition.
@@ -44,25 +51,39 @@ func Write(dir string, defs ...Definition) error {
 
 // Write renders all documents before replacing any catalog.
 func (o Options) Write(dir string, defs ...Definition) error {
-	models := make([]model, 0, len(defs))
-	targets := map[string]model{}
+	models, err := definitionModels(defs)
+	if err != nil {
+		return err
+	}
+	err = o.write(dir, models)
+	return err
+}
+
+// models are the catalogs of one run: those it generates, and every model a
+// relation of theirs may name, by resource.
+type models struct {
+	chosen  []model
+	targets map[string]model
+}
+
+func definitionModels(defs []Definition) (models, error) {
+	run := models{targets: map[string]model{}}
 	for _, d := range defs {
 		value := reflect.ValueOf(d)
 		kind := value.Kind()
 		if d == nil || kind == reflect.Pointer && value.IsNil() {
 			err := fmt.Errorf("quarrygen: nil definition")
-			return err
+			return models{}, err
 		}
 		doc := d.Schema()
 		m, err := schemaModel(doc, d)
 		if err != nil {
-			return err
+			return models{}, err
 		}
-		models = append(models, m)
-		targets[m.schema.Resource] = m
+		run.chosen = append(run.chosen, m)
+		run.targets[m.schema.Resource] = m
 	}
-	err := o.writeModels(dir, models, targets)
-	return err
+	return run, nil
 }
 
 // WriteModel emits sibling catalogs for every definition in a related model.
@@ -74,21 +95,30 @@ func WriteModel(dir string, graph *quarry.Model) error {
 // WriteModel emits the selected definitions, or the whole model when none are
 // selected. Every model member remains available to resolve a relation target.
 func (o Options) WriteModel(dir string, graph *quarry.Model, selected ...quarry.AnyDefinition) error {
+	models, err := graphModels(graph, selected)
+	if err != nil {
+		return err
+	}
+	err = o.write(dir, models)
+	return err
+}
+
+func graphModels(graph *quarry.Model, selected []quarry.AnyDefinition) (models, error) {
 	if graph == nil {
 		err := fmt.Errorf("quarrygen: nil model")
-		return err
+		return models{}, err
 	}
 	declarations := graph.Declarations()
 	members := make(map[*quarry.Declaration]model, len(declarations))
-	targets := make(map[string]model, len(declarations))
+	run := models{targets: make(map[string]model, len(declarations))}
 	for _, decl := range declarations {
 		doc := graph.Schema(decl)
 		m, err := schemaModel(doc, decl)
 		if err != nil {
-			return err
+			return models{}, err
 		}
 		members[decl] = m
-		targets[m.schema.Resource] = m
+		run.targets[m.schema.Resource] = m
 	}
 	chosen := declarations
 	if len(selected) > 0 {
@@ -102,17 +132,15 @@ func (o Options) WriteModel(dir string, graph *quarry.Model, selected ...quarry.
 			chosen = append(chosen, decl)
 		}
 	}
-	models := make([]model, 0, len(chosen))
 	for _, decl := range chosen {
 		m, ok := members[decl]
 		if !ok {
 			err := fmt.Errorf("quarrygen: selected definition does not belong to the model")
-			return err
+			return models{}, err
 		}
-		models = append(models, m)
+		run.chosen = append(run.chosen, m)
 	}
-	err := o.writeModels(dir, models, targets)
-	return err
+	return run, nil
 }
 
 func schemaModel(schema *client.Schema, def interface{ RowType() reflect.Type }) (model, error) {
@@ -155,31 +183,55 @@ type model struct {
 	fields          func(reflect.Type) (*core.StructFields, error)
 }
 
-func (o Options) writeModels(dir string, models []model, targets map[string]model) error {
-	files := make(map[string][]byte, len(models))
-	for _, m := range models {
+// catalogName is the file every catalog is written to, in its package's
+// directory.
+const catalogName = "catalog_gen.go"
+
+// files are the catalogs of run, each by the path under dir it is written to.
+func (o Options) files(dir string, run models) (map[string][]byte, error) {
+	files := make(map[string][]byte, len(run.chosen))
+	for _, m := range run.chosen {
 		pkg := strings.ToLower(m.schema.Resource) + "q"
-		dest := filepath.Join(dir, pkg, "catalog_gen.go")
+		dest := filepath.Join(dir, pkg, catalogName)
 		if o.OwnPackage {
 			pkg = m.pkg
-			dest = filepath.Join(dir, "catalog_gen.go")
+			dest = filepath.Join(dir, catalogName)
 		}
 		if !token.IsIdentifier(pkg) || pkg == "_" {
 			err := fmt.Errorf("quarrygen: invalid package name %q", pkg)
-			return err
+			return nil, err
 		}
 		_, exists := files[dest]
 		if exists {
 			err := fmt.Errorf("quarrygen: multiple catalogs would write %s", dest)
-			return err
+			return nil, err
 		}
-		src, err := render(m, pkg, o.OwnPackage, targets)
+		src, err := render(m, pkg, o.OwnPackage, run.targets)
 		if err != nil {
 			err = fmt.Errorf("generating %s: %w", m.schema.Resource, err)
-			return err
+			return nil, err
 		}
 		files[dest] = src
 	}
+	return files, nil
+}
+
+// write writes the catalogs of run under dir, all staged before any is
+// replaced, and then removes the orphans Prune names.
+func (o Options) write(dir string, run models) error {
+	files, err := o.files(dir, run)
+	if err != nil {
+		return err
+	}
+	err = writeCatalogs(files)
+	if err != nil || !o.Prune {
+		return err
+	}
+	err = o.prune(dir, files)
+	return err
+}
+
+func writeCatalogs(files map[string][]byte) error {
 	paths := maps.Keys(files)
 	var pending []catalogFile
 	defer func() {

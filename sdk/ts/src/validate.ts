@@ -394,6 +394,23 @@ export class SchemaValidator {
     return this.expandPath(name)?.target ?? this.filterField(name)?.relation?.target;
   }
 
+  /** The target resource of each relation and path a request that expands
+   *  `names` carries rows of: those named and the shorter ones they run
+   *  through, names read as the server reads them (`listNames`). One without
+   *  a target resource is left out. */
+  expandedTargets(names: readonly string[]): Map<string, string> {
+    const targets = new Map<string, string>();
+    for (const name of listNames(names)) {
+      const segments = this.pathSegments(name);
+      for (let depth = 1; depth <= segments.length; depth++) {
+        const path = segments.slice(0, depth).join(".");
+        const target = this.relationTarget(path);
+        if (target !== undefined) targets.set(path, target);
+      }
+    }
+    return targets;
+  }
+
   /** Validate `facets` fields. Throws unless each is a facetable field (E2071, as the server); names are read as the server reads them (`listNames`). */
   validateFacets(fields: readonly string[]): void {
     for (const field of listNames(fields)) {

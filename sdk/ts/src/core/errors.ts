@@ -63,6 +63,28 @@ export class ResponseTooLargeError extends ResponseError {
 }
 
 /**
+ * A response that holds a number a JavaScript number would round: an integer
+ * past 2^53 - 1 such as 9007199254740993, a decimal of more digits than a
+ * double holds, or one past a double's range. A 2xx's is thrown, whatever
+ * the request did: a write that answers so was performed. A refused
+ * request's is the cause of the {@link ApiError} it is, which then carries
+ * its status, code and message alone.
+ */
+export class InexactNumberError extends ResponseError {
+  /** The number's RFC 6901 JSON Pointer within the response body (`/items/0/counter`). */
+  readonly pointer: string;
+  /** The number as the server sent it. */
+  readonly text: string;
+
+  constructor(status: number, url: string, pointer: string, text: string) {
+    super(status, url, `the number at ${pointer === "" ? "the root" : pointer} is ${text}, which a JavaScript number would round to ${String(Number(text))}`);
+    this.name = "InexactNumberError";
+    this.pointer = pointer;
+    this.text = text;
+  }
+}
+
+/**
  * A schema document for another resource than the one requested: the server
  * serves schemas under names other than their registry names, so the
  * client's cache, keyed by registry name, cannot hold it.

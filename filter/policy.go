@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -380,6 +381,13 @@ func constraintToNode(norm *FilterParser, schema *ResourceSchema, c *PolicyConst
 		return nil, err
 	}
 	node := &FilterNode{Field: compared, Op: op, Value: value}
+	if isRelationPredicate(op) {
+		node, err = elementNode(field, op, value)
+		if err != nil {
+			err = policyFault(c.Field, err)
+			return nil, err
+		}
+	}
 	if c.Key != "" {
 		node = heldNumber(field, node)
 	}
@@ -441,6 +449,10 @@ func policyValue(norm *FilterParser, field *FieldSchema, op FilterOperator, valu
 		err := quarryerr.NewError(quarryerr.CodeInvalidOperator, message, quarryerr.WithField(field.ExternalName))
 		return "", nil, err
 	}
+	if isRelationPredicate(op) {
+		v, err := elementValue(norm, field, op, value)
+		return op, v, err
+	}
 	switch value.(type) {
 	case *GeoDistance, *GeoBoundingBox, *GeoPolygon:
 		err := ValidateGeoValue(field, value)
@@ -448,4 +460,45 @@ func policyValue(norm *FilterParser, field *FieldSchema, op FilterOperator, valu
 	}
 	v, err := norm.normalizeValue(field, op, value)
 	return op, v, err
+}
+
+// elementValue returns the canonical element OpSome, OpNone or OpEvery
+// compares a scalar array's elements with. A list is refused, since nothing
+// says whether an element equals one of its values or the array holds them
+// all, and so is a field without scalar elements: its predicate holds a
+// filter, which a constraint has no place for.
+func elementValue(norm *FilterParser, field *FieldSchema, op FilterOperator, value any) (any, error) {
+	if !field.IsScalarArray() {
+		err := fmt.Errorf("%w: operator '%s' takes a filter, which a constraint cannot hold: compare the relation's key with eq or in, or test it with null", ErrPolicyInvalid, op)
+		return nil, err
+	}
+	_, list := corevalue.AnySlice(value)
+	if list {
+		err := fmt.Errorf("%w: operator '%s' compares each element with one value, not a list: write a constraint per value, or contains for an array that holds them all", ErrPolicyInvalid, op)
+		return nil, err
+	}
+	// The array's own rule for an element, which contains is held to.
+	normalized, err := norm.normalizeValue(field, OpContains, value)
+	if err != nil {
+		return nil, err
+	}
+	elements, ok := normalized.([]any)
+	if !ok || len(elements) != 1 {
+		err = fmt.Errorf("%w: operator '%s' takes one element", ErrPolicyInvalid, op)
+		return nil, err
+	}
+	element := elements[0]
+	return element, nil
+}
+
+// elementNode is the predicate the filter grammar writes as
+// {"$some": {"$eq": value}}, or $none or $every, on a scalar array.
+func elementNode(field *FieldSchema, op FilterOperator, value any) (*FilterNode, error) {
+	equals := &FilterNode{Field: ElementOf(field), Op: OpEq, Value: value}
+	node := &FilterNode{Field: field, Op: op, Children: []*FilterNode{equals}}
+	if op != OpEvery {
+		return node, nil
+	}
+	quantified, err := every(node)
+	return quantified, err
 }

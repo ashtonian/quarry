@@ -74,6 +74,25 @@ shared := &filter.PolicyConstraint{
 
 Shares of `(a, x)` and `(b, y)` admit those two rows, and neither `(a, y)` nor `(b, x)`, which a membership of each column on its own would.
 
+### An array's elements
+
+`OpSome`, `OpNone` and `OpEvery` compare each element of an array of scalars with one `Value`:
+
+```go
+scoredFive := &filter.PolicyConstraint{Field: "scores", Operator: filter.OpSome, Value: int64(5)}
+```
+
+| Operator | Admits a row whose array | A request writes |
+|---|---|---|
+| `OpSome` | has an element equal to the value | `{"scores":{"$some":{"$eq":5}}}` |
+| `OpNone` | has no element equal to it | `{"scores":{"$none":{"$eq":5}}}` |
+| `OpEvery` | has no element that differs from it | `{"scores":{"$every":{"$eq":5}}}` |
+| `OpContains` | has every element of a list, or the one value given | `{"scores":{"$contains":[5]}}` |
+
+- **An array with no elements**, empty or NULL, satisfies `OpNone` and `OpEvery`. To require an element too, add an `OpSome` constraint.
+- **Negation:** an array column that is NULL satisfies neither `OpContains` nor its negation. The other three are never Unknown, so `Negate` admits exactly the rows they do not.
+- **What is refused:** a list, no value, and a condition such as `{"$gt": 5}`, each `ErrPolicyInvalid`. For any one of several values, write an `Or` group with a constraint per value. So is each of the three on a relation: compare its key with `OpEq` or `OpIn` instead.
+
 ### A number under a document's key
 
 `Key` compares the number a document holds under a key, for the labels or attributes a rule names at run time and no `paths` tag declares:

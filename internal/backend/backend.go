@@ -191,7 +191,7 @@ func (m WriteMembers) Patched(patches ...*patch.ParsedPatch) map[string]string {
 		if p == nil {
 			continue
 		}
-		for _, path := range p.AffectedPaths {
+		for _, path := range p.AffectedPaths() {
 			tokens, err := core.ParsePointer(path)
 			if err != nil || len(tokens) == 0 {
 				continue

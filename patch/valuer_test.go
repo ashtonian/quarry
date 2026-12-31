@@ -55,8 +55,8 @@ func TestPatch_ADatabaseValueColumnBindsTheValue(t *testing.T) {
 
 	parsed, err := patch.ParseMergePatch([]byte(`{"max_value":"200"}`), schema, nil)
 	require.NoError(t, err)
-	require.Len(t, parsed.Operations, 1)
-	assert.Equal(t, amount{text: "200"}, parsed.Operations[0].Value)
+	require.Len(t, parsed.Operations(), 1)
+	assert.Equal(t, amount{text: "200"}, parsed.Operations()[0].Value)
 
 	for _, dialect := range []filtersql.Dialect{filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.SQLite()} {
 		built, err := patch.BuildPatchSQL(parsed, dialect)
@@ -183,7 +183,7 @@ func TestPatch_ADocumentElementTakesNullAsJSONWritesIt(t *testing.T) {
 			parsed, err := patch.NewParser(schema, nil).Parse([]byte(tt.body))
 			require.NoError(t, err)
 			if tt.want != nil {
-				got, err := json.Marshal(parsed.Operations[0].Value)
+				got, err := json.Marshal(parsed.Operations()[0].Value)
 				require.NoError(t, err)
 				want, err := json.Marshal(tt.want)
 				require.NoError(t, err)
@@ -444,5 +444,5 @@ func TestParseMergePatchMap_TakesAPointerToAList(t *testing.T) {
 	require.NoError(t, err)
 	parsed, err := patch.ParseMergePatchMap(map[string]any{"notes": &[]string{"a"}}, schema, nil)
 	require.NoError(t, err)
-	assert.Equal(t, []any{"a"}, parsed.Operations[0].Value)
+	assert.Equal(t, []any{"a"}, parsed.Operations()[0].Value)
 }

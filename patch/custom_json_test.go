@@ -46,9 +46,9 @@ func TestMergePatch_ATypeThatCodesItselfIsReplaced(t *testing.T) {
 		t.Run(typ.Name(), func(t *testing.T) {
 			parsed, err := patch.ParseMergePatchMap(map[string]any{"value": map[string]any{"A": 3}}, declaredJSONSchema(typ), nil)
 			require.NoError(t, err)
-			require.Len(t, parsed.Operations, 1)
-			require.Equal(t, patch.PatchOpReplace, parsed.Operations[0].Op)
-			require.False(t, parsed.Operations[0].Merge)
+			require.Len(t, parsed.Operations(), 1)
+			require.Equal(t, patch.PatchOpReplace, parsed.Operations()[0].Op)
+			require.False(t, parsed.Operations()[0].Merge)
 		})
 	}
 }

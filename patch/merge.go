@@ -84,7 +84,7 @@ func parseMergeMap(raw map[string]any, schema *PatchSchema, config *core.ParserC
 		return nil, err
 	}
 
-	result := &ParsedPatch{Operations: make([]*PatchOperation, 0, len(raw)), schema: schema}
+	result := &ParsedPatch{operations: make([]*PatchOperation, 0, len(raw)), schema: schema}
 
 	// Sorted walk: map order would make the operation list — and so the SQL
 	// SET clause and apply order — vary run to run.
@@ -95,7 +95,7 @@ func parseMergeMap(raw map[string]any, schema *PatchSchema, config *core.ParserC
 			failures.refuse(memberErr)
 			continue
 		}
-		result.Operations = append(result.Operations, operation)
+		result.operations = append(result.operations, operation)
 		result.findings = append(result.findings, findings...)
 		failures.keep(findings)
 	}
@@ -104,7 +104,7 @@ func parseMergeMap(raw map[string]any, schema *PatchSchema, config *core.ParserC
 		return nil, err
 	}
 
-	result.AffectedPaths = affectedPaths(result.Operations)
+	result.affected = affectedPaths(result.operations)
 
 	return result, nil
 }

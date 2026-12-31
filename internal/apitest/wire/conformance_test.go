@@ -1510,14 +1510,14 @@ func TestClient_JSONPatchOperationsParse(t *testing.T) {
 
 	type opAt struct{ op, path string }
 	var got []opAt
-	for _, op := range parsed.Operations {
+	for _, op := range parsed.Operations() {
 		got = append(got, opAt{string(op.Op), op.Path})
 	}
 	assert.Equal(t, []opAt{
 		{string(patch.PatchOpReplace), "/name"}, {string(patch.PatchOpRemove), "/note"}, {string(patch.PatchOpReplace), "/scores"},
 		{string(patch.PatchOpAdd), "/tags"}, {string(patch.PatchOpRemove), "/tags"}, {string(patch.PatchOpReplace), "/tags"},
 	}, got)
-	assert.Equal(t, []any{"t3"}, parsed.Operations[4].Value, "a relation's remove carries its keys")
+	assert.Equal(t, []any{"t3"}, parsed.Operations()[4].Value, "a relation's remove carries its keys")
 }
 
 // opEntity declares every RFC 6902 operation on its members, so each
@@ -1564,8 +1564,8 @@ func TestClient_EveryOperationConstructorParses(t *testing.T) {
 				parsed, err = ops.Table().ParsePatch(body)
 			}
 			require.NoError(t, err, "%s", body)
-			require.Len(t, parsed.Operations, 1)
-			assert.Equal(t, tt.want, parsed.Operations[0].Op)
+			require.Len(t, parsed.Operations(), 1)
+			assert.Equal(t, tt.want, parsed.Operations()[0].Op)
 
 			if tt.docs {
 				_, err = quarryplan.Update(docs.Table(), parsed, quarry.ByID("e1"), quarry.Scope{Tenant: "t1"})

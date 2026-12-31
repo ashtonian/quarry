@@ -163,6 +163,7 @@ The policy is immutable. Enforcing it:
 - `quarry.WithPatchConstraints(pc)` and `quarry.WithPatchValidators(validators...)` apply both inside a `Resource`'s `ParsePatch`, `ParseMergePatch`, `MergePatchMap`, `ValidateOperations`, `ApplyPatch` and create parsers ([creates](creates.md#reading-a-create-body)), and its [replace parsers](#a-replace-under-a-policy).
 - A validator's error refuses the patch with E2077, naming the operation's path, the error its cause (`errors.Is`); a nil validator is the server's error, before any operation is judged.
 - A merge patch and a create body reach a validator as one operation per member.
+- A validator judges and never rewrites: the operation it is handed is a copy, so assigning to it, or into its value, changes nothing the patch writes.
 
 A refusal, the policy's or a validator's, is framed as a parse failure is:
 
@@ -214,6 +215,6 @@ Policy judges what each operation writes, not its envelope. A whole value writes
   - A respelling evades no denial: denying `P1M` denies `P30D` and `PT720H`, the same value, and allowing `P1M` allows them.
   - Null is judged by `AllowedValues` and `DeniedValues`; `Pattern` judges strings and `Min` / `Max` numbers, and each refuses any other value.
   - A `move` or `copy` into a path that has a constraint, or a constraint below it, is refused, since its value is read only as the patch applies; so is a merge into a path with a constraint of its own.
-- **Affected paths.** `ParsedPatch.AffectedPaths`, and `AuditInfo`'s `affected_paths`, list every path the operations write: a `move`'s source included, a `test`'s path not.
+- **Affected paths.** `ParsedPatch.AffectedPaths()`, and `AuditInfo`'s `affected_paths`, list every path the operations write: a `move`'s source included, a `test`'s path not.
 
 `copy` / `move` validate the resolved source against destination nullability, normalization, and validators after preceding operations run. Copy budgets count every serialized source, including overwrites. These checks complement authorization; the application still decides who may modify the resource.

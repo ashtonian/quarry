@@ -46,7 +46,7 @@ It states how the resource's rows are written ([rules for writes](../guides/writ
 - `key_source`: where a created row's key comes from (`client`, `generated`, `client_or_generated` or `database`).
 - `tenancy`: whose rows the resource holds (`tenant`, `global` or `none`: a scope naming a tenant is held to it, reaches every row, or is refused with E2122; [tenancy](../guides/tenancy.md)).
 - `create` and `replace`: the members of a create body and of a replace body, each with its value's schema as a patch path carries it:
-  - `required` for a member the body must name (E2090: in a replace, also each member a response carries that holds no NULL and declares no default on replace, which the replace could not reset).
+  - `required` for a member the body must name (E2090: in a replace, also each member a response carries that holds no NULL and declares no default on replace, which the replace could not reset). A replace under a policy keeps a member the policy forbids, so its body need not name one ([policies](../guides/policies.md#a-replace-under-a-policy)).
   - `default` for the constant an absent member takes on that write (`quarry.Default`, scoped by `quarry.DefaultOn`).
 - In `create`, `replace` and `patch`, a typed document's `members` with the rules that write holds each to, at any depth ([schema discovery](../guides/schema-discovery.md)).
 - In `patch`, a path required on patch marked `required`, a column's `allowed_ops` without `remove`.

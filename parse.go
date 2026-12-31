@@ -609,17 +609,17 @@ type ReplaceRequest engine.ReplaceRequest
 // members' replace defaults filled and a relation's null as no keys; and
 // each member the replace holds to the stored row as the body gave it. A
 // member the body leaves out is left out here too, and the replace resets
-// it.
+// it, or keeps it where the parse's policy forbids it.
 //
 // A server that decodes a replace body into a type of its own, to
 // validate it and run its hooks, decodes Members of ParseReplace's request
 // instead of the body, then replaces with ServerReplaceMap of the members
 // Members names, as the type holds them: ParseReplace has refused what the
 // replace refuses, a member required on replace included, and
-// ServerReplaceMap resets each member the body left out as ParseReplace's
-// request resets it, so the row written is the one ParseReplace's request
-// writes. ServerReplace would write a member the body left out at its
-// zero value.
+// ServerReplaceMap, given the options ParseReplace was, resets each member
+// the body left out as ParseReplace's request resets it, so the row written
+// is the one ParseReplace's request writes. ServerReplace would write a
+// member the body left out at its zero value.
 func (req *ReplaceRequest) Members() (json.RawMessage, error) {
 	members, err := (*engine.ReplaceRequest)(req).Members()
 	return members, err
@@ -658,6 +658,13 @@ func (req *ReplaceRequest) Members() (json.RawMessage, error) {
 // A writable member no response carries — a Writable relation T has no
 // field of, a patch column the resource does not read (ReadColumns) — is
 // not part of what the client read, so leaving it out keeps it as stored.
+//
+// opts hold the replace as they hold a patch, the members it resets
+// included. One the body leaves out that the policy forbids
+// (patch.PatchPolicyConstraints.Forbids) keeps its stored value, a required
+// one too. Each other is judged as a replace operation of the value it is
+// reset to when the replace is composed, before any statement: one a value
+// constraint refuses is E2085, and one a validator refuses E2077.
 func (t *Table) ParseReplace(body []byte, opts ...PatchOption) (*ReplaceRequest, error) {
 	replaceRequest, err := engine.Of(t).ParseReplace(body, opts...)
 	converted := (*ReplaceRequest)(replaceRequest)
@@ -687,8 +694,12 @@ func (t *Table) ParseReplaceRequest(contentType string, body io.Reader, opts ...
 // column of, or whose operations allow no replace, is E2091; one no field
 // has is E2076. A member only the server writes that values leave out
 // keeps its stored value, as a client's replace keeps it.
-func (t *Table) ServerReplaceMap(values map[string]any) (*ReplaceRequest, error) {
-	replaceRequest, err := engine.Of(t).ServerReplaceMap(values)
+//
+// opts hold the members values leave out, as ParseReplace's hold them: give
+// it the options the client's body was parsed with. The members values name
+// are the server's own writes, held to no policy.
+func (t *Table) ServerReplaceMap(values map[string]any, opts ...PatchOption) (*ReplaceRequest, error) {
+	replaceRequest, err := engine.Of(t).ServerReplaceMap(values, opts...)
 	converted := (*ReplaceRequest)(replaceRequest)
 	return converted, err
 }

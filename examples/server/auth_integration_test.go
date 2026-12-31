@@ -142,8 +142,8 @@ func TestAuth_ATenantReachesItsOwnProductsAlone(t *testing.T) {
 	})
 }
 
-// The pricing role patches a product's price and nothing else, alone or in
-// a batch; the editor patches every patchable member.
+// The pricing role writes a product's price and nothing else, by a patch,
+// alone or in a batch, or by a replace; the editor patches every patchable member.
 func TestAuth_PricingWritesThePriceAlone(t *testing.T) {
 	eachBackend(t, func(t *testing.T, b backend) {
 		editor := b.server(t)
@@ -170,6 +170,21 @@ func TestAuth_PricingWritesThePriceAlone(t *testing.T) {
 		require.Len(t, p.Items, 1)
 		assert.Equal(t, seedProducts()[1].name, p.Items[0].Name, "a refused patch writes nothing")
 		assert.InDelta(t, 24.0, p.Items[0].Price, 0)
+
+		// A replace that names the price alone keeps what the role may not
+		// write; one that names more is refused.
+		require.Equal(t, http.StatusOK, call(t, editor, http.MethodGet, "/api/products?id=p03", "", &p))
+		require.Len(t, p.Items, 1)
+		before := p.Items[0]
+		var refused client.Error
+		assert.Equal(t, http.StatusUnprocessableEntity, call(t, pricing, http.MethodPut, "/api/products/p03", `{"name":"Mouse","price":31}`, &refused))
+		assert.Equal(t, client.CodePatchPolicyForbidden, refused.Code, refused.Message)
+		require.Equal(t, http.StatusOK, call(t, pricing.undocumented(t), http.MethodPut, "/api/products/p03", `{"price":31}`, &res))
+		require.Len(t, res.Updated, 1)
+		after := res.Updated[0]
+		assert.InDelta(t, 31.0, after.Price, 0)
+		after.Price, after.Version = before.Price, before.Version
+		assert.Equal(t, before, after, "nothing but the price changes")
 
 		require.Equal(t, http.StatusOK, call(t, editor, http.MethodPatch, "/api/products/p02", `{"name":"Mouse","category":"home"}`, &res))
 		require.Len(t, res.Updated, 1)

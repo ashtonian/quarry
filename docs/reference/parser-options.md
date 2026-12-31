@@ -89,7 +89,7 @@ Parser limits, the JSON decoder, the clock and schema-generation options are `co
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `quarry.WithPatchConstraints(pc)` | `quarry.PatchOption` | none | Holds the operations to `patch.PatchPolicyConstraints` inside `ParsePatch`, `ParseMergePatch`, `MergePatchMap`, `ValidateOperations`, `ApplyPatch` and the create parsers ([policy](../guides/policies.md#patch-policies)) |
+| `quarry.WithPatchConstraints(pc)` | `quarry.PatchOption` | none | Holds the operations to `patch.PatchPolicyConstraints` inside `ParsePatch`, `ParseMergePatch`, `MergePatchMap`, `ValidateOperations`, `ApplyPatch`, the create parsers and the replace parsers, [a replace's resets included](../guides/policies.md#a-replace-under-a-policy) ([policy](../guides/policies.md#patch-policies)) |
 | `quarry.WithPatchValidators(validators...)` | `quarry.PatchOption` | none | The request's `patch.PatchValidator`s, after the policy's: checks that close over who is asking. Repeated, they add up in order |
 | `quarry.WithPatchFindings()` | `quarry.PatchOption` | off: a broken constraint refuses the body | Keeps the declared constraints a patch breaks, and the document members it could leave as their type never writes them, on it (`ParsedPatch.Findings`) for the update's `quarry.Judge` to decide; without one the write is `ErrUnjudged`. A create's and a replace's body are refused as ever ([findings](../guides/patch-validation.md#keeping-broken-constraints)) |
 

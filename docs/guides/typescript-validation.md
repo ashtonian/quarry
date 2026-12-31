@@ -129,4 +129,4 @@ The client does not check:
 - The `$contains` members of an array whose schema names no `element`.
 - Geo operand shapes in filters.
 - Nesting and cost bounds.
-- Server-specific policy.
+- Server-specific policy, a [replace's required members](policies.md#a-replace-under-a-policy) that a policy forbids among it.

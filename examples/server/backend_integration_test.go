@@ -195,6 +195,17 @@ func serverOn(t *testing.T, db *store) *apiServer {
 type apiServer struct {
 	*httptest.Server
 	token string
+	// client sends the requests in place of the server's own; nil for it.
+	client *http.Client
+}
+
+// Client is the client srv's requests go through.
+func (srv *apiServer) Client() *http.Client {
+	if srv.client != nil {
+		return srv.client
+	}
+	own := srv.Server.Client()
+	return own
 }
 
 // as is srv sending a token naming p, minted with the test key on the test

@@ -11,6 +11,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // writesSchema has a document /doc whose members are patchable, a second
@@ -293,4 +294,36 @@ func TestOperations_CarryWhatTheyWrite(t *testing.T) {
 	parsed, err = parser.Parse([]byte(`[{"op":"test","path":"/a","value":"x"},{"op":"replace","path":"/b","value":"y"}]`))
 	require.NoError(t, err)
 	assert.Equal(t, []string{"/b"}, parsed.AffectedPaths, "a test writes nothing")
+}
+
+// Forbids answers what a replace of the path whole is answered: true where
+// ApplyPolicy refuses it with E2084.
+func TestForbids_IsAWholeWriteRefused(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		pc      *patch.PatchPolicyConstraints
+		forbids bool
+	}{
+		{"no policy", nil, false},
+		{"no forbidden path", mustPolicy(t, patch.ConstrainValues("/tags", patch.ValueConstraint{AllowedValues: []any{"x"}})), false},
+		{"the path", mustPolicy(t, patch.ForbidPaths("/doc")), true},
+		{"a path below it", mustPolicy(t, patch.ForbidPaths("/doc/a/b")), true},
+		{"every path below it", mustPolicy(t, patch.ForbidPaths("/doc/**")), true},
+		{"any member", mustPolicy(t, patch.ForbidPaths("/*")), true},
+		{"a member of any path", mustPolicy(t, patch.ForbidPaths("/**/a")), true},
+		{"another path", mustPolicy(t, patch.ForbidPaths("/other", "/tags")), false},
+		{"a path its name begins", mustPolicy(t, patch.ForbidPaths("/document")), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.forbids, tc.pc.Forbids("/doc"))
+			err := patch.ApplyPolicy(parseWrites(t, false, `[{"op":"replace","path":"/doc","value":{}}]`), tc.pc)
+			if !tc.forbids {
+				require.NoError(t, err)
+				return
+			}
+			var refused *quarryerr.Error
+			require.ErrorAs(t, err, &refused)
+			assert.Equal(t, string(quarryerr.CodePatchPolicyForbidden), refused.Code)
+		})
+	}
 }

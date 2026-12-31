@@ -142,8 +142,9 @@ func WithPatchFindings() PatchOption {
 }
 
 // WithPatchConstraints holds the parsed operations to pc: its forbidden
-// paths, value constraints and validators. A later WithPatchConstraints
-// replaces an earlier one.
+// paths, value constraints and validators. A replace's operations include
+// the resets of the members its body leaves out (Table.ParseReplace). A later
+// WithPatchConstraints replaces an earlier one.
 func WithPatchConstraints(pc *patch.PatchPolicyConstraints) PatchOption {
 	option := engine.WithPatchConstraints(pc)
 	return option

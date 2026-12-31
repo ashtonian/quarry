@@ -156,6 +156,21 @@ func NewPatchPolicyConstraints(opts ...PolicyOption) (*PatchPolicyConstraints, e
 	return pc, nil
 }
 
+// Forbids reports whether pc forbids writing path, a JSON Pointer, whole, as
+// a replace operation writes it: a forbidden pattern matches path or can
+// match one below it. A nil pc forbids nothing.
+func (pc *PatchPolicyConstraints) Forbids(path string) bool {
+	if pc == nil {
+		return false
+	}
+	tokens := pointerTokens(path)
+	forbids := slices.ContainsFunc(pc.forbidden, func(p pathPattern) bool {
+		reaches := p.reaches(tokens)
+		return reaches
+	})
+	return forbids
+}
+
 // ApplyPolicy judges a ParsedPatch against policy pc and validators, the
 // request's own: each operation in order, by what it writes and reads, not
 // by its envelope (a whole value writes every path below its own, a merge

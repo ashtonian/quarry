@@ -67,7 +67,7 @@ The token is the example's own minimal scheme, there to show how an authenticate
   - Another tenant's product is not found, for a read and every write alike, and no request names a tenant.
 - **The role** decides what a create, replace or patch body may write: `editor` every writable path, `pricing` `/price` alone.
   - It decides through `quarry.WithPatchConstraints`, which `exchange.WithPatchOptions` hands each body, with a policy `patch.PatchPolicyFromWritableFields` builds from the resource's patch schema (`writePolicies`), so a path added to `Product` is forbidden to `pricing` until it is granted.
-  - A forbidden path is 422 `E2084`, refused before any statement runs, so `pricing` changes prices and neither creates nor replaces a product.
+  - A forbidden path is 422 `E2084`, refused before any statement runs, so `pricing` creates no product. A replace it sends names `price` alone and keeps the rest of the row ([a replace under a policy](policies.md#a-replace-under-a-policy)).
   - A delete and a restore carry no body, and any role sends them.
 - **The answer** to a request that is not authenticated is 401 `E4010` with `WWW-Authenticate: Bearer realm="quarry-example"`, adding `error="invalid_token"` when the request carried a token that did not verify (RFC 6750 §3), with a message that says only whether the token was missing, invalid or expired.
 

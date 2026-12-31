@@ -36,6 +36,9 @@ type ReplaceRequest struct {
 	// ServerReplaceMap's, that Replace resets (absentMembers), in member
 	// order; ServerReplace resets none.
 	resets []resetMember
+	// options are the parse's, which hold the resets as they hold the
+	// operations of a patch.
+	options patchOptConfig
 	// held are the members the body names that the replace does not write:
 	// each must hold the stored value (E2092).
 	held []HeldMember
@@ -116,8 +119,20 @@ func (a *Resource) ParseReplace(body []byte, opts ...PatchOption) (*ReplaceReque
 	if err != nil {
 		return nil, err
 	}
-	req, err := r.replaceOf(members, r.PatchSchema, opts)
-	return req, err
+	req, err := r.replaceOf(members, r.PatchSchema)
+	if err != nil {
+		return nil, err
+	}
+	options := newPatchOptConfig(opts)
+	_, err = options.hold(req.parsed)
+	if err != nil {
+		return nil, err
+	}
+	err = r.resetAbsent(req, members, options)
+	if err != nil {
+		return nil, err
+	}
+	return req, nil
 }
 
 // ParseReplaceRequest validates a replace body by its media type.
@@ -139,10 +154,8 @@ func (a *Resource) ParseReplaceRequest(contentType string, body io.Reader, opts 
 // ParseReplace does, writing each member schema writes whole: the patch
 // schema for a client's body, the server patch schema for the server's
 // (ServerReplaceMap), which also writes the members only the server
-// writes. The members it resets are a client's replace's whichever schema
-// writes (replaceResets), so a member only the server writes that members
-// leave out keeps its stored value.
-func (r *Core) replaceOf(members map[string]any, schema *patch.PatchSchema, opts []PatchOption) (*ReplaceRequest, error) {
+// writes. It resets none of those members leaves out (resetAbsent).
+func (r *Core) replaceOf(members map[string]any, schema *patch.PatchSchema) (*ReplaceRequest, error) {
 	req := &ReplaceRequest{schema: r.PatchSchema}
 	carried := r.responseColumns()
 	for _, name := range slices.Sorted(maps.Keys(members)) {
@@ -180,26 +193,34 @@ func (r *Core) replaceOf(members map[string]any, schema *patch.PatchSchema, opts
 	if err != nil {
 		return nil, err
 	}
-	_, err = applyPatchOptions(parsed, opts)
-	if err != nil {
-		return nil, err
-	}
 	req.parsed = parsed
-	req.resets, err = r.replaceResets(members, carried)
-	if err != nil {
-		return nil, err
-	}
 	return req, nil
 }
 
+// resetAbsent has req reset the members that members, its body's, leave out
+// (replaceResets), each held to options when the replace is composed. The
+// members are a client's replace's whichever schema writes req, so a member
+// only the server writes that members leave out keeps its stored value.
+func (r *Core) resetAbsent(req *ReplaceRequest, members map[string]any, options patchOptConfig) error {
+	resets, err := r.replaceResets(members, options.policy)
+	if err != nil {
+		return err
+	}
+	req.resets, req.options = resets, options
+	return nil
+}
+
 // replaceResets are the members of the patch schema a client's replace
-// body, members, leaves out that a response carries (carried) and that a
-// replace writes (writesWhole), in key order: each is reset at the
-// replace. A left-out member the replace requires (replaceRequires) is
+// body, members, leaves out that a response carries (responseColumns) and
+// that a replace writes (writesWhole), in key order: each is reset at the
+// replace. One policy forbids keeps its stored value, a required one too: a
+// body that named it would be refused, so leaving it out is the only replace
+// its sender may ask for. Any other the replace requires (replaceRequires) is
 // E2090, naming the first by member name, as a create's (checkRequired)
 // and the clients' do: a key escapes "/" and "~", so key order is not
 // member order.
-func (r *Core) replaceResets(members map[string]any, carried map[string]string) ([]resetMember, error) {
+func (r *Core) replaceResets(members map[string]any, policy *patch.PatchPolicyConstraints) ([]resetMember, error) {
+	carried := r.responseColumns()
 	var resets []resetMember
 	var missing []string
 	for key, ps := range r.PatchSchema.Paths() {
@@ -208,7 +229,7 @@ func (r *Core) replaceResets(members map[string]any, carried map[string]string) 
 			continue
 		}
 		_, named := members[name[0]]
-		if named || !writesWhole(ps) {
+		if named || !writesWhole(ps) || policy.Forbids(key) {
 			continue
 		}
 		def, declared := r.writes.defaults[ps.SQLColumn]
@@ -284,11 +305,20 @@ func (r *Core) ServerReplace(rv reflect.Value) (*ReplaceRequest, error) {
 
 // ServerReplaceMap is a replace the server makes of values, a replace
 // body's members by their JSON names, the members only the server writes
-// among them (replaceOf).
-func (a *Resource) ServerReplaceMap(values map[string]any) (*ReplaceRequest, error) {
+// among them (replaceOf). opts hold the members values leave out alone: the
+// ones values name are the server's own.
+func (a *Resource) ServerReplaceMap(values map[string]any, opts ...PatchOption) (*ReplaceRequest, error) {
 	r := a.Core
-	req, err := r.replaceOf(values, r.ServerPatchSchema, nil)
-	return req, err
+	req, err := r.replaceOf(values, r.ServerPatchSchema)
+	if err != nil {
+		return nil, err
+	}
+	options := newPatchOptConfig(opts)
+	err = r.resetAbsent(req, values, options)
+	if err != nil {
+		return nil, err
+	}
+	return req, nil
 }
 
 // isNilSlice reports whether v is nil or a nil slice: a relation field
@@ -388,9 +418,13 @@ func (r *Core) composeReplace(ctx context.Context, req *ReplaceRequest) (*patch.
 		err := fmt.Errorf("quarry: %s: replace: %w", r.Table, ErrForeign)
 		return nil, err
 	}
-	resets, err := r.absentMembers(ctx, req.resets)
+	resets, resetting, err := r.absentMembers(ctx, req.resets)
 	if err != nil {
 		err = fmt.Errorf("quarry: %s: replace: %w", r.Table, err)
+		return nil, err
+	}
+	_, err = req.options.hold(resetting)
+	if err != nil {
 		return nil, err
 	}
 	ops := slices.Concat(req.writes, resets)
@@ -402,22 +436,23 @@ func (r *Core) composeReplace(ctx context.Context, req *ReplaceRequest) (*patch.
 // replace body left out: a relation's memberships emptied, a column's
 // value its default (Default, GeneratedDefault's DefaultFunc called with
 // ctx) or NULL. A DefaultFunc that fails, or a default its field does not
-// take, is the server's error, never the request's.
-func (r *Core) absentMembers(ctx context.Context, resets []resetMember) ([]patch.RawPatchOp, error) {
+// take, is the server's error, never the request's. The patch is those
+// operations parsed, for a policy to judge.
+func (r *Core) absentMembers(ctx context.Context, resets []resetMember) ([]patch.RawPatchOp, *patch.ParsedPatch, error) {
 	ops := make([]patch.RawPatchOp, 0, len(resets))
 	for _, m := range resets {
 		value, err := r.resetValue(ctx, m.path)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		ops = append(ops, patch.RawPatchOp{Op: replaceOp, Path: m.key, Value: value, HasValue: true})
 	}
-	_, err := patch.NewParser(r.ServerPatchSchema, r.Cfg).ParseMembers(ops)
+	parsed, err := patch.NewParser(r.ServerPatchSchema, r.Cfg).ParseMembers(ops)
 	if err != nil {
 		err = fmt.Errorf("a reset member is not a value its field takes: %s", err.Error())
-		return nil, err
+		return nil, nil, err
 	}
-	return ops, nil
+	return ops, parsed, nil
 }
 
 // resetValue is the value a replace resets the member of path ps to: no

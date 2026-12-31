@@ -26,6 +26,10 @@ type GroupQuery struct {
 	terms      []groupColumn
 	aggregates []aggregateColumns
 	limit      int
+	// maxRows is the most matched rows the groups aggregate, 0 for every one
+	// (ListMaxAggregatedRows). Bounded, the statement's last column is the
+	// rows it read.
+	maxRows int64
 }
 
 // groupColumn is one term's key column: its name in the answer, and
@@ -96,13 +100,14 @@ type groupBuilder struct {
 type groupOrder struct{ null, expr string }
 
 // buildGroupQuery renders g over the rows of schema's table that where,
-// numbering its placeholders from 1 over args, selects.
-func buildGroupQuery(schema *filter.ResourceSchema, d Dialect, where string, args []any, g *filter.Grouping) (*GroupQuery, error) {
+// numbering its placeholders from 1 over args, selects: at most maxRows of
+// them and one more, or every one where maxRows is 0.
+func buildGroupQuery(schema *filter.ResourceSchema, d Dialect, where string, args []any, g *filter.Grouping, maxRows int64) (*GroupQuery, error) {
 	b := &groupBuilder{
 		d: d, schema: schema, st: &buildState{paramIndex: len(args), args: slices.Clone(args)},
 		values: map[string]string{}, computed: map[string]string{}, order: map[string]groupOrder{},
 	}
-	query := &GroupQuery{limit: g.Limit}
+	query := &GroupQuery{limit: g.Limit, maxRows: maxRows}
 	for i, term := range g.By {
 		column, err := b.term(i, term)
 		if err != nil {
@@ -121,7 +126,13 @@ func buildGroupQuery(schema *filter.ResourceSchema, d Dialect, where string, arg
 		query.aggregates = append(query.aggregates, columns)
 	}
 
-	inner := "SELECT " + selectList(b.rows) + " FROM " + d.QuoteIdent(schema.Name) + " WHERE " + where
+	if maxRows > 0 {
+		// Every group's rows, those of the groups past the limit included:
+		// the window sums them before the outer select keeps the first.
+		b.output("CAST(SUM(n) OVER () AS BIGINT)")
+	}
+
+	inner := "SELECT " + selectList(b.rows) + " FROM " + d.QuoteIdent(schema.Name) + " WHERE " + where + boundedRows(maxRows)
 	middle := "SELECT " + strings.Join(b.groups, ", ") + " FROM (" + inner + ") AS " + ComputedColumnPrefix + "rows"
 	if len(b.grouped) > 0 {
 		middle += " GROUP BY " + strings.Join(b.grouped, ", ")
@@ -322,8 +333,9 @@ func (b *groupBuilder) orderBy(g *filter.Grouping) string {
 	return orderBy
 }
 
-// Scan reads the statement's rows into the groups it answers. The caller
-// closes rows.
+// Scan reads the statement's rows into the groups it answers. Groups over more
+// rows than the list's bound (ListMaxAggregatedRows) are
+// quarryerr.CodeQueryTooExpensive. The caller closes rows.
 func (q *GroupQuery) Scan(rows Rows) (*filter.Groups, error) {
 	groups := &filter.Groups{Items: []filter.Group{}}
 	keys := make([]sql.NullString, len(q.terms))
@@ -345,10 +357,18 @@ func (q *GroupQuery) Scan(rows Rows) (*filter.Groups, error) {
 			dest = append(dest, &texts[i])
 		}
 	}
+	var read int64
+	if q.maxRows > 0 {
+		dest = append(dest, &read)
+	}
 	for rows.Next() {
 		err := rows.Scan(dest...)
 		if err != nil {
 			err = fmt.Errorf("scanning group row: %w", err)
+			return nil, err
+		}
+		if read > q.maxRows {
+			err = tooManyAggregated(q.parameter(), q.maxRows)
 			return nil, err
 		}
 		if len(q.terms) > 0 && len(groups.Items) == q.limit {
@@ -366,6 +386,15 @@ func (q *GroupQuery) Scan(rows Rows) (*filter.Groups, error) {
 		return nil, err
 	}
 	return groups, nil
+}
+
+// parameter is the list parameter that asks for the groups: group_by, or
+// aggregate for a grouping of no terms.
+func (q *GroupQuery) parameter() string {
+	if len(q.terms) == 0 {
+		return filter.ParamAggregate
+	}
+	return filter.ParamGroupBy
 }
 
 // group is one row's group.

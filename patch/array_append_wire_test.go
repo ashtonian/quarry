@@ -43,13 +43,14 @@ func TestParser_AcceptsArrayAppend(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
-	if len(result.Operations) != 1 {
-		t.Fatalf("expected 1 op, got %d", len(result.Operations))
+	operations := result.Operations()
+	if len(operations) != 1 {
+		t.Fatalf("expected 1 op, got %d", len(operations))
 	}
-	if result.Operations[0].Op != patch.PatchOpArrayAppend {
-		t.Errorf("op = %q, want %q", result.Operations[0].Op, patch.PatchOpArrayAppend)
+	if operations[0].Op != patch.PatchOpArrayAppend {
+		t.Errorf("op = %q, want %q", operations[0].Op, patch.PatchOpArrayAppend)
 	}
-	if result.Operations[0].Schema == nil {
+	if operations[0].Schema == nil {
 		t.Error("expected Schema to be resolved from PatchSchema")
 	}
 }

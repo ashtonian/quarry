@@ -178,11 +178,21 @@ func (req *ListRequest) EveryField() bool {
 // ParseList reads from a query string, already typed and split.
 // ParseListInput validates it as ParseList validates a query, with the same
 // limits and error codes, so an RPC or message handler serves the same lists
-// as an HTTP endpoint.
+// as an HTTP endpoint. ParseServerList validates one the server built for
+// itself, whose filter its own code may make as large as it needs.
 type ListInput struct {
 	// Filter is a filter document in the JSON grammar; empty filters nothing.
+	// Filter, FilterMap, ParsedFilter and FieldFilters are ANDed.
 	Filter string
-	// FieldFilters are flat filters, ANDed with Filter: a filterable field's
+	// FilterMap is a filter document as a map, read as ParseFilterMap reads
+	// one: {"status": "active", "id": {"$in": ids}}, ids a slice of any type
+	// the field takes. An empty map filters nothing.
+	FilterMap map[string]any
+	// ParsedFilter is a filter this resource parsed (ParseFilter,
+	// ListRequest.Filter); one of another resource is ErrForeign. It was held
+	// to the limits of the call that parsed it, and is held to no others here.
+	ParsedFilter *filter.ParsedFilter
+	// FieldFilters are flat filters: a filterable field's
 	// name, or the name with an operator suffix (rank_gte, tags_in), to its
 	// values as text. Several values on an equality key match any of them.
 	// Every key names a field; none is read as a list parameter.
@@ -209,7 +219,7 @@ type ListInput struct {
 	// value asks for none, and another value is E2067, as is TotalExact
 	// on a resource that answers estimated totals alone
 	// (EstimatedTotalsOnly). A count reads at most the resource's
-	// TotalsUpTo rows.
+	// TotalsUpTo rows, DefaultTotalsUpTo by default.
 	IncludeTotal   filter.Total
 	IncludeDeleted bool
 	Search         string
@@ -277,6 +287,32 @@ func PageBounds(def, max int) ListParseOption {
 // per owner is E2067.
 func (t *Table) ParseListInput(in ListInput, opts ...ListParseOption) (*ListRequest, error) {
 	listRequest, err := engine.Of(t).ParseListInput(engine.ListInput(in), opts...)
+	converted := (*ListRequest)(listRequest)
+	return converted, err
+}
+
+// ParseServerList validates a list the server built for itself: as
+// ParseListInput does, but for the limits that hold a client's request to a
+// size (WithMaxArraySize, WithMaxConditions, WithMaxInputSize and
+// WithMaxCost). Its filter may name any number of values in a set and any
+// number of conditions, and be of any size and cost, as a policy's may.
+// Everything else holds: a field, operator, value or sort the schema
+// does not take is refused with the code a request's is, the filter's depth
+// and its patterns' length are the resource's (WithMaxDepth,
+// WithMaxPatternLength), a PageSize above the resource's maximum is clamped,
+// and the page's includes, expansions and groups keep their caps.
+//
+// Every filter in the input is the server's: it states the values it holds,
+// and never passes on a filter a client sent. A handler that reads a client's
+// request into a ListInput calls ParseListInput, and no query, body or
+// member of one reaches this form through ParseList, ParseListBody,
+// ParseListRequest or ParseListPost.
+//
+// The request reads a page. Rows named by their keys are read whole, however
+// many, by Resource.GetMany; a list longer than its page is walked by
+// Query.All, which is held to the same limits as this.
+func (t *Table) ParseServerList(in ListInput) (*ListRequest, error) {
+	listRequest, err := engine.Of(t).ParseListInput(engine.ListInput(in), engine.ServerLimits())
 	converted := (*ListRequest)(listRequest)
 	return converted, err
 }

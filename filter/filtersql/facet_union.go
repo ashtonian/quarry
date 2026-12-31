@@ -50,6 +50,9 @@ type facetConfig struct {
 	scope   relationScope
 	related relatedPolicies
 	from    string
+	// maxRows is the most base rows the facets aggregate, 0 for every one
+	// (ListMaxAggregatedRows).
+	maxRows int64
 }
 
 // WithFacetRelationScope scopes the relation facets' related rows
@@ -298,10 +301,6 @@ func buildFacetQuery(schema *filter.ResourceSchema, dialect Dialect, filterWhere
 			proj.WriteString("_o")
 		}
 	}
-	if hasList {
-		// A row identity, so an element repeated in one row counts it once.
-		proj.WriteString(", ROW_NUMBER() OVER () AS __row")
-	}
 	scope := cfg.scope
 	for i, key := range ownerKeys {
 		for j, alias := range facetOwnerAliases(i, len(key)) {
@@ -332,19 +331,17 @@ func buildFacetQuery(schema *filter.ResourceSchema, dialect Dialect, filterWhere
 	}
 
 	var b strings.Builder
-	b.WriteString("WITH " + names.base + " AS")
-	b.WriteString(dialect.CTEMaterializeHint())
-	b.WriteString(" (SELECT ")
-	b.WriteString(proj.String())
-	b.WriteString(" FROM ")
-	if cfg.from != "" {
-		b.WriteString(cfg.from)
-	} else {
-		b.WriteString(dialect.QuoteIdent(schema.Name))
+	from := cfg.from
+	if from == "" {
+		from = dialect.QuoteIdent(schema.Name)
 	}
-	b.WriteString(" WHERE ")
-	b.WriteString(filterWhere)
-	b.WriteString(") ")
+	base := "SELECT " + proj.String() + " FROM " + from + " WHERE " + filterWhere + boundedRows(cfg.maxRows)
+	if hasList {
+		// A row identity, so an element repeated in one row counts it once.
+		// It numbers the rows the bound left: a window reads its input whole.
+		base = "SELECT matched.*, ROW_NUMBER() OVER () AS __row FROM (" + base + ") AS matched"
+	}
+	b.WriteString("WITH " + names.base + " AS" + dialect.CTEMaterializeHint() + " (" + base + ") ")
 
 	// Each branch carries its facet's ordinal and a bucket rank so the outer
 	// ORDER BY fixes the row order: facets in request order; terms by count,
@@ -414,7 +411,7 @@ func buildFacetQuery(schema *filter.ResourceSchema, dialect Dialect, filterWhere
 					if ordered {
 						in.WriteString(", MIN(" + order + ") AS o")
 					}
-					in.WriteString(" FROM " + names.base + " INNER JOIN ")
+					in.WriteString(" FROM " + names.base + dialect.drivingJoin())
 					in.WriteString(dialect.QuoteIdent(rel.JoinTable))
 					in.WriteString(" " + names.junction + " ON ")
 					ownerColumns := rel.OwnerColumns()
@@ -496,6 +493,14 @@ func buildFacetQuery(schema *filter.ResourceSchema, dialect Dialect, filterWhere
 		b.WriteString(m.bucketCol)
 		b.WriteString(" IS NOT NULL GROUP BY ")
 		b.WriteString(m.bucketCol)
+	}
+	if cfg.maxRows > 0 {
+		// The row of a population past the bound, which names no facet and
+		// comes first (ScanFacetUnion).
+		b.WriteString(" UNION ALL SELECT CAST(NULL AS TEXT), CAST(NULL AS TEXT), c, -1, 0 FROM (SELECT COUNT(*) AS c FROM ")
+		b.WriteString(names.base)
+		b.WriteString(") AS aggregated WHERE c > ")
+		b.WriteString(strconv.FormatInt(cfg.maxRows, 10))
 	}
 	b.WriteString(") facets__ ORDER BY facet_ord, facet_rank")
 
@@ -697,6 +702,9 @@ func termsKeyExpr(field *filter.FieldSchema, dialect Dialect) string {
 // NULL keys are dropped (BuildFacetQuery's WHERE filters them, but defense
 // in depth).
 //
+// A list's facets over more rows than its bound (ListMaxAggregatedRows)
+// are quarryerr.CodeQueryTooExpensive, and no counts.
+//
 // Caller owns the iterator's Close — sql.Rows.Close returns an error while
 // pgx.Rows.Close does not, so the contract here stays narrow.
 func ScanFacetUnion(rows Rows) ([]filter.FacetResult, error) {
@@ -710,7 +718,12 @@ func ScanFacetUnion(rows Rows) ([]filter.FacetResult, error) {
 			err = fmt.Errorf("scanning facet union row: %w", err)
 			return nil, err
 		}
-		if !field.Valid || !key.Valid {
+		if !field.Valid {
+			// The statement read one row past its bound and no further.
+			err = tooManyAggregated(filter.ParamFacets, count-1)
+			return nil, err
+		}
+		if !key.Valid {
 			continue
 		}
 		idx, ok := indexByField[field.String]
@@ -729,6 +742,25 @@ func ScanFacetUnion(rows Rows) ([]filter.FacetResult, error) {
 		return nil, err
 	}
 	return results, nil
+}
+
+// boundedRows is the clause that stops a statement's matched rows one past
+// most, the row that shows there are more; "" where most is 0, no bound.
+func boundedRows(most int64) string {
+	if most == 0 {
+		return ""
+	}
+	clause := " LIMIT " + strconv.FormatInt(most+1, 10)
+	return clause
+}
+
+// tooManyAggregated refuses the facets or the groups the list parameter
+// parameter asks for, over more than most rows.
+func tooManyAggregated(parameter string, most int64) error {
+	err := quarryerr.NewError(quarryerr.CodeQueryTooExpensive,
+		fmt.Sprintf("%s: the list matches more than %d rows, the most the resource aggregates: narrow the filter", parameter, most),
+		quarryerr.WithParameter(parameter), quarryerr.WithDetail(quarryerr.DetailLimit, most))
+	return err
 }
 
 // highestPlaceholder is the highest numbered placeholder d writes ($N, ?N)

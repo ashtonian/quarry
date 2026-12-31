@@ -67,6 +67,7 @@ func DeclaredEntry(d *Declared, doc *DocumentCache) RegistryEntry {
 		list: listBounds{
 			pageSize: d.pageSize, maxPageSize: d.maxPageSize, maxExpand: d.maxExpand, expandDepth: d.expandDepth,
 			maxOffset: d.maxOffset, deletedRows: d.deleted != "", totals: d.totals, groups: d.groupBounds,
+			maxAggregatedRows: d.maxAggregatedRows,
 		},
 	}
 	if d.sortSchema != nil && len(d.sortSchema.Fields) > 0 {
@@ -84,6 +85,7 @@ type listBounds struct {
 	deletedRows                      bool
 	totals                           listTotals
 	groups                           filter.GroupingBounds
+	maxAggregatedRows                int64
 }
 
 func (b listBounds) response(schema *filter.ResourceSchema) *client.ListSchema {
@@ -97,15 +99,29 @@ func (b listBounds) response(schema *filter.ResourceSchema) *client.ListSchema {
 		DeletedRows: new(b.deletedRows), Totals: totals, TotalsUpTo: b.totals.upTo,
 		MaxOffset: b.maxOffset,
 	}
-	if groups(schema) {
+	grouped := groups(schema)
+	if grouped {
 		list.MaxGroups = b.groups.Groups
 		list.MaxAggregates = b.groups.Aggregates
+	}
+	if grouped || facets(schema) {
+		list.MaxAggregatedRows = b.maxAggregatedRows
 	}
 	if b.expandDepth > 1 {
 		list.ExpandDepth = b.expandDepth
 		list.ExpandPaths = expandPathsToResponse(schema, b.expandDepth)
 	}
 	return list
+}
+
+// facets reports whether a field of schema is facetable.
+func facets(schema *filter.ResourceSchema) bool {
+	for _, f := range schema.RequestFields() {
+		if f.Facetable {
+			return true
+		}
+	}
+	return false
 }
 
 // groups reports whether a field of schema is groupable or aggregatable.

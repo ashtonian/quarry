@@ -67,8 +67,8 @@ func ExampleParser_Parse() {
 		return
 	}
 
-	fmt.Println("operations:", len(parsed.Operations))
-	fmt.Println("affected:", parsed.AffectedPaths)
+	fmt.Println("operations:", len(parsed.Operations()))
+	fmt.Println("affected:", parsed.AffectedPaths())
 	// Output:
 	// operations: 1
 	// affected: [/name]

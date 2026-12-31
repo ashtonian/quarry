@@ -78,6 +78,7 @@ func Cases() []kit.Case {
 		{Name: "Get_CarriesIncludesAndExpansions", Covers: []kit.Capability{kit.GetRelations, kit.GetMasks, kit.OneSnapshot}, Run: getCarriesIncludesAndExpansions},
 		{Name: "Get_CompositeKeys", Covers: []kit.Capability{kit.Gets, kit.CompositeKeys}, Run: getCompositeKeys},
 		{Name: "Get_ReachesWhatAListReaches", Covers: []kit.Capability{kit.Gets, kit.Tenants, kit.SoftDeletes, kit.FieldPolicies, kit.ProviderTx}, Run: getReachesWhatAListReaches},
+		{Name: "GetMany_ReadsAPageAStatement", Covers: []kit.Capability{kit.Gets, kit.OneSnapshot}, Run: getManyReadsAPageAStatement},
 		{Name: "Get_ReportsTheGetOperation", Covers: []kit.Capability{kit.Gets}, Run: getReportsTheGetOperation},
 
 		{Name: "GovernedLists", Run: governedLists},
@@ -101,11 +102,18 @@ func Cases() []kit.Case {
 		{Name: "SearchFolds", Covers: []kit.Capability{kit.Search}, Run: searchFolds},
 		{Name: "SearchLanguage", Covers: []kit.Capability{kit.LanguageSearch}, Run: searchLanguage},
 
+		{Name: "ServerList_HeldToNoRequestLimit", Run: serverListsAreHeldToNoRequestLimit},
+		{Name: "List_FilterForms", Run: listFilterForms},
+
+		{Name: "AggregatedRows_BoundedByTheResource", Covers: []kit.Capability{kit.Facets, kit.RelationFacets, kit.Groups, kit.Tenants, kit.SoftDeletes}, Run: aggregatedRowsBoundedByTheResource},
+		{Name: "Predicate_SelectsWhatAListReads", Covers: []kit.Capability{kit.SQLBuilders, kit.Tenants, kit.SoftDeletes, kit.FieldPolicies, kit.Memberships}, Run: predicateSelectsWhatAListReads},
+		{Name: "Totals_BoundedByDefault", Covers: []kit.Capability{kit.Totals, kit.Counts}, Run: totalsBoundedByDefault},
 		{Name: "Totals_BoundedByTheResource", Covers: []kit.Capability{kit.Totals, kit.Counts}, Run: totalsBoundedByTheResource},
 
 		{Name: "TypedQuery_WalkClock", Run: typedQueryWalkClock},
 		{Name: "TypedQuery_Pages", Run: typedQueryPages},
 		{Name: "TypedQuery_Relations", Run: typedQueryRelations},
+		{Name: "TypedQuery_RowsAlone", Run: typedQueryRowsAlone},
 		{Name: "TypedQuery_Matching", Run: typedQueryMatching},
 		{Name: "TypedQuery_FacetKeys", Run: typedQueryFacetKeys},
 	}

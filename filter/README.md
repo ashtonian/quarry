@@ -70,6 +70,8 @@ The program is this package's `Example`, checked by its unit lane. A request nev
 |---|---|---|
 | Generate a schema from struct tags | `GenerateFilterSchema`, `GenerateSortSchema`, `GenerateSearchSchema` | [Declare a resource](../docs/guides/declare-a-resource.md) |
 | Parse a JSON filter | `NewFilterParser` | [Filter grammar](../docs/reference/filter-grammar.md) |
+| Read a parsed filter: each node, the fields it reads, the relations it names | `FilterAST.Walk`, `ParsedFilter.Fields`, `ParsedFilter.Relations` | [Filters outside SQL](../docs/guides/filter-outside-sql.md#read-the-tree-yourself) |
+| Build a server policy | `PolicyEq` and the other `Policy*` constructors, `PolicyAll`, `PolicyAny`, `PolicyNot` | [Server policies](../docs/guides/policies.md#policy-constraints) |
 | Parse flat query parameters | `NewQueryParamParser`, `QueryParamOption` | [HTTP requests](../docs/reference/http-requests.md) |
 | Sort and page by keyset | `ParseSort`, `Keyset`, `DecodeCursor`, `NewPage` | [List and page rows](../docs/guides/lists.md) |
 | Search and count facets | `SearchSchema`, `CheckSearchQuery`, `FacetSchema`, `FacetBuckets` | [Search and facets](../docs/guides/search-and-facets.md) |
@@ -110,6 +112,7 @@ See [trust boundaries](../docs/operations/trust-boundaries.md).
 |------|----------------|
 | `parse.go` | `FilterParser`, `NewFilterParser`: the JSON grammar into a `FilterNode` tree; `NewParsedFilter`, `NewParsedFilterFor` |
 | `values.go` | Operands normalized by the field's type and wire form, enum values checked, a pattern or substring held to `MaxPatternLength` characters (`checkPatternLength`) |
+| `walk.go` | `FilterAST.Walk` with `ErrSkipChildren` and `ErrStopWalk`; the fields a filter reads and the relations it names |
 | `limits.go` | Depth, condition, relation and cost limits on a parsed tree |
 | `sort.go` | `ParseSort`, `SortResult` |
 | `clone.go` | `Clone` and `CloneSchemas`: deep copies of a schema graph, relation targets and elements included |
@@ -132,6 +135,7 @@ See [trust boundaries](../docs/operations/trust-boundaries.md).
 | `search.go` | Search schema (`SearchSchema`, `SearchField`, `GenerateSearchSchema`, `GenerateSearchSchemaFor`) and modes (`SearchMode*`); the checks of a search term (`CheckSearchQuery`) and of a text search configuration's name (`CheckSearchLanguage`) |
 | `include.go` | What an include and an expansion give a page: `IncludeRows`, `SetInclude`, `SetExpanded` |
 | `policy.go` | Policy constraints |
+| `policy_build.go` | The constructors a policy is built from (`Policy*`), and the areas its geographic ones take (`GeoArea`) |
 | `key_set.go` | Key constraints (`PolicyConstraint.Fields`): `KeySet`, `OpKeyIn`, and a key's membership (`OpKeyMember`) |
 | `key_number.go` | The number a document holds under a key (`PolicyConstraint.Key`) |
 | `policy_compose.go` | `RepositoryScope`, `BuildBaseConstraints`, `ComposeConstraints`, `PolicyConstraints.Merge`: a repository read's tree |

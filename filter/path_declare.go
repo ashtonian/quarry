@@ -162,6 +162,7 @@ func newPathField(doc *FieldSchema, segs []string, d PathDecl, kind reflect.Kind
 	}
 	f := &FieldSchema{
 		ExternalName:     doc.ExternalName + "." + strings.Join(segs, "."),
+		Table:            doc.Table,
 		Column:           doc.RowColumn(),
 		DataType:         d.Type,
 		NumberKind:       kind,

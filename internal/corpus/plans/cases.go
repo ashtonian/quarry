@@ -22,6 +22,7 @@ func Cases() []kit.Case {
 		{Name: "SkipUnchanged_IntervalsCompareStoredText", Covers: []kit.Capability{kit.SkipUnchanged}, Run: skipUnchangedIntervalsCompareStoredText},
 		{Name: "IntervalGridSQL", Covers: kit.FiltersOn(core.FieldTypeInterval), Run: intervalGridSQL},
 
+		{Name: "AggregatedRows_ReadNoMoreThanTheBound", Only: []kit.Kind{kit.Postgres}, Run: aggregatedRowsReadNoMoreThanTheBound},
 		{Name: "ExpandReads_TableColumnsOfComputedNames", Run: expandReadsTableColumnsOfComputedNames},
 		{Name: "ExpandReads_TargetKeyCollation", Only: []kit.Kind{kit.SQLite}, Run: expandReadsTargetKeyCollation},
 		{Name: "ExpandReads_TermsReadTheTableAlone", Run: expandReadsTermsReadTheTableAlone},

@@ -248,7 +248,7 @@ func readExprRelationIncludesCompileTheTargetsPolicy(t *testing.T, engine kit.En
 		plan, err := quarryplan.List(tenants.Table(), req, scope)
 		require.NoError(t, err)
 		_, err = quarryplan.IncludeQueries(tenants.Table(), plan, []quarry.Key{{"t1"}})
-		require.ErrorContains(t, err, "field member_count is not a column of accounts and cannot be filtered through a relation")
+		require.ErrorContains(t, err, "field member_count is not a column of accounts: a relation, or a statement that gives the table an alias, cannot filter by it")
 
 		// A membership change holds its pairs to the targets the same policy
 		// admits, once the owner statement has returned the group, and so
@@ -260,7 +260,7 @@ func readExprRelationIncludesCompileTheTargetsPolicy(t *testing.T, engine kit.En
 		p, err := groups.Table().ParseMergePatch([]byte(`{"accounts":[1]}`))
 		require.NoError(t, err)
 		_, err = groups.Update(t.Context(), p, quarry.ByID(20), scope)
-		require.ErrorContains(t, err, "field member_count is not a column of accounts and cannot be filtered through a relation")
+		require.ErrorContains(t, err, "field member_count is not a column of accounts: a relation, or a statement that gives the table an alias, cannot filter by it")
 		assert.Equal(t, []string{"1:10", "1:20", "2:20", "3:30"}, dbtest.QueryRows[string](t, db, `SELECT account_id || ':' || group_id FROM account_groups ORDER BY 1`))
 	})
 }

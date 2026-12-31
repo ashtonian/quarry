@@ -283,17 +283,17 @@ func TestOperations_CarryWhatTheyWrite(t *testing.T) {
 	} {
 		parsed, err := parser.Parse([]byte(body))
 		require.NoError(t, err, body)
-		assert.Nil(t, parsed.Operations[0].Value, body)
+		assert.Nil(t, parsed.Operations()[0].Value, body)
 	}
 
 	parsed, err := parser.Parse([]byte(`[{"op":"move","from":"/a","path":"/b"}]`))
 	require.NoError(t, err)
-	assert.Equal(t, []string{"/a", "/b"}, parsed.AffectedPaths)
+	assert.Equal(t, []string{"/a", "/b"}, parsed.AffectedPaths())
 	assert.Equal(t, []string{"/a", "/b"}, parsed.AuditInfo()["affected_paths"])
 
 	parsed, err = parser.Parse([]byte(`[{"op":"test","path":"/a","value":"x"},{"op":"replace","path":"/b","value":"y"}]`))
 	require.NoError(t, err)
-	assert.Equal(t, []string{"/b"}, parsed.AffectedPaths, "a test writes nothing")
+	assert.Equal(t, []string{"/b"}, parsed.AffectedPaths(), "a test writes nothing")
 }
 
 // Forbids answers what a replace of the path whole is answered: true where

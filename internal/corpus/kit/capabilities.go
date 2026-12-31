@@ -160,7 +160,7 @@ const (
 	// ConditionalWrites is a write held to the If-Match and If-None-Match
 	// its request names, against the state it replaces.
 	ConditionalWrites Capability = "Writes under `If-Match` and `If-None-Match` (`exchange.Conditional`)"
-	SQLBuilders       Capability = "SQL builders (`quarryplan.List`, `quarryplan.Facets`, `quarryplan.IncludeQueries`, `quarryplan.Page`, `quarryplan.PagePointers`, `quarryplan.ListQuery`, `quarryplan.Get`, `quarryplan.Exists`, `quarryplan.Count`, `quarryplan.Create`, `quarryplan.Update`, `quarryplan.Replace`, `quarryplan.UpdateBatch`, `quarryplan.Delete`, `quarryplan.Restore`)"
+	SQLBuilders       Capability = "SQL builders (`quarryplan.List`, `quarryplan.Facets`, `quarryplan.IncludeQueries`, `quarryplan.Page`, `quarryplan.PagePointers`, `quarryplan.ListQuery`, `quarryplan.Predicate`, `quarryplan.Get`, `quarryplan.Exists`, `quarryplan.Count`, `quarryplan.Create`, `quarryplan.Update`, `quarryplan.Replace`, `quarryplan.UpdateBatch`, `quarryplan.Delete`, `quarryplan.Restore`)"
 	Statements        Capability = "The application's own statements (`quarryplan.QueryStatement`)"
 	ComputedColumns   Capability = "Computed columns (`quarry.ReadExpr`)"
 	DatabaseFills     Capability = "Columns the database fills (`quarry.DatabaseKeys`, `quarry.DatabaseDefault`)"

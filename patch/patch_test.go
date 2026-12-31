@@ -47,14 +47,15 @@ func TestParser_ValidReplace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(result.Operations) != 1 {
-		t.Fatalf("expected 1 op, got %d", len(result.Operations))
+	operations := result.Operations()
+	if len(operations) != 1 {
+		t.Fatalf("expected 1 op, got %d", len(operations))
 	}
-	if result.Operations[0].Op != patch.PatchOpReplace {
-		t.Errorf("expected replace, got %s", result.Operations[0].Op)
+	if operations[0].Op != patch.PatchOpReplace {
+		t.Errorf("expected replace, got %s", operations[0].Op)
 	}
-	if result.Operations[0].Path != "/name" {
-		t.Errorf("expected /name, got %s", result.Operations[0].Path)
+	if operations[0].Path != "/name" {
+		t.Errorf("expected /name, got %s", operations[0].Path)
 	}
 }
 
@@ -108,8 +109,9 @@ func TestParser_AffectedPaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(result.AffectedPaths) != 2 {
-		t.Errorf("expected 2 affected paths, got %d", len(result.AffectedPaths))
+	affected := result.AffectedPaths()
+	if len(affected) != 2 {
+		t.Errorf("expected 2 affected paths, got %d", len(affected))
 	}
 }
 
@@ -175,10 +177,11 @@ func TestParseMergePatch_Replace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(result.Operations) != 2 {
-		t.Errorf("expected 2 ops, got %d", len(result.Operations))
+	operations := result.Operations()
+	if len(operations) != 2 {
+		t.Errorf("expected 2 ops, got %d", len(operations))
 	}
-	for _, op := range result.Operations {
+	for _, op := range operations {
 		if op.Op != patch.PatchOpReplace {
 			t.Errorf("expected replace, got %s", op.Op)
 		}
@@ -193,8 +196,9 @@ func TestParseMergePatch_NullRemoves(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Operations[0].Op != patch.PatchOpRemove {
-		t.Errorf("expected remove for null, got %s", result.Operations[0].Op)
+	removal := result.Operations()[0]
+	if removal.Op != patch.PatchOpRemove {
+		t.Errorf("expected remove for null, got %s", removal.Op)
 	}
 }
 

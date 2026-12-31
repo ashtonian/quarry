@@ -190,6 +190,7 @@ Every value a patch or a body writes is also bounded by `MaxDocumentDepth` (defa
 
 - A merge patch member (an array inside a merging object counts here, at the depth the merge places it).
 - A JSON Patch `add`, `replace`, `test` and `array_append` value.
+- What a JSON Patch `move` or `copy` places at its destination, judged as the patch applies, since only then is its value read.
 - Each member of a create or replace body.
 
 A value starts as many levels below its field as its path names members (`/attrs/a/b` starts two down), and an appended element one further.

@@ -342,28 +342,50 @@ func (r *Core) ListRows(ctx context.Context, req *ListRequest, s Scope, opts []L
 }
 
 // list runs the composed list, which expands expand, on reads and builds
-// its page, once each resource it expands is checked (checked), as the
-// resource itself is before it composes the list: an expansion reads and
-// orders the target's rows.
+// its page (lists).
 func (r *Core) list(ctx context.Context, reads sqlexec.Executor, list backend.ListRequest, expand []listExpansion) (RowsPage, error) {
-	for _, e := range expand {
-		err := e.exp.target.checkedOn(ctx, r.exec)
-		if err != nil {
-			return RowsPage{}, err
-		}
-	}
-	// A path's statement is typed by the tables of the resource owning its
-	// rows, which the checks above may have read since the list composed.
-	if len(expand) > 0 {
-		list.Catalog = r.provider.typing()
-	}
-	sink := &listSink{r: r, list: list, expand: expand}
-	err := reads.List(ctx, list, sink)
+	pages, err := r.lists(ctx, reads, []composedList{{composed: list, expand: expand}})
 	if err != nil {
 		return RowsPage{}, err
 	}
-	page, err := sink.result()
-	return page, err
+	page := pages[0]
+	return page, nil
+}
+
+// lists runs the composed lists on reads as one request and builds each
+// one's page, once each resource they expand is checked (checked), as the
+// resource itself is before it composes a list: an expansion reads and
+// orders the target's rows.
+func (r *Core) lists(ctx context.Context, reads sqlexec.Executor, lists []composedList) ([]RowsPage, error) {
+	sinks := make([]*listSink, len(lists))
+	runs := make([]sqlexec.ListRead, len(lists))
+	for i, list := range lists {
+		for _, e := range list.expand {
+			err := e.exp.target.checkedOn(ctx, r.exec)
+			if err != nil {
+				return nil, err
+			}
+		}
+		// A path's statement is typed by the tables of the resource owning its
+		// rows, which the checks above may have read since the list composed.
+		if len(list.expand) > 0 {
+			list.composed.Catalog = r.provider.typing()
+		}
+		sinks[i] = &listSink{r: r, list: list.composed, expand: list.expand}
+		runs[i] = sqlexec.ListRead{Request: list.composed, Sink: sinks[i]}
+	}
+	err := reads.Lists(ctx, runs)
+	if err != nil {
+		return nil, err
+	}
+	pages := make([]RowsPage, len(sinks))
+	for i, sink := range sinks {
+		pages[i], err = sink.result()
+		if err != nil {
+			return nil, err
+		}
+	}
+	return pages, nil
 }
 
 // Facets composes a facets request.

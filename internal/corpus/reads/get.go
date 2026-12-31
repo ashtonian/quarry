@@ -15,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry/internal/corpus/kit"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/observe"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // A get reaches a row exactly when a list in the same scope would: its
@@ -171,9 +172,9 @@ func getCarriesIncludesAndExpansions(t *testing.T, engine kit.Engine) {
 
 // A get's expansion is capped per owner as a list's is, and the row names
 // the relations cut at the cap. A get of many keys shares the rows a read
-// expands among its owners, and one of more keys than that share holds a
-// row each for is ErrTooManyRows before anything is read, as is one of more
-// keys than the resource's maximum page size.
+// expands among its owners, and reads more keys than that share holds a
+// row each for, or than the resource's maximum page size, in several
+// statements.
 func getBoundsItsReads(t *testing.T, engine kit.Engine) {
 	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
 		owners := kit.ExpandCapsResources(t, b, 4)
@@ -189,18 +190,23 @@ func getBoundsItsReads(t *testing.T, engine kit.Engine) {
 		assert.Equal(t, map[string]map[string][]string{"items": {"o1": {"i1", "i2"}, "o2": {"i5"}}}, res.Relations, "two rows an owner of the four")
 		assert.Equal(t, map[string][]string{"items": {"o1"}}, res.Truncated)
 
-		_, err = owners.GetMany(t.Context(), req, []quarry.Key{{"o1"}, {"o2"}, {"o3"}, {"o4"}, {"o5"}}, quarry.Scope{})
-		require.ErrorIs(t, err, quarry.ErrTooManyRows, "five owners of four rows")
+		res, err = owners.GetMany(t.Context(), req, []quarry.Key{{"o4"}, {"o1"}, {"o5"}, {"o3"}, {"o2"}}, quarry.Scope{})
+		require.NoError(t, err)
+		assert.Equal(t, []string{"o1", "o3", "o2"}, quarrytest.ItemIDs(res.Found, func(o kit.ExpandOwner) string { return o.ID }))
+		assert.Equal(t, []quarry.Key{{"o4"}, {"o5"}}, res.Missing)
+		assert.Equal(t, map[string]map[string][]string{"items": {"o1": {"i1"}, "o2": {"i5"}}}, res.Relations, "a row each of the first four owners' four, and o2's of a statement of its own")
+		assert.Equal(t, map[string][]string{"items": {"o1"}}, res.Truncated)
+		assert.Len(t, res.Expanded["items"], 2)
 		_, err = owners.GetMany(t.Context(), nil, make([]quarry.Key, 0), quarry.Scope{})
 		require.NoError(t, err)
 
 		p, _ := kit.LoadGadgets(t, b)
 		small := quarry.MustNew[quarrytest.Gadget](p, "gadgets", quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"), quarry.PageSize(1, 2))
-		_, err = small.GetMany(t.Context(), nil, []quarry.Key{{"g1"}, {"g2"}, {"g3"}}, quarry.Scope{Tenant: "t1"})
-		require.ErrorIs(t, err, quarry.ErrTooManyRows, "three keys of a page of two")
-		res2, err := small.GetMany(t.Context(), nil, []quarry.Key{{"g1"}, {"g2"}, {"g1"}}, quarry.Scope{Tenant: "t1"})
+		require.NoError(t, p.Check(t.Context()))
+		_, err = quarryplan.Get(small.Table(), nil, []quarry.Key{{"g1"}, {"g2"}, {"g3"}}, quarry.Scope{Tenant: "t1"})
+		require.ErrorIs(t, err, quarry.ErrTooManyRows, "a plan is one statement, of a page of two")
+		_, err = quarryplan.Get(small.Table(), nil, []quarry.Key{{"g1"}, {"g2"}, {"g1"}}, quarry.Scope{Tenant: "t1"})
 		require.NoError(t, err, "a key named twice counts once")
-		assert.Len(t, res2.Found, 2)
 	})
 }
 

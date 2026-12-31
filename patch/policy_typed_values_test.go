@@ -88,8 +88,8 @@ func TestParse_UntypedPositionsHoldDocuments(t *testing.T) {
 		{Op: "replace", Path: "/any", Value: []typedRole{{"r"}}, HasValue: true},
 	})
 	require.NoError(t, err)
-	assert.Equal(t, map[string]any{"n": json.Number("1")}, parsed.Operations[0].Value)
-	assert.Equal(t, []any{map[string]any{"role": "r"}}, parsed.Operations[1].Value)
+	assert.Equal(t, map[string]any{"n": json.Number("1")}, parsed.Operations()[0].Value)
+	assert.Equal(t, []any{map[string]any{"role": "r"}}, parsed.Operations()[1].Value)
 
 	_, err = patch.NewParser(typedValuesSchema(), nil).ParseOps([]patch.RawPatchOp{
 		{Op: "replace", Path: "/doc/x", Value: map[string]float64{"n": math.NaN()}, HasValue: true},

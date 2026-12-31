@@ -31,7 +31,7 @@ func TestPatchSchema_PathAndPathsReturnCopies(t *testing.T) {
 
 	parsed, err := patch.NewParser(schema, nil).Parse([]byte(`[{"op":"replace","path":"/name","value":"x"}]`))
 	require.NoError(t, err)
-	require.Equal(t, "name", parsed.Operations[0].Schema.SQLColumn)
+	require.Equal(t, "name", parsed.Operations()[0].Schema.SQLColumn)
 }
 
 // The schema keeps its own copy of every path schema it is given, so the
@@ -50,8 +50,8 @@ func TestPatchSchema_KeepsCopiesOfGivenPaths(t *testing.T) {
 
 	parsed, err := patch.NewParser(schema, nil).Parse([]byte(`[{"op":"replace","path":"/name","value":"x"},{"op":"replace","path":"/nick","value":"y"}]`))
 	require.NoError(t, err)
-	require.Equal(t, "name", parsed.Operations[0].Schema.SQLColumn)
-	require.Equal(t, "nick", parsed.Operations[1].Schema.SQLColumn)
+	require.Equal(t, "name", parsed.Operations()[0].Schema.SQLColumn)
+	require.Equal(t, "nick", parsed.Operations()[1].Schema.SQLColumn)
 }
 
 // UpdatePath changes a declared path for the parses that start after it,

@@ -164,8 +164,8 @@ export interface ListSchema {
    */
   totals?: IncludeTotal[];
   /** The most rows the count behind a total reads: a `total_count` of
-   *  this many is flagged `page_info.total_count_at_least`. Absent when a
-   *  count reads every matching row. */
+   *  this many is flagged `page_info.total_count_at_least`. Absent when the
+   *  resource declares its counts unbounded. */
   totals_up_to?: number;
   /** The most rows a list's `offset` skips. Absent when the resource pages
    *  by cursor alone, where an `offset` is E2067. */
@@ -176,6 +176,11 @@ export interface ListSchema {
   /** The most aggregates one list names; more are E2067 on `aggregate`.
    *  Absent when no field is groupable or aggregatable. */
   max_aggregates?: number;
+  /** The most matched rows a list's `facets`, and its groups, aggregate: a
+   *  list that matches more is E2061, its details' `limit` this many, until
+   *  its filter is narrower. Absent when no field is facetable, groupable or
+   *  aggregatable, and from a server that predates the bound. */
+  max_aggregated_rows?: number;
 }
 
 /** A path a list expands, as its last relation (mirrors Go

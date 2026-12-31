@@ -62,7 +62,7 @@ func writtenMembers(write string, members map[string]any, parsed ...*patch.Parse
 		if p == nil {
 			continue
 		}
-		for _, op := range p.Operations {
+		for _, op := range p.Operations() {
 			if op.Schema.Relation != nil {
 				continue
 			}
@@ -190,7 +190,7 @@ func (r *Core) checkKeyPath(body *patch.ParsedPatch) error {
 		return nil
 	}
 	kc := r.keyColumns()
-	for _, op := range body.Operations {
+	for _, op := range body.Operations() {
 		column := slices.Index(kc.names, op.Schema.SQLColumn)
 		if column < 0 {
 			continue

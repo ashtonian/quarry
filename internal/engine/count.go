@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
@@ -110,6 +111,10 @@ func (r *Core) composeCount(req *ListRequest, s Scope, opts []CountOption) (back
 	}
 	if cfg.upTo != nil {
 		counted.countUpTo = *cfg.upTo
+		if counted.countUpTo == math.MaxInt64 {
+			// No population holds more, so the count needs no bound.
+			counted.countUpTo = 0
+		}
 	}
 	list, err := r.composeList(counted, s)
 	if err != nil {

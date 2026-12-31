@@ -18,9 +18,8 @@ import (
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
-// ErrUnparsed is returned for a ParsedPatch no parser produced: one assembled
-// by hand, whose operations skipped validation, or an operation without a
-// path schema. Build patches with Parser.Parse, Parser.ParseOps,
+// ErrUnparsed is returned for a ParsedPatch no parser produced: a nil one, or
+// one a caller declared. Build patches with Parser.Parse, Parser.ParseOps,
 // ParseMergePatch or ParseMergePatchMap.
 var ErrUnparsed = errors.New("patch: not produced by a parser")
 
@@ -33,12 +32,6 @@ func checkParsed(parsed *ParsedPatch) error {
 	if parsed.schema == nil {
 		err := fmt.Errorf("%w: the patch records no schema", ErrUnparsed)
 		return err
-	}
-	for i, op := range parsed.Operations {
-		if op == nil || op.Schema == nil {
-			err := fmt.Errorf("%w: operation %d has no path schema", ErrUnparsed, i)
-			return err
-		}
 	}
 	return nil
 }
@@ -62,7 +55,10 @@ type applier struct {
 	// copyBudget bounds the bytes a patch's copies may add
 	// (ParserConfig.MaxPatchCopyBytes; 0 is unlimited).
 	copyBudget int64
-	gen        *core.SchemaGenerator
+	// transfers checks what a patch's copies and moves write, which is read
+	// from the document as the patch applies.
+	transfers valueChecker
+	gen       *core.SchemaGenerator
 	// fieldNameTag names fields as the patch schemas do.
 	fieldNameTag string
 	// fields maps a top-level patch path's field name to T's field.
@@ -79,8 +75,8 @@ type applier struct {
 }
 
 // NewApplier builds the applier for T, naming fields with gen, the generator
-// T's patch schemas came from, within cfg's copy budget. A nil cfg is
-// core.DefaultConfig.
+// T's patch schemas came from, within cfg's copy budget and the document
+// depth a copy or a move may leave. A nil cfg is core.DefaultConfig.
 func NewApplier[T any](gen *core.SchemaGenerator, cfg *core.ParserConfig) (*Applier[T], error) {
 	a, err := newApplier(gen, cfg, reflect.TypeFor[T]())
 	if err != nil {
@@ -106,6 +102,7 @@ func newApplier(gen *core.SchemaGenerator, cfg *core.ParserConfig, typ reflect.T
 	a := &applier{
 		typ:          typ,
 		copyBudget:   cfg.MaxPatchCopyBytes,
+		transfers:    valueChecker{maxDocumentDepth: cfg.MaxDocumentDepth},
 		gen:          gen,
 		fieldNameTag: gen.FieldNameTag(),
 		fields:       fields,
@@ -528,7 +525,7 @@ func (w *workingCopy) own(p reflect.Value) error {
 // add or remove (no nested paths, merge objects, move, copy or test),
 // ordinary scalar merge patches included.
 func canApplyDirect(parsed *ParsedPatch) bool {
-	for _, op := range parsed.Operations {
+	for _, op := range parsed.operations {
 		if op.Op != PatchOpReplace && op.Op != PatchOpRemove && op.Op != PatchOpAdd {
 			return false
 		}
@@ -549,7 +546,7 @@ func canApplyDirect(parsed *ParsedPatch) bool {
 // serialization.
 func (a *applier) applyDirect(parsed *ParsedPatch, target reflect.Value) error {
 	out := newWorkingCopy(target)
-	for _, op := range parsed.Operations {
+	for _, op := range parsed.operations {
 		tokens, err := core.ParsePointer(op.Path)
 		if err != nil || len(tokens) != 1 {
 			err = fmt.Errorf("patch: direct apply: path %q is not a top-level field", op.Path)
@@ -785,12 +782,12 @@ func dropEmptiedAt(doc map[string]any, path string, emptiable [][]string) error 
 // jsonmerge, then decode the changed fields. Every other field keeps its
 // value, neither encoded nor decoded.
 func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error {
-	doc, err := a.document(target, parsed.Operations)
+	doc, err := a.document(target, parsed.operations)
 	if err != nil {
 		return err
 	}
 
-	ops := parsed.Operations
+	ops := parsed.operations
 	run := &jsonPatchRun{operations: ops, copyBudget: a.copyBudget}
 	for i := 0; i < len(ops); {
 		op := ops[i]
@@ -827,7 +824,7 @@ func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error
 		case op.Op == PatchOpCopy || op.Op == PatchOpMove:
 			value, exists := pointerValue(doc, op.From)
 			if exists {
-				err = validateTransferValue(op, value, i)
+				err = a.transfers.checkTransfer(op, value, i)
 				if err != nil {
 					return err
 				}
@@ -901,7 +898,7 @@ func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error
 
 	storage := make(map[string]core.SQLType)
 	var names []string
-	for _, op := range parsed.Operations {
+	for _, op := range parsed.operations {
 		if op.Op == PatchOpTest {
 			continue
 		}
@@ -1028,41 +1025,78 @@ func mergeInto(op *PatchOperation, doc, merge any) (any, error) {
 	return merged, nil
 }
 
-// validateTransferValue validates a copy's or move's source value, resolved
-// from the document as the operation applies (after the operations before
-// it), against its destination.
-func validateTransferValue(op *PatchOperation, value any, index int) error {
+// checkTransfer refuses value, a copy's or move's source resolved from the
+// document as op applies (after the operations before it), where op's
+// destination does not take it.
+func (c valueChecker) checkTransfer(op *PatchOperation, value any, index int) error {
+	failure := c.transferFailure(op, value)
+	if failure == nil {
+		return nil
+	}
+	err := quarryerr.NewError(failure.code, fmt.Sprintf("invalid transfer to path %q at index %d: %v", op.Path, index, failure.cause),
+		quarryerr.WithPath(op.Path), quarryerr.WithIndex(index), quarryerr.WithCause(failure.cause))
+	return err
+}
+
+// transferFailure is why op's destination does not take value, or nil: an
+// add of value there is held to the same nullability, type, document depth,
+// validators and member constraints.
+func (c valueChecker) transferFailure(op *PatchOperation, value any) *stepFailure {
 	tokens, err := core.ParsePointer(op.Path)
-	if err == nil {
-		err = checkNullability(op.Schema, PatchOpAdd, value, len(tokens))
-	}
-	if err == nil {
-		var members []*memberError
-		value, members, err = normalizeOpValue(op.Schema, PatchOpAdd, value, len(tokens), operationPatch)
-		if err == nil && len(members) > 0 {
-			err = members[0]
-		}
-	}
-	if err == nil {
-		for _, validate := range op.Schema.Validators {
-			err = validate(value)
-			if err != nil {
-				break
-			}
-		}
-	}
-	if err == nil && len(tokens) == 1 {
-		violations := memberViolations(op.Schema, value)
-		if len(violations) > 0 {
-			err = fmt.Errorf("member %s: %w", violations[0].below, violations[0].cause)
-		}
-	}
 	if err != nil {
-		err = quarryerr.NewError(quarryerr.CodePatchValueInvalid, fmt.Sprintf("invalid transfer to path %q at index %d: %v", op.Path, index, err),
-			quarryerr.WithPath(op.Path), quarryerr.WithIndex(index), quarryerr.WithCause(err))
-		return err
+		refused := transferRefused(err)
+		return refused
+	}
+	value, err = transferred(op.Schema, value, len(tokens))
+	if err != nil {
+		refused := transferRefused(err)
+		return refused
+	}
+	tooDeep := c.documentDepth(op.Schema, PatchOpAdd, value, len(tokens))
+	if tooDeep != nil {
+		return tooDeep
+	}
+	for _, validate := range op.Schema.Validators {
+		err = validate(value)
+		if err != nil {
+			refused := transferRefused(err)
+			return refused
+		}
+	}
+	if len(tokens) > 1 {
+		return nil
+	}
+	violations := memberViolations(op.Schema, value)
+	if len(violations) > 0 {
+		err = fmt.Errorf("member %s: %w", violations[0].below, violations[0].cause)
+		refused := transferRefused(err)
+		return refused
 	}
 	return nil
+}
+
+// transferred is value as an add of it at a path of tokens tokens reads it,
+// or why the path's nullability or type refuses it.
+func transferred(schema *PathSchema, value any, tokens int) (any, error) {
+	err := checkNullability(schema, PatchOpAdd, value, tokens)
+	if err != nil {
+		return nil, err
+	}
+	value, members, err := normalizeOpValue(schema, PatchOpAdd, value, tokens, operationPatch)
+	if err != nil {
+		return nil, err
+	}
+	if len(members) > 0 {
+		first := members[0]
+		return nil, first
+	}
+	return value, nil
+}
+
+// transferRefused is the failure of a value its destination refuses for cause.
+func transferRefused(cause error) *stepFailure {
+	failure := &stepFailure{code: quarryerr.CodePatchValueInvalid, cause: cause}
+	return failure
 }
 
 // testValue evaluates a test operation against doc.

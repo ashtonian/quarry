@@ -86,16 +86,14 @@ func TestApplier_AnAddAtANilArraysEndAppends(t *testing.T) {
 	}
 }
 
-// A ParsedPatch no parser produced is refused, never applied or compiled.
+// A ParsedPatch no parser produced, a nil one or a declared one, is refused,
+// never applied or compiled.
 func TestApplier_RefusesUnparsedPatches(t *testing.T) {
 	gen := core.NewSchemaGenerator()
 	applier, err := patch.NewApplier[patchtest.ApplyRow](gen, nil)
 	require.NoError(t, err)
-	byHand := []*patch.ParsedPatch{
-		nil,
-		{Operations: []*patch.PatchOperation{{Op: patch.PatchOpReplace, Path: "/name", Value: "x"}}},
-	}
-	for _, p := range byHand {
+	unparsed := []*patch.ParsedPatch{nil, {}}
+	for _, p := range unparsed {
 		_, err := applier.Apply(p, patchtest.ApplyRow{})
 		require.ErrorIs(t, err, patch.ErrUnparsed, "Apply: %v", err)
 		_, err = patch.BuildPatchSQL(p, filtersql.SQLite())

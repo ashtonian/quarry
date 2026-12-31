@@ -122,7 +122,7 @@ func TestWireStringPatches(t *testing.T) {
 	parsed, err := r.Table().ParseMergePatch([]byte(`{"id":"9007199254740993","big":"18446744073709551615","on":"false","ratio":"2.5","opt":null}`))
 	require.NoError(t, err)
 	values := map[string]any{}
-	for _, op := range parsed.Operations {
+	for _, op := range parsed.Operations() {
 		values[op.Path] = op.Value
 	}
 	assert.Equal(t, map[string]any{
@@ -143,8 +143,8 @@ func TestWireStringPatches(t *testing.T) {
 
 	parsed, err = r.Table().ParsePatch([]byte(`[{"op":"replace","path":"/id","value":"-9223372036854775808"},{"op":"add","path":"/opt","value":"4"}]`))
 	require.NoError(t, err)
-	assert.Equal(t, int64(math.MinInt64), parsed.Operations[0].Value)
-	assert.Equal(t, int64(4), parsed.Operations[1].Value)
+	assert.Equal(t, int64(math.MinInt64), parsed.Operations()[0].Value)
+	assert.Equal(t, int64(4), parsed.Operations()[1].Value)
 	_, err = r.Table().ParsePatch([]byte(`[{"op":"replace","path":"/id","value":5}]`))
 	assert.ErrorIs(t, err, quarryerr.CodePatchValueInvalid, "%v", err)
 }
@@ -218,12 +218,12 @@ func TestWireStringGoValues(t *testing.T) {
 
 	merge, err := r.Table().MergePatchMap(map[string]any{"id": int64(9007199254740993), "big": uint64(math.MaxUint64)})
 	require.NoError(t, err)
-	assert.Len(t, merge.Operations, 2)
+	assert.Len(t, merge.Operations(), 2)
 	_, err = r.Table().ServerMergePatchMap(map[string]any{"id": int64(7)})
 	require.NoError(t, err)
 	ops, err := r.Table().ValidateOperations([]patch.RawPatchOp{{Op: "replace", Path: "/id", Value: int64(math.MinInt64)}})
 	require.NoError(t, err)
-	assert.Equal(t, int64(math.MinInt64), ops.Operations[0].Value)
+	assert.Equal(t, int64(math.MinInt64), ops.Operations()[0].Value)
 
 	// A pointer to the number, as a nullable field holds it, is the number,
 	// and a nil one is null.
@@ -239,7 +239,7 @@ func TestWireStringGoValues(t *testing.T) {
 	assert.JSONEq(t, `{"key":1,"id":"1","big":"18446744073709551615","ratio":"0.5","on":"true","opt":"-9223372036854775808","count":3}`, string(members))
 	merge, err = r.Table().ServerMergePatchMap(map[string]any{"id": new(int64(7)), "opt": (*int64)(nil)})
 	require.NoError(t, err)
-	assert.Len(t, merge.Operations, 2)
+	assert.Len(t, merge.Operations(), 2)
 
 	// A JSON number decoded into the map, as a request body holds one, is
 	// still the bare form.
@@ -456,7 +456,7 @@ func TestRelationKeysTakeTheTargetKeysWire(t *testing.T) {
 
 	parsed, err := posts.Table().ParseMergePatch([]byte(`{"tags":["5","9007199254740993"]}`))
 	require.NoError(t, err)
-	assert.Equal(t, []any{int64(5), int64(9007199254740993)}, parsed.Operations[0].Value)
+	assert.Equal(t, []any{int64(5), int64(9007199254740993)}, parsed.Operations()[0].Value)
 	_, err = posts.Table().ParseMergePatch([]byte(`{"tags":[5]}`))
 	fixture.RequireCode(t, err, quarryerr.CodePatchValueInvalid.String())
 	for _, body := range []string{
@@ -473,12 +473,12 @@ func TestRelationKeysTakeTheTargetKeysWire(t *testing.T) {
 	// A Go value code passes is the key, as for a scalar path.
 	parsed, err = posts.Table().MergePatchMap(map[string]any{"tags": []int64{7}})
 	require.NoError(t, err)
-	assert.Equal(t, []any{int64(7)}, parsed.Operations[0].Value)
+	assert.Equal(t, []any{int64(7)}, parsed.Operations()[0].Value)
 
 	// A target key without the option is unchanged.
 	parsed, err = posts.Table().ParseMergePatch([]byte(`{"labels":[5]}`))
 	require.NoError(t, err)
-	assert.Equal(t, []any{int64(5)}, parsed.Operations[0].Value)
+	assert.Equal(t, []any{int64(5)}, parsed.Operations()[0].Value)
 	_, err = posts.Table().ParseMergePatch([]byte(`{"labels":["5"]}`))
 	fixture.RequireCode(t, err, quarryerr.CodePatchValueInvalid.String())
 
@@ -498,9 +498,9 @@ func TestClientQuotedRelationOperationsParse(t *testing.T) {
 	sent := readClientRequests(t).QuotedRelation
 	parsed, err := posts.Table().ParsePatch(sent.JSONPatch)
 	require.NoError(t, err, "%s", sent.JSONPatch)
-	assert.Equal(t, []any{int64(5), int64(9007199254740993)}, parsed.Operations[0].Value)
+	assert.Equal(t, []any{int64(5), int64(9007199254740993)}, parsed.Operations()[0].Value)
 
 	parsed, err = posts.Table().ParseMergePatch(sent.MergePatch)
 	require.NoError(t, err, "%s", sent.MergePatch)
-	assert.Equal(t, []any{int64(5)}, parsed.Operations[0].Value)
+	assert.Equal(t, []any{int64(5)}, parsed.Operations()[0].Value)
 }

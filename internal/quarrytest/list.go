@@ -66,7 +66,7 @@ func GovernedDocuments(t *testing.T, p *quarry.Provider) *quarry.Resource[GovDoc
 }
 
 func GovEq(field string, v any) *filter.PolicyConstraints {
-	govEq := &filter.PolicyConstraints{Constraints: []*filter.PolicyConstraint{{Field: field, Operator: filter.OpEq, Value: v}}}
+	govEq := filter.PolicyEq(field, v)
 	return govEq
 }
 

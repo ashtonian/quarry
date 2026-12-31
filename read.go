@@ -102,12 +102,19 @@ func (r *Resource[T]) GetPartial(ctx context.Context, req *GetRequest, key Key, 
 	return row, nil
 }
 
-// GetMany reads the rows with keys under scope s, as Get reads one, in one
-// list of a filter on the keys: at most the resource's maximum page size of
-// keys (PageSize), each counted once, and, for a request that expands
-// relations, as many as each owner's share of the related rows a read
-// expands (MaxExpandRows) holds one row for; ErrTooManyRows beyond either,
-// before anything is read. A key names the row whose key column holds it
+// GetMany reads the rows with keys under scope s, as Get reads one: any
+// number of keys, each counted once, in statements of at most the resource's
+// maximum page size of keys (PageSize) each, and, for a request that expands
+// relations, of at most as many as each owner's share of the related rows a
+// read expands (MaxExpandRows) holds one row for. The result is one read's:
+// Found in the order the keys were first named, and Missing likewise.
+// The statements read one snapshot of the database under OneSnapshot, and
+// otherwise each its own, so a row written between two of them may be read as
+// it was or as it is. Under ForUpdate each statement locks its rows before the
+// next runs, in the order of the keys: transactions that lock overlapping
+// sets name them in one order.
+//
+// A key names the row whose key column holds it
 // equal, whatever its spelling ("abc" the row "ABC" of a case-insensitive
 // column), so a key named twice, or in two spellings, is one row's, found or
 // missing once; a key several rows have fails the get with ErrKeyRepeated.
@@ -311,8 +318,9 @@ type RowCount struct {
 // (does the scope hold n rows yet) costs at most n rows however many the
 // scope holds. A bounded count is exact whatever total the request asks
 // for, as an estimate would cost more than the rows it reads; an n below 1
-// is an error before anything is read. It replaces the resource's
-// TotalsUpTo for this count: the server's bound, which no request sets.
+// is an error before anything is read. It replaces the resource's bound
+// (TotalsUpTo) for this count: the server's bound, which no request sets.
+// math.MaxInt64 counts every row the request matches.
 func UpTo(n int64) CountOption {
 	option := engine.UpTo(n)
 	return option

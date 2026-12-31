@@ -1017,9 +1017,7 @@ func (r *Declared) checkIdentityWrite(column string) error {
 // filtering on them: the key, the tenant and the soft-delete column, typed
 // from T's fields, in the wire form their fields travel in (a json:",string"
 // key's filter operands are JSON strings). A key column takes the operators
-// its type orders and compares by (filter.KeyOperators), and is Indexed,
-// since a primary key is an index by construction, so a filter on it costs
-// as one.
+// its type orders and compares by (filter.KeyOperators).
 func systemFields(table string, cfg resourceConfig, columns map[string]reflect.Type, byColumn map[string]*core.Field, enums map[string]*core.Enum) map[string]*filter.FieldSchema {
 	columnType := func(column string) core.TypeInfo {
 		info := core.TypeOf(columns[column])
@@ -1044,9 +1042,7 @@ func systemFields(table string, cfg resourceConfig, columns map[string]reflect.T
 	}
 	fields := make(map[string]*filter.FieldSchema, len(cfg.pk)+2)
 	for _, column := range cfg.pk {
-		key := field(column, filter.KeyOperators(columnType(column))...)
-		key.Indexed = true
-		fields[column] = key
+		fields[column] = field(column, filter.KeyOperators(columnType(column))...)
 	}
 	if cfg.tenant != "" && !slices.Contains(cfg.pk, cfg.tenant) {
 		fields[cfg.tenant] = field(cfg.tenant, filter.OpEq, filter.OpIn)
@@ -1055,6 +1051,44 @@ func systemFields(table string, cfg resourceConfig, columns map[string]reflect.T
 		fields[cfg.deleted] = field(cfg.deleted, filter.OpNull, filter.OpNotNull)
 	}
 	return fields
+}
+
+// indexedColumns are the columns a comparison is served on by an index the
+// declaration names: each of the key's, and of a unique constraint the first
+// beside the tenant's, which every statement but a governed scope's binds. A
+// constraint among the live rows alone (LiveUnique) gives none: its index
+// serves no request that reads deleted rows, and a filter is priced before
+// what it is read with is known.
+func indexedColumns(cfg resourceConfig) map[string]bool {
+	indexed := make(map[string]bool, len(cfg.pk)+len(cfg.uniques))
+	for _, column := range cfg.pk {
+		indexed[column] = true
+	}
+	for _, u := range cfg.uniques {
+		if u.live {
+			continue
+		}
+		first := slices.IndexFunc(u.columns, func(column string) bool {
+			leads := column != cfg.tenant
+			return leads
+		})
+		if first >= 0 {
+			indexed[u.columns[first]] = true
+		}
+	}
+	return indexed
+}
+
+// markIndexed makes each of fields that reads an indexed column as it is
+// stored Indexed, which prices a filter on it, beside those tagged so. An
+// index on the column serves no expression over it (core.SQLColumnMapper).
+func markIndexed(fields map[string]*filter.FieldSchema, indexed map[string]bool) {
+	for _, field := range fields {
+		stored := field.Expr == "" && field.Path == nil && indexed[field.RowColumn()]
+		if stored {
+			field.Indexed = true
+		}
+	}
 }
 
 // checkSystemFields holds every system field to its type's operators, as
@@ -1206,16 +1240,8 @@ func (r *Core) pathSchemas(decls []filter.PathDecl) (*filter.ResourceSchema, *fi
 // the schemas T's struct tags declare, the create schema holding the key
 // columns a create body carries.
 func (r *Declared) generateSchemas(rc resourceConfig) error {
-	tableOptions := func(pc *core.ParserConfig) {
-		types := make(map[string]core.SQLType, len(rc.sqlTypes))
-		for _, declaration := range rc.sqlTypes {
-			types[declaration.column] = declaration.t
-		}
-		pc.GeneratorOpts = append(pc.GeneratorOpts, core.WithSQLTableName(r.Table), core.WithColumnTypes(types))
-	}
-	opts := slices.Concat(rc.parserOpts, []core.Option{tableOptions})
 	cfg := core.DefaultConfig()
-	for _, opt := range opts {
+	for _, opt := range rc.parserOpts {
 		opt(cfg)
 	}
 	err := cfg.Validate()
@@ -1227,7 +1253,16 @@ func (r *Declared) generateSchemas(rc resourceConfig) error {
 		err = errors.New("parser options set the clock, which is the resource's: give it to Bind (WithClock)")
 		return err
 	}
+	err = checkGeneratorOptions(cfg.GeneratorOpts)
+	if err != nil {
+		return err
+	}
+	types := make(map[string]core.SQLType, len(rc.sqlTypes))
+	for _, declaration := range rc.sqlTypes {
+		types[declaration.column] = declaration.t
+	}
 	cfg = cfg.Effective()
+	cfg.GeneratorOpts = append(slices.Clip(cfg.GeneratorOpts), core.WithSQLTableName(r.Table), core.WithColumnTypes(types))
 	gen := core.NewSchemaGenerator(cfg.GeneratorOpts...)
 	err = gen.CheckDeclaredRows(r.rowType)
 	if err != nil {
@@ -1241,6 +1276,26 @@ func (r *Declared) generateSchemas(rc resourceConfig) error {
 	r.FilterSchema, r.sortSchema, r.searchSchema = s.Filter, s.Sort, s.Search
 	r.PatchSchema, r.ServerPatchSchema, r.createSchema = s.Patch, s.ServerPatch, s.Create
 	r.Cfg, r.Gen, r.decoder = cfg, gen, cfg.Decoder()
+	return nil
+}
+
+// checkGeneratorOptions refuses, among the generator options an application's
+// parser options carry, one that declares what the resource declares itself:
+// the resource's own would take its place.
+func checkGeneratorOptions(opts []core.GeneratorOption) error {
+	var given core.GeneratorOptions
+	for _, opt := range opts {
+		opt(&given)
+	}
+	if given.SQLTableName != "" {
+		err := fmt.Errorf("parser options set the SQL table name %q (WithSQLTableName), which is the resource's: it is the table New or Define is given", given.SQLTableName)
+		return err
+	}
+	if len(given.ColumnTypes) > 0 {
+		columns := slices.Sorted(maps.Keys(given.ColumnTypes))
+		err := fmt.Errorf("parser options set the types of columns %s (WithColumnTypes), which are the resource's: declare each with quarry.ColumnType", quotedList(columns))
+		return err
+	}
 	return nil
 }
 

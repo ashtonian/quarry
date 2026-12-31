@@ -5,6 +5,7 @@ The indexes quarry's statements need: for keyset pages and sorts, filters, sets 
 ## Keyset and sort indexes
 
 - Match indexes to frequently filtered columns and the stable sort plus unique tie-breaker used by keyset pagination.
+- Tag a filterable field `indexed:"true"` once an index serves it, so the [cost estimate](limits.md#parser-cost) prices it so. The key's columns and the column a declared `quarry.Unique` leads with, after the tenant's, count without the tag; a `quarry.LiveUnique`'s do not.
   - A keyset whose keys all walk one direction and none is nullable seeks with a row value on both dialects, `("price", "id") < (?1, ?2)`. An index on the sort columns and then the key serves it as a search from the cursor (on SQLite, `EXPLAIN QUERY PLAN` shows `SEARCH … USING INDEX`).
   - SQLite seeks a row value only from a bare leading column. So a seek led by an expression also bounds that key on its own on both dialects, `parse_decimal_key("amount") >= parse_decimal_key(?1) AND (…) > (…)`. Such an expression is a decimal key's `parse_decimal_key("amount")` on SQLite, a `ColumnMapper`'s or computed column's expression, or a path. An index on the expression and then the remaining keys serves it (`CREATE INDEX … (parse_decimal_key(amount), id)`); PostgreSQL's index condition takes both.
   - Mixed directions or a nullable key take an OR chain of the keys instead, which SQLite answers by scanning the index from its start.
@@ -58,7 +59,7 @@ The indexes quarry's statements need: for keyset pages and sorts, filters, sets 
   - What remains of the masked list is fixed per statement. On SQLite most of its CPU samples are thread wakeups for the goroutine the driver starts to watch each call's context and the channel it closes. On PostgreSQL the process is idle two thirds of the time, waiting on the round trip.
   - The saving shrinks as the mask widens toward the whole row, and a row of small columns saves little.
   - An unmasked `ListPartial` measures as `List` does.
-- Facets and exact counts can scan a much larger population than the returned page. Request them only when needed, and bound what a client may ask for with `quarry.TotalsUpTo` or `quarry.EstimatedTotalsOnly` ([totals](../guides/lists.md#totals)).
+- Facets and exact counts can scan a much larger population than the returned page. Request them only when needed. `quarry.TotalsUpTo` and `quarry.MaxAggregatedRows` set how many rows each may read, and `quarry.EstimatedTotalsOnly` refuses exact totals ([totals](../guides/lists.md#totals)).
 - Includes cap targets per owner, but the caller still executes and assembles them. Avoid loading an unbounded related object graph.
 
 ## Include and expansion reads

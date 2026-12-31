@@ -5,13 +5,13 @@ go 1.27.0
 require (
 	// quarry's modules release together at one version, which release-please
 	// writes here as it releases them.
-	github.com/ashtonian/quarry v0.42.0 // x-release-please-version
-	github.com/ashtonian/quarry/internal/pgxconn v0.42.0 // x-release-please-version
-	github.com/ashtonian/quarry/quarryotel v0.42.0 // x-release-please-version
-	github.com/ashtonian/quarry/quarrypgx v0.42.0 // x-release-please-version
-	github.com/ashtonian/quarry/quarryprom v0.42.0 // x-release-please-version
-	github.com/ashtonian/quarry/quarryslog v0.42.0 // x-release-please-version
-	github.com/ashtonian/quarry/quarrysql v0.42.0 // x-release-please-version
+	github.com/ashtonian/quarry v0.43.0 // x-release-please-version
+	github.com/ashtonian/quarry/internal/pgxconn v0.43.0 // x-release-please-version
+	github.com/ashtonian/quarry/quarryotel v0.43.0 // x-release-please-version
+	github.com/ashtonian/quarry/quarrypgx v0.43.0 // x-release-please-version
+	github.com/ashtonian/quarry/quarryprom v0.43.0 // x-release-please-version
+	github.com/ashtonian/quarry/quarryslog v0.43.0 // x-release-please-version
+	github.com/ashtonian/quarry/quarrysql v0.43.0 // x-release-please-version
 	github.com/jackc/pgx/v5 v5.14.0
 	github.com/prometheus/client_golang v1.25.0
 	github.com/stretchr/testify v1.12.1
@@ -21,7 +21,7 @@ require (
 
 require (
 	github.com/ashtonian/pkg/gowalker v0.11.1 // indirect
-	github.com/ashtonian/quarry/client v0.42.0 // indirect; x-release-please-version
+	github.com/ashtonian/quarry/client v0.43.0 // indirect; x-release-please-version
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect

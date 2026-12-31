@@ -41,21 +41,23 @@ For read/modify/write patches (`test`, `copy`, `move`, nested pointers), protect
 
 `Resource.UpdateBatch(ctx, []RowUpdate, scope, options...)` applies distinct column patches to unique primary keys.
 
-- Each `RowUpdate` has `Key`, `Patch` and an optional narrowing `Policy` for its exact revision and authorization predicate.
+- Each `RowUpdate` has `Key`, `Patch`, an optional narrowing `Policy` for its authorization predicate, and in `Expect` the version or the values its caller read ([expected values](../guides/write-concurrency.md#expected-values)).
 - The common scope's tenant, live-row and policy floors apply to every item.
 - The scope is checked before any item: a missing tenant (`ErrTenantRequired`) or one the resource's tenant columns cannot hold (`ErrTenantInvalid`) refuses the batch, empty or not, and the tenant is normalized once for every item. It grants no authority.
 - `quarryplan.UpdateBatch` returns the statements without running them.
 
 The batch runs in one transaction (a savepoint inside the resource's, under `In`): every chunk's `Current` first, each required to hold exactly its chunk's keys, then every `Owner` in chunk order.
 
-- A target that is missing, stale, inaccessible or invalid returns `ErrUpdateBatchTargets` and writes nothing.
+- A target that is missing, inaccessible or invalid returns `ErrUpdateBatchTargets` and writes nothing.
+- When every target is there and some do not hold what their `Expect` states, the batch returns E2094, whose `Details[quarryerr.DetailRows]` are their positions in the call, and writes nothing.
 - With `quarry.Judge` the application's function is called once, between the last `Current` and the first `Owner`, with every chunk's rows, so a refused row of any chunk leaves nothing to undo ([judging rows](../guides/updates.md#judging-rows)).
 - PostgreSQL locks the targets in key order. On SQLite the batch's transaction holds the write lock from its start (`BEGIN IMMEDIATE`; an application's own transaction needs `_txlock=immediate`, see [SQLite configuration](sqlite.md#database-settings)).
 - The returned `UpdateResult` holds the owners' changed postimages in `Changed` and, with `SkipUnchanged`, the targets they left — which keep their stamps and counters — in `Unchanged`.
 
 `quarryplan.UpdateBatchPlan.Chunks` holds each chunk's canonical `Keys`, its `Current`
 statement and an optional `Owner` statement: what `UpdateBatch` runs, in that
-order, for a log or a review of a batch before it runs.
+order, for a log or a review of a batch before it runs. A chunk's `Stale` reads
+the keys of its rows with an `Expect`, and runs only when `Current` missed one.
 
 The batch is bounded by the resource's `quarry.WriteLimits`, overridden limit by limit by the call's `quarry.WithLimits` ([write limits](../guides/write-rules.md#write-limits)): 500 rows (`quarry.DefaultMaxRows`) and a parameter budget of 999 for SQLite or 65535 for PostgreSQL and CockroachDB unless either sets them.
 

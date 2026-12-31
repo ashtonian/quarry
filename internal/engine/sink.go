@@ -443,6 +443,13 @@ func (s *batchSink) Pair(compare backend.CompareTexts) error {
 	return err
 }
 
+// Missed are the batch's keys that selected no row, by position, which is
+// their rows' in the request (Core.batchKeys).
+func (s *batchSink) Missed() []int {
+	missed := s.match.missing()
+	return missed
+}
+
 // Check refuses a batch whose targets are not its keys' rows, one each, so a
 // batch with a missing target writes nothing: ErrUpdateBatchTargets.
 func (s *batchSink) Check() error {

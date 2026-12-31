@@ -36,8 +36,21 @@ type Delete struct {
 	// most one more, so an executor that reads more refuses the delete
 	// (TooManyRows) before Pairs and Owner run.
 	MaxRows int
+	// Stale is Update.Stale of a delete: an executor runs it when Lock, or
+	// Owner without it, returned no row.
+	Stale *Statement
 
-	table string
+	table    string
+	expected *backend.Expectation
+}
+
+// StaleError is Update.StaleError of a delete.
+func (d *Delete) StaleError() error {
+	if d.expected == nil {
+		return nil
+	}
+	err := d.expected.Stale(d.table)
+	return err
 }
 
 // TooManyRows is the refusal of a filter target that holds more rows than
@@ -84,7 +97,11 @@ func CompileDelete(untyped filtersql.Dialect, req backend.DeleteRequest) (*Delet
 	table := d.QuoteIdent(res.Table)
 	deleting := "DELETE FROM " + table + " WHERE "
 	returning := " RETURNING " + res.SQL.Projection
-	plan := &Delete{MaxRows: req.MaxRows, table: res.Table}
+	stale, err := staleStatement(d, res, req.Relations, req.Expected)
+	if err != nil {
+		return nil, err
+	}
+	plan := &Delete{MaxRows: req.MaxRows, Stale: stale, table: res.Table, expected: req.Expected}
 	lock := d.RowLock()
 	several := len(req.Keys) != 1
 	ordersLocks := lock != "" && (several || len(req.Pairs) > 0)

@@ -74,6 +74,7 @@ Where each thing is declared: the root package's files, then every package under
   - Creates: `Create`, `CreateResult`, `ServerCreate`.
   - Replaces: `Replace`, `ServerReplace`.
   - Updates: `Update`, `UpdateBatch`, `UpdateResult`, `RowUpdate`.
+  - What a write expects of its row: `Expectation`, `Expect`, `ExpectVersion`.
   - Targets: `Target` (`ByID`, `ByIDs` for a one-column key, `ByKey`, `ByKeys` for keys of any length, `ByFilter`).
   - Deletes and restores: `Delete`, `Restore`, `DeleteResult`, `Hard`, `RequireAll`.
   - `Judge` and `JudgedRow`: the functions an update holds its target rows to.

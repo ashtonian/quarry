@@ -64,6 +64,8 @@ type UpdateConfig struct {
 	writeConfig
 	increments    []string
 	skipUnchanged bool
+	// expect are what the call expects of the stored row, in the order given.
+	expect []Expectation
 	// Judges are the call's Judge options, in the order given.
 	Judges []Judge
 }
@@ -71,6 +73,8 @@ type UpdateConfig struct {
 type deleteConfig struct {
 	writeConfig
 	hard, requireAll bool
+	// expect are what the call expects of the stored row, in the order given.
+	expect []Expectation
 }
 
 // writeOption is an option every write takes.

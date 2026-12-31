@@ -144,6 +144,9 @@ const (
 	// RowTags is a row's state named for its ETag: alike for every read
 	// of one state on every provider, and by the keys the scope relates.
 	RowTags Capability = "Row tags (`rowtag.Version`, `rowtag.Digest`, an application's `exchange.Tagger`)"
+	// ExpectedValues is a write of one key held, by its own statement, to
+	// the values its caller read.
+	ExpectedValues Capability = "Writes held to a version or a column's value (`quarry.ExpectVersion`, `quarry.Expect`, `RowUpdate.Expect`)"
 	// ConditionalWrites is a write held to the If-Match and If-None-Match
 	// its request names, against the state it replaces.
 	ConditionalWrites Capability = "Writes under `If-Match` and `If-None-Match` (`exchange.Conditional`)"
@@ -301,6 +304,7 @@ func CapabilityTables() []CapabilityTable {
 		}},
 		{Name: "capabilities-conditions", Header: "Condition", Rows: []CapabilityRow{
 			{Capability: RowTags},
+			{Capability: ExpectedValues},
 			{Capability: ConditionalWrites},
 		}},
 		{Name: "capabilities-sql", Header: "Operation", Rows: []CapabilityRow{

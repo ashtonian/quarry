@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"iter"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/ashtonian/quarry/core"
@@ -435,6 +436,9 @@ type UpdateRequest struct {
 	// Where selects the target rows: the floor a list in the same scope
 	// reads (the tenant, live rows, the policy), ANDed with the target.
 	Where *filter.FilterAST
+	// Expected is what Where holds the row of a one-key target to beyond
+	// the target itself, nil for an update that expects nothing.
+	Expected *Expectation
 	// Keys are the target's keys, each normalized to its key columns'
 	// types, when the target is keys; nil when it is a filter.
 	Keys []core.Key
@@ -617,6 +621,37 @@ type Stamp struct {
 	Step   time.Duration
 }
 
+// Expectation is what a write of one key holds its stored row to (quarry.Expect,
+// quarry.ExpectVersion), which the write's Where carries. An executor whose
+// statements reach no row under Where reads the row again under Reach: a row
+// there holds something else, and the write fails (Stale), where no row is
+// a key the scope does not reach.
+type Expectation struct {
+	// Reach is Where without the expected values.
+	Reach *filter.FilterAST
+	// Columns are the columns compared, in the order they were stated.
+	Columns []string
+}
+
+// Stale is the E2094 of a write of table whose stored row does not hold what
+// the write expects of it (Expectation), with opts beside its cause.
+func (e *Expectation) Stale(table string, opts ...quarryerr.ErrorOption) error {
+	cause := fmt.Errorf("quarry: %s: the stored row does not hold the expected %s", table, strings.Join(e.Columns, ", "))
+	opts = append(opts, quarryerr.WithCause(cause))
+	stale := quarryerr.NewError(quarryerr.CodePreconditionFailed, "the row is not in the state this write expects", opts...)
+	return stale
+}
+
+// StaleRows is Stale of a batch of table whose rows at positions rows, in the
+// order the call gave them, do not hold what the batch expects of each.
+func StaleRows(table string, rows []int) error {
+	sorted := slices.Sorted(slices.Values(rows))
+	cause := fmt.Errorf("quarry: %s: update batch rows %v do not hold what each expects", table, sorted)
+	stale := quarryerr.NewError(quarryerr.CodePreconditionFailed, "a row is not in the state this write expects",
+		quarryerr.WithIndex(sorted[0]), quarryerr.WithDetail(quarryerr.DetailRows, sorted), quarryerr.WithCause(cause))
+	return stale
+}
+
 // UpdateBatchRequest is a composed update batch.
 type UpdateBatchRequest struct {
 	Resource *Resource
@@ -642,6 +677,11 @@ type BatchRow struct {
 	Key   core.Key
 	Patch *patch.ParsedPatch
 	Where *filter.FilterAST
+	// Expected is what Where holds the row to beyond its key, policy and
+	// scope (UpdateRequest.Expected).
+	Expected *Expectation
+	// At is the row's position among the rows the call gave.
+	At int
 }
 
 // InsertRequest is a composed insert: the rows a create writes.
@@ -810,6 +850,9 @@ type DeleteRequest struct {
 	// Where selects the target rows: the floor a list in the same scope
 	// reads, ANDed with the target (UpdateRequest.Where).
 	Where *filter.FilterAST
+	// Expected is what Where holds the row of a one-key target to
+	// (UpdateRequest.Expected).
+	Expected *Expectation
 	// Keys are the target's keys, each normalized to its key columns'
 	// types, when the target is keys; nil when it is a filter.
 	Keys []core.Key
@@ -986,6 +1029,10 @@ type BatchSink interface {
 	// Pair learns through compare which of the batch's keys selected each row
 	// Targets scanned. The executor calls it before Check.
 	Pair(compare CompareTexts) error
+	// Missed are the rows of the request (UpdateBatchRequest.Rows), by
+	// position, whose keys selected no row Targets scanned, once Pair has
+	// run.
+	Missed() []int
 	// Check refuses the targets when the parts' rows are not exactly their
 	// keys, before the batch writes (quarry.ErrUpdateBatchTargets).
 	Check() error

@@ -44,6 +44,7 @@ How it runs:
 | `Increment(column)` | Set the integer `column` to one more than it holds on every row the update writes — a counter the server moves; `RETURNING` reports the moved value. Repeat for each counter; composes with the stamps. A lifecycle column is refused |
 | `WithLimits(l)` | Bound the call's rows, over the resource's `WriteLimits` limit by limit: a target naming more keys than `l.MaxRows`, or a filter matching more rows, fails with `ErrTooManyRows` and writes nothing, as does a patch whose relation operations name more junction rows over the target than `l.MaxPairs` (E2098) ([write limits](write-rules.md#write-limits)) |
 | `SkipUnchanged()` | Update only the target rows the patch's columns change, so a row the patch leaves as it is keeps its stamp and counters and `RETURNING` omits it; `plan.Current` reads every target row. See [Skipping unchanged rows](#skipping-unchanged-rows) |
+| `ExpectVersion(version)`, `Expect(column, value)` | Update the row of one key only while it holds the version, or the value, the caller read; one that holds another is E2094 and nothing is written ([expected values](write-concurrency.md#expected-values)) |
 | `Judge(fn)` | Call `fn` with every target row, as it stands and as the patch leaves it, under the row locks and before anything is written; its error stops the update and is returned as it is. `fn` must not use the resource's provider. The builds refuse it. See [Judging rows](#judging-rows) |
 | `Scope.Governance`, `Scope.IncludeDeleted` | Refused with `ErrWriteScope`: an update reaches only its own tenant's live rows |
 
@@ -52,7 +53,7 @@ More on two of those rows:
 - The targets: `ByID` and `ByIDs` name a one-column key's values; `ByKey` and `ByKeys` name `quarry.Key`s, a value per key column, and a key of another length is `ErrKeyInvalid` naming both.
 - `Stamp(column, at)`: a stamp of the resource's `UpdatedAt` column replaces its [update stamp](lifecycle-columns.md#update-stamps) for the call, an earlier time than the row's stamp included.
 
-The options are typed by the writes they apply to: `Stamp`, `StampSQL` and `WithLimits` are `WriteOption`s, which every write takes, and `Increment` and `SkipUnchanged` are `UpdateOption`s, which `Update`, `UpdateBatch`, `quarryplan.Update` and `quarryplan.UpdateBatch` take; a `CreateOption` or `DeleteOption` configures only its own verb. The compiler refuses an option a call does not take.
+The options are typed by the writes they apply to: `Stamp`, `StampSQL` and `WithLimits` are `WriteOption`s, which every write takes, and `Increment` and `SkipUnchanged` are `UpdateOption`s, which `Update`, `UpdateBatch`, `quarryplan.Update` and `quarryplan.UpdateBatch` take; an `Expectation` (`Expect`, `ExpectVersion`) is an `UpdateOption` and a `DeleteOption`; a `CreateOption` or `DeleteOption` configures only its own verb. The compiler refuses an option a call does not take.
 
 ## Lifecycle, key and stamp columns
 
@@ -279,6 +280,8 @@ An application that runs the plan itself runs, in one transaction:
 4. When `HasRelations` reports any, `plan.Relations(owners)` for the keys (`Table.Key`) of those rows, changed then unchanged, each statement's affected rows the junction rows it deleted or inserted.
 5. `plan.Touch(owners)` for the unchanged rows whose memberships the relation statements moved, which the update wrote after all ([membership writes](#membership-writes)).
 6. `plan.Reread(owners)`, once for the changed rows and once for the unchanged, whose rows replace the ones read before.
+
+A plan with `Stale`, one that expects something of its row (`quarry.Expect`), runs it when its first statement, `Current` or else `Owner`, returned no row: a row `Stale` returns is the update's failure, `plan.StaleError()`, and none is a key the scope does not reach. `Describe` leaves it out, since an update whose row holds what it expects never runs it.
 
 `Touch` and `Reread` are nil when there is nothing to run. Render each unchanged row's relation statements on their own, so their affected rows say whether its memberships moved. A filter target holding more rows than `plan.MaxRows` is refused before `Owner` runs; `MaxRows` is the call's `Limits.MaxRows`, or fewer when the patch's relation operations would pass `Limits.MaxPairs` over that many rows.
 

@@ -27,6 +27,7 @@ import (
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/corpus/kit"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/observe"
 	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryhttp"
 )
@@ -465,6 +466,135 @@ func conditionalOnTheRoutes(t *testing.T, engine kit.Engine) {
 			kit.RequireProblem(t, restore(id, textproto.MIMEHeader{"If-None-Match": {"*"}}), http.StatusNotFound, quarryerr.CodeNotFound)
 		}
 	})
+}
+
+// narrowVersion is a row of gv_items whose version column is narrower than its
+// field.
+type narrowVersion struct {
+	ID      string `json:"id"      db:"id"      quarry:"filter,sort"`
+	Name    string `json:"name"    db:"name"    quarry:"patch"`
+	Version int64  `json:"version" db:"version"`
+}
+
+// conditionalExpectsAVersion: a one-row patch, replace or delete whose
+// If-Match is one strong tag of rowtag.Version's holds the row to it with its
+// own statement and reads nothing first, and answers as one that reads the row
+// does: with the tag the write left, 412 for a row in another state and 404
+// for a key of no row. Any other precondition, and any other tagger's, reads
+// and locks the row first. A tag no version is spelled as, or that the column
+// cannot hold, is 412.
+func conditionalExpectsAVersion(t *testing.T, engine kit.Engine) {
+	recorder := &kit.StageRecorder{}
+	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
+		r, _ := gadgetsOf(t, b, quarry.VersionColumn("version"))
+		routesOf := func(tagger exchange.Tagger[quarrytest.Gadget]) []exchange.Route {
+			t.Helper()
+			routes, err := exchange.Routes(r, func(context.Context, exchange.Request) (quarry.Scope, error) {
+				t1 := quarry.Scope{Tenant: "t1"}
+				return t1, nil
+			}, exchange.WithTagger(tagger))
+			require.NoError(t, err)
+			return routes
+		}
+		version, err := rowtag.Version(r)
+		require.NoError(t, err)
+		versioned := routesOf(version)
+		copied := routesOf(exchange.TagFunc[quarrytest.Gadget](func(g quarrytest.Gadget) (string, error) {
+			tag := strconv.FormatInt(g.Version, 10)
+			return tag, nil
+		}))
+		send := func(routes []exchange.Route, method, id string, header textproto.MIMEHeader) (exchange.Response, []observe.StageName) {
+			t.Helper()
+			req := exchange.Request{Method: method, Params: []string{id}, Header: header}
+			switch method {
+			case http.MethodPatch:
+				req.Media, req.Body = "application/merge-patch+json", strings.NewReader(`{"name":"patched"}`)
+			case http.MethodPut:
+				req.Media, req.Body = "application/json", strings.NewReader(`{"name":"replaced","rank":2,"tags":["red"]}`)
+			}
+			recorder.Take(t)
+			res := kit.ServeRoute(t, routes, "{id}", req)
+			var stages []observe.StageName
+			for _, stage := range recorder.Take(t) {
+				if stage.Name != observe.StageAcquire {
+					stages = append(stages, stage.Name)
+				}
+			}
+			return res, stages
+		}
+		matching := func(tags string) textproto.MIMEHeader {
+			header := textproto.MIMEHeader{"If-Match": {tags}}
+			return header
+		}
+
+		for _, write := range []struct{ method, id string }{{http.MethodPatch, "g1"}, {http.MethodPut, "g1"}, {http.MethodDelete, "g2"}} {
+			t.Run(write.method, func(t *testing.T) {
+				at := gadget(t, r, write.id).Version
+				tag := func(version int64) string {
+					quoted := `"` + strconv.FormatInt(version, 10) + `"`
+					return quoted
+				}
+				stale, stages := send(versioned, write.method, write.id, matching(tag(at+1)))
+				problem := kit.RequireProblem(t, stale, http.StatusPreconditionFailed, quarryerr.CodePreconditionFailed)
+				assert.NotContains(t, stages, observe.StagePage)
+				readFirst, stages := send(copied, write.method, write.id, matching(tag(at+1)))
+				assert.Equal(t, readFirst.Body, stale.Body, "the refusal reads alike: %+v", problem)
+				assert.Contains(t, stages, observe.StagePage, "a tagger that expects nothing has the row read")
+				for _, never := range []string{`"0` + strconv.FormatInt(at, 10) + `"`, `"+1"`, `"one"`, `"99999999999999999999"`, `W/` + tag(at)} {
+					refused, _ := send(versioned, write.method, write.id, matching(never))
+					kit.RequireProblem(t, refused, http.StatusPreconditionFailed, quarryerr.CodePreconditionFailed)
+				}
+				for _, id := range []string{"absent", "g3", "h1"} {
+					missing, _ := send(versioned, write.method, id, matching(tag(1)))
+					kit.RequireProblem(t, missing, http.StatusNotFound, quarryerr.CodeNotFound)
+				}
+				assert.Equal(t, at, gadget(t, r, write.id).Version, "nothing refused wrote")
+
+				if write.method != http.MethodDelete {
+					for _, header := range []textproto.MIMEHeader{matching("*"), matching(tag(at+5) + ", " + tag(at+1)), {"If-None-Match": {tag(at)}}} {
+						written, stages := send(versioned, write.method, write.id, header)
+						assert.Equal(t, http.StatusOK, written.Status, "%v: %#v", header, written.Body)
+						assert.Contains(t, stages, observe.StagePage, "%v reads the row first", header)
+						at++
+					}
+				}
+				related := `"` + strconv.FormatInt(at, 10) + `;related=jH17UA_5TYULzha1vbQMdg"`
+				written, stages := send(versioned, write.method, write.id, matching(related))
+				require.Less(t, written.Status, http.StatusBadRequest, "%#v", written.Body)
+				assert.NotContains(t, stages, observe.StagePage)
+				if write.method == http.MethodPatch {
+					assert.Equal(t, []observe.StageName{observe.StageBegin, observe.StageSavepoint, observe.StageOwner, observe.StageReleaseSavepoint, observe.StageCommit}, stages)
+				}
+				if write.method != http.MethodDelete {
+					assert.Equal(t, tag(at+1), written.Header.ETag)
+				}
+			})
+		}
+
+		p, db := b.Open(t)
+		_, err = db.ExecContext(t.Context(), "CREATE TABLE gv_items (id TEXT PRIMARY KEY, name TEXT NOT NULL, version INT4 NOT NULL)")
+		require.NoError(t, err)
+		_, err = db.ExecContext(t.Context(), "INSERT INTO gv_items (id, name, version) VALUES ('n1', 'one', 1)")
+		require.NoError(t, err)
+		narrow, err := quarry.New[narrowVersion](p, "gv_items", quarry.VersionColumn("version"))
+		require.NoError(t, err)
+		narrowTagger, err := rowtag.Version(narrow)
+		require.NoError(t, err)
+		routes, err := exchange.Routes(narrow, func(context.Context, exchange.Request) (quarry.Scope, error) {
+			return quarry.Scope{}, nil
+		}, exchange.WithTagger[narrowVersion](narrowTagger))
+		require.NoError(t, err)
+		refused, _ := send(routes, http.MethodPatch, "n1", matching(`"9999999999"`))
+		kit.RequireProblem(t, refused, http.StatusPreconditionFailed, quarryerr.CodePreconditionFailed)
+		renamed, err := narrow.Table().ParseMergePatch([]byte(`{"name":"renamed"}`))
+		require.NoError(t, err)
+		_, err = narrow.Update(t.Context(), renamed, quarry.ByID("n1"), quarry.Scope{}, quarry.ExpectVersion(9999999999))
+		require.ErrorIs(t, err, quarryerr.CodePreconditionFailed, "a version the column cannot hold")
+		_, err = narrow.Update(t.Context(), renamed, quarry.ByID("absent"), quarry.Scope{}, quarry.ExpectVersion(9999999999))
+		require.NoError(t, err, "no row to be stale")
+		written, _ := send(routes, http.MethodPatch, "n1", matching(`"1"`))
+		assert.Equal(t, http.StatusOK, written.Status, "%#v", written.Body)
+	}, kit.Observing(recorder))
 }
 
 // weighedItem is a versioned row whose weight a column of floats may hold

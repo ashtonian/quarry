@@ -56,6 +56,9 @@ type DeletePlan struct {
 	// MaxRows is the most rows a ByFilter target may hold (Limits), zero
 	// for a target of keys.
 	MaxRows int
+	// Stale is UpdatePlan.Stale of a hard delete, run when Lock, or Owner
+	// without it, returned no row.
+	Stale *Statement
 
 	compiled  *sqlplan.Delete
 	table     string
@@ -96,6 +99,20 @@ func (p *DeletePlan) Owner(locked []Key) (*Statement, error) {
 	return stmt, err
 }
 
+// StaleError is the delete's failure where Stale returned a row, a soft
+// delete's its update's: E2094. Nil for a plan without Stale.
+func (p *DeletePlan) StaleError() error {
+	if p.Soft != nil {
+		err := p.Soft.StaleError()
+		return err
+	}
+	if p.compiled == nil {
+		return nil
+	}
+	err := p.compiled.StaleError()
+	return err
+}
+
 // BuildDelete compiles a delete of target under scope s as Delete runs it.
 // It refuses RequireAll, which Delete judges on the rows its statements
 // select.
@@ -124,7 +141,7 @@ func (a *Resource) BuildDelete(target Target, s Scope, opts ...DeleteOption) (*D
 	if err != nil {
 		return nil, err
 	}
-	plan := &DeletePlan{Lock: (*Statement)(compiled.Lock), MaxRows: compiled.MaxRows, compiled: compiled, table: r.Table, ownerKeys: r.ownerKeys}
+	plan := &DeletePlan{Lock: (*Statement)(compiled.Lock), MaxRows: compiled.MaxRows, Stale: (*Statement)(compiled.Stale), compiled: compiled, table: r.Table, ownerKeys: r.ownerKeys}
 	return plan, nil
 }
 
@@ -248,7 +265,7 @@ func (r *Core) composeDelete(target Target, s Scope, cfg deleteConfig) (composed
 	targetFilter, maxRows := target.bound(limits)
 	if r.deleted != "" && !cfg.hard {
 		var soft backend.UpdateRequest
-		soft, err = r.composeSoftDelete(keys.Keys, targetFilter, maxRows, s, cfg.writeConfig)
+		soft, err = r.composeSoftDelete(keys.Keys, targetFilter, maxRows, s, cfg)
 		if err != nil {
 			return composedDelete{}, err
 		}
@@ -269,8 +286,12 @@ func (r *Core) composeDelete(target Target, s Scope, cfg deleteConfig) (composed
 	if err != nil {
 		return composedDelete{}, err
 	}
+	where, expected, err := r.expecting(where, keys.Keys, cfg.expect, scope.now)
+	if err != nil {
+		return composedDelete{}, err
+	}
 	hard := backend.DeleteRequest{
-		Resource: r.Desc, Where: where, Keys: keys.Keys, Relations: scope.relations(), MaxRows: maxRows,
+		Resource: r.Desc, Where: where, Expected: expected, Keys: keys.Keys, Relations: scope.relations(), MaxRows: maxRows,
 		Catalog: r.provider.typing(), KeyConstraint: r.provider.keyConstraint(r.Table), Pairs: r.deletePairs(),
 	}
 	composed := composedDelete{hard: &hard, keys: keys}
@@ -279,15 +300,15 @@ func (r *Core) composeDelete(target Target, s Scope, cfg deleteConfig) (composed
 
 // composeSoftDelete is the update that soft-deletes the live rows of keys,
 // or of targetFilter bounded at maxRows, under scope s with the call's
-// stamps: the deleted column and the declared UpdatedAt at one instant,
+// stamps and expectations: the deleted column and the declared UpdatedAt at one instant,
 // the version counted.
-func (r *Core) composeSoftDelete(keys []Key, targetFilter *filter.FilterAST, maxRows int, s Scope, call writeConfig) (backend.UpdateRequest, error) {
+func (r *Core) composeSoftDelete(keys []Key, targetFilter *filter.FilterAST, maxRows int, s Scope, cfg deleteConfig) (backend.UpdateRequest, error) {
 	now := r.Cfg.Now()
 	scope, err := r.bindUpdateScope(s, now)
 	if err != nil {
 		return backend.UpdateRequest{}, err
 	}
-	options, err := r.updateOptions(UpdateConfig{writeConfig: call}, scope.now)
+	options, err := r.updateOptions(UpdateConfig{writeConfig: cfg.writeConfig}, scope.now)
 	if err != nil {
 		return backend.UpdateRequest{}, err
 	}
@@ -297,6 +318,10 @@ func (r *Core) composeSoftDelete(keys []Key, targetFilter *filter.FilterAST, max
 		return backend.UpdateRequest{}, err
 	}
 	req, err := r.composeUpdateOf(none, keys, targetFilter, maxRows, scope, options)
+	if err != nil {
+		return backend.UpdateRequest{}, err
+	}
+	req.Where, req.Expected, err = r.expecting(req.Where, keys, cfg.expect, scope.now)
 	if err != nil {
 		return backend.UpdateRequest{}, err
 	}
@@ -337,6 +362,10 @@ func (r *Core) composeRestore(target Target, s Scope, cfg UpdateConfig) (backend
 	}
 	targetFilter, maxRows := target.bound(limits)
 	req, err := r.composeUpdateOf(none, keys.Keys, targetFilter, maxRows, scope, options)
+	if err != nil {
+		return backend.UpdateRequest{}, keyTarget{}, err
+	}
+	req.Where, req.Expected, err = r.expecting(req.Where, keys.Keys, cfg.expect, scope.now)
 	if err != nil {
 		return backend.UpdateRequest{}, keyTarget{}, err
 	}

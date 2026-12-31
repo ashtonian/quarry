@@ -57,6 +57,14 @@ type UpdatePlan struct {
 	// refuses the update when one reads more than MaxRows, before Owner
 	// writes, and rolls back.
 	MaxRows int
+	// Stale, set when the update expects something of its row
+	// (quarry.Expect, quarry.ExpectVersion), reads the row's key whatever the
+	// row holds. Run it, in the same transaction, when the first statement
+	// that reaches the row, Current or a plan without it Owner, returned
+	// none: a row it returns is the update's failure (StaleError), and no row
+	// is a target the scope does not reach. Describe leaves it out, since an
+	// update whose row holds what it expects never runs it.
+	Stale *Statement
 
 	// inner is the engine's plan this was built from: the state the
 	// exported fields do not carry.
@@ -74,6 +82,7 @@ func updatePlan(e *engine.UpdatePlan) *UpdatePlan {
 		Writes:  e.Writes,
 		Assigns: e.Assigns,
 		MaxRows: e.MaxRows,
+		Stale:   (*Statement)(e.Stale),
 		inner:   e,
 	}
 	return p
@@ -94,6 +103,7 @@ func (p *UpdatePlan) enginePlan() *engine.UpdatePlan {
 	e.Writes = p.Writes
 	e.Assigns = p.Assigns
 	e.MaxRows = p.MaxRows
+	e.Stale = (*engine.Statement)(p.Stale)
 	return e
 }
 
@@ -159,6 +169,13 @@ func (p *UpdatePlan) Conflict(locked []quarry.Key) (*Statement, error) {
 // as quarry.Resource.Update reports it.
 func (p *UpdatePlan) ConflictError(unmet int64) error {
 	err := p.enginePlan().ConflictError(unmet)
+	return err
+}
+
+// StaleError is the update's failure where Stale returned a row: E2094, as
+// quarry.Resource.Update reports it. Nil for a plan without Stale.
+func (p *UpdatePlan) StaleError() error {
+	err := p.enginePlan().StaleError()
 	return err
 }
 
@@ -297,6 +314,12 @@ type UpdateBatchChunk struct {
 	Keys    []quarry.Key
 	Current Statement
 	Owner   *Statement
+	// Stale reads the keys of the chunk's rows that expect something
+	// (quarry.RowUpdate.Expect), whatever they hold; nil when none does. Run
+	// it when Current misses such a row: a key it returns that Current did not
+	// is a row that holds something else, and one it does not return is a key
+	// the scope does not reach.
+	Stale *Statement
 }
 
 // updateBatchPlan is e as a caller reads it.
@@ -309,7 +332,7 @@ func updateBatchPlan(e *engine.UpdateBatchPlan) *UpdateBatchPlan {
 		chunks = make([]UpdateBatchChunk, len(e.Chunks))
 	}
 	for i, chunk := range e.Chunks {
-		chunks[i] = UpdateBatchChunk{Keys: chunk.Keys, Current: Statement(chunk.Current), Owner: (*Statement)(chunk.Owner)}
+		chunks[i] = UpdateBatchChunk{Keys: chunk.Keys, Current: Statement(chunk.Current), Owner: (*Statement)(chunk.Owner), Stale: (*Statement)(chunk.Stale)}
 	}
 	p := &UpdateBatchPlan{Chunks: chunks, inner: e}
 	return p
@@ -330,7 +353,7 @@ func (p *UpdateBatchPlan) enginePlan() *engine.UpdateBatchPlan {
 		chunks = make([]engine.UpdateBatchChunk, len(p.Chunks))
 	}
 	for i, chunk := range p.Chunks {
-		chunks[i] = engine.UpdateBatchChunk{Keys: chunk.Keys, Current: engine.Statement(chunk.Current), Owner: (*engine.Statement)(chunk.Owner)}
+		chunks[i] = engine.UpdateBatchChunk{Keys: chunk.Keys, Current: engine.Statement(chunk.Current), Owner: (*engine.Statement)(chunk.Owner), Stale: (*engine.Statement)(chunk.Stale)}
 	}
 	e.Chunks = chunks
 	return e

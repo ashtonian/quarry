@@ -114,8 +114,9 @@ type options struct {
 
 // WithTagger has the routes name each row's state with tagger: a one-row
 // answer sends its ETag, a GET answers 304 for an If-None-Match that names
-// it, and a one-row write holds If-Match and If-None-Match to it under the
-// row's lock (Conditional). Without one no route sends an ETag, and a
+// it, and a one-row write holds If-Match and If-None-Match to it: in the
+// write's own statement where the tagger is an Expecter and If-Match names one
+// tag, and under the row's lock otherwise (Conditional). Without one no route sends an ETag, and a
 // request whose If-Match names a tag is 412. Routes refuses a tagger of
 // another row type.
 func WithTagger[T any](tagger Tagger[T]) Option {
@@ -937,17 +938,53 @@ func (r *routes) replace(ctx context.Context, req Request, scope quarry.Scope) (
 	if err != nil {
 		return Response{}, err
 	}
-	replacing := func(ctx context.Context, in *engine.Resource) (engine.RowsUpdate, error) {
-		res, replaceErr := in.Core.Replace(ctx, (*engine.ReplaceRequest)(put), key, engine.Scope(scope), writing)
-		return res, replaceErr
-	}
 	var written tagged[engine.RowsUpdate]
-	err = conditional(ctx, r.table, key, scope, req, r.tagger, r.taggedUpdates(scope, replacing, &written))
+	err = r.guarded(ctx, key, scope, req, func(expect []quarry.Expectation) txWrite {
+		held := expectingUpdate(writing, expect)
+		replacing := func(ctx context.Context, in *engine.Resource) (engine.RowsUpdate, error) {
+			res, replaceErr := in.Core.Replace(ctx, (*engine.ReplaceRequest)(put), key, engine.Scope(scope), held)
+			return res, replaceErr
+		}
+		write := r.taggedUpdates(scope, replacing, &written)
+		return write
+	})
 	if err != nil {
 		return Response{}, err
 	}
 	updated := answerUpdate(req, written.result, nil, written.etag)
 	return updated, nil
+}
+
+// guarded runs the one-row write of key that writing composes, under req's
+// preconditions. The write holds the row to them itself when they name one
+// value of its columns, which writing is given to expect (rowTagger.expected);
+// otherwise the row is read and locked first (conditional), and the write
+// expects nothing.
+func (r *routes) guarded(ctx context.Context, key quarry.Key, scope quarry.Scope, req Request, writing func(expect []quarry.Expectation) txWrite) error {
+	p, err := readPreconditions(req)
+	if err != nil {
+		return err
+	}
+	p = p.ofRow()
+	expectation, ok := r.tagger.expected(p)
+	if !ok {
+		err = conditional(ctx, r.table, key, scope, req.Method, p, r.tagger, writing(nil))
+		return err
+	}
+	err = tagging(ctx, r.table, r.tagger, writing([]quarry.Expectation{expectation}))
+	if errors.Is(err, ErrPrecondition) {
+		err = preconditionFailed(quarryerr.WithCause(err))
+	}
+	return err
+}
+
+// expectingUpdate is opts, and expect after them.
+func expectingUpdate(opts []quarry.UpdateOption, expect []quarry.Expectation) []quarry.UpdateOption {
+	all := slices.Clone(opts)
+	for _, expectation := range expect {
+		all = append(all, expectation)
+	}
+	return all
 }
 
 // taggedUpdates is write, a one-row write, run into written with the ETag
@@ -1001,12 +1038,16 @@ func (r *routes) updateOne(ctx context.Context, req Request, scope quarry.Scope)
 	if err != nil {
 		return Response{}, err
 	}
-	updating := func(ctx context.Context, in *engine.Resource) (engine.RowsUpdate, error) {
-		res, updateErr := in.Core.Update(ctx, parsed, quarry.ByKey(key), engine.Scope(scope), writing)
-		return res, updateErr
-	}
 	var written tagged[engine.RowsUpdate]
-	err = conditional(ctx, r.table, key, scope, req, r.tagger, r.taggedUpdates(scope, updating, &written))
+	err = r.guarded(ctx, key, scope, req, func(expect []quarry.Expectation) txWrite {
+		held := expectingUpdate(writing, expect)
+		updating := func(ctx context.Context, in *engine.Resource) (engine.RowsUpdate, error) {
+			res, updateErr := in.Core.Update(ctx, parsed, quarry.ByKey(key), engine.Scope(scope), held)
+			return res, updateErr
+		}
+		write := r.taggedUpdates(scope, updating, &written)
+		return write
+	})
 	if err != nil {
 		return Response{}, err
 	}
@@ -1061,7 +1102,10 @@ func (r *routes) deleteOne(ctx context.Context, req Request, scope quarry.Scope)
 		return Response{}, err
 	}
 	var res engine.RowsDelete
-	err = conditional(ctx, r.table, key, scope, req, r.tagger, r.deleting(key, scope, &res))
+	err = r.guarded(ctx, key, scope, req, func(expect []quarry.Expectation) txWrite {
+		write := r.deleting(key, scope, expect, &res)
+		return write
+	})
 	if err != nil {
 		return Response{}, err
 	}
@@ -1070,9 +1114,13 @@ func (r *routes) deleteOne(ctx context.Context, req Request, scope quarry.Scope)
 }
 
 // deleting is the write a one-row delete of key runs into deleted, under
-// scope: every key named or nothing (quarry.RequireAll).
-func (r *routes) deleting(key quarry.Key, scope quarry.Scope, deleted *engine.RowsDelete) txWrite {
+// scope: every key named or nothing (quarry.RequireAll), its row holding what
+// expect does.
+func (r *routes) deleting(key quarry.Key, scope quarry.Scope, expect []quarry.Expectation, deleted *engine.RowsDelete) txWrite {
 	opts := []quarry.DeleteOption{quarry.RequireAll()}
+	for _, expectation := range expect {
+		opts = append(opts, expectation)
+	}
 	write := func(ctx context.Context, tx *quarry.Tx) error {
 		*deleted = engine.RowsDelete{}
 		in, err := bound(r.table, tx)

@@ -32,6 +32,7 @@ A delete is held to the scope a list in the same scope reads: the tenant, live r
 
 - A key target's keys the scope reaches no row of are `Missing`, each once, as the call named it: another tenant's, one the policy refuses, one a soft delete finds deleted, or none. The rest are deleted.
 - `quarry.RequireAll()` refuses a delete with a missing key: `quarry.ErrNotFound`, naming the caller's index of the first, and nothing is deleted. A soft delete judges the targets under their lock before it writes, and a hard delete judges the rows it deleted before it commits.
+- `quarry.ExpectVersion(version)` and `quarry.Expect(column, value)` delete the row of one key only while it holds what the caller read. A row that holds something else is E2094, and nothing is deleted; a key the scope reaches no row of is `Missing`, or `ErrNotFound` under `RequireAll`, as without them ([expected values](write-concurrency.md#expected-values)).
 - A target naming more keys than `MaxRows` (`WriteLimits`, or the call's `WithLimits`) is `ErrTooManyRows` before anything runs. A `ByFilter` target that matches more rows than `MaxRows` is `ErrTooManyRows` too, and nothing is deleted: a hard delete counts the target under its lock to one row past the bound before it deletes, and a soft delete counts it as an update does.
 - The zero `Target` is `quarry.ErrNoTarget`, and a filter another resource parsed `quarry.ErrForeign`.
 
@@ -93,7 +94,7 @@ A delete's stages run under `quarry.OperationDelete`: a soft delete's are its up
 
 ## Restores
 
-`Restore(ctx, target, scope, opts...)` brings a soft-deleted row back: the update that clears the deleted column, stamps `UpdatedAt` past the row's stamp ([update stamps](lifecycle-columns.md#update-stamps)) and counts the version, under the call's `UpdateOption`s (`Stamp`, `Increment`, `WithLimits`).
+`Restore(ctx, target, scope, opts...)` brings a soft-deleted row back: the update that clears the deleted column, stamps `UpdatedAt` past the row's stamp ([update stamps](lifecycle-columns.md#update-stamps)) and counts the version, under the call's `UpdateOption`s (`Stamp`, `Increment`, `WithLimits`, `Expect`).
 
 ```go
 res, err := devices.Restore(ctx, quarry.ByID(id), quarry.Scope{Tenant: tenantID})

@@ -72,7 +72,7 @@ Facet counts alone are a list for no rows: `GET {collection}?page_size=0&facets=
 What `page_size=0` takes and refuses:
 
 - It takes `facets`, `group_by`, `aggregate`, `group_sort`, `group_limit`, `include_total`, the filters, `search` and `include_deleted`.
-- `cursor`, `offset`, `sort`, `include`, `expand`, `fields` and `fields[<relation>]` shape rows and are E2067 beside it, the first in that order named by the error's `parameter`.
+- `cursor`, `offset`, `sort`, `include`, `fields` and `expand` shape rows and are E2067 beside it. The error names the first in that order. A relation mask (`fields[<relation>]`) counts as `expand`.
 - So is `page_size=0` asking for no facets, groups or total (on `page_size`).
 - Both clients refuse these lists before sending, with the same code, message and parameter (Go `client.ListParams`, TypeScript `noRows`), and both are held to the server's verdict in [`testdata/no_rows_conformance.json`](../../testdata/no_rows_conformance.json).
 

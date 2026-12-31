@@ -18,8 +18,8 @@ flowchart LR
 
 
 - `main` reads the command line: `serve`, the command run when none is named, loads settings and runs the HTTP server; `token` prints a bearer token.
-- `openDB` opens the configured database through `quarryprovider.Open`, handing it `quarrysql.Choice`, `quarrypgx.Choice` and `quarrycrdb.Choice`, each with the metrics' stage observer. It builds the resources on its provider once (`newCatalog` binds the model `catalogmodel.Define` declares: suppliers, and products related to them), seeds them, and checks them against the database's catalog (`Provider.Check`) before anything is served.
-- `newServer` builds the products' routes (`exchange.Routes`, every verb the products serve: list, facets, get, create, replace, update, delete and restore, each one-row answer tagged with the product's version by `rowtag.Version`) and the schema routes (`exchange.SchemaRoutes`). It mounts them through a `quarryhttp.Binding`, each behind the bearer token check (`authenticate`).
+- `openDB` opens the configured database through `quarryprovider.Open`, handing it `quarrysql.Choice`, `quarrypgx.Choice` and `quarrycrdb.Choice`, each with the metrics' stage observer. It builds the resources on its provider once (`newCatalog` binds the model `catalogmodel.Define` declares: suppliers, and products related to them), creates missing tables and indexes, checks the database catalog (`Provider.Check`), then inserts missing seed rows.
+- `newServer` builds the products' routes (`exchange.Routes`, every verb the products serve: list, facets, get, create, replace, update, delete and restore, live products tagged by `rowtag.Version`) and the schema routes (`exchange.SchemaRoutes`). It mounts them through a `quarryhttp.Binding`, each behind the bearer token check (`authenticate`).
 - `serve` binds the API's address and the metrics endpoint's (`--metrics-addr`), then serves both ([Metrics](../operations/example-server.md#metrics)).
 
 ### Exit points
@@ -34,26 +34,26 @@ sequenceDiagram
     participant H as examples/server
     participant R as quarry.Resource
     participant DB as SQLite, PostgreSQL or CockroachDB
-    C->>H: GET /api/products?…, QUERY /api/products or POST /api/products/query with a JSON body, and a bearer token
+    C->>H: GET /api/products?…, QUERY /api/products or POST /api/products/query with JSON or MessagePack, and a bearer token
     H->>H: authenticate: the token's principal (tenant, user, role), or 401 E4010
     H->>R: exchange's list route: ParseList or ParseListRequest
     H->>R: List(ctx, request, Scope{Tenant})
     R->>DB: page, count and facet statements under the tenant floor, then include statements
     DB-->>R: Rows, scanned through the resource's row contract
     R-->>H: Page
-    H-->>C: JSON page
+    H-->>C: JSON or MessagePack page
 ```
 
 ### Request inputs and failures
 
-- **What a request supplies:** An HTTP list request supplies its parameters in a GET's query string or an `application/json` body on QUERY or POST; the scope comes from the verified token alone.
+- **What a request supplies:** An HTTP list request supplies its parameters in a GET's query string or an `application/json` or `application/msgpack` body on QUERY or POST; the scope comes from the verified token alone.
 - **What it answers:** Database rows become a typed page and cursor metadata.
-- **What fails:** A request whose token is missing, invalid or expired is 401 `E4010` before anything is parsed. Query validation returns the native Parse error. A POST with list parameters in its query string is E2067, and one whose body is not `application/json` 415 E2123; a body over the resource's list body limit (80 KiB at the default limits) is 413 E2136, read no further. Database execution and page construction errors reach the HTTP error boundary.
+- **What fails:** A request whose token is missing, invalid or expired is 401 `E4010` before anything is parsed. Query validation returns the native Parse error. Sending list parameters in the query string of a body request gives E2067. An unsupported content type gives 415 E2123. A body over the resource's list body limit (80 KiB at the default limits) is 413 E2136, read no further. Database execution and page construction errors reach the HTTP error boundary.
 - **What it runs on:**
   - The request's context, carrying `--request-timeout`, flows to database execution.
   - The Resource compiles the request for its provider's dialect, runs the statements on the provider's database, and owns grammar and page construction.
   - An update runs in one transaction, on SQLite begun IMMEDIATE, as `quarrysql.Open` opens it, and is run again after a serialization failure or deadlock within `db.cockroachdb.max_attempts` on CockroachDB and `db.postgres.max_attempts`, 1 by default, on PostgreSQL.
-  - A write of one product runs in one transaction that reads the row under its lock, holds it to the request's `If-Match`, writes it, and tags the answer with the version it left.
+  - A write of one product runs in one transaction that reads the row under its lock, holds it to the request's `If-Match`, and writes it. A deleted row has no tag. See the [restore example](../../examples/server/README.md#walkthrough) for the precondition.
   - A patch answers every target row it matched: those it wrote and those it left as they were.
 
 ## Authentication and authorization
@@ -116,7 +116,7 @@ The failures the binding answers (400 `E2125`, 499 `E2126`, 500 `E2129` and `E21
 The generated client uses POST for body lists. The 3.1 QUERY extension becomes a native operation through `UseOpenAPI32` for exchange validation. Both document versions are validated.
 
 - **The served document is the committed one.** `TestOpenAPI_TheDocumentIsRendered` compares what `GET /openapi.json` serves with `openapi.json`; after a change to the routes, regenerate it and then the client ([generated files](../../examples/server/README.md#generated-files)). `make quarry-openapi-client-check` from the repository root regenerates the client into a temporary directory and fails on any difference.
-- **Every exchange of the integration tests validates.** Each test's server sends its HTTP client's traffic through a validator of the document it serves ([libopenapi-validator](https://github.com/pb33f/libopenapi-validator), independent of quarry): every answer, and every request the server accepted, sent as JSON.
+- **The test server's HTTP client validates JSON exchanges under `/api/`.** Its [validator](https://github.com/pb33f/libopenapi-validator) checks responses and accepted requests against the served document. `TestWalkthrough` uses a separate client to replay the README examples. `TestServer_ServesEveryRouteItsREADMEDocuments` checks the route table.
   - A query parameter or header the document does not declare fails, as does a body or answer its schema refuses.
   - `TestOpenAPI_ValidationRefusesWhatTheDocumentDoesNot` shows the check is not vacuous: the same exchanges fail against a document that types an answer's member otherwise, or leaves out a parameter the server reads.
 - **quarry's recorded wire exchanges validate.** Every exchange of quarry's SDK wire fixture (`testdata/sdk_wire.json`), the one its SDKs are held to, validates against the document of the routes it was recorded through (`testdata/sdk_wire_openapi.json`), and a tampered copy of each does not.

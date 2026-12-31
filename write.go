@@ -79,19 +79,17 @@ func (r *Resource[T]) Replace(ctx context.Context, req *ReplaceRequest, key Key,
 // The update runs in one transaction, or under a savepoint of the one the
 // resource is scoped to (In), settled only once every row has scanned: an
 // error means nothing it wrote is kept, unless errors.Is(err,
-// ErrCommitUnknown). On a SQL provider its statements run in order.
-// Current goes first when the plan has it (SkipUnchanged, Judge, or a patch
-// of document members), locking every target; then Conflict, whose row fails
-// the update before anything is written (E2077); then Lock, which takes a
-// multi-row target's rows in key order; then, with Judge, the application's
-// function over the target rows; then Owner. A ByFilter target
-// that matches more rows than its MaxRows (Limits) fails the update with
-// ErrTooManyRows, and nothing is written; a target naming more keys than
-// MaxRows is refused before anything runs. A patch that changes relation
-// memberships changes them for the keys of the rows Owner returned
-// (changed, then unchanged), never the requested keys, then, for a resource
-// with computed columns (ReadExpr), reads those rows again, so a column
-// over a relation's pairs reads them as the update left them.
+// ErrCommitUnknown). On SQL providers, Current or Lock, when present,
+// fixes the target keys. Judge runs on Current's rows, or on the rows
+// Owner selects before changing relations. Conflict and Owner can run in
+// one batch. A document conflict (E2077) rolls back the update even if
+// Owner ran. A ByFilter target exceeding MaxRows returns ErrTooManyRows
+// and rolls back. Too many explicit keys are refused before execution.
+//
+// Membership changes apply to matched rows, including those whose scalar
+// values were unchanged. A membership change moves the row to Changed.
+// Resources with computed columns (ReadExpr) read those rows again so
+// expressions over related rows reflect the final memberships.
 func (r *Resource[T]) Update(ctx context.Context, p patch.Input, target Target, s Scope, opts ...UpdateOption) (UpdateResult[T], error) {
 	updated, err := engine.Of(r.table).Core.Update(ctx, p, target, engine.Scope(s), opts)
 	if err != nil {

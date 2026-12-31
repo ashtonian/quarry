@@ -78,6 +78,7 @@ func noRowsInputs() []noRowsCase {
 		{Name: "no rows, a cursor and a sort: the cursor first", NoRows: true, Cursor: "c1", Sort: "name", IncludeTotal: filter.TotalExact},
 		{Name: "no rows, a cursor and an offset: the cursor first", NoRows: true, Cursor: "c1", Offset: 10, IncludeTotal: filter.TotalExact},
 		{Name: "no rows, an offset and a sort: the offset first", NoRows: true, Offset: 10, Sort: "name", IncludeTotal: filter.TotalExact},
+		{Name: "no rows, a field mask and an expansion: the field mask first", NoRows: true, Fields: []string{"id"}, Expand: []string{"parts"}, Facets: []string{"status"}},
 		{Name: "no rows, an include and a field mask: the include first", NoRows: true, Include: []string{"parts"}, Fields: []string{"id"}, Facets: []string{"status"}},
 		{Name: "no rows beside every parameter that shapes rows: the page size first", NoRows: true, PageSize: 10, Cursor: "c1", Sort: "name", Include: []string{"parts"}, Fields: []string{"id"}, Expand: []string{"parts"}, IncludeTotal: filter.TotalExact},
 		{Name: "no rows, a sort and nothing to answer: the sort first", NoRows: true, Sort: "name"},

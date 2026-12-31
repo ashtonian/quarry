@@ -12,7 +12,7 @@ What to check:
 
 - Every `/api` request answering 401 with the server's own tokens: check that the server started with `auth.signing_key` set (the `auth.signing_key is unset` WARN), then that the token was minted with the same key and has not expired; the `request not authenticated` DEBUG entry says which.
 - `request deadline exceeded` (WARN) means a request's queries outlived `--request-timeout`:
-  - When ordinary requests log it, check the filter and sort in the entry's path against the indexed fields, then the timeout.
+  - Match the response's `X-Request-ID` to `request_id` in the warning and the `request` log. The warning's `path` omits the query. At `debug`, `query_params` lists names only. Use the caller's request to reproduce the filter and sort with safe sample values. Check the query plan against the indexes before raising the timeout.
   - A request waiting for a connection spends its deadline too, so check the pool's saturation ([Metrics](#metrics)).
   - On PostgreSQL and CockroachDB, check the `acquire` stage of `quarry_example_stage_duration_seconds` and `quarry_example_pgxpool_canceled_acquires_total`. If the acquired connections sit at `quarry_example_pgxpool_max_connections`, raise `db.postgres.max_conns` or `db.cockroachdb.max_conns` (`reader.max_conns` for `pool="reader"`) or look in the same histogram for the stages holding connections.
   - On SQLite, check `go_sql_wait_duration_seconds_total` and the `begin` stage. If the wait grows, keep writes short or open a reader (`db.sqlite.reader_max_open_conns`) on a file in WAL mode.

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/quarryplan"
@@ -50,6 +51,27 @@ func ExampleList() {
 	// Output:
 	// SELECT "devices"."id", "devices"."tenant_id", "devices"."name", "devices"."status" FROM "devices" WHERE (("devices"."name" <> $1 AND "devices"."status" = $2) AND "devices"."tenant_id" = $3) ORDER BY "devices"."name" COLLATE pg_c_utf8 ASC, "devices"."id" COLLATE pg_c_utf8 ASC LIMIT 11
 	// [spare active t1]
+}
+
+// The rows a scope reaches, in a statement of the application's own: the
+// tenant and the policy a list in that scope holds, numbered after the
+// statement's parameter and read by its alias.
+func ExamplePredicate() {
+	devices := quarry.MustNew[Device](onPostgres, "devices", quarry.TenantColumn("tenant_id"))
+	scope := quarry.Scope{Tenant: "t1", Policy: &filter.PolicyConstraints{Constraints: []*filter.PolicyConstraint{
+		{Field: "status", Operator: filter.OpNe, Value: "offline"},
+	}}}
+
+	scoped, err := quarryplan.Predicate(devices.Table(), scope, quarryplan.PredicateStartParam(1), quarryplan.PredicateAlias("d"))
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Println("SELECT d.status, count(*) FROM devices AS d WHERE d.name <> $1 AND " + scoped.Where + " GROUP BY d.status")
+	fmt.Println(append([]any{"spare"}, scoped.Args...))
+	// Output:
+	// SELECT d.status, count(*) FROM devices AS d WHERE d.name <> $1 AND ("d"."tenant_id" = $2 AND "d"."status" <> $3) GROUP BY d.status
+	// [spare t1 offline]
 }
 
 // A plan describes the stages a provider runs for it, in their order, each

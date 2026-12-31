@@ -1033,6 +1033,18 @@ func (a *Resource) BuildList(req *ListRequest, s Scope) (*ListPlan, error) {
 	return listPlan, err
 }
 
+// BuildPredicate compiles the predicate every list in scope s filters by,
+// where at puts it: a list of no filter, composed as List composes one.
+func (a *Resource) BuildPredicate(s Scope, at filtersql.Placement) (*filter.SQLResult, error) {
+	r := a.Core
+	list, err := r.composeList(nil, s)
+	if err != nil {
+		return nil, err
+	}
+	predicate, err := sqlplan.CompilePredicate(r.dialect, list, at)
+	return predicate, err
+}
+
 // buildList is BuildList of every request, its expansions left unread.
 func (r *Core) buildList(req *ListRequest, s Scope) (*ListPlan, error) {
 	list, err := r.composeList(req, s)

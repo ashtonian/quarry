@@ -681,6 +681,40 @@ func (lq *ListQuery) Compose(opts ...ListOption) (*ComposedList, error) {
 	return c, nil
 }
 
+// Placement is where an application's statement puts a predicate
+// (ComposedList.Predicate). The zero value is a statement that reads the
+// table by its name and binds nothing before the predicate.
+type Placement struct {
+	// StartParam is how many parameters the statement binds before the
+	// predicate's (WithStartParam): under 2 the first is $3, or ?3.
+	StartParam int
+	// Alias is the name the statement reads the table by (WithTableAlias).
+	Alias string
+}
+
+// Predicate compiles what every row of c satisfies, the filter with the
+// policy ANDed into it, for a statement of the application's own: a WHERE
+// condition and its arguments, without the search, the cursor's seek, the
+// order or the limit. It reaches related rows as c does (ListRelationScope),
+// and is 1=1 when c filters nothing.
+func (c *ComposedList) Predicate(d Dialect, at Placement) (*filter.SQLResult, error) {
+	lq := c.query
+	if d == nil {
+		err := fmt.Errorf("filter: predicate of %s: no dialect to compile for", lq.filterSchema.Name)
+		return nil, err
+	}
+	predicate, err := c.predicate(d, at, lq.filterSchema.ComputedSQL())
+	return predicate, err
+}
+
+// predicate is Predicate with the schema's computed columns read.
+func (c *ComposedList) predicate(d Dialect, at Placement, exprs columnExprs) (*filter.SQLResult, error) {
+	schema := c.query.filterSchema
+	builder := &SQLBuilder{schema: schema, dialect: d, startParam: at.StartParam, alias: at.Alias, scope: c.tenancy.over(d, schema), related: c.related}
+	predicate, err := builder.build(c.ast, exprs)
+	return predicate, err
+}
+
 // Compile renders c for dialect d: the page's fragment (WHERE … ORDER BY …
 // LIMIT Limit+1) and its arguments, and the count and facet statements over
 // the matched population. The schema's computed columns (Expr) are SQL of
@@ -699,8 +733,7 @@ func (c *ComposedList) Compile(d Dialect) (*ListResult, error) {
 	// builder resolves its own.
 	exprs := lq.filterSchema.ComputedSQL()
 	search := columnExprs(exprs).search(lq.searchSchema)
-	builder := &SQLBuilder{schema: lq.filterSchema, dialect: d, startParam: c.startParam, scope: c.tenancy.over(d, lq.filterSchema), related: c.related}
-	filterSQL, err := builder.build(c.ast, exprs)
+	filterSQL, err := c.predicate(d, Placement{StartParam: c.startParam}, exprs)
 	if err != nil {
 		return nil, err
 	}
@@ -802,9 +835,7 @@ func (c *ComposedList) Compile(d Dialect) (*ListResult, error) {
 	// with their own arguments, independent of the main fragment's offset.
 	population := filterSQL
 	if c.startParam != 0 && (c.Count() || len(c.facets) > 0 || c.grouping != nil) {
-		populationBuilder := *builder
-		populationBuilder.startParam = 0
-		population, err = populationBuilder.build(c.ast, exprs)
+		population, err = c.predicate(d, Placement{}, exprs)
 		if err != nil {
 			return nil, err
 		}

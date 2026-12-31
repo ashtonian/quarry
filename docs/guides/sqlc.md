@@ -11,6 +11,7 @@ The [sqlc example](../../examples/sqlc/README.md) is this page as a runnable mod
 - **sqlc owns what the application fixes:** reports, joins a resource does not model, maintenance, and the application's own writes beside quarry's. In the example these are each actor's recent activity, devices still at their registration version, and the audit entry and its [retention limit](../../examples/sqlc/README.md#what-bounds-each-fixed-query). sqlc checks each query against the schema when it generates, and the compiler checks the callers.
 - **quarry owns what a client shapes:** lists with the client's filters, sorts, cursors, facets and field masks, and creates, patches, replaces and deletes held to the scope. Where sqlc would need a query per combination, quarry needs one resource.
 - **Each layer enforces only its own scope.** quarry holds every statement to the scope's tenant, live rows and policy. A sqlc query holds only what its SQL says. Name the tenant in its `WHERE` clause, add `deleted_at IS NULL` where the resource has a `quarry.DeletedColumn`, and refuse a scope without a tenant before calling it, as quarry does (`quarry.ErrTenantRequired`). Every fixed query in the example takes the tenant as its first parameter.
+- **A statement that must follow the policy takes quarry's predicate.** A policy is built per request, so no fixed query can spell it: write that statement by hand and [hold it to the scope](#a-statement-of-your-own-held-to-a-scope).
 
 The [grammar mapping](../reference/grammar-mapping.md) sets each quarry operator, list parameter, sort, page and patch form against the SQL a fixed sqlc query writes for it.
 
@@ -56,6 +57,32 @@ err = shared.Commit(ctx)
 - **Commit through quarry's `Tx`.** On PostgreSQL its `Commit` reports a COMMIT that went unanswered as `quarry.ErrCommitUnknown`: the connection failed, or the context `Commit` was given ended, while the database was committing. `tx.Commit` returns pgx's error alone. After `ErrCommitUnknown` the device and its entry may both be stored, so read the device back before registering it again. SQLite's commit never leaves its outcome unknown.
 - **Classify errors by code.** quarry returns its own errors (`quarry.ErrConflict`, `*quarryerr.StatementError`). sqlc returns the driver's: `*pgconn.PgError` with its SQLSTATE, or `*sqlite.Error` with its result code. Classify those with `errors.As` and the code, as the example's tests do for a `CHECK` violation (`23514`, `SQLITE_CONSTRAINT_CHECK`).
 - **CockroachDB.** In a transaction wrapped with `quarrycrdb.Tx`, a serialization failure can abort the whole transaction. Run it again from its start ([transactions](transactions.md)).
+
+## A statement of your own held to a scope
+
+`quarryplan.Predicate(table, scope)` returns the condition every list in the scope filters by, for a statement quarry does not write: the tenant or the governance, live rows unless `IncludeDeleted`, the policy, and the policies of the related tables it reaches. A report over the devices a caller may list:
+
+```go
+scoped, err := quarryplan.Predicate(devices.Table(), scope,
+	quarryplan.PredicateStartParam(1), // $1 is the statement's own
+	quarryplan.PredicateAlias("d"))
+if err != nil {
+	return err
+}
+rows, err := pool.Query(ctx, `
+	SELECT d.status, count(*)
+	FROM devices AS d
+	JOIN sites AS s ON s.id = d.site_id
+	WHERE s.region = $1 AND `+scoped.Where+`
+	GROUP BY d.status`,
+	append([]any{region}, scoped.Args...)...)
+```
+
+- **One condition.** AND `Where` into the statement as it stands. A scope that holds the table to nothing is `1=1`.
+- **Parameters.** `Args` are in placeholder order. `PredicateStartParam(n)` leaves the first n placeholders to the statement, and a parameter after the predicate is number n + `ParamCount` + 1.
+- **Alias.** `PredicateAlias("d")` qualifies the columns with the alias, quoted, so spell one PostgreSQL folds in lower case. A policy of raw SQL or on a computed column (`quarry.ReadExpr`) names the table's columns itself and is refused under an alias.
+- **Refusals are a list's.** A scope with no tenant on a tenant-scoped resource is `quarry.ErrTenantRequired`. On CockroachDB, `quarry.ErrCatalogUnchecked` until `Provider.Check` has read the resource's tables.
+- **It holds the resource's table alone.** Scope the other tables of the statement (`sites` above) as you would in any query.
 
 ## Types
 

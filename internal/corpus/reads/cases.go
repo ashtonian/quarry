@@ -106,6 +106,7 @@ func Cases() []kit.Case {
 		{Name: "List_FilterForms", Run: listFilterForms},
 
 		{Name: "AggregatedRows_BoundedByTheResource", Covers: []kit.Capability{kit.Facets, kit.RelationFacets, kit.Groups, kit.Tenants, kit.SoftDeletes}, Run: aggregatedRowsBoundedByTheResource},
+		{Name: "Predicate_SelectsWhatAListReads", Covers: []kit.Capability{kit.SQLBuilders, kit.Tenants, kit.SoftDeletes, kit.FieldPolicies, kit.Memberships}, Run: predicateSelectsWhatAListReads},
 		{Name: "Totals_BoundedByDefault", Covers: []kit.Capability{kit.Totals, kit.Counts}, Run: totalsBoundedByDefault},
 		{Name: "Totals_BoundedByTheResource", Covers: []kit.Capability{kit.Totals, kit.Counts}, Run: totalsBoundedByTheResource},
 

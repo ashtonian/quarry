@@ -58,6 +58,8 @@ More on three of those constraints:
 
 `Negate` negates one constraint.
 
+A statement the application writes itself takes the whole of it, the tenant, live rows and the policy, from `quarryplan.Predicate(table, scope)` ([a statement of your own](sqlc.md#a-statement-of-your-own-held-to-a-scope)), so a report reaches the rows a list does and a policy is spelled once.
+
 ### A key among a lookup's keys
 
 `Fields` with `Member` admits a row whose columns, together, are one of the keys the lookup projects, in the order of `ProjectKey`. This one admits the resources shared with a grantee, whichever tenant owns them:

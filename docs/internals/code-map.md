@@ -91,7 +91,7 @@ Where each thing is declared: the root package's files, then every package under
 - **`quarryplan`**
   - `List`, `Count`, `Facets`, `Get`, `Exists`, `Create`, `Replace`, `Update`, `UpdateBatch`, `Delete` and `Restore`, each over a `Resource`.
   - Their plans (`ListPlan`, `GetPlan`, `CreatePlan`, `ReplacePlan`, `UpdatePlan`, `UpdateBatchPlan`, `DeletePlan`), each with `Describe`.
-  - `Page`, `PagePointers`, `IncludeQueries` and `ListQuery`.
+  - `Page`, `PagePointers`, `IncludeQueries`, `Predicate` (`PredicateStartParam`, `PredicateAlias`) and `ListQuery`.
   - The row scanners (`RowScanner`, `KeyScanner`, `ScanJSON`), the columns a statement selects (`Columns`, `ColumnNames`, `ColumnSQLType`) and `QueryStatement`.
 - **`exchange`**
   - `Routes` is a resource's route table, one route per verb it declares.

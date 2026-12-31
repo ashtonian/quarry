@@ -599,6 +599,7 @@ type SQLBuilderOption func(*sqlBuilderConfig)
 
 type sqlBuilderConfig struct {
 	startParam int
+	alias      string
 	scope      relationScope
 	related    relatedPolicies
 }
@@ -695,9 +696,18 @@ type rowTenant struct {
 // over is sc for a statement over schema's table: a row tenant names the
 // table's column, typed as schema declares it.
 func (sc relationScope) over(d Dialect, schema *filter.ResourceSchema) relationScope {
-	if sc.row.column != "" && schema != nil {
+	if schema == nil {
+		return sc
+	}
+	scope := sc.overAlias(d, schema, schema.Name)
+	return scope
+}
+
+// overAlias is over for a statement that reads schema's table by alias.
+func (sc relationScope) overAlias(d Dialect, schema *filter.ResourceSchema, alias string) relationScope {
+	if sc.row.column != "" {
 		sc.row.typ = tenantColumnType(schema, sc.row.column)
-		sc.row.expr = qualified(d, schema.Name, sc.row.column)
+		sc.row.expr = qualified(d, alias, sc.row.column)
 	}
 	return sc
 }
@@ -841,6 +851,17 @@ func WithStartParam(n int) SQLBuilderOption {
 	return sqlBuilderOption
 }
 
+// WithTableAlias has the predicate name the schema's table by alias, quoted,
+// for a statement that reads the table under one: FROM "items" AS x takes
+// WithTableAlias("x"). A relation's subquery correlates to that alias too, and
+// names its own tables apart from it. Raw SQL and a computed column name the
+// table's columns themselves, so a filter that holds either is an error from
+// Build under an alias. "" and the table's own name are no alias.
+func WithTableAlias(alias string) SQLBuilderOption {
+	sqlBuilderOption := func(c *sqlBuilderConfig) { c.alias = alias }
+	return sqlBuilderOption
+}
+
 // WithRelationScope scopes the relations the filter reaches
 // (RelationScope).
 func WithRelationScope(s RelationScope) SQLBuilderOption {
@@ -867,8 +888,11 @@ type SQLBuilder struct {
 	table      string
 	dialect    Dialect
 	startParam int
-	scope      relationScope
-	related    relatedPolicies
+	// alias is the name the statement reads schema's table by, "" for the
+	// table's own (WithTableAlias).
+	alias   string
+	scope   relationScope
+	related relatedPolicies
 	// depth and visible are a relation predicate's nesting and the table
 	// names its enclosing queries already use (buildRelated).
 	depth   int
@@ -929,6 +953,7 @@ func NewSQLBuilder(schema *filter.ResourceSchema, dialect Dialect, opts ...SQLBu
 		schema:     schema,
 		dialect:    dialect,
 		startParam: cfg.startParam,
+		alias:      cfg.alias,
 		scope:      cfg.scope.over(dialect, schema),
 		related:    cfg.related,
 	}
@@ -981,9 +1006,20 @@ func (b *SQLBuilder) build(ast *filter.FilterAST, exprs columnExprs) (*filter.SQ
 	root.exprs = exprs
 	root.related = b.related.at(time.Now().UTC())
 
+	filtered := ast.Root
+	if b.alias != "" && b.alias != b.schema.Name {
+		filtered, err = rebaseNode(ast.Root, b.schema.Name, b.alias, exprs)
+		if err != nil {
+			err = fmt.Errorf("the table under the alias %s: %w", b.alias, err)
+			return nil, err
+		}
+		root.scope = b.scope.overAlias(b.dialect, b.schema, b.alias)
+		root.schema, root.table = &filter.ResourceSchema{Name: b.alias}, b.schema.Name
+	}
+
 	s := &buildState{paramIndex: b.startParam, args: make([]any, 0, 8)}
 
-	where, err := root.buildNode(s, ast.Root)
+	where, err := root.buildNode(s, filtered)
 	if err != nil {
 		pe, ok := errors.AsType[*quarryerr.Error](err)
 		if ok {

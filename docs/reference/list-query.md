@@ -52,6 +52,7 @@ On CockroachDB, for a sort no index orders as the walk does (a nullable, float o
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `WithStartParam(n)` | int | `0` | First placeholder is `n+1` (e.g. after an UPDATE's SET arguments); negative is an error from `Build` |
+| `WithTableAlias(name)` | string | the table's name | The name the statement reads the table by: `FROM "items" AS x` takes `"x"`. A filter that holds raw SQL or a computed column is an error from `Build` under one |
 | `WithRelationScope(s)` | `RelationScope` | none | How the filter reaches related rows ([relation scope](../guides/related-rows.md#relation-scope)) |
 
 Facet, include, and flat-query options:

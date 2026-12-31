@@ -24,7 +24,7 @@ Each code has one status, by this rule:
 
 | Code | HTTP | Meaning |
 |---|---|---|
-| E2061 | 422 | Filter cost exceeds `MaxCost` |
+| E2061 | 422 | Filter cost exceeds `MaxCost`, or a list matches more rows than its facets or groups aggregate (`quarry.MaxAggregatedRows`) |
 | E2062 | 422 | `$in` / `$nin` value is not an array |
 | E2063 | 422 | A filter exceeds `MaxInputSize`, in a URL or as a list body's `filter`. A body over its own limit is E2136 |
 | E2064 | 422 | Patch operation not allowed on the path, or a null that clears a field whose operations allow no `remove`: a JSON Patch `replace` or `add` of null, a merge-patch null, or a replace body's null over a stored value; and a patch that removes or nulls a field `required` on `patch`, or moves from it |

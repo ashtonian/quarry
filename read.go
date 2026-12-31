@@ -318,8 +318,9 @@ type RowCount struct {
 // (does the scope hold n rows yet) costs at most n rows however many the
 // scope holds. A bounded count is exact whatever total the request asks
 // for, as an estimate would cost more than the rows it reads; an n below 1
-// is an error before anything is read. It replaces the resource's
-// TotalsUpTo for this count: the server's bound, which no request sets.
+// is an error before anything is read. It replaces the resource's bound
+// (TotalsUpTo) for this count: the server's bound, which no request sets.
+// math.MaxInt64 counts every row the request matches.
 func UpTo(n int64) CountOption {
 	option := engine.UpTo(n)
 	return option

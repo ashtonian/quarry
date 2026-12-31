@@ -105,6 +105,8 @@ func Cases() []kit.Case {
 		{Name: "ServerList_HeldToNoRequestLimit", Run: serverListsAreHeldToNoRequestLimit},
 		{Name: "List_FilterForms", Run: listFilterForms},
 
+		{Name: "AggregatedRows_BoundedByTheResource", Covers: []kit.Capability{kit.Facets, kit.RelationFacets, kit.Groups, kit.Tenants, kit.SoftDeletes}, Run: aggregatedRowsBoundedByTheResource},
+		{Name: "Totals_BoundedByDefault", Covers: []kit.Capability{kit.Totals, kit.Counts}, Run: totalsBoundedByDefault},
 		{Name: "Totals_BoundedByTheResource", Covers: []kit.Capability{kit.Totals, kit.Counts}, Run: totalsBoundedByTheResource},
 
 		{Name: "TypedQuery_WalkClock", Run: typedQueryWalkClock},

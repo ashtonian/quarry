@@ -8,9 +8,9 @@ Parser cost is a rejection heuristic, not a database execution-time estimate. Th
 
 It prices a filter's conditions alone ([what totals and facets cost](../guides/lists.md#totals)):
 
-- A total reads every matching row unless `quarry.TotalsUpTo` bounds it.
+- A total's count reads at most 10,000 rows (`quarry.DefaultTotalsUpTo`); `quarry.TotalsUpTo` sets another bound, and `quarry.TotalsUnbounded` counts every matching row.
 - `quarry.EstimatedTotalsOnly` refuses exact totals.
-- A facets request reads the matched population once and aggregates it once per facet, which nothing bounds.
+- A request's facets, and its groups, each read at most 100,000 matched rows and one more (`quarry.DefaultMaxAggregatedRows`, or `quarry.MaxAggregatedRows`). One that matches more is refused with E2061, so the client narrows its filter. Within the bound the rows are read once and aggregated once per facet.
 
 A condition costs as indexed on a field whose column an index quarry knows of serves. The schema document's `indexed` says the same of each filter field, so a client can price a filter before it sends one. These fields count:
 

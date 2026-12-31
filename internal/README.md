@@ -325,7 +325,7 @@ It holds:
 - `engine/registry.go`'s schema document holds:
   - The resource's relations.
   - The names its field mask may hold.
-  - Its list bounds (page sizes, `MaxExpandRows`, whether a list may ask for deleted rows, the totals a request may ask for and `TotalsUpTo`).
+  - Its list bounds (page sizes, `MaxExpandRows`, whether a list may ask for deleted rows, the totals a request may ask for, `TotalsUpTo` and `MaxAggregatedRows`).
   - Element paths and patch value metadata.
   - What it states of the writes: `operations`, `key_source`, the `create` and `replace` bodies, the `write` bounds, `unique` and each filter field's `writable`.
 - `engine/judge.go` also holds the findings no judge can accept (`patch.Finding.Null`, `patch.Finding.Member`) refused after them, and the refusal of a judge given to a build.

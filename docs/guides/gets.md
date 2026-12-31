@@ -68,12 +68,12 @@ A caller that needs a number or a yes reads no row for it.
   - It returns a `quarry.RowCount`: `N`, `Estimated` and `AtLeast`.
   - `Estimated` is set when a request for `include_total=estimated` is answered with PostgreSQL's estimate as a list's total is ([totals](lists.md#totals)). `quarry.ExactBelow(n)` sets that threshold for one count as for one list, and any other request is counted exactly.
   - `AtLeast` is set when the count stopped at its bound, as the page's `total_count_at_least` is.
-  - A parsed request's count reads at most the resource's `TotalsUpTo` rows; a nil request's counts every row.
+  - A parsed request's count reads at most the resource's `TotalsUpTo` rows, 10,000 by default; a nil request's counts every row.
 - **`quarry.UpTo(n)`** bounds a count: `Count(ctx, req, scope, quarry.UpTo(n))` reads at most n of the matching rows and returns `min(population, n)`, with `AtLeast` set when it reads n.
   - So a capacity check (does the scope hold n rows yet) costs at most n rows however many it holds and reads `AtLeast`.
   - The count is `SELECT COUNT(*) FROM (SELECT 1 FROM <table> WHERE … LIMIT n) AS bounded`.
   - A bounded count is counted, never estimated, whatever total the request asks for, and an n below 1 is an error before anything runs.
-  - `UpTo` replaces the resource's `TotalsUpTo` for this count.
+  - `UpTo` replaces the resource's `TotalsUpTo` for this count. `UpTo(math.MaxInt64)` counts every row a parsed request matches.
 - **`Exists(ctx, key, scope)`** reports whether `Get` would find the row: false exactly where `Get` is `ErrNotFound`, whether no row has the key or the scope hides it, and `ErrKeyInvalid` and `ErrTenantRequired` as `Get` returns them. It selects the key's columns alone (`SELECT <key columns> FROM <table> WHERE <floor> AND <key>`) and decodes no row. It takes no lock: a guard that must hold the row until its transaction commits reads it with `Get` and `quarry.ForUpdate()`.
 
 Both run where a list and a get run: on the provider's reader outside a transaction, unless `quarry.Primary()` asks for the writer, and in the caller's transaction through `Resource.In`, where they see its own writes.

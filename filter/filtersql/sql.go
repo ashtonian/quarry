@@ -50,8 +50,7 @@ type Dialect interface {
 
 	// CTEMaterializeHint returns the dialect-specific hint string emitted
 	// after a facet query's "WITH quarry__base AS" so the planner does not inline a CTE referenced
-	// multiple times. Postgres returns " MATERIALIZED" (PG ≥ 12); SQLite
-	// returns "" (CTEs are always materialized).
+	// multiple times: " MATERIALIZED" on every dialect (PG ≥ 12, SQLite ≥ 3.35).
 	//
 	// Used by BuildFacetQuery when composing the single CTE + UNION ALL
 	// facet plan; the filter scan must happen exactly once.
@@ -156,6 +155,11 @@ type Dialect interface {
 	// an array column — and none when f holds no array. `$some` / `$none`,
 	// an array path's NULL tests and `$contains`, and list facets read it.
 	elementRows(f *filter.FieldSchema, alias string) string
+	// drivingJoin joins rows already bounded, on its left, to an indexed
+	// table, so the statement reads no more of the table than those rows
+	// name: the planner's own choice where it costs the join by statistics,
+	// and the written order where it does not.
+	drivingJoin() string
 	// objectElement is row alias's element as the document its element
 	// paths read, NULL for an element that is not an object.
 	objectElement(alias string) string

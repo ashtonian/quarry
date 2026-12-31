@@ -862,6 +862,12 @@ func (cockroachDialect) CTEMaterializeHint() string {
 	return cteMaterializeHint
 }
 
+// drivingJoin is postgresDialect.drivingJoin: CockroachDB reads the same SQL.
+func (cockroachDialect) drivingJoin() string {
+	drivingJoin := pgDrivingJoin()
+	return drivingJoin
+}
+
 // RowLock is postgresDialect.RowLock: CockroachDB reads the same SQL.
 func (cockroachDialect) RowLock() string {
 	rowLock := pgRowLock()

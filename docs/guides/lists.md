@@ -63,7 +63,7 @@ It is held to everything else a request is:
 - The schema: a field, operator, value type, sort, include or expansion it does not take is refused with the same code.
 - `WithMaxDepth` and `WithMaxPatternLength`.
 - The page: a `PageSize` above the resource's maximum is clamped to it, so check `PageInfo.HasNextPage`, walk the pages with a typed query's `All`, or read rows by their keys with [`GetMany`](gets.md#gets), which takes any number.
-- The caps on included and expanded rows, on facets and on groups.
+- The caps on included and expanded rows, on groups, and on the rows facets and groups aggregate (`quarry.MaxAggregatedRows`).
 
 Never pass on a filter a client sent: `ParseListInput` is the call for one. `ParseList`, `ParseListBody`, `ParseListRequest` and `ParseListPost` keep every limit, and nothing in a query or a body selects the server's form.
 
@@ -119,54 +119,63 @@ A list body carries it as `"offset": 100`, `ListInput` and `client.ListParams` a
 
 `include_total` asks for the size of the population the list matches: its filter, policy, search and tenant, without its cursor, which `page_info.total_count` carries.
 
-- **`exact`** counts it: `SELECT COUNT(*)` over the same `WHERE`, which on a large table reads every matching row.
+- **`exact`** counts it over the same `WHERE`, up to [the resource's bound](#bounding-and-refusing-totals): 10,000 rows by default.
 - **`estimated`** asks PostgreSQL's planner instead: `EXPLAIN (FORMAT JSON) SELECT 1 FROM <table> WHERE <the count's WHERE>` with the count's bound values, read from the top plan node's `Plan Rows` (`filtersql.ScanEstimate`).
   - It plans the rows behind the count rather than the count, whose top node is its aggregate, estimated at one row.
   - An estimate at or above the resource's threshold is the total, and the page says so with `page_info.total_count_estimated: true`.
   - Below it the provider counts, in the next round trip, and the member is left out: a small population is where the planner errs most against the truth and where a count costs least.
-  - Every other provider counts an estimated total exactly and leaves the member out: SQLite's plan holds no row estimate, and CockroachDB's `EXPLAIN` has no JSON form and its text carries no format promise.
+  - Every other provider counts an estimated total as an exact one and leaves the member out: SQLite's plan holds no row estimate, and CockroachDB's `EXPLAIN` has no JSON form and its text carries no format promise.
 
 The threshold is `quarry.EstimateThreshold(n)` on the resource, `quarry.DefaultEstimateThreshold` (10,000) by default; 0 answers every estimated total with the estimate, and a negative one is refused by `New`. `List(ctx, req, scope, quarry.ExactBelow(n))` overrides it for one list, a choice the server makes and no request can.
 
 - An estimate is only as good as the table's statistics: [estimated totals](../reference/postgresql.md#estimated-totals) covers `ANALYZE` and what a stale estimate looks like.
 - Under `OneSnapshot` the estimate and the count below the threshold run in the list's snapshot, as the count does.
 - The stage observer reports the estimate as `observe.StageEstimate` (`estimate`), and `quarryplan.ListPlan.Describe` describes it, and the count after it, whether the count runs or not.
-- Facets are always counted.
+- Facets are always counted, never estimated.
 
 ### Bounding and refusing totals
 
-Two resource options govern the totals a request may ask for.
+Three resource options govern the totals a request may ask for.
 
-`quarry.TotalsUpTo(n)` bounds the count behind every total at n rows, n at least 1: an exact total, and the count an estimated total runs in the estimate's place, below the threshold on PostgreSQL and always on SQLite and CockroachDB, which do not estimate.
+`quarry.TotalsUpTo(n)` bounds the count behind every total at n rows, n at least 1, and `quarry.DefaultTotalsUpTo` (10,000) without it: an exact total, and the count an estimated total runs in the estimate's place, below the threshold on PostgreSQL and always on SQLite and CockroachDB, which do not estimate.
 
 - The count is `SELECT COUNT(*) FROM (SELECT 1 FROM <table> WHERE … LIMIT n) AS bounded`, so a population of n rows or more counts n, and the page flags that total `page_info.total_count_at_least`: the list matches n rows or more.
 - A population of exactly n counts n flagged too, since the bounded read cannot tell it from a larger one.
 - An estimate at or above the threshold is the planner's and unbounded, and never flagged.
+- The default bound and the default threshold are the same number. A threshold raised above the bound has the populations between the two counted, and answered as the bound or more, so raise `TotalsUpTo` with it.
 
-`quarry.EstimatedTotalsOnly()` refuses `include_total=exact` with E2067 on `include_total`, from a query string, a list body and a `ListInput` alike, and answers `estimated` as without it. On SQLite and CockroachDB an estimated total is a count, so it costs what an exact one does unless `TotalsUpTo` bounds it too.
+`quarry.TotalsUnbounded()` takes the bound away: every total counts every matching row, however many, so any client that may list may ask for a count of the largest population its scope reaches on every request.
 
-Both hold every request the resource's parsers read: a list, a list for its total alone (`page_size=0`), `Count` of a parsed request, and `Query.Count`, which `EstimatedTotalsOnly` refuses.
+`quarry.EstimatedTotalsOnly()` refuses `include_total=exact` with E2067 on `include_total`, from a query string, a list body and a `ListInput` alike, and answers `estimated` as without it. On SQLite and CockroachDB an estimated total is a count, so it costs what an exact one does.
 
-- `Count` of a nil request counts every row, and `Count`'s `UpTo` replaces the bound for one count: those are the server's own counts, which no request asks for.
-- The schema document's `list` section states both: `totals`, the `include_total` values a request may give, and `totals_up_to`, the bound, absent when a count reads every row.
+They hold every request the resource's parsers read: a list, a list for its total alone (`page_size=0`), `Count` of a parsed request, and `Query.Count`, which `EstimatedTotalsOnly` refuses.
+
+- `Count` of a nil request counts every row, and `Count`'s `UpTo` replaces the bound for one count, `UpTo(math.MaxInt64)` with none: those are the server's own counts, which no request asks for.
+- The schema document's `list` section states them: `totals`, the `include_total` values a request may give, and `totals_up_to`, the bound, absent when a count reads every row.
 - The OpenAPI document's `include_total` enum is `totals`, and its description states the bound ([quarryopenapi](../../quarryopenapi/README.md)).
-
-Without either option every total a request asks for is answered and counts every matching row.
 
 ### Cost of totals and facets
 
 **What totals and facets cost.** `MaxCost` ([query costs](../operations/limits.md)) prices a filter's conditions alone. Neither a total nor a facet counts against it, and a list for no rows (`page_size=0`) asks for them without reading a page.
 
-- An exact total reads every row the filter, policy, search and tenant match, unless `TotalsUpTo` bounds it.
+- A total's count reads at most the resource's bound of the rows the filter, policy, search and tenant match, and every one of them under `TotalsUnbounded`.
 - A facets request reads the same population once, into the facet statement's `quarry__base`, and then aggregates every row of it once per facet:
   - A terms facet groups the rows' values and orders the groups by count.
   - A list facet groups each row's elements.
   - A range facet buckets each row's number.
   - A relation facet joins each row to its junction pairs.
 - A terms facet's limit (`terms:20`) bounds the buckets it returns, not the rows it reads.
-- A request naming k facets, at most the resource's facetable fields since repeats are dropped, over a population of N rows reads N rows and aggregates N rows k times, more for list and relation facets, and no option bounds N.
+- A request naming k facets, at most the resource's facetable fields since repeats are dropped, over a population of N rows reads N rows and aggregates N rows k times, more for list and relation facets.
+- A request's [groups](groups-and-aggregates.md) read the population once more.
 
-Serve facets (`quarry.OperationFacets`) on a resource whose filtered population the database can afford to read, and index the filters that narrow it.
+**The bound on them.** `quarry.MaxAggregatedRows(n)` bounds the matched rows a list's facets, and its groups, aggregate: `quarry.DefaultMaxAggregatedRows` (100,000) without it.
+
+- Each statement reads at most n matched rows and one more, whatever the population. A list that matches more is refused with E2061, whose `parameter` detail names `facets`, `group_by` or `aggregate` and whose `limit` detail is n. It is never answered with the counts of some of its rows.
+- The client narrows its filter and asks again. A list without facets or groups is not held to it.
+- It holds the server's own lists and typed queries, `Query.Facet` and `quarryplan`'s statements too: a server that aggregates a larger population declares a larger n.
+- The schema document's `list.max_aggregated_rows` states n on a resource with a facetable, groupable or aggregatable field, and the OpenAPI document's `facets`, `group_by` and `aggregate` descriptions do.
+
+Set n to a population the database can afford to aggregate on every request, and index the filters that narrow a list to it.
 
 ## Long sort values
 

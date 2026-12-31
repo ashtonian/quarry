@@ -2713,14 +2713,14 @@
       "response": {
         "status": 200,
         "header": {
-          "ETag": "\"a7e1db07798584ca9ff7c9aa60668735\"",
+          "ETag": "\"b8560ef353d40a8b217c9d0c82814e5c\"",
           "Vary": "Prefer"
         },
         "content_type": "application/json",
         "body": {
           "version": 2,
           "resource": "wire_items",
-          "revision": "a7e1db07798584ca9ff7c9aa60668735",
+          "revision": "b8560ef353d40a8b217c9d0c82814e5c",
           "key": [
             "id"
           ],
@@ -2952,8 +2952,10 @@
               "exact",
               "estimated"
             ],
+            "totals_up_to": 10000,
             "max_groups": 100,
-            "max_aggregates": 8
+            "max_aggregates": 8,
+            "max_aggregated_rows": 100000
           },
           "write": {
             "max_rows": 500,
@@ -2987,13 +2989,13 @@
         "method": "GET",
         "path": "/schemas/wire_items",
         "header": {
-          "If-None-Match": "\"a7e1db07798584ca9ff7c9aa60668735\""
+          "If-None-Match": "\"b8560ef353d40a8b217c9d0c82814e5c\""
         }
       },
       "response": {
         "status": 304,
         "header": {
-          "ETag": "\"a7e1db07798584ca9ff7c9aa60668735\"",
+          "ETag": "\"b8560ef353d40a8b217c9d0c82814e5c\"",
           "Vary": "Prefer"
         }
       }
@@ -3006,14 +3008,14 @@
       "response": {
         "status": 200,
         "header": {
-          "ETag": "\"ea7add24b7d6e37e09deb52fb9c371ed\"",
+          "ETag": "\"b6536ae8a552c2ad134b3a3552a14952\"",
           "Vary": "Prefer"
         },
         "content_type": "application/json",
         "body": {
           "version": 2,
           "resource": "wire_notes",
-          "revision": "ea7add24b7d6e37e09deb52fb9c371ed",
+          "revision": "b6536ae8a552c2ad134b3a3552a14952",
           "key": [
             "id"
           ],
@@ -3105,7 +3107,8 @@
             "totals": [
               "exact",
               "estimated"
-            ]
+            ],
+            "totals_up_to": 10000
           },
           "write": {
             "max_rows": 500,
@@ -3125,14 +3128,14 @@
       "response": {
         "status": 200,
         "header": {
-          "ETag": "\"2433897c7b4efbf20577bee93d8fe258\"",
+          "ETag": "\"cd442ceabd5942dfa8276f6f1c6df645\"",
           "Vary": "Prefer"
         },
         "content_type": "application/json",
         "body": {
           "version": 2,
           "resource": "wire_items",
-          "revision": "2433897c7b4efbf20577bee93d8fe258",
+          "revision": "cd442ceabd5942dfa8276f6f1c6df645",
           "key": [
             "id"
           ],
@@ -3387,8 +3390,10 @@
               "exact",
               "estimated"
             ],
+            "totals_up_to": 10000,
             "max_groups": 100,
-            "max_aggregates": 8
+            "max_aggregates": 8,
+            "max_aggregated_rows": 100000
           },
           "write": {
             "max_rows": 500,
@@ -3413,7 +3418,7 @@
             {
               "version": 2,
               "resource": "wire_items",
-              "revision": "a7e1db07798584ca9ff7c9aa60668735",
+              "revision": "b8560ef353d40a8b217c9d0c82814e5c",
               "key": [
                 "id"
               ],
@@ -3645,8 +3650,10 @@
                   "exact",
                   "estimated"
                 ],
+                "totals_up_to": 10000,
                 "max_groups": 100,
-                "max_aggregates": 8
+                "max_aggregates": 8,
+                "max_aggregated_rows": 100000
               },
               "write": {
                 "max_rows": 500,
@@ -3656,7 +3663,7 @@
             {
               "version": 2,
               "resource": "wire_notes",
-              "revision": "ea7add24b7d6e37e09deb52fb9c371ed",
+              "revision": "b6536ae8a552c2ad134b3a3552a14952",
               "key": [
                 "id"
               ],
@@ -3748,7 +3755,8 @@
                 "totals": [
                   "exact",
                   "estimated"
-                ]
+                ],
+                "totals_up_to": 10000
               },
               "write": {
                 "max_rows": 500,
@@ -3758,7 +3766,7 @@
             {
               "version": 2,
               "resource": "wire_parts",
-              "revision": "596ac9329cde6b3739a3079dd01dfc0d",
+              "revision": "13904dff39e6687d0e769cdcd3018410",
               "key": [
                 "id"
               ],
@@ -3866,7 +3874,8 @@
                 "totals": [
                   "exact",
                   "estimated"
-                ]
+                ],
+                "totals_up_to": 10000
               },
               "write": {
                 "max_rows": 500,

@@ -886,7 +886,8 @@ func listNames(names []string, check func(name string) error) ([]string, error) 
 }
 
 // listTotals are the totals a resource's list requests may ask for
-// (EstimatedTotalsOnly) and the most rows their counts read (TotalsUpTo).
+// (EstimatedTotalsOnly) and the most rows their counts read (TotalsUpTo,
+// TotalsUnbounded).
 type listTotals struct {
 	estimatedOnly bool
 	// upTo is the most rows a total's count reads; 0 counts every row.
@@ -1141,6 +1142,9 @@ func (r *Core) composeListOf(req *ListRequest, s Scope, target *filter.PolicyCon
 	}
 	if req.grouping != nil {
 		opts = append(opts, filtersql.ListGroups(req.grouping))
+	}
+	if len(req.facets) > 0 || req.grouping != nil {
+		opts = append(opts, filtersql.ListMaxAggregatedRows(r.maxAggregatedRows))
 	}
 	if req.countUpTo > 0 && req.total != filter.TotalNone {
 		opts = append(opts, filtersql.ListCountUpTo(req.countUpTo))

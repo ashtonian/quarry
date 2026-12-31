@@ -219,7 +219,7 @@ type ListInput struct {
 	// value asks for none, and another value is E2067, as is TotalExact
 	// on a resource that answers estimated totals alone
 	// (EstimatedTotalsOnly). A count reads at most the resource's
-	// TotalsUpTo rows.
+	// TotalsUpTo rows, DefaultTotalsUpTo by default.
 	IncludeTotal   filter.Total
 	IncludeDeleted bool
 	Search         string

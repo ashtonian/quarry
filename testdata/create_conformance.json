@@ -2,7 +2,7 @@
   "schema": {
     "version": 2,
     "resource": "conf_writes",
-    "revision": "175a97fe39d46659093fbb99700eb8d1",
+    "revision": "9922143325e0f79e3647162fcfe7d76c",
     "key": [
       "id"
     ],
@@ -1362,7 +1362,8 @@
       "totals": [
         "exact",
         "estimated"
-      ]
+      ],
+      "totals_up_to": 10000
     },
     "write": {
       "max_rows": 3,

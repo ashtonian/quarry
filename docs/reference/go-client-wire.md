@@ -54,7 +54,7 @@ The answer types mirror the JSON the server writes, member for member, so each d
   - `Sort` (`SortSchema`, `SortFieldSchema`).
   - `Search` (`SearchSchema`: the searched fields, the parameter and body member, and `Mode`, `substring` or `language` with its `Language`).
   - `Mask` (`MaskSchema`: the names a field mask may name).
-  - `List` (`ListSchema`: the page sizes, `MaxExpandRows`, `DeletedRows`, whether a list may set `IncludeDeleted`, E2067 otherwise, nil from a server that predates the member, the `Totals` the resource answers and `TotalsUpTo`, the most rows a total's count reads).
+  - `List` (`ListSchema`: the page sizes, `MaxExpandRows`, `DeletedRows`, whether a list may set `IncludeDeleted`, E2067 otherwise, nil from a server that predates the member, the `Totals` the resource answers `TotalsUpTo`, the most rows a total's count reads, and `MaxAggregatedRows`, the most a list's facets and groups aggregate).
   - `Write` (`WriteSchema`: `MaxRows` and `MaxPairs`).
   - `Unique` (`UniqueSchema`: each declared unique constraint's `Name` and `Fields`, a create's conflict targets).
 

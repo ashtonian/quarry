@@ -59,7 +59,7 @@ The indexes quarry's statements need: for keyset pages and sorts, filters, sets 
   - What remains of the masked list is fixed per statement. On SQLite most of its CPU samples are thread wakeups for the goroutine the driver starts to watch each call's context and the channel it closes. On PostgreSQL the process is idle two thirds of the time, waiting on the round trip.
   - The saving shrinks as the mask widens toward the whole row, and a row of small columns saves little.
   - An unmasked `ListPartial` measures as `List` does.
-- Facets and exact counts can scan a much larger population than the returned page. Request them only when needed, and bound what a client may ask for with `quarry.TotalsUpTo` or `quarry.EstimatedTotalsOnly` ([totals](../guides/lists.md#totals)).
+- Facets and exact counts can scan a much larger population than the returned page. Request them only when needed. `quarry.TotalsUpTo` and `quarry.MaxAggregatedRows` set how many rows each may read, and `quarry.EstimatedTotalsOnly` refuses exact totals ([totals](../guides/lists.md#totals)).
 - Includes cap targets per owner, but the caller still executes and assembles them. Avoid loading an unbounded related object graph.
 
 ## Include and expansion reads

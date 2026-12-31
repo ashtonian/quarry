@@ -148,7 +148,7 @@ func EstimateThreshold(n int64) ResourceOption {
 // on demand; include_total=estimated is answered as without it. The
 // schema document's list.totals names the values a request may give. Only
 // PostgreSQL estimates (Dialect.EstimateRows): every other provider counts
-// an estimated total, so bound that count with TotalsUpTo. It holds every
+// an estimated total, up to the resource's bound (TotalsUpTo). It holds every
 // request a parser of the resource reads, Query's included; a count the
 // server asks for itself (Count of a nil request) is exact.
 func EstimatedTotalsOnly() ResourceOption {
@@ -156,18 +156,54 @@ func EstimatedTotalsOnly() ResourceOption {
 	return option
 }
 
+// DefaultTotalsUpTo is the most rows the count of a list request's total
+// reads, unless TotalsUpTo or TotalsUnbounded says otherwise.
+const DefaultTotalsUpTo = engine.DefaultTotalsUpTo
+
 // TotalsUpTo bounds the count of every total a list request asks for at n
-// rows, n at least 1: an exact total, and the count an estimated total
-// runs in the estimate's place (below EstimateThreshold on PostgreSQL, and
-// always on every other provider). A population of n rows or more counts
-// n, so a total of n reads as n or more, and a count of a large population
-// costs at most n rows. An estimate at or above the threshold is the
-// planner's and unbounded. The schema document's list.totals_up_to states
-// n. It holds every request a parser of the resource reads, Query's and
-// Count's of a parsed request included; Count of a nil request counts every
-// row, and Count's UpTo replaces it for one count.
+// rows, n at least 1 and DefaultTotalsUpTo without it: an exact total, and the
+// count an estimated total runs in the estimate's place (below
+// EstimateThreshold on PostgreSQL, and always on every other provider). A
+// population of n rows or more counts n, so a total of n reads as n or more,
+// and a count of a large population costs at most n rows. An estimate at or
+// above the threshold is the planner's and unbounded; a threshold above n has
+// the populations between the two counted, and answered as n or more. The
+// schema document's list.totals_up_to states n. It holds every request a
+// parser of the resource reads, Query's and Count's of a parsed request
+// included; Count of a nil request counts every row, and Count's UpTo replaces
+// it for one count.
 func TotalsUpTo(n int64) ResourceOption {
 	option := engine.TotalsUpTo(n)
+	return option
+}
+
+// TotalsUnbounded has every total a list request asks for count every row the
+// request matches, however many: any client that may list may then ask for a
+// count of the largest population its scope reaches, on every request. It
+// takes TotalsUpTo's place, and the schema document leaves list.totals_up_to
+// out. A server that needs a whole count of its own asks Count for one (UpTo)
+// and leaves its clients' bounded.
+func TotalsUnbounded() ResourceOption {
+	option := engine.TotalsUnbounded()
+	return option
+}
+
+// DefaultMaxAggregatedRows is the most matched rows a list request's facets
+// and its groups aggregate, unless MaxAggregatedRows says otherwise.
+const DefaultMaxAggregatedRows = engine.DefaultMaxAggregatedRows
+
+// MaxAggregatedRows bounds the matched rows a list request's facets and its
+// groups each aggregate at n, n at least 1 and DefaultMaxAggregatedRows
+// without it. The facets of one request read them once for all, and so do its
+// groups: at most n rows and one more, whatever the population. A request that
+// matches more is refused with E2061 (quarryerr.CodeQueryTooExpensive), n its
+// details' limit, and never answered with the counts of some of its rows, so a
+// client narrows its filter. The schema document's list.max_aggregated_rows
+// states n. It holds every list and facets request of the resource, the
+// server's own (ParseServerList, Query) and quarryplan's statements included:
+// a server that aggregates more declares a larger n.
+func MaxAggregatedRows(n int64) ResourceOption {
+	option := engine.MaxAggregatedRows(n)
 	return option
 }
 

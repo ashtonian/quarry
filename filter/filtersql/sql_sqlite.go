@@ -530,8 +530,13 @@ func (sqliteDialect) StoresAsText(t core.FieldType) bool {
 	return storesAsText
 }
 
-// CTEMaterializeHint returns "" — SQLite always materializes CTEs.
-func (sqliteDialect) CTEMaterializeHint() string { return "" }
+// CTEMaterializeHint returns " MATERIALIZED": without it SQLite folds a CTE
+// into each of its readers, which reads its rows once for each.
+func (sqliteDialect) CTEMaterializeHint() string { return " MATERIALIZED" }
+
+// drivingJoin is a CROSS JOIN, whose order SQLite keeps: under an INNER JOIN
+// to rows it holds no statistics of, it may read the indexed table whole.
+func (sqliteDialect) drivingJoin() string { return " CROSS JOIN " }
 
 // RowLock is empty: SQLite serializes writers, so a write transaction
 // already holds what a row lock would.

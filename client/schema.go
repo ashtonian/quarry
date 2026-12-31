@@ -382,7 +382,7 @@ type ListSchema struct {
 	// TotalsUpTo is the most rows a total's count reads: a counted
 	// PageInfo.TotalCount of TotalsUpTo means that many or more. An
 	// estimate (PageInfo.TotalCountEstimated) is unbounded. Zero when
-	// counts read every row.
+	// the resource declares its counts unbounded.
 	TotalsUpTo int64 `json:"totals_up_to,omitempty"`
 	// MaxOffset is the most rows ListParams.Offset skips on a resource that
 	// offers offset paging; a larger offset is E2067 on offset. Zero when
@@ -396,6 +396,13 @@ type ListSchema struct {
 	// (ListParams.Aggregate); more are E2067 on aggregate. Zero when no
 	// field is groupable or aggregatable.
 	MaxAggregates int `json:"max_aggregates,omitempty"`
+	// MaxAggregatedRows is the most matched rows a list's facets
+	// (ListParams.Facets) and its groups (ListParams.GroupBy,
+	// ListParams.Aggregate) aggregate: a list that matches more is E2061,
+	// its details' limit this many, until its filter is narrower. Zero when
+	// no field is facetable, groupable or aggregatable, and from a server
+	// that predates the bound.
+	MaxAggregatedRows int64 `json:"max_aggregated_rows,omitempty"`
 }
 
 // ExpandPathSchema is a path a list expands, as its last relation.

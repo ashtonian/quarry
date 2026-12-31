@@ -7,6 +7,7 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/url"
 	"reflect"
 	"slices"
@@ -66,6 +67,14 @@ func TestNew_RefusesBadDeclarations(t *testing.T) {
 		},
 		"a negative total's bound": func() error {
 			_, err := quarry.New[fixture.Widget](fixture.OnSQLite, "widgets", quarry.TotalsUpTo(-1))
+			return err
+		},
+		"an aggregation bound of 0": func() error {
+			_, err := quarry.New[fixture.Widget](fixture.OnSQLite, "widgets", quarry.MaxAggregatedRows(0))
+			return err
+		},
+		"an aggregation bound with no row past it": func() error {
+			_, err := quarry.New[fixture.Widget](fixture.OnSQLite, "widgets", quarry.MaxAggregatedRows(math.MaxInt64))
 			return err
 		},
 		"relation column": func() error {

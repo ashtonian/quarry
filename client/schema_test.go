@@ -211,6 +211,28 @@ func TestSchema_ReadsWhetherAListMayAskForDeletedRows(t *testing.T) {
 	}
 }
 
+// A schema document's list section decodes the most rows a total's count
+// reads and the most its facets and groups aggregate, each 0 where the
+// document leaves it out.
+func TestSchema_DecodesTheRowsAListReads(t *testing.T) {
+	const list = `{"version":2,"resource":"owners","list":{"default_page_size":50,"max_page_size":200,"max_expand_rows":500`
+	for _, tt := range []struct {
+		name, members          string
+		totals, aggregatedRows int64
+	}{
+		{"both", `,"totals_up_to":10000,"max_aggregated_rows":100000`, 10_000, 100_000},
+		{"neither", ``, 0, 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var decoded Schema
+			doc := list + tt.members + `}}`
+			must(t, json.Unmarshal([]byte(doc), &decoded), "decoding", doc)
+			checkDeep(t, tt.totals, decoded.List.TotalsUpTo, doc)
+			checkDeep(t, tt.aggregatedRows, decoded.List.MaxAggregatedRows, doc)
+		})
+	}
+}
+
 // A schema document whose list bounds no quarry server sends, a page size
 // that is not positive, a default past the maximum or no expanded rows, is
 // refused as it is decoded, and a Schema built with them refuses to bound

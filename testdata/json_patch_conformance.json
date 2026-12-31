@@ -2,7 +2,7 @@
   "schema": {
     "version": 2,
     "resource": "conf_patches",
-    "revision": "67b923c4eb7a001cd63e457ea6eb1755",
+    "revision": "bdae60719fe2ed711af2748dd64bceec",
     "key": [
       "id"
     ],
@@ -1913,7 +1913,8 @@
       "totals": [
         "exact",
         "estimated"
-      ]
+      ],
+      "totals_up_to": 10000
     },
     "write": {
       "max_rows": 500,

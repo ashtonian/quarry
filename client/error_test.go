@@ -9,11 +9,13 @@ import (
 	"go/parser"
 	"go/token"
 	"maps"
+	"math"
 	"net/http"
 	"os"
 	"slices"
 	"strconv"
 	"testing"
+	"time"
 )
 
 // The quarry core package's code declarations, beside this module in the
@@ -153,6 +155,8 @@ type errorBodyCase struct {
 	Name        string          `json:"name"`
 	Status      int             `json:"status"`
 	ContentType string          `json:"content_type"`
+	RetryAfter  string          `json:"retry_after"`
+	Date        string          `json:"date"`
 	URL         string          `json:"url"`
 	Body        json.RawMessage `json:"body"`
 	Text        *string         `json:"text"`
@@ -164,7 +168,19 @@ type errorBodyCase struct {
 		Details     map[string]any  `json:"details"`
 		Problem     json.RawMessage `json:"problem"`
 		FieldErrors json.RawMessage `json:"field_errors"`
+		RetryAfter  *int64          `json:"retry_after_seconds"`
 	} `json:"want"`
+}
+
+// header is the answer's header: its fields that are set.
+func (c errorBodyCase) header() map[string][]string {
+	fields := map[string][]string{}
+	for name, value := range map[string]string{"Content-Type": c.ContentType, "Retry-After": c.RetryAfter, "Date": c.Date} {
+		if value != "" {
+			fields[name] = []string{value}
+		}
+	}
+	return fields
 }
 
 // problemJSON is p as testdata/error_bodies.json writes a problem: its
@@ -225,13 +241,19 @@ func TestDecodeErrorResponse_ReadsTheErrorBodies(t *testing.T) {
 			if c.Text != nil {
 				body = []byte(*c.Text)
 			}
-			got := DecodeErrorResponse(ErrorResponse{Status: c.Status, ContentType: c.ContentType, URL: c.URL, Body: body})
+			got := DecodeErrorResponse(ErrorResponse{Status: c.Status, Header: c.header(), URL: c.URL, Body: body})
 			check(t, c.Status, got.Status, "status")
 			check(t, c.Want.Code, got.Code, "code")
 			check(t, c.Want.Message, got.Message, "message")
 			check(t, c.Want.Path, got.Path, "path")
 			checkDeep(t, c.Want.Index, got.Index, "index")
 			checkDeep(t, c.Want.Details, got.Details, "details")
+			var wantRetryAfter *time.Duration
+			if c.Want.RetryAfter != nil {
+				seconds := time.Duration(*c.Want.RetryAfter) * time.Second
+				wantRetryAfter = &seconds
+			}
+			checkDeep(t, wantRetryAfter, got.RetryAfter, "retry after")
 			wantFieldErrors := string(c.Want.FieldErrors)
 			if wantFieldErrors == "" {
 				wantFieldErrors = "[]"
@@ -247,6 +269,33 @@ func TestDecodeErrorResponse_ReadsTheErrorBodies(t *testing.T) {
 				t.Fatalf("read no problem, want %s", c.Want.Problem)
 			}
 			checkJSON(t, string(c.Want.Problem), problemJSON(t, got.Problem), "problem")
+		})
+	}
+}
+
+// A Retry-After date is measured from when the answer arrived where the
+// answer has no Date, seconds past a Duration's longest are that, and a
+// repeated field is none.
+func TestDecodeErrorResponse_RetryAfterWithoutADate(t *testing.T) {
+	const date = "Fri, 01 Jan 2027 00:00:15 GMT"
+	received := time.Date(2026, time.December, 31, 23, 59, 45, 0, time.UTC)
+	halfMinute, longest := 30*time.Second, time.Duration(math.MaxInt64)
+	tests := []struct {
+		name     string
+		values   []string
+		received time.Time
+		want     *time.Duration
+	}{
+		{"a date", []string{date}, received, &halfMinute},
+		{"a date of an answer received at no known time", []string{date}, time.Time{}, nil},
+		{"more seconds than a Duration holds", []string{"9223372037"}, received, &longest},
+		{"more seconds than an int64 holds", []string{"99999999999999999999"}, received, &longest},
+		{"two values", []string{"1", "2"}, received, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := DecodeErrorResponse(ErrorResponse{Status: 503, Header: map[string][]string{"Retry-After": tt.values}, Received: tt.received})
+			checkDeep(t, tt.want, got.RetryAfter)
 		})
 	}
 }

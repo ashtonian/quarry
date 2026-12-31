@@ -3,6 +3,7 @@ import { SchemaValidationError } from "./core/errors.js";
 import { and, filter, not, or } from "./filter/builder.js";
 import type { FilterExpression, FilterFieldSchema, FilterSchema } from "./filter/types.js";
 import { validateFilter, validateSort } from "./filter/validate.js";
+import { relatedTargets, type RelatedSchemas } from "./index.js";
 import { validatePatch } from "./patch/validate.js";
 import { SCHEMA_VERSION } from "./schema.js";
 import { SchemaValidator } from "./validate.js";
@@ -409,5 +410,15 @@ describe("relation keys of several columns", () => {
   it("counts a repeated key once against max_relation_values (E2119)", () => {
     expect(() => { validatePatch({ stock: [[1, "a"], [1, "a"], [2, "b"]] }, schema); }).not.toThrow();
     expectCode(() => { validatePatch({ stock: [[1, "a"], [1, "b"], [2, "b"]] }, schema); }, "E2119");
+  });
+});
+
+describe("the package's entry point", () => {
+  it("names the related resources a filter needs, for a caller that looks their schemas up", () => {
+    const relation = (name: string): FilterSchema => ({ fields: { [name]: { name, data_type: "string", operators: ["some"], relation: { kind: "has_many", target: name } } } });
+    const nested = { parts: { $some: { suppliers: { $some: { name: { $eq: "acme" } } } } } };
+    const known: RelatedSchemas = (resource) => (resource === "parts" ? relation("suppliers") : undefined);
+    expect(relatedTargets(nested, relation("parts"))).toEqual(["parts"]);
+    expect(relatedTargets(nested, relation("parts"), known)).toEqual(["suppliers"]);
   });
 });

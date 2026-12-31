@@ -242,11 +242,25 @@ describe("list transport", () => {
   const withMaxURLLength = (fetchFn: typeof globalThis.fetch, maxURLLength: number, listBodyMethod?: "POST" | "QUERY") =>
     createClient({ baseURL: "https://api.test", fetch: fetchFn, maxURLLength, ...(listBodyMethod && { listBodyMethod }) });
 
-  // A server without a body list route answers 405, or hands a POST to its
-  // create handler, so a body transport is the caller's to switch on.
-  it("keeps every list a GET, however long, unless maxURLLength is configured", async () => {
+  it("sends a list whose URL is longer than 8,000 characters as a body by default", async () => {
     const server = fakeServer(() => json(empty));
     const items = client(server.fetch).resource<WireItem>("items", { schema: "wire_items" });
+    const lengthOf = async (search: string): Promise<number> => {
+      await items.list({ search }, { method: "GET" });
+      return server.calls.at(-1)?.url.href.length ?? 0;
+    };
+    const longest = "a".repeat(8000 - (await lengthOf("a")) + 1);
+    expect(await lengthOf(longest)).toBe(8000);
+    server.calls.length = 0;
+    await items.list({ search: longest });
+    await items.list({ search: `${longest}a` });
+    expect(server.calls.map((c) => `${c.method} ${c.url.pathname}`)).toEqual(["GET /items", "POST /items/query"]);
+    expect(server.calls[1]?.body).toEqual({ [p("ParamSearch")]: `${longest}a` });
+  });
+
+  it("keeps every list a GET, however long, under a maxURLLength of Infinity", async () => {
+    const server = fakeServer(() => json(empty));
+    const items = withMaxURLLength(server.fetch, Infinity).resource<WireItem>("items", { schema: "wire_items" });
     const huge = { name: { $in: Array.from({ length: 1000 }, (_, i) => `name-${String(i).padStart(4, "0")}`) } };
     await items.list({ filter: huge });
     for await (const page of items.listAll({ filter: huge })) {
@@ -342,8 +356,8 @@ describe("list transport", () => {
     }
   });
 
-  it("refuses a maxURLLength that is not a positive integer", () => {
-    for (const maxURLLength of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+  it("refuses a maxURLLength that is neither a positive integer nor Infinity", () => {
+    for (const maxURLLength of [0, -1, 1.5, Number.NaN, Number.NEGATIVE_INFINITY]) {
       expect(() => createClient({ baseURL: "https://api.test", maxURLLength }), String(maxURLLength)).toThrow(RangeError);
     }
   });
@@ -751,6 +765,8 @@ describe("errors", () => {
     name: string;
     status: number;
     content_type?: string;
+    retry_after?: string;
+    date?: string;
     url?: string;
     body?: unknown;
     text?: string;
@@ -762,13 +778,17 @@ describe("errors", () => {
       details?: Record<string, unknown>;
       problem?: Problem;
       field_errors?: FieldError[];
+      retry_after_seconds?: number;
     };
   }
   const errorBodies = (JSON.parse(readFileSync(new URL("../../../testdata/error_bodies.json", import.meta.url), "utf8")) as { cases: ErrorBodyCase[] }).cases;
 
   function errorAnswer(c: ErrorBodyCase): Response {
     const text = c.text ?? (c.body === undefined ? null : JSON.stringify(c.body));
-    const headers: Record<string, string> = c.content_type === undefined ? {} : { "Content-Type": c.content_type };
+    const headers = new Headers();
+    for (const [name, value] of Object.entries({ "Content-Type": c.content_type, "Retry-After": c.retry_after, Date: c.date })) {
+      if (value !== undefined) headers.set(name, value);
+    }
     const res = new Response(text, { status: c.status, headers });
     // A constructed Response has no URL; one fetch resolves has the URL that answered.
     if (c.url !== undefined) Object.defineProperty(res, "url", { value: c.url });
@@ -784,6 +804,7 @@ describe("errors", () => {
     expect(refused.message).toBe(c.want.message === "" ? `HTTP ${String(c.status)}` : c.want.message);
     expect(refused.problem).toEqual(c.want.problem);
     expect(refused.errors).toEqual(c.want.field_errors ?? []);
+    expect(refused.retryAfter).toBe(c.want.retry_after_seconds === undefined ? undefined : c.want.retry_after_seconds * 1000);
     for (const member of ["path", "index", "details"] as const) {
       if (c.want[member] !== undefined) expect(refused.body[member]).toEqual(c.want[member]);
     }
@@ -812,6 +833,33 @@ describe("errors", () => {
     const err = await client(fakeServer(response).fetch).resource<WireItem>("items", { schema: "wire_items" }).list().catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiError);
     expect(err).toMatchObject(want);
+  });
+
+  // A Retry-After is the response's whatever its body is, and a date is
+  // measured from when the response arrived where it has no Date.
+  it.each([
+    { name: "a body that is not JSON", header: "2", body: "<html>busy</html>", want: 2000 },
+    { name: "a date without a Date", header: "Fri, 01 Jan 2027 00:00:15 GMT", body: "{}", want: 30_000 },
+    { name: "seconds past a safe integer", header: "9".repeat(400), body: "{}", want: Number.MAX_SAFE_INTEGER },
+  ])("reads the Retry-After of $name", async ({ header, body, want }) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-31T23:59:45Z") });
+    try {
+      const server = fakeServer(() => new Response(body, { status: 503, headers: { "Retry-After": header } }));
+      await expect(client(server.fetch).resource<WireItem>("items").list()).rejects.toMatchObject({ status: 503, retryAfter: want });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("leaves a list's filter and search text out of a ResponseError", async () => {
+    const server = fakeServer(() => new Response("<html>proxy</html>", { status: 200, headers: { "Content-Type": "text/html" } }));
+    const items = client(server.fetch).resource<WireItem>("items");
+    const err = await items.list({ filter: { name: "alpha" }, search: "beta" }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ResponseError);
+    expect(server.calls[0]?.url.search).toContain("beta");
+    const { url, message } = err as ResponseError;
+    expect(url).toBe("https://api.test/items");
+    expect(message).toBe("HTTP 200 from https://api.test/items: the body is not JSON (Content-Type text/html)");
   });
 
   it("asks for problem documents as well as JSON", async () => {

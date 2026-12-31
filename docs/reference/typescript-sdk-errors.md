@@ -8,8 +8,8 @@ The server's codes are in the [error codes](error-codes.md), and what to do abou
 
 | Error | When | Fields |
 |---|---|---|
-| `ApiError` | Non-2xx response | `status` (the response's), `code` (matched against `Code`), `message`, `body` (`{code, message, path?, index?, details?}`), `problem` (the RFC 9457 document, or `undefined`), `errors` (its field errors, or `[]`), `cause` (a `ResponseTooLargeError` when the body was past `maxResponseBytes` and so not read; an `InexactNumberError` when it held a number that would be rounded, and `body` then keeps `code` and `message` alone) |
-| `ResponseError` (an `ApiError`) | A 2xx without the JSON body the call reads; a body without the members the call reads; and from `listAll`, a page that says it has a next page without an `end_cursor`, or repeats the cursor it was asked with; and a [redirect the client does not follow](../operations/typescript-sdk.md#redirects) | `status`, `url`, `code` `""`, `message` naming the status, URL and reason |
+| `ApiError` | Non-2xx response | `status` (the response's), `code` (matched against `Code`), `message`, `body` (`{code, message, path?, index?, details?}`), `problem` (the RFC 9457 document, or `undefined`), `errors` (its field errors, or `[]`), `retryAfter` (the milliseconds its `Retry-After` asks to wait, or `undefined`), `cause` (a `ResponseTooLargeError` when the body was past `maxResponseBytes` and so not read; an `InexactNumberError` when it held a number that would be rounded, and `body` then keeps `code` and `message` alone) |
+| `ResponseError` (an `ApiError`) | A 2xx without the JSON body the call reads; a body without the members the call reads; and from `listAll`, a page that says it has a next page without an `end_cursor`, or repeats the cursor it was asked with; and a [redirect the client does not follow](../operations/typescript-sdk.md#redirects) | `status`, `url` (without its query, which holds a list's filter and search text), `code` `""`, `message` naming the status, that URL and the reason |
 | `ResponseTooLargeError` (a `ResponseError`) | A 2xx body past `maxResponseBytes`; the client read no more of it and cancelled the rest. A refused request's is the `cause` of its `ApiError` | as `ResponseError`, and `limit`, the bound in bytes |
 | `InexactNumberError` (a `ResponseError`) | A 2xx body holds a number a JavaScript number would round ([integers past 2^53](../guides/typescript-rows.md#integers-past-253)); a write that answered it was performed. A refused request's is the `cause` of its `ApiError` | as `ResponseError`, `pointer` (the number's JSON Pointer within the body) and `text`, the number as sent |
 | `UnencodableValueError` (a `RangeError`) | A payload holds a value `JSON.stringify` would write as `null` though it is not `null` ([above](../guides/typescript-rows.md#patching)); nothing was sent | `payload` (`"patch"`, `"filter"`, `"list body"`, `"create body"`, `"replace body"`, `"request body"`), `pointer` (the member's JSON Pointer within it, `""` for the payload itself), `value` |
@@ -23,7 +23,9 @@ The server's codes are in the [error codes](error-codes.md), and what to do abou
 
 More on three of those errors:
 
-- `ApiError`: in its `body`, `path` is the JSON Pointer of the patch member and `index` the JSON Patch operation a patch error is about.
+- `ApiError`:
+  - In its `body`, `path` is the JSON Pointer of the patch member and `index` the JSON Patch operation a patch error is about.
+  - Its `retryAfter` reads `Retry-After` as seconds or as a date, which it measures from the response's `Date`, or from its arrival without one. A browser shows either header of another origin's response only when the server lists it in `Access-Control-Expose-Headers`.
 - `ResponseError`:
   - A 2xx without the JSON body the call reads is a 204, an empty 200, a proxy's HTML 200 (a `request` with `response: "none"` reads none).
   - The members the call reads are a page's `items` array and `page_info.has_next_page`, a get's row object, a create answer's `created`, a patch, replace or restore answer's `updated`, a delete answer's `deleted`, a schema's `resource`, a schema list's `schemas`.
@@ -53,7 +55,7 @@ The problem holds `type`, `title`, `status`, `detail`, `instance` and every othe
 
 Any other body (an HTML error page, an empty body, other JSON) gives `code` `""` and the status text as `message`.
 
-The client sends `Accept: application/json, application/problem+json`. Go's `quarry/client` reads every body alike (`client.DecodeErrorResponse`): both replay `testdata/error_bodies.json`, so one server's errors carry the same code, message, problem and field errors to either client.
+The client sends `Accept: application/json, application/problem+json`. Go's `quarry/client` reads every body alike (`client.DecodeErrorResponse`): both replay `testdata/error_bodies.json`, so one server's errors carry the same code, message, problem, field errors and wait to either client.
 
 ```typescript
 try {

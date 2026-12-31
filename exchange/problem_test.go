@@ -101,10 +101,14 @@ func TestProblem_AnswersAStoresRefusal(t *testing.T) {
 			`{"code":"E2099","message":"a reference refuses the write"}`},
 		{"a check", violated(&quarryerr.ConstraintError{Kind: quarryerr.ConstraintCheck, Constraint: "items_rank_check", Index: -1}),
 			`{"code":"E2100","message":"a check constraint refuses the row"}`},
-		{"a member without a value", violated(&quarryerr.ConstraintError{Kind: quarryerr.ConstraintNotNull, Columns: []string{"title"}, Member: "name", Index: 1}),
-			`{"code":"E2124","message":"member \"name\" takes no null, and the write gives it no value","path":"/name","index":1,"details":{"field":"name"}}`},
-		{"a member without a value in a write of one row", violated(&quarryerr.ConstraintError{Kind: quarryerr.ConstraintNotNull, Columns: []string{"title"}, Member: "name", Index: -1}),
-			`{"code":"E2124","message":"member \"name\" takes no null, and the write gives it no value","path":"/name","details":{"field":"name"}}`},
+		{"a member without a value", violated(&quarryerr.ConstraintError{Kind: quarryerr.ConstraintNotNull, Columns: []string{"title"}, Members: []string{"name"}, Index: 1}),
+			`{"code":"E2124","message":"member \"name\" takes no null, and the write gives it no value","path":"/name","index":1,"details":{"field":"name","members":["name"]}}`},
+		{"a member without a value in a write of one row", violated(&quarryerr.ConstraintError{Kind: quarryerr.ConstraintNotNull, Columns: []string{"title"}, Members: []string{"name"}, Index: -1}),
+			`{"code":"E2124","message":"member \"name\" takes no null, and the write gives it no value","path":"/name","details":{"field":"name","members":["name"]}}`},
+		{"a value its column cannot hold", violated(&quarryerr.ConstraintError{Kind: quarryerr.ConstraintRange, Columns: []string{"title"}, Members: []string{"name"}, Index: 2}),
+			`{"code":"E2138","message":"member \"name\" gives a value its column cannot hold","path":"/name","index":2,"details":{"field":"name","members":["name"]}}`},
+		{"a value one of several members gave", violated(&quarryerr.ConstraintError{Kind: quarryerr.ConstraintRange, Members: []string{"price", "count"}, Index: -1}),
+			`{"code":"E2138","message":"the write gives a column a value it cannot hold","details":{"members":["price","count"]}}`},
 		{"no row", fmt.Errorf("quarry: items: %w", quarry.ErrNotFound),
 			`{"code":"E2101","message":"the scope reaches no row with this key"}`},
 		{"no key", fmt.Errorf("quarry: items: %w", quarry.ErrNoSuchKey),
@@ -134,6 +138,11 @@ func TestProblem_LeavesOtherErrorsToTheCaller(t *testing.T) {
 	unfilled := &quarryerr.ConstraintError{Kind: quarryerr.ConstraintNotNull, Columns: []string{"stamp"}, Index: -1}
 	res, err = Problem(unfilled)
 	require.ErrorIs(t, err, unfilled, "a column no body of the write fills is the server's to fill")
+	assert.Zero(t, res.Status)
+
+	overflown := &quarryerr.ConstraintError{Kind: quarryerr.ConstraintRange, Columns: []string{"version"}, Index: -1}
+	res, err = Problem(overflown)
+	require.ErrorIs(t, err, overflown, "a value the server filled is the server's failure")
 	assert.Zero(t, res.Status)
 
 	res, err = Problem(nil)

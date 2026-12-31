@@ -47,6 +47,9 @@ const (
 	restrictViolation          = "23001"
 	checkViolation             = "23514"
 	notNullViolation           = "23502"
+	stringTooLong              = "22001"
+	numberOutOfRange           = "22003"
+	bitLengthMismatch          = "22026"
 )
 
 // Config is how a provider runs its database (NewDB).
@@ -598,7 +601,8 @@ func classify(err error) error {
 // which PostgreSQL and CockroachDB both report (the error's constraint
 // name field), and no columns. A NOT NULL violation (23502) names no
 // constraint: it reports its column and that column's table instead
-// (notNull).
+// (notNull). A value its column cannot hold (22001, 22003, and 22026 for a bit
+// string of another length) names nothing.
 func violation(err error) (backend.Violation, bool) {
 	pgErr, ok := errors.AsType[*pgconn.PgError](err)
 	if !ok {
@@ -615,6 +619,8 @@ func violation(err error) (backend.Violation, bool) {
 	case notNullViolation:
 		v := notNull(pgErr, err)
 		return v, true
+	case stringTooLong, numberOutOfRange, bitLengthMismatch:
+		kind = quarryerr.ConstraintRange
 	default:
 		return backend.Violation{}, false
 	}

@@ -25,10 +25,12 @@ import (
 // column holds. E2093 names the constraint (details.constraint) or the key
 // (details.key) and, in a batch, the row (Index); a reference or check
 // constraint is left unnamed, since the database names it and the name
-// may describe the schema. E2124 names the member the write's body gives
-// a value to (Field, Path) and, in a batch, the row; a column that takes
-// no NULL and that no body of the write fills (ConstraintError.Member
-// empty) is the server's to fill, and is not coded. The coded error wraps
+// may describe the schema. E2124, of a column that takes no NULL, and
+// E2138, of one that cannot hold the value written, name the members the
+// write's body gives the refused value by (details.members, and Field and
+// Path for one) and, in a batch, the row; a column no body of the write
+// fills (no ConstraintError.Members) is the server's to fill, and is not
+// coded. The coded error wraps
 // err, so errors.Is and errors.As still find the store's error under it.
 func Coded(err error) (*quarryerr.Error, bool) {
 	pe, ok := errors.AsType[*quarryerr.Error](err)
@@ -81,13 +83,34 @@ func constraintCoded(ce *quarryerr.ConstraintError, err error) (*quarryerr.Error
 	case ce.Kind == quarryerr.ConstraintCheck:
 		coded := quarryerr.NewError(quarryerr.CodeCheckViolated, "a check constraint refuses the row", opts...)
 		return coded, true
-	case ce.Kind == quarryerr.ConstraintNotNull && ce.Member != "":
-		opts = append(opts, quarryerr.WithPath(core.FormatPointer(ce.Member)), quarryerr.WithField(ce.Member))
-		if ce.Index >= 0 {
-			opts = append(opts, quarryerr.WithIndex(ce.Index))
+	case ce.Kind == quarryerr.ConstraintNotNull && len(ce.Members) > 0:
+		opts = append(opts, givenBy(ce)...)
+		coded := quarryerr.NewError(quarryerr.CodeNotNullViolated, fmt.Sprintf("member %q takes no null, and the write gives it no value", ce.Members[0]), opts...)
+		return coded, true
+	case ce.Kind == quarryerr.ConstraintRange && len(ce.Members) > 0:
+		opts = append(opts, givenBy(ce)...)
+		message := "the write gives a column a value it cannot hold"
+		if len(ce.Members) == 1 {
+			message = fmt.Sprintf("member %q gives a value its column cannot hold", ce.Members[0])
 		}
-		coded := quarryerr.NewError(quarryerr.CodeNotNullViolated, fmt.Sprintf("member %q takes no null, and the write gives it no value", ce.Member), opts...)
+		coded := quarryerr.NewError(quarryerr.CodeValueOutOfRange, message, opts...)
 		return coded, true
 	}
 	return nil, false
+}
+
+// givenBy are the options that name what gave ce's refused value: its
+// members, one of them as the error's field too, and its row in a batch.
+func givenBy(ce *quarryerr.ConstraintError) []quarryerr.ErrorOption {
+	var opts []quarryerr.ErrorOption
+	if len(ce.Members) > 0 {
+		opts = append(opts, quarryerr.WithDetail("members", ce.Members))
+	}
+	if len(ce.Members) == 1 {
+		opts = append(opts, quarryerr.WithPath(core.FormatPointer(ce.Members[0])), quarryerr.WithField(ce.Members[0]))
+	}
+	if ce.Index >= 0 {
+		opts = append(opts, quarryerr.WithIndex(ce.Index))
+	}
+	return opts
 }

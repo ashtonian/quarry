@@ -145,9 +145,11 @@ func (k routeKind) codes(requires bool) []quarryerr.Code {
 	// and a tenant on a resource that holds none is the server's failure.
 	codes = append(codes, quarryerr.CodeTenantUnbound)
 	// The database refuses a write that a unique value, a reference or a
-	// check constraint refuses, and one that leaves a member without a
-	// value where its column takes no NULL.
-	written := []quarryerr.Code{quarryerr.CodeConflict, quarryerr.CodeReferenceViolated, quarryerr.CodeCheckViolated, quarryerr.CodeNotNullViolated}
+	// check constraint refuses, one that leaves a member without a value
+	// where its column takes no NULL, and one that gives a column a value it
+	// cannot hold.
+	written := []quarryerr.Code{quarryerr.CodeConflict, quarryerr.CodeReferenceViolated, quarryerr.CodeCheckViolated, quarryerr.CodeNotNullViolated,
+		quarryerr.CodeValueOutOfRange}
 	switch k {
 	case kindList, kindQuery, kindHTTPQuery:
 		codes = append(codes, filter.Codes()...)

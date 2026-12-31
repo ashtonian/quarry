@@ -87,6 +87,7 @@ const (
 	CodeConflictTargetUnusable Code = "E2131"
 	CodeBodyTooLarge           Code = "E2136"
 	CodeBodyMalformed          Code = "E2137"
+	CodeValueOutOfRange        Code = "E2138"
 )
 
 // Error is a refused request: the HTTP status and the error body a quarry

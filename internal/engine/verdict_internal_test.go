@@ -658,3 +658,39 @@ func TestJudge_References(t *testing.T) {
 		})
 	}
 }
+
+// A field that declares more characters than its column holds is refused: a
+// value its own bound passes would fail at the database. One that declares as
+// many or fewer, or none, and one over a column of no length pass.
+func TestJudge_LengthsAboveTheColumns(t *testing.T) {
+	short := core.CatalogColumn{Type: "character varying", Base: "character varying", Length: 5}
+	for _, tt := range []struct {
+		name   string
+		maxLen *int
+		column core.CatalogColumn
+		// want is the refusal, "" for none.
+		want string
+	}{
+		{
+			name: "above the column's", maxLen: new(6), column: short,
+			want: "quarry: items: declares maxlen 6 on field Name, which table items does not hold: column name is character varying of length 5",
+		},
+		{name: "the column's", maxLen: new(5), column: short},
+		{name: "none declared", column: short},
+		{name: "a column of no length", maxLen: new(6), column: textColumn()},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			desc := &backend.Resource{Table: "items", TableColumns: []backend.Column{{Name: "name", Field: "Name", MaxLen: tt.maxLen}}}
+			read := backend.CatalogRead{Columns: core.Catalog{"items": {"name": tt.column}}}
+			refusal, pending := judged(t, desc, read)
+			require.NoError(t, pending)
+			if tt.want == "" {
+				assert.NoError(t, refusal)
+				return
+			}
+			require.EqualError(t, refusal, tt.want)
+			_, declaration := errors.AsType[*quarryerr.DeclarationError](refusal)
+			assert.True(t, declaration)
+		})
+	}
+}

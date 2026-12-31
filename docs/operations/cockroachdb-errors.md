@@ -50,6 +50,7 @@ Errors and symptoms of the CockroachDB provider, each with its cause and what to
 - A statement error: a `*quarryerr.StatementError` naming the table and the statement, with the pgx error under it (`*pgconn.PgError`), as on [PostgreSQL](../reference/postgresql.md#how-a-request-runs). A constraint's violation is a `*quarryerr.ConstraintError` under it, classified by SQLSTATE as on PostgreSQL:
   - `23505` matching `quarry.ErrConflict`.
   - `23502` a column that takes no `NULL`, which CockroachDB names in its message alone. The error has no column or table field, so the column is read from the message and taken for the resource's own, including one of that name in another table the statement writes, such as a trigger's.
+  - `22001`, `22003` and `22026` a value its column cannot hold (`quarryerr.ConstraintRange`), found and answered [as on PostgreSQL](postgresql-errors.md#statement-and-constraint-failures).
 
 ### Serialization failures and retries
 

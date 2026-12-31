@@ -7,11 +7,12 @@ A resource declares its columns in its struct tags, and the schema the migration
 - A column the table lacks fails every statement that names it (`no such column`), so every request of the resource fails.
 - A column's type is declared twice too, in the tags and, on PostgreSQL and CockroachDB, in the schema. Where the two disagree a statement still runs, and answers wrongly: a database enum sorts by its labels' order, so a resource that declares no enum of the column, or other labels, orders, seeks and compares cursors by an order the database does not keep.
 - A resource declares its unique constraints too (`Unique`), by which its writes name a conflict (`ErrConflict`, `*quarryerr.ConstraintError`), and a constraint holds only where the schema holds a unique index of it.
+- A field's `maxlen` promises a length its column has to hold.
 - Each has-many declares what a hard delete of its owner does to the related rows (`OnDelete`), which the schema's foreign key carries out.
 
 The providers check each resource against the catalog once and keep the verdict for the resource's life:
 
-- PostgreSQL and CockroachDB: its tables, its columns and their types, its unique constraints and its has-many rules.
+- PostgreSQL and CockroachDB: its tables, its columns, their types and lengths, its unique constraints and its has-many rules.
 - SQLite, which declares no column type a resource could contradict: its tables, its columns, its unique constraints and its has-many rules.
 
 ## Calling Provider.Check
@@ -19,7 +20,7 @@ The providers check each resource against the catalog once and keep the verdict 
 `Provider.Check(ctx, tables...)` checks every resource built on the provider that no read has answered: one built since the last `Check`, and reads the catalog of `tables`, tables no resource names that a policy looks up (below). It reads the catalog for all of them in one round trip, bounded by the catalog timeout (`catalog_timeout`, `5s` by default; `quarrysql.CatalogTimeout`, `quarrypgx.CatalogTimeout`, `quarrycrdb.CatalogTimeout`):
 
 - On PostgreSQL and CockroachDB, two statements in one batch:
-  - The columns (`pg_attribute`, `pg_type` and `pg_enum`, each domain resolved to its base type, with whether the database fills the column).
+  - The columns (`pg_attribute`, `pg_type` and `pg_enum`, each domain resolved to its base type, with the length it declares and whether the database fills the column).
   - The constraints: unique indexes (`pg_index`, `pg_class`) and foreign keys (`pg_constraint`).
 - On SQLite, two statements through its pragma functions:
   - The tables, their columns, generated and hidden ones included, and unique indexes (`pragma_table_list`, `pragma_table_xinfo`, `pragma_index_list`, `pragma_index_xinfo`), then how each uniquely indexed column compares text, which no pragma says: a statement over one constant, which reads no row.
@@ -50,6 +51,16 @@ The check judges the columns the resource reads from its table, but for those it
 - whose enum's labels differ between the two, in members or order.
 
 A column the table lacks refuses the resource with `ErrColumnNotFound`, naming it, but for one it computes (`ReadExpr`).
+
+### Lengths above the column's
+
+The check refuses a field whose `maxlen` is above the length its column declares (`varchar(n)`, `char(n)`, an array of either, or a domain over one), with a `*quarryerr.DeclarationError` naming the field, the column and both numbers: a value the field's bound passes would fail at the database.
+
+```
+quarry: items: declares maxlen 200 on field Name, which table items does not hold: column name is character varying of length 100
+```
+
+Lower the field's `maxlen`, or widen the column in a migration. A field that declares no `maxlen` over such a column is not refused. A longer value of it fails its statement, [answered E2138](../guides/creates.md#a-value-its-column-cannot-hold).
 
 ### Columns a create leaves unfilled
 

@@ -318,5 +318,10 @@
     "code": "E2137",
     "status": 400,
     "message": "the request body does not parse in its media type"
+  },
+  {
+    "code": "E2138",
+    "status": 422,
+    "message": "a value its column cannot hold"
   }
 ]

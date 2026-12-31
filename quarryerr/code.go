@@ -94,6 +94,7 @@ const (
 	CodeConflictTargetUnusable Code = "E2131"
 	CodeBodyTooLarge           Code = "E2136"
 	CodeBodyMalformed          Code = "E2137"
+	CodeValueOutOfRange        Code = "E2138"
 )
 
 // codeMessages is each code's default message: the catalog of codes.
@@ -162,6 +163,7 @@ var codeMessages = map[Code]string{ //nolint:gochecknoglobals // the catalog, re
 	CodeConflictTargetUnusable: "the database resolves no conflict on the conflict target",
 	CodeBodyTooLarge:           "the request body is over its limit",
 	CodeBodyMalformed:          "the request body does not parse in its media type",
+	CodeValueOutOfRange:        "a value its column cannot hold",
 }
 
 // Codes returns every code in order. The table is the catalog: a code

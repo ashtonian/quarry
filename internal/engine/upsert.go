@@ -16,6 +16,7 @@ import (
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlexec"
+	"github.com/ashtonian/quarry/internal/violation"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -764,7 +765,7 @@ func (u *upsertRun) conflict(at int) error {
 	if upsert.generatedKeys[at] {
 		v = backend.Violation{Kind: quarryerr.ConstraintUnique, Columns: slices.Clone(u.r.PK)}
 	}
-	err := u.r.Desc.ConstraintError(v, "", at, nil)
+	err := violation.Error(u.r.Desc, v, violation.Written{Index: at})
 	return err
 }
 

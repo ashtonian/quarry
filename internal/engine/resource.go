@@ -729,7 +729,8 @@ func (r *Declared) storedTypeInfo(column string) core.TypeInfo {
 func (r *Core) descriptor() *backend.Resource {
 	table := make([]backend.Column, len(r.columnOrder))
 	for i, name := range r.columnOrder {
-		table[i] = backend.Column{Name: name, Type: r.storedTypeInfo(name)}
+		field := r.columnFields[name]
+		table[i] = backend.Column{Name: name, Type: r.storedTypeInfo(name), Field: field.GoName(), MaxLen: field.Bounds().MaxLen}
 	}
 	terms := r.columnTerms()
 	desc := &backend.Resource{

@@ -17,7 +17,8 @@ import (
 // reference and a check violation by the constraint the server names, a
 // NOT NULL violation by its column, from the error's column field or,
 // where the server leaves that empty, from its message, and its table
-// where the server names one. Any other failure is no violation.
+// where the server names one. A value its column cannot hold names nothing.
+// Any other failure is no violation.
 func TestViolation_ClassifiesBySQLState(t *testing.T) {
 	for _, tt := range []struct {
 		name       string
@@ -49,6 +50,9 @@ func TestViolation_ClassifiesBySQLState(t *testing.T) {
 		},
 		{name: "NOT NULL naming no column", err: &pgconn.PgError{Code: "23502", Message: `NULL-Wert in Spalte »name« verletzt Not-Null-Constraint`}, violated: true, kind: quarryerr.ConstraintNotNull},
 		{name: "NOT NULL, a message cut short", err: &pgconn.PgError{Code: "23502", Message: `null value in column "na`}, violated: true, kind: quarryerr.ConstraintNotNull},
+		{name: "a string past its column's length", err: &pgconn.PgError{Code: "22001"}, violated: true, kind: quarryerr.ConstraintRange},
+		{name: "a number past its column's range", err: &pgconn.PgError{Code: "22003"}, violated: true, kind: quarryerr.ConstraintRange},
+		{name: "a bit string of another length", err: &pgconn.PgError{Code: "22026"}, violated: true, kind: quarryerr.ConstraintRange},
 		{name: "another class 23 failure", err: &pgconn.PgError{Code: "23002"}},
 		{name: "a syntax error", err: &pgconn.PgError{Code: "42601"}},
 		{name: "no server error", err: errors.New("connection reset")},

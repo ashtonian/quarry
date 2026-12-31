@@ -54,11 +54,15 @@ type checkedTable struct {
 // checkedColumn is a column a resource's statements name, which its check
 // finds and judges: one of its table's, or of the table of the relation
 // field relation, and the enum the resource declares of it, nil for none.
+// maxLen is the most characters field, the Go field of one of its table's,
+// declares, nil for none.
 type checkedColumn struct {
 	relation string
 	table    string
 	column   string
 	enum     *core.Enum
+	field    string
+	maxLen   *int
 }
 
 // checkSubjectOf is what the resource desc describes checks: its table's
@@ -79,7 +83,7 @@ func checkSubjectOf(desc *backend.Resource) checkSubject {
 	s.addTable(desc.Table, "")
 	for _, c := range desc.TableColumns {
 		if !computed[c.Name] {
-			s.columns = append(s.columns, checkedColumn{table: desc.Table, column: c.Name, enum: c.Type.Enum})
+			s.columns = append(s.columns, checkedColumn{table: desc.Table, column: c.Name, enum: c.Type.Enum, field: c.Field, maxLen: c.MaxLen})
 		}
 	}
 	relations := maps.Collect(desc.Relations())
@@ -153,6 +157,10 @@ func (s checkSubject) judge(resource string, read backend.CatalogRead) (*checkVe
 		mismatch := c.mismatch(resource, declared)
 		if mismatch != nil {
 			refusals = append(refusals, mismatch)
+		}
+		tooLong := c.lengthRefusal(resource, declared)
+		if tooLong != nil {
+			refusals = append(refusals, tooLong)
 		}
 	}
 	if len(missing) > 0 {
@@ -732,4 +740,21 @@ func (c checkedColumn) mismatch(resource string, declared core.CatalogColumn) er
 		mismatch.Declared = c.enum.Labels()
 	}
 	return mismatch
+}
+
+// lengthRefusal is the *quarryerr.DeclarationError of c, a column of
+// resource's whose field declares more characters than declared, the
+// catalog's type of it, holds: a value the field's bound passes would fail at
+// the database. nil when the column holds as many, or declares no length, and
+// for a field that declares no bound, whose values the database judges.
+func (c checkedColumn) lengthRefusal(resource string, declared core.CatalogColumn) error {
+	if c.maxLen == nil || declared.Length == 0 || *c.maxLen <= declared.Length {
+		return nil
+	}
+	err := &quarryerr.DeclarationError{
+		Resource: resource, Table: c.table,
+		Declared: fmt.Sprintf("maxlen %d on field %s", *c.maxLen, c.field),
+		Database: fmt.Sprintf("column %s is %s of length %d", c.column, declared.Base, declared.Length),
+	}
+	return err
 }

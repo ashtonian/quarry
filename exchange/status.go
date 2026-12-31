@@ -71,6 +71,7 @@ var statuses = map[string]int{ //nolint:gochecknoglobals // the status table, re
 	"E2131": 422, // the database resolves no conflict on the conflict target
 	"E2136": 413, // the request body is over its limit
 	"E2137": 400, // the request body does not parse in its media type
+	"E2138": 422, // a value its column cannot hold
 }
 
 // statusUnprocessable is the status of a code the table does not hold.

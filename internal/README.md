@@ -10,6 +10,7 @@ The root package forwards to `engine` everything that does not depend on a row t
 |---|---|
 | [`engine/`](#engine-code-map) | Everything of the root package that does not depend on a row type, which the root forwards to and Go compiles once: declarations and binding, request parsing and composition, the catalog check, scans, sinks, models, relations, schema documents and the registry |
 | `backend/` | The contract between the engine (`internal/engine`) and the SQL executor the providers share (`internal/sqlexec`), which imports `filter`, `patch`, `core`, `quarryerr` and `observe` alone |
+| [`violation/`](#violation) | What a constraint a database refused a write for is named by: the declaration, the members of the body and the row, told by what the statement wrote |
 | `sqlplan/` | Composed requests compiled to SQL for a dialect, each statement in this one place. The root package's SQL builders and the SQL executor both call it |
 | `sqlwrite/` | The SQL a write renders whose form differs between databases, the contract `patch` and `internal/sqlplan` consume and the `filter` dialects implement beside their read-side SQL |
 | `sqlexec/` | The executor the providers share (`quarrysql`, `quarrypgx`, `quarrycrdb`): each request compiled through `internal/sqlplan` and its statements sent in their order and round trips, their rows handed to the request's sink |
@@ -60,7 +61,7 @@ It holds:
 
 - The errors the executor and the transports raise (`ErrCommitUnknown`, `ErrSerialization`, `ErrSnapshotIsolation`, and `StatementFailed`, which builds a `*quarryerr.StatementError`), so a transport raises them without importing the engine, which aliases the three sentinels.
 - The catalog a provider reads for the check (`CatalogReader`, `CatalogRead`: the columns of each table found, its unique indexes and foreign keys, and whether the connection enforces foreign keys, `TableConstraints`, `UniqueIndex`, `ForeignKey`).
-- A constraint a statement violated (`Violation`, classified by the provider, and `Resource.ConstraintError`, which names it by the descriptor's declared `Unique` or key).
+- A constraint a statement violated (`Violation`, classified by the provider), which [`violation/`](#violation) tells as the error the write returns.
 - The requests the executor runs:
   - `ListRequest`, `QueryRequest`, `UpdateRequest`, `UpdateBatchRequest`, `InsertRequest`, `DeleteRequest` (with `Pairs`: the many-to-many pairs a hard delete removes).
   - Each write with the name of its table's key constraint the root's catalog found (`KeyConstraint`).
@@ -75,6 +76,14 @@ It holds:
   - `Request`, whose `Attempt` a provider that retries a transaction advances, which runs a stage (`Run`, `RunSpan`) and settles what a stage took (`Settle`: the end as a stage, and the undo when the observer panics before the end runs, so nothing is left held).
   - `StageSpan`, an observed stage's state, the zero span reporting nothing.
 - The release of quarry the contract is part of (`ReleaseMajor`, `ReleaseMinor`, `ReleasePatch`), which each provider module's `contract.go` requires at compile time.
+
+### `violation/`
+
+`Error` tells a `backend.Violation` as the `*quarryerr.ConstraintError` the write returns. The executor calls it for a statement that failed, and the engine for a create's conflict it finds itself. It stands on the contract alone, and holds:
+
+- What a statement wrote (`Written`, [`written.go`](violation/written.go)): each row's columns with the members a body gave them by, and the name of its table's key constraint. `OfInsert`, `OfUpdate`, `OfUpdateBatch`, `OfInsertRelations` and `OfUpdateRelations` read it off the request, once a statement has failed.
+- The constraint's name and columns ([`violation.go`](violation/violation.go)): the descriptor's declared `Unique` or key.
+- The value a column cannot hold ([`fit.go`](violation/fit.go)), found by holding each written value to its column's type, since PostgreSQL and CockroachDB name neither the column nor the row.
 
 ### `sqlplan/`
 

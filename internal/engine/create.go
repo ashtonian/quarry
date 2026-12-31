@@ -144,6 +144,7 @@ type composedCreate struct {
 func (c composedCreate) subset(positions []int) composedCreate {
 	part := c
 	part.req.Rows = pick(c.req.Rows, positions)
+	part.req.Bodies = pick(c.req.Bodies, positions)
 	part.req.Relations = make([]backend.InsertRelation, len(c.req.Relations))
 	for i, rel := range c.req.Relations {
 		rel.Targets = pick(rel.Targets, positions)
@@ -220,6 +221,7 @@ func (r *Core) composeCreate(ctx context.Context, rows []*CreateRequest, s Scope
 		Resource:      r.Desc,
 		Columns:       columns,
 		Rows:          make([][]any, len(rows)),
+		Bodies:        make([]*patch.ParsedPatch, len(rows)),
 		RelationScope: scope.relations(),
 		MaxParameters: limits.MaxParameters,
 		Catalog:       r.provider.typing(),
@@ -238,6 +240,7 @@ func (r *Core) composeCreate(ctx context.Context, rows []*CreateRequest, s Scope
 		written[i] = values.columns
 		generated[i] = values.generatedKey
 		relations.add(i, values)
+		req.Bodies[i] = row.body
 		req.Rows[i] = make([]any, len(columns))
 		for j, column := range columns {
 			req.Rows[i][j] = values.columns[column]

@@ -85,7 +85,7 @@ type Resource struct {
 	// Unique are the unique constraints the resource declares
 	// (quarry.Unique), which the application's migrations create: the
 	// catalog check requires each, and every provider names a violation
-	// by them (ConstraintError).
+	// by them (violation.Error).
 	Unique []Unique
 	// References are the belongs-to relations the resource declares, by
 	// field name: the rows its rows name, which an enforced reference's
@@ -97,7 +97,7 @@ type Resource struct {
 	// the database to fill each (core.CatalogColumn.HasDefault).
 	Filled []FilledColumn
 	// Members are the members a client's body may carry, by column, which
-	// a NOT NULL violation names its member by (ConstraintError).
+	// a NOT NULL violation names its member by (violation.Error).
 	Members WriteMembers
 	// SQL is the SQL text the resource's statements are compiled around,
 	// which the engine renders for the provider's dialect.
@@ -151,7 +151,8 @@ type Unique struct {
 // Violation is a statement's violation of a constraint as its driver
 // reports it: the constraint's name where the database reports one, its
 // columns where it reports them instead (SQLite's unique constraints, and
-// the column of a NOT NULL violation), and the driver's error.
+// the column of a NOT NULL violation), and the driver's error. One of
+// quarryerr.ConstraintRange reports neither.
 type Violation struct {
 	Kind       quarryerr.ConstraintKind
 	Constraint string
@@ -174,7 +175,7 @@ func CommitViolation(v Violation) error {
 // WriteMembers are the JSON names of the row's members a client's body
 // may carry, by column: a create's body, and a patch's or a replace
 // body's. A NOT NULL violation of a column among a write's names its
-// member (Resource.ConstraintError), which the client left without a
+// member (violation.Error), which the client left without a
 // value; any other column is the server's to fill.
 type WriteMembers struct {
 	Create map[string]string
@@ -207,47 +208,6 @@ func (m WriteMembers) Patched(patches ...*patch.ParsedPatch) map[string]string {
 		}
 	}
 	return patched
-}
-
-// ConstraintError is v, a violation by a write of r's table, as the error
-// the write returns. A unique violation names the declared unique
-// constraint (Unique) or the key it violates, each found by the database's
-// name for it or, where the database reports columns and no name, by its
-// columns: primary is the database's name of the key's constraint, "" when
-// it is not known (UpdateRequest.KeyConstraint). A NOT NULL violation
-// names the member among members, those a body of the write may carry
-// (WriteMembers; nil for a write no body gives values to), whose column
-// it is, unless the database names another table than r's, as
-// PostgreSQL and SQLite do for a row a trigger writes; CockroachDB names
-// no table, so there the column's name alone decides. A violation of
-// anything else names what the database reports. index is
-// the row of the write's batch that violated it, -1 when it is not known.
-func (r *Resource) ConstraintError(v Violation, primary string, index int, members map[string]string) *quarryerr.ConstraintError {
-	err := &quarryerr.ConstraintError{Table: r.Table, Kind: v.Kind, Constraint: v.Constraint, Columns: v.Columns, Index: index, Err: v.Err}
-	if v.Kind == quarryerr.ConstraintNotNull {
-		ours := v.Table == "" || v.Table == r.Table
-		if ours && len(v.Columns) == 1 {
-			err.Member = members[v.Columns[0]]
-		}
-		return err
-	}
-	if v.Kind != quarryerr.ConstraintUnique {
-		return err
-	}
-	for _, u := range r.Unique {
-		named := v.Constraint != "" && v.Constraint == u.Name
-		covered := v.Constraint == "" && SameColumns(v.Columns, u.Columns)
-		if named || covered {
-			err.Constraint, err.Columns = u.Name, slices.Clone(u.Columns)
-			return err
-		}
-	}
-	keyed := v.Constraint != "" && v.Constraint == primary
-	keyCovered := v.Constraint == "" && SameColumns(v.Columns, r.Key)
-	if keyed || keyCovered {
-		err.Key, err.Constraint, err.Columns = true, "", slices.Clone(r.Key)
-	}
-	return err
 }
 
 // SameColumns reports whether a and b name the same columns, in any
@@ -307,6 +267,11 @@ func (r *Resource) Tables() iter.Seq[string] {
 type Column struct {
 	Name string
 	Type core.TypeInfo
+	// Field is the Go field the column is read into, and MaxLen the most
+	// characters the field declares of its string, or of each of its strings
+	// (maxlen), nil for none.
+	Field  string
+	MaxLen *int
 }
 
 // SQLResource is the SQL text a resource's descriptor carries, rendered
@@ -463,7 +428,7 @@ type UpdateRequest struct {
 	// constraint, as the provider's catalog check found it: a violation the
 	// database names by its constraint and not its columns (PostgreSQL,
 	// CockroachDB) is a violation of the key when it names this one
-	// (Resource.ConstraintError). Empty where no read found one, as under
+	// (violation.Error). Empty where no read found one, as under
 	// a provider's SkipCatalogCheck.
 	KeyConstraint string
 	// Operation is the operation the update's stages are reported under: a
@@ -642,6 +607,8 @@ type BatchRow struct {
 	Key   core.Key
 	Patch *patch.ParsedPatch
 	Where *filter.FilterAST
+	// At is the row's position among the rows the call gave.
+	At int
 }
 
 // InsertRequest is a composed insert: the rows a create writes.
@@ -656,6 +623,9 @@ type InsertRequest struct {
 	// Rows are the rows, in the create's order: a value per Columns entry,
 	// each of its column's type as a patch writes it, nil for NULL.
 	Rows [][]any
+	// Bodies are the members each row's body gave, by the row's position in
+	// Rows: the rest of its values are the server's (Write).
+	Bodies []*patch.ParsedPatch
 	// Stamps are the columns the database stamps every row with, each by
 	// its expression (Stamp.SQL, quarry.StampSQL), written after Columns: a
 	// stamp at a time is a value of Rows.

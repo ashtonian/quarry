@@ -665,7 +665,7 @@ func (r *Core) composeBatch(rows []RowUpdate, scope Scope, cfg UpdateConfig) (ba
 		return backend.UpdateBatchRequest{}, err
 	}
 	key := r.keyColumns()
-	ordered := make([]RowUpdate, len(rows))
+	ordered := make([]batchUpdate, len(rows))
 	seen := make(map[string]bool, len(rows))
 	for i, row := range rows {
 		err := r.OwnsPatch(row.Patch, fmt.Sprintf("update batch row %d patch", i))
@@ -692,14 +692,14 @@ func (r *Core) composeBatch(rows []RowUpdate, scope Scope, cfg UpdateConfig) (ba
 			return backend.UpdateBatchRequest{}, err
 		}
 		seen[id], row.Key = true, normalized
-		ordered[i] = row
+		ordered[i] = batchUpdate{RowUpdate: row, at: i}
 	}
 	// Rows lock in key order, as Current's ORDER BY reads them, so two
 	// batches over the same rows cannot each hold a lock the other waits on.
 	// The keys are normalized, which their columns' types always order; the
 	// first refusal is kept and returned all the same.
 	var orderErr error
-	slices.SortFunc(ordered, func(a, b RowUpdate) int {
+	slices.SortFunc(ordered, func(a, b batchUpdate) int {
 		c, err := key.compare(a.Key, b.Key)
 		if err != nil && orderErr == nil {
 			orderErr = err
@@ -718,10 +718,17 @@ func (r *Core) composeBatch(rows []RowUpdate, scope Scope, cfg UpdateConfig) (ba
 		if err != nil {
 			return backend.UpdateBatchRequest{}, err
 		}
-		batch[i] = backend.BatchRow{Key: row.Key, Patch: row.Patch, Where: where}
+		batch[i] = backend.BatchRow{Key: row.Key, Patch: row.Patch, Where: where, At: row.at}
 	}
 	req := backend.UpdateBatchRequest{Resource: r.Desc, Rows: batch, Relations: common.relations(), MaxParameters: limits.MaxParameters, Options: options, Catalog: r.provider.typing(), KeyConstraint: r.provider.keyConstraint(r.Table)}
 	return req, nil
+}
+
+// batchUpdate is a row of an update batch and its position among the rows the
+// call gave.
+type batchUpdate struct {
+	RowUpdate
+	at int
 }
 
 func updateRowPolicy(common, row *filter.PolicyConstraints) *filter.PolicyConstraints {

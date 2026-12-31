@@ -37,7 +37,7 @@ A `filter.PolicyConstraints` is a group: its `Constraints` and `And` groups are 
 | `filter.UnknownConstraint()` | SQL's unknown (`filter.OpUnknown`, `NULL`): no row satisfies it, nor its negation. `BuildBaseConstraints` writes it for a tenant floor without a tenant |
 | `Field`, `Key`, `Operator`, `Value` | The number a JSON document field holds under a key no schema declares, compared with `$gt`, `$gte`, `$lt` or `$lte` ([below](#a-number-under-a-documents-key)) |
 | `Member` | `Field` among the values a `Lookup` projects, or the columns `Fields` names, together, among the keys it projects ([below](#a-key-among-a-lookups-keys)); a subquery in SQL (`Unknown` to [`filtermem.Evaluate`](filter-outside-sql.md)). Every constraint sharing one lookup tests its own field |
-| `RawSQL`, `RawArgs` | The fragment in parentheses, so `a OR b` stays one operand of the floor, the cursor, a search or a relation's correlation; its `$N` placeholders are renumbered |
+| `RawSQL`, `RawArgs` | The fragment in parentheses, so `a OR b` stays one operand of the floor, the cursor, a search or a relation's correlation; its `$N` placeholders are renumbered, and a `$N` in quoted text or a comment is left as it is |
 
 More on three of those constraints:
 
@@ -51,7 +51,10 @@ More on three of those constraints:
   - A condition with `Types` compares its column (or a `WhereKeyMember` condition's columns) as those types compare, whatever Go types hold the values.
   - The lookup that tests `Field` projects one column (`Project`). One that tests a constraint's `Fields`, or a `WhereKeyMember` condition's columns, projects as many (`ProjectKey`); another count is `ErrPolicyInvalid`.
   - `ProjectText` reads a projected column as its text where a string column is tested against it, since PostgreSQL compares no text with a UUID or an integer. The tested column stays as it is, so its index still serves. A key's column of another type compares with its projected column as it does without `ProjectText`, and a lookup that no string column tests is `ErrPolicyInvalid`.
-- `RawSQL`, `RawArgs`: only SQL evaluates it. The memory evaluator reads it as Unknown, and a target read under an alias (a relation back to its own table, a policy-scoped relation's include or facet) refuses it. A set of keys another table holds is a `Member`, which every target takes.
+- `RawSQL`, `RawArgs`:
+  - Only SQL evaluates it. The memory evaluator reads it as Unknown, and a target read under an alias (a relation back to its own table, a policy-scoped relation's include or facet) refuses it. A set of keys another table holds is a `Member`, which every target takes.
+  - `$N` is `RawArgs[N-1]` wherever the database reads SQL. Inside a string literal, a quoted name, a comment or dollar-quoted text it is text: `price = '$1' AND owner = $1` takes one argument.
+  - SQL that leaves a literal, a quoted name, a comment or dollar-quoted text open is an error when the constraint compiles, and so is a block comment inside another, which SQLite ends at the first `*/`.
 
 `Negate` negates one constraint.
 

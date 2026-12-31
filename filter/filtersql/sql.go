@@ -5,9 +5,7 @@ import (
 	"fmt"
 	"iter"
 	"reflect"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -23,10 +21,6 @@ import (
 
 // unknownSQL is how SQL writes its unknown (filter.OpUnknown).
 const unknownSQL = "NULL"
-
-// rawPlaceholderRe matches a `$N` positional placeholder as a whole token so a
-// renumber of `$1` never substring-corrupts a multi-digit `$10` / `$11`.
-var rawPlaceholderRe = regexp.MustCompile(`\$(\d+)`)
 
 // Dialect generates database-specific SQL: every piece of SQL whose form
 // differs between databases is a method of the dialect. Dialect's own
@@ -1035,41 +1029,6 @@ func (b *SQLBuilder) buildNode(s *buildState, node *filter.FilterNode) (string, 
 		condition, err := b.buildCondition(s, node)
 		return condition, err
 	}
-}
-
-// buildRawSQL injects a pre-built SQL expression in parentheses, so it is one
-// operand of whatever joins it: a raw `a OR b` ANDed with the tenant floor
-// must not bind the floor to `a` alone. Its local `$N` placeholders are
-// renumbered to the builder's parameter indices, each bound to the matching
-// RawArgs entry.
-//
-// Each `$N` occurrence, left to right, gets its own parameter slot and its own
-// RawArgs[N-1] append, so the result is correct for numbered (`$K`) and
-// positional (`?`) dialects, repeated and out-of-order placeholders included.
-// rawPlaceholderRe matches whole tokens, so `$1` never matches inside `$10`.
-func (b *SQLBuilder) buildRawSQL(s *buildState, node *filter.FilterNode) (string, error) {
-	trimmed := strings.TrimSpace(node.RawSQL) // an empty predicate would admit every row
-	if trimmed == "" {
-		err := errors.New("filter: raw SQL node has no SQL")
-		return "", err
-	}
-	var rebuildErr error
-	out := rawPlaceholderRe.ReplaceAllStringFunc(node.RawSQL, func(tok string) string {
-		n, err := strconv.Atoi(tok[1:])
-		if err != nil || n < 1 || n > len(node.RawArgs) {
-			rebuildErr = fmt.Errorf("raw SQL placeholder %s out of range [1,%d]", tok, len(node.RawArgs))
-			return tok
-		}
-		idx := s.nextParam()
-		s.args = append(s.args, node.RawArgs[n-1])
-		repl := b.dialect.Placeholder(idx)
-		return repl
-	})
-	if rebuildErr != nil {
-		return "", rebuildErr
-	}
-	rawSQL := "(" + out + ")"
-	return rawSQL, nil
 }
 
 func (b *SQLBuilder) buildLogical(s *buildState, node *filter.FilterNode, joiner string) (string, error) {

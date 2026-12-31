@@ -123,6 +123,7 @@ See [trust boundaries](../../docs/operations/trust-boundaries.md).
 | File | Responsibility |
 |------|----------------|
 | `sql.go` | `Dialect`, `SQLBuilder` (negation tracking), set rendering, relation `EXISTS`, junction tenancy (a bound tenant or the owner row's) |
+| `raw_sql.go` | A constraint's own SQL: its `$N` placeholders bound, and the literals, quoted names, comments and dollar-quoted text it holds passed through |
 | `sql_postgres.go` / `sql_sqlite.go` | Dialect predicates (strings, decimals, intervals, documents, arrays, sets, geo); PostgreSQL path containment; how each binds a value |
 | `sql_cockroach.go` | `Cockroach` and its dialect: what it shares with PostgreSQL's (`postgresFamily`) and what it renders differently, with the SQL a patch writes |
 | `kind.go` | `Kind` and `KindOf`: the database a dialect compiles for |

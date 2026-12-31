@@ -20,14 +20,10 @@ import (
 	"github.com/ashtonian/quarry/quarryopenapi"
 )
 
-// The example's own error codes. Quarry's catalog (quarryerr.Codes) holds the
-// codes its routes and its binding answer, a failure no request is to
-// blame for among them; whether a request is authenticated, and whether
-// the process is ready, is the application's to say.
-const (
-	codeUnauthenticated = "E4010" // no bearer token, or one that does not verify
-	codeNotReady        = "E5003" // the database does not answer
-)
+// codeNotReady is the example's own error code: the database does not answer.
+// Quarry's catalog (quarryerr.Codes) holds the codes its routes and its binding
+// answer; whether the process is ready is the application's to say.
+const codeNotReady = "E5003"
 
 // database is what the server needs of the database it runs on, which
 // quarryprovider.Database holds: the provider its resources are built on,
@@ -181,7 +177,7 @@ func (a authenticatedRouter) Handle(pattern string, h http.Handler) {
 
 // authenticate serves next to a request whose bearer token verifies, its
 // principal on the request's context (principalOf) and noted on every entry
-// logged under it. Any other request is 401 E4010 with a Bearer challenge
+// logged under it. Any other request is 401 E2139 with a Bearer challenge
 // (RFC 6750 §3): bare when the request carried no token,
 // error="invalid_token" when its token did not verify.
 func (s *server) authenticate(next http.Handler) http.Handler {
@@ -202,18 +198,14 @@ func (s *server) authenticate(next http.Handler) http.Handler {
 func (s *server) unauthenticated(w http.ResponseWriter, r *http.Request, err error) {
 	s.log.DebugContext(r.Context(), "request not authenticated", slog.Any("error", err))
 	challenge := `Bearer realm="` + serviceName + `"`
-	message := "the bearer token is not valid"
 	switch {
 	case errors.Is(err, errNoCredential):
-		message = "a bearer token is required"
 	case errors.Is(err, errExpiredCredential):
 		challenge += `, error="invalid_token", error_description="the token has expired"`
-		message = "the bearer token has expired"
 	default:
 		challenge += `, error="invalid_token"`
 	}
-	w.Header().Set("WWW-Authenticate", challenge)
-	s.send(w, r, http.StatusUnauthorized, client.Error{Code: codeUnauthenticated, Message: message})
+	s.binding.Fail(w, r, exchange.Unauthenticated(challenge, err))
 }
 
 // openAPIDocument is the OpenAPI document of the routes newServer mounts:
@@ -259,7 +251,9 @@ func apiRefusals() []quarryopenapi.Refusal {
 	text := &quarryopenapi.Schema{Type: quarryopenapi.Types{"string"}}
 	refusals := []quarryopenapi.Refusal{
 		{
-			Status: http.StatusUnauthorized, Code: codeUnauthenticated, Message: "the request carries no bearer token, or one that does not verify",
+			Status:  exchange.Status(quarryerr.CodeUnauthenticated),
+			Code:    quarryerr.CodeUnauthenticated.String(),
+			Message: "the request carries no bearer token, or one that does not verify",
 			Headers: map[string]*quarryopenapi.Header{"WWW-Authenticate": {Required: true, Schema: text}},
 		},
 	}

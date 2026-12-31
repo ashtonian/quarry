@@ -93,8 +93,8 @@ func WithJSONEncoder(enc JSONEncoder) Option {
 }
 
 // WithErrorHandler lets the application answer its own errors among those
-// no route answers (Binding.Fail), such as its scope function's (an
-// unauthenticated request, 401). fn reports whether it answered err: true
+// no route answers (Binding.Fail), such as its scope function's, whose
+// exchange.Unauthenticated and exchange.Forbidden it is offered too. fn reports whether it answered err: true
 // once it wrote the whole response, and false, nothing written, for an
 // error that is not its own, which the binding then answers as the
 // failure it is (exchange.Failure). Without it the binding answers them

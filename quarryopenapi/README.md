@@ -12,7 +12,7 @@ doc, err := quarryopenapi.Build(info, registry,
 	quarryopenapi.Resource("/api/products", products, productRoutes),
 	quarryopenapi.Schemas("/api", schemaRoutes),
 	quarryopenapi.Refusals(
-		quarryopenapi.Refusal{Status: http.StatusUnauthorized, Code: "E4010", Message: "authentication required"},
+		quarryopenapi.Refusal{Status: http.StatusUnauthorized, Code: quarryerr.CodeUnauthenticated.String(), Message: "a bearer token is required"},
 	),
 )
 // …
@@ -58,7 +58,7 @@ mux.Handle("GET /openapi.json", openAPI)
 | `Resource(path, res, routes, opts...)` | `Part` | none | `res`'s routes as `exchange.Routes` built them, mounted at `path`. Each resource is described once |
 | `Named(name)` | `ResourceOption` | the row type's name, or the table's when the type has none an identifier holds | The stem of the resource's component names and operation IDs: `Product`, `ProductFilter`, `listProduct`. `Build` rejects duplicate component names and operation IDs. Use `Named` to give one resource a different stem |
 | `Schemas(path, routes)` | `Part` | none | The schema routes as `exchange.SchemaRoutes` built them, mounted at `path`. At most once |
-| `Refusals(refusals...)` | `Part` | none | The application's own refusals, which every described operation may answer beside quarry's: what its error handler and middleware answer (authentication, a rate limit, a readiness it reports itself) |
+| `Refusals(refusals...)` | `Part` | none | The application's own refusals, which every described operation may answer beside quarry's: what its scope function, error handler and middleware answer (`exchange.Unauthenticated`, `exchange.Forbidden`, a rate limit, a readiness it reports itself) |
 | `TypeName[T](name)` | `Part` | the Go type's name | The stem of the components of `T`, a type the rows' documents hold: `name`, `nameCreate`, `nameReplace` ([application types](../docs/reference/openapi-document.md#application-types)). A pointer names the type it points to. Give it where `Build` refuses two names that meet, or to keep a component's name when the Go type is renamed |
 
 More on two of those inputs:

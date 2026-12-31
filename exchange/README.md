@@ -27,20 +27,23 @@ routes, err := exchange.Routes(res, scopeOf,
 // …
 schemas, err := exchange.SchemaRoutes(registry)
 // …
-binding, err := quarryhttp.New(quarryhttp.WithErrorHandler(unauthenticated), quarryhttp.WithReporter(report))
+binding, err := quarryhttp.New(quarryhttp.WithReporter(report))
 // …
 err = binding.Mount(mux, "/api/products", routes)
 // …
 err = binding.Mount(mux, "/api", schemas)
 ```
 
-`scopeOf` is the application's authentication of a request: the scope its verbs run under, or its own error, which the route returns untouched for the application's error handler to answer (401, 403):
+`scopeOf` is the application's authentication and authorization of a request: the scope its verbs run under, or an error. `Unauthenticated` is answered 401 with its challenge and `Forbidden` 403, and `req.Operation` names the verb the request asks for:
 
 ```go
-func scopeOf(ctx context.Context, _ exchange.Request) (quarry.Scope, error) {
+func scopeOf(ctx context.Context, req exchange.Request) (quarry.Scope, error) {
 	p, ok := principalOf(ctx)
 	if !ok {
-		return quarry.Scope{}, errUnauthenticated
+		return quarry.Scope{}, exchange.Unauthenticated(`Bearer realm="products"`, errNoToken)
+	}
+	if req.Operation == quarry.OperationDelete && p.Role != roleAdmin {
+		return quarry.Scope{}, exchange.Forbidden(errNotAdmin)
 	}
 	scope := quarry.Scope{Tenant: p.Tenant}
 	return scope, nil
@@ -62,6 +65,7 @@ The [server example](../examples/server) is a complete server built this way.
 | To | Start from | Covered in |
 |---|---|---|
 | Build a resource's route table | `Routes`, `Route`, `ScopeFunc` | [HTTP routes](../docs/reference/http-routes.md) |
+| Authenticate a request, and allow or refuse its verb | `ScopeFunc`, `Request.Operation`, `Unauthenticated`, `Forbidden` | [Who may do what](../docs/guides/serve-over-http.md#who-may-do-what) |
 | Serve schema discovery | `NewSchemaRegistry`, `RegisterResource`, `RegisterResources`, `RegisterResourceViews`, `SchemaRoutes` | [Schema discovery](../docs/guides/schema-discovery.md), [schema routes](../docs/reference/schema-routes.md) |
 | Name a row's state and hold a write to it | `WithTagger`, `Tagger`, `TagFunc`, `Tag`, `Conditional` | [Conditional requests](../docs/reference/conditional-requests.md) |
 | Read a request and send an answer in a binding of your own | `Request`, `Response`, `ResponseHeader`, `ParseQuery`, `Negotiate`, `JSONText` | [Another router](../docs/guides/serve-over-http.md#another-router) |
@@ -105,7 +109,8 @@ The body limits are the resource's: a list body's `core.WithMaxListBodySize`, a 
 
 ## Security
 
-- Nothing here authenticates. `scopeOf` decides what a request reaches; a route runs every verb under the scope it returns, and returns its error untouched.
+- Nothing here authenticates. `scopeOf` decides who a request is from, which verbs it may use and what it reaches; a route runs every verb under the scope it returns, and nothing when it returns an error.
+- An `Unauthenticated` or `Forbidden` error's cause never reaches the client: the answer is the code's catalog message, and for a 401 the challenge the application wrote.
 - A problem body describes the request, never the database: a store's refusal names only what the request named (the key or a declared unique constraint, the batch row), never a reference's or a check's constraint, nor the store's error under it. An error no request is to blame for is never answered by a route.
 - E2101 does not tell a row outside the scope from one that does not exist, so a client cannot probe another tenant's keys.
 - Every request value is untrusted: path parameters are read by `Table.ParseKey`, which refuses text its column cannot hold before a statement binds it; the query is decoded whole or refused; bodies are bounded by the route's `BodyLimit`.
@@ -120,6 +125,7 @@ The body limits are the resource's: a list body's `core.WithMaxListBodySize`, a 
 | `doc.go` | The package documentation |
 | `request.go` | `Request`, `Header`, `QueryResult`, `Response`, `ResponseHeader` and `All`, `ParseQuery` |
 | `routes.go` | `Routes`, its options, `ScopeFunc`, `PatchOptionsFunc`, `UpdateOptionsFunc`, `ViewFunc`, `Route`, `JSONText`: the route table and each verb's route, each request's view, item paths, batches, failures, one-row writes' parameter refusal; the query parameters a conflict-resolving create and a batch read (`ParamOnConflict`, `ParamResolution` and its values `ResolutionMerge` and `ResolutionSkip`, `ParamIDs`) |
+| `refusal.go` | `Unauthenticated`, `Forbidden`: what a scope function refuses a request with, and a 401's challenge |
 | `answer.go` | `Found` and each verb's answer under preconditions and preferences |
 | `schema.go` | `SchemaRoutes`: the documents as JSON text, their `ETag` and 304, `Cache-Control` for views, E2078, E2120, E2121 |
 | `registry.go` | `SchemaRegistry`, `NewSchemaRegistry`, `RegisterResource`, `RegisterResources`, `RegisterResourceViews`, `ErrRegistered`, `EncodedSchema`: the registry over the engine's, and what it refuses to register |

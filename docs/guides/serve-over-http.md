@@ -4,6 +4,32 @@ How to serve a resource over HTTP: the routes `exchange.Routes` builds and `quar
 
 `exchange.Routes(devices, scopeOf)` builds the routes of every verb the resource declares (`quarry.Operations`), each run under the scope `scopeOf` gives the request, and a binding mounts them: `quarryhttp` on a `ServeMux` ([HTTP routes](../reference/http-routes.md)). Each route is the steps below, which a handler of the application's own takes the same way.
 
+## Who may do what
+
+`scopeOf` runs before a route reads anything else of its request, and decides three things: who the request is from, whether they may use its verb, and which rows it reaches.
+
+```go
+func scopeOf(ctx context.Context, req exchange.Request) (quarry.Scope, error) {
+	p, ok := principalOf(ctx)
+	if !ok {
+		return quarry.Scope{}, exchange.Unauthenticated(`Bearer realm="devices"`, errNoToken) // 401 E2139
+	}
+	if !p.may(req.Operation) {
+		return quarry.Scope{}, exchange.Forbidden(errRole) // 403 E2140
+	}
+	scope := quarry.Scope{Tenant: p.Tenant}
+	return scope, nil
+}
+```
+
+- **`req.Operation`** is the route's (`quarry.OperationList`, `quarry.OperationCreate` and the rest). Decide by it and not by the method: a create and a list sent as a body are both a `POST`.
+- **The challenge** is the 401's `WWW-Authenticate`, which HTTP requires. Say in it what a client may act on, such as `error="invalid_token"`.
+- **The cause** stays on the server. The client reads the code's message alone, so log the cause where you return it.
+- **A write's fields** are a policy's to refuse, not a verb's: give it with `exchange.WithPatchOptions`, whose function is told the operation too and may return `Forbidden`.
+- **Middleware** that authenticates before any route answers the same way: `binding.Fail(w, r, exchange.Unauthenticated(challenge, err))`.
+
+The schema routes call no scope function: guard them with middleware where a schema is not public.
+
 ## Serving lists
 
 1. The route decodes the query string (`exchange.ParseQuery`). For GET it calls `devices.Table().ParseList`. For QUERY on the collection and POST to `{collection}/query` it calls `devices.Table().ParseListRequest` with the query, content type and body. Both paths validate filters, sort, cursor, page size, total, facets and includes.
@@ -83,7 +109,7 @@ A route returns each unanswered, and the binding answers the request for it ([fa
    Send a 415's `ResponseHeader.Accepted` as `All` yields it, with the types your encodings read as the route's added to `Media`.
 2. Call `route.Serve`:
    - An answer with no error is sent.
-   - An error with no answer is one no route answers. The application answers its own (its scope function's 401 or 403), and `exchange.Failure(ctx, err)` answers the rest, returning the failure to report beside its answer.
+   - An error with no answer is one no route answers. The application answers its own, and `exchange.Failure(ctx, err)` answers the rest, a scope function's `Unauthenticated` and `Forbidden` among them, returning the failure to report beside its answer.
    - An answer and an error is a server failure the route answered without disclosing it, to send and report.
 3. Encode the body, as `encoding/json` writes it, or as it is for `exchange.JSONText`. One that does not encode is the application's failure to answer, with none of the response's header fields. Then send the `exchange.Response`: the contract's header fields (`ResponseHeader.All()`), the status and the body.
    - A binding that offers several encodings picks the one `Accept` prefers with `exchange.Negotiate`.

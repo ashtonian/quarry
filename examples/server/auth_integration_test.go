@@ -19,6 +19,7 @@ import (
 
 	"github.com/ashtonian/quarry/client"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // authenticatedRoutes are a request to every route that needs a token.
@@ -45,7 +46,7 @@ func authenticatedRoutes() []struct{ method, path, body string } {
 }
 
 // Every route but the readiness probe refuses a request without a token
-// that verifies: 401 E4010 with a Bearer challenge, which names the token
+// that verifies: 401 E2139 with a Bearer challenge, which names the token
 // invalid when the request carried one. Nothing is written.
 func TestAuth_EveryAPIRouteNeedsAToken(t *testing.T) {
 	eachBackend(t, func(t *testing.T, b backend) {
@@ -58,11 +59,11 @@ func TestAuth_EveryAPIRouteNeedsAToken(t *testing.T) {
 		stale, err := expired.mint(acmeEditor(), time.Hour)
 		require.NoError(t, err)
 		for _, tt := range []struct {
-			name, token, challenge, message string
+			name, token, challenge string
 		}{
-			{"no token", "", `Bearer realm="quarry-example"`, "a bearer token is required"},
-			{"an invalid token", "v1.e30.AAAA", `Bearer realm="quarry-example", error="invalid_token"`, "the bearer token is not valid"},
-			{"an expired token", stale, `Bearer realm="quarry-example", error="invalid_token", error_description="the token has expired"`, "the bearer token has expired"},
+			{"no token", "", `Bearer realm="quarry-example"`},
+			{"an invalid token", "v1.e30.AAAA", `Bearer realm="quarry-example", error="invalid_token"`},
+			{"an expired token", stale, `Bearer realm="quarry-example", error="invalid_token", error_description="the token has expired"`},
 		} {
 			for _, rt := range authenticatedRoutes() {
 				req, err := http.NewRequestWithContext(t.Context(), rt.method, srv.URL+rt.path, strings.NewReader(rt.body))
@@ -78,7 +79,7 @@ func TestAuth_EveryAPIRouteNeedsAToken(t *testing.T) {
 				require.NoError(t, res.Body.Close())
 				assert.Equal(t, http.StatusUnauthorized, res.StatusCode, "%s: %s %s", tt.name, rt.method, rt.path)
 				assert.Equal(t, tt.challenge, res.Header.Get("WWW-Authenticate"), "%s: %s %s", tt.name, rt.method, rt.path)
-				assert.Equal(t, client.Error{Code: codeUnauthenticated, Message: tt.message}, body, "%s: %s %s", tt.name, rt.method, rt.path)
+				assert.Equal(t, client.Error{Code: client.CodeUnauthenticated, Message: quarryerr.CodeUnauthenticated.ErrorMessage()}, body, "%s: %s %s", tt.name, rt.method, rt.path)
 			}
 		}
 		var p page

@@ -646,7 +646,8 @@ func TestBuild_DocumentsAnUnsupportedMediaTypesFields(t *testing.T) {
 // the database, the 503 with the field that says when to send the request
 // again, and a route that reads a body the one it did not receive whole. A
 // schema route documents the internal error alone. Between them the
-// operations document every code of the catalog.
+// operations document every code of the catalog but a scope function's two,
+// which are the application's to state (Refusals).
 func TestBuild_DocumentsTheFailuresNoRequestIsToBlameFor(t *testing.T) {
 	doc := newDocAPI(t).build(t)
 	documented := make(map[string]bool)
@@ -655,8 +656,10 @@ func TestBuild_DocumentsTheFailuresNoRequestIsToBlameFor(t *testing.T) {
 			documented[code.(string)] = true
 		}
 	}
+	scope := []quarryerr.Code{quarryerr.CodeUnauthenticated, quarryerr.CodeForbidden}
 	for _, code := range quarryerr.Codes() {
-		assert.True(t, documented[code.String()], "no operation documents %s", code)
+		stated := !slices.Contains(scope, code)
+		assert.Equal(t, stated, documented[code.String()], "an operation documents %s", code)
 	}
 
 	for name, want := range map[string][]any{
@@ -705,7 +708,7 @@ func TestBuild_AddsTheApplicationsRefusals(t *testing.T) {
 	api := newDocAPI(t)
 	challenge := map[string]*quarryopenapi.Header{"WWW-Authenticate": {Schema: &quarryopenapi.Schema{Type: quarryopenapi.Types{"string"}}}}
 	doc := api.build(t, quarryopenapi.Refusals(
-		quarryopenapi.Refusal{Status: http.StatusUnauthorized, Code: "E4010", Message: "no valid bearer token", Headers: challenge},
+		quarryopenapi.Refusal{Status: http.StatusUnauthorized, Code: quarryerr.CodeUnauthenticated.String(), Message: "no valid bearer token", Headers: challenge},
 		quarryopenapi.Refusal{Status: http.StatusInternalServerError, Code: "E5001", Message: "internal error"},
 	))
 	requireValidOpenAPI(t, doc)

@@ -131,7 +131,7 @@ The unit checks cover:
 
 The integration checks request every route of the Routes table, on each database, each request authenticated as `acme`'s editor. They send the same routes through the Go resource client with that credential: page walks over GET and POST, facets, merge patches and JSON Patches of a product and a batch, the schema routes, coded errors, the readiness probe through its `Do`, and its `Config` loaded through `pkg/config`. They also hold that:
 
-- A request with no token, an invalid one or an expired one is 401 `E4010` with its challenge, on every authenticated route, and `GET /readyz` needs none.
+- A request with no token, an invalid one or an expired one is 401 `E2139` with its challenge, on every authenticated route, and `GET /readyz` needs none.
 - Another tenant reaches none of `acme`'s products, by list, facet, relation filter or patch.
 - The `pricing` role writes the price and nothing else.
 - The request entry names the tenant, user and role.

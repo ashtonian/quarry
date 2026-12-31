@@ -71,17 +71,20 @@ type Route struct {
 	RequiresPrecondition bool
 	// Serve answers one request. A Response with no error is the answer,
 	// or the problem a refusal is answered with. An error with no Response
-	// is the application's to answer: its own error from the scope
-	// function, or a failure no request is to blame for (a context that
+	// is the application's to answer: an error from the scope function,
+	// Unauthenticated and Forbidden among them, which Failure answers, or a failure no request is to blame for (a context that
 	// ended, a database gone). A Response with an error is a server failure
 	// Serve answered without disclosing it (a schema that did not encode):
 	// send the Response, and report the error.
 	Serve func(ctx context.Context, req Request) (Response, error)
 }
 
-// ScopeFunc is the application's authentication of a request: the scope
-// its verbs run under, or an error the route returns as it is, for the
-// application to answer (401, 403).
+// ScopeFunc is the application's authentication and authorization of a
+// request: the scope its verbs run under, or an error. req.Operation names
+// what the request asks for, so the function can refuse a verb its principal
+// may not use. Unauthenticated is answered 401 with its challenge and
+// Forbidden 403. The route returns either, and an error of the application's
+// own, as it is: the application answers it first, and Failure otherwise.
 type ScopeFunc func(ctx context.Context, req Request) (quarry.Scope, error)
 
 // PatchOptionsFunc gives the options a request's create, replace and
@@ -93,8 +96,7 @@ type PatchOptionsFunc func(ctx context.Context, req Request) ([]quarry.PatchOpti
 
 // UpdateOptionsFunc gives the options a request's update, replace or
 // restore runs with, such as the application's own judgment of the rows it
-// would leave (quarry.Judge). The request's method tells them apart: PATCH,
-// PUT and POST.
+// would leave (quarry.Judge). The request's Operation tells them apart.
 type UpdateOptionsFunc func(ctx context.Context, req Request) ([]quarry.UpdateOption, error)
 
 // Option configures Routes.
@@ -384,7 +386,7 @@ func (r *routes) routeTable() []Route {
 		}
 		route := Route{
 			Operation: op, Method: method, Path: path, Params: params, BodyLimit: body,
-			Tagged: r.tagger != nil, RequiresPrecondition: r.requires(op), Serve: r.serve(write, serve),
+			Tagged: r.tagger != nil, RequiresPrecondition: r.requires(op), Serve: r.serve(op, write, serve),
 		}
 		if op == quarry.OperationList {
 			route.PageSize = r.pageSize
@@ -430,12 +432,13 @@ func (r *routes) requires(op quarry.Operation) bool {
 // in the view the request sees.
 type handler func(in *routes, ctx context.Context, req Request, scope quarry.Scope) (Response, error)
 
-// serve is a route's Serve: the request's scope (scopeOf), then its
+// serve is the Serve of a route of op: the request's scope (scopeOf), then its
 // answer (answer), or the problem quarry codes for answer's error. A
 // problem is sent with what the preferences set on every response; h's
 // answers set it themselves (Found, answerCreate…).
-func (r *routes) serve(write bool, h handler) func(ctx context.Context, req Request) (Response, error) {
+func (r *routes) serve(op quarry.Operation, write bool, h handler) func(ctx context.Context, req Request) (Response, error) {
 	serve := func(ctx context.Context, req Request) (Response, error) {
+		req.Operation = op
 		scope, err := r.scopeOf(ctx, req)
 		if err != nil {
 			return Response{}, err

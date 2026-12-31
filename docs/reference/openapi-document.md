@@ -34,6 +34,7 @@ The default OpenAPI 3.1.1 document declares `QUERY` in `x-oai-additionalOperatio
 - **Refusals.** Each status a route answers, from quarry's codes (`exchange.Status`) and the application's `Refusals`, is a component response named for the verb and status (`Create409`, `Get404`) that the routes of that verb share.
   - Its body is the shared `Problem` with `code` narrowed to the status's codes, which the response's description lists with their messages.
   - `Code` enumerates every quarry code.
+  - A scope function's 401 E2139 and 403 E2140 are the application's to state with `Refusals`, the 401 with its `WWW-Authenticate`: the route table does not say what a scope function refuses.
   - A route that reads a body answers a body in another media type 415 E2123, whose response states the fields exchange lists the accepted types in: `Accept`, and `Accept-Patch` for a patch or `Accept-Post` for a create or a list query.
 - **Failures.** Each operation also documents the failures a binding answers for it (`exchange.Failure`, `quarryhttp`'s `Fail`), in the same component responses. They are documented whatever the application's error handler does: one that answers such an error itself, in place of the binding, states its own answer with `Refusals`. The failures:
   - Every route 500 E2130.

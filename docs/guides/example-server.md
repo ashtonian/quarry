@@ -35,7 +35,7 @@ sequenceDiagram
     participant R as quarry.Resource
     participant DB as SQLite, PostgreSQL or CockroachDB
     C->>H: GET /api/products?…, QUERY /api/products or POST /api/products/query with JSON or MessagePack, and a bearer token
-    H->>H: authenticate: the token's principal (tenant, user, role), or 401 E4010
+    H->>H: authenticate: the token's principal (tenant, user, role), or 401 E2139
     H->>R: exchange's list route: ParseList or ParseListRequest
     H->>R: List(ctx, request, Scope{Tenant})
     R->>DB: page, count and facet statements under the tenant floor, then include statements
@@ -48,7 +48,7 @@ sequenceDiagram
 
 - **What a request supplies:** An HTTP list request supplies its parameters in a GET's query string or an `application/json` or `application/msgpack` body on QUERY or POST; the scope comes from the verified token alone.
 - **What it answers:** Database rows become a typed page and cursor metadata.
-- **What fails:** A request whose token is missing, invalid or expired is 401 `E4010` before anything is parsed. Query validation returns the native Parse error. Sending list parameters in the query string of a body request gives E2067. An unsupported content type gives 415 E2123. A body over the resource's list body limit (80 KiB at the default limits) is 413 E2136, read no further. Database execution and page construction errors reach the HTTP error boundary.
+- **What fails:** A request whose token is missing, invalid or expired is 401 `E2139` before anything is parsed. Query validation returns the native Parse error. Sending list parameters in the query string of a body request gives E2067. An unsupported content type gives 415 E2123. A body over the resource's list body limit (80 KiB at the default limits) is 413 E2136, read no further. Database execution and page construction errors reach the HTTP error boundary.
 - **What it runs on:**
   - The request's context, carrying `--request-timeout`, flows to database execution.
   - The Resource compiles the request for its provider's dialect, runs the statements on the provider's database, and owns grammar and page construction.
@@ -69,7 +69,7 @@ The token is the example's own minimal scheme, there to show how an authenticate
   - It decides through `quarry.WithPatchConstraints`, which `exchange.WithPatchOptions` hands each body, with a policy `patch.PatchPolicyFromWritableFields` builds from the resource's patch schema (`writePolicies`), so a path added to `Product` is forbidden to `pricing` until it is granted.
   - A forbidden path is 422 `E2084`, refused before any statement runs, so `pricing` creates no product. A replace it sends names `price` alone and keeps the rest of the row ([a replace under a policy](policies.md#a-replace-under-a-policy)).
   - A delete and a restore carry no body, and any role sends them.
-- **The answer** to a request that is not authenticated is 401 `E4010` with `WWW-Authenticate: Bearer realm="quarry-example"`, adding `error="invalid_token"` when the request carried a token that did not verify (RFC 6750 §3), with a message that says only whether the token was missing, invalid or expired.
+- **The answer** to a request that is not authenticated is 401 `E2139` with `WWW-Authenticate: Bearer realm="quarry-example"`, adding `error="invalid_token"` when the request carried a token that did not verify (RFC 6750 §3) and `error_description="the token has expired"` when it had expired. `authenticate` hands `exchange.Unauthenticated` to the binding, which writes the answer.
 
 ### The token command
 
@@ -103,7 +103,7 @@ The integration test runs this projection, exact count, terms and range facets, 
 
 - The products' routes at `/api/products`.
 - The schema routes at `/api`.
-- The example's own refusal beside quarry's (`apiRefusals`: 401 `E4010` with its `WWW-Authenticate` challenge), which its authentication answers and no route table states.
+- The example's own refusal beside quarry's (`apiRefusals`: 401 `E2139` with its `WWW-Authenticate` challenge), which its authentication answers and no route table states.
 
 The failures the binding answers (400 `E2125`, 499 `E2126`, 500 `E2129` and `E2130`, 503 `E2128` with `Retry-After`, 504 `E2127`) are quarry's, and `quarryopenapi` states them itself. The example adds the bearer security scheme and requires it on every operation; the document is served without one, since it describes the API's shape, which every tenant shares. `openapi.json` in this directory is the document as served.
 

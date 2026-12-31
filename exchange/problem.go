@@ -44,7 +44,8 @@ func anyStateRequired(write, route string) *quarryerr.Error {
 // code's status (Status) and the problem body (client.Error), with nil.
 // An E2123 sends the media types its details name (quarryerr.DetailAccept) as
 // Header.Accepted; set its Method to the request's to send Accept-Patch or
-// Accept-Post beside Accept, as the routes do. A
+// Accept-Post beside Accept, as the routes do. An Unauthenticated error
+// sends its challenge as Header.WWWAuthenticate. A
 // coded server failure, whose status is 500 (E2122, a tenant on a
 // resource that declares no tenancy), is answered too, and err comes back
 // beside the answer for the caller to report, as a route's Serve returns
@@ -69,6 +70,7 @@ func problemFor(h ResponseHeader, err error) (Response, error) {
 	if !ok {
 		return Response{}, err
 	}
+	h.WWWAuthenticate = challengeOf(err)
 	res := problemWith(h, pe)
 	if res.Status < statusServerError {
 		return res, nil

@@ -161,6 +161,31 @@ func opaque(t reflect.Type) bool {
 	return false
 }
 
+// nestsWithin reports whether value, as a request's JSON decodes, nests at
+// most limit arrays and objects deep. Any other Go value counts as none: its
+// type says what it writes, which documentWithin measures.
+func nestsWithin(value any, limit int) bool {
+	var members iter.Seq[any]
+	switch v := value.(type) {
+	case map[string]any:
+		members = maps.Values(v)
+	case []any:
+		members = slices.Values(v)
+	default:
+		within := limit >= 0
+		return within
+	}
+	if limit < 1 {
+		return false
+	}
+	for member := range members {
+		if !nestsWithin(member, limit-1) {
+			return false
+		}
+	}
+	return true
+}
+
 // documentWithin reports whether value, an operation's value as it holds
 // it, nests at most limit arrays and objects deep as JSON writes it. A Go
 // value other than a decoded document or a scalar (a json.RawMessage, a

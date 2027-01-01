@@ -1068,7 +1068,7 @@ func (c valueChecker) transferFailure(op *PatchOperation, value any) *stepFailur
 	}
 	violations := memberViolations(op.Schema, value)
 	if len(violations) > 0 {
-		err = fmt.Errorf("member %s: %w", violations[0].below, violations[0].cause)
+		err = fmt.Errorf("member %s: %w", violations[0].below.pointer(), violations[0].cause)
 		refused := transferRefused(err)
 		return refused
 	}

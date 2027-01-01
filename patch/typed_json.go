@@ -47,21 +47,32 @@ func checkJSONMembers(t reflect.Type, data []byte) error {
 // operation itself can be carried out, and what it leaves decodes into the
 // type, so the row can be judged; SQL would store that document as it is.
 type memberError struct {
-	// below is the member's JSON Pointer below the operation's path, empty
-	// for the member the operation names.
-	below string
+	// below is where the member stands below the operation's path, nil for
+	// the member the operation names.
+	below *valuePath
 	// container marks the fixed-size array holding the member the
 	// operation names instead, whose length the operation would change.
 	container bool
-	reason    string
+	// named is where the member stands below its field's document, by which
+	// the error's text names it (memberPhrase), after lead and before reason;
+	// nil where reason says all of it.
+	named  *valuePath
+	lead   string
+	reason string
 }
 
-func (e *memberError) Error() string { return e.reason }
+func (e *memberError) Error() string {
+	if e.named == nil {
+		return e.reason
+	}
+	text := e.lead + memberPhrase(e.named.tokens()) + e.reason
+	return text
+}
 
 // pointer is the member's JSON Pointer, for an operation on path.
 func (e *memberError) pointer(path string) string {
 	if !e.container {
-		member := path + e.below
+		member := path + e.below.pointer()
 		return member
 	}
 	tokens, err := core.ParsePointer(path)
@@ -72,19 +83,23 @@ func (e *memberError) pointer(path string) string {
 	return holder
 }
 
-// newMemberError is the failure of member name of the object being merged.
+// newMemberError is the failure, for reason, of member name of the object
+// being merged.
 func newMemberError(name, format string, args ...any) *memberError {
-	failure := &memberError{below: core.FormatPointer(name), reason: fmt.Sprintf(format, args...)}
+	failure := &memberError{below: pathOf(name), reason: fmt.Sprintf(format, args...)}
 	return failure
 }
 
 // membersOf are members, those of the value the document holds as key, as
-// members of the object around it. Each one's reason names it already, by
-// its pointer below the document (memberPhrase).
+// members of the object around it. Each one's text names it already, where
+// it stands below its field's document.
 func membersOf(key string, members []*memberError) []*memberError {
+	holder := pathOf(key)
 	around := make([]*memberError, len(members))
 	for i, member := range members {
-		around[i] = &memberError{below: core.FormatPointer(key) + member.below, container: member.container, reason: member.reason}
+		moved := *member
+		moved.below = holder.join(member.below)
+		around[i] = &moved
 	}
 	return around
 }
@@ -466,9 +481,9 @@ func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at
 			if value == nil {
 				switch {
 				case rules.members[name].rules.Required.Has(core.WritePatch):
-					members = append(members, newMemberError(name, "%s is required on patch, so a merge cannot delete it", memberPhrase(append(slices.Clip(at), name))))
+					members = append(members, &memberError{below: pathOf(name), named: pathOf(at...).member(name), reason: " is required on patch, so a merge cannot delete it"})
 				case rewritesRemovedMember(field):
-					members = append(members, rewrittenMember(name, memberPhrase(append(slices.Clip(at), name)), field))
+					members = append(members, rewrittenMember(name, pathOf(at...).member(name), field))
 				}
 				out[name] = nil
 				continue
@@ -482,7 +497,7 @@ func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at
 				return nil, members, err
 			}
 			if jsonFieldOmitted(field, decodedMember) {
-				members = append(members, newMemberError(name, "%s is left out when it is empty; use null to delete it", memberPhrase(append(slices.Clip(at), name))))
+				members = append(members, &memberError{below: pathOf(name), named: pathOf(at...).member(name), reason: " is left out when it is empty; use null to delete it"})
 				// The type's encoding holds no form of it: the client's stands.
 				out[name], err = documentValue(value)
 				if err != nil {
@@ -594,7 +609,7 @@ func wholeObject(t reflect.Type, merge map[string]any, declared bool, at []strin
 	if err != nil {
 		return absentObject{}, err
 	}
-	rules.violations(whole, at, &failures)
+	rules.violations(whole, pathOf(at...), &failures)
 	absent := absentObject{member: member, whole: whole, failures: failures}
 	return absent, nil
 }
@@ -634,7 +649,7 @@ func resolveMergeMembers(rules *documentRules, obj map[string]any, at []string) 
 		return obj, nil, nil
 	}
 	r := newDocumentResolver(operationPatch)
-	r.base = at
+	r.base = pathOf(at...)
 	out := obj
 	changed := false
 	for _, name := range slices.Sorted(maps.Keys(obj)) {
@@ -650,7 +665,7 @@ func resolveMergeMembers(rules *documentRules, obj map[string]any, at []string) 
 		var resolved any
 		var valueChanged bool
 		var err error
-		below := []string{name}
+		below := pathOf(name)
 		if rules.kind == reflect.Map {
 			resolved, valueChanged, err = r.entry(rules, value, 1, below)
 		} else {
@@ -704,7 +719,7 @@ func resolveDocumentAt(t reflect.Type, operation writeOperation, v any, at []str
 		return nil, nil, err
 	}
 	r := newDocumentResolver(operation)
-	resolved, _, err := r.value(rules, v, len(at), at)
+	resolved, _, err := r.value(rules, v, len(at), pathOf(at...))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -724,9 +739,9 @@ type documentResolver struct {
 	operation writeOperation
 	onPath    map[uintptr]bool
 	failures  []*memberError
-	// base is where the value resolved sits, its pointer's tokens below its
-	// field's document, and root the value's name where it sits at none.
-	base []string
+	// base is where the value resolved sits below its field's document, and
+	// root the value's name where it sits at none.
+	base *valuePath
 	root string
 }
 
@@ -735,30 +750,23 @@ func newDocumentResolver(operation writeOperation) *documentResolver {
 	return r
 }
 
-// fail records the member at at, the pointer's tokens below the value
-// resolved, as left without a value it needs, for reason.
-func (r *documentResolver) fail(at []string, format string, args ...any) {
-	failure := &memberError{below: core.FormatPointer(at...), reason: r.phrase(at) + " " + fmt.Sprintf(format, args...)}
-	r.failures = append(r.failures, failure)
-}
-
-// phrase names the member at at, the pointer's tokens below the value
-// resolved, in a message, as every refusal of a member does (memberPhrase):
-// by its pointer below the field's document, which base places the value
-// in. The value itself, where base places it nowhere, is named by root.
-func (r *documentResolver) phrase(at []string) string {
-	below := slices.Concat(r.base, at)
-	if len(below) == 0 {
-		root := fmt.Sprintf("member %q", r.root)
-		return root
+// fail records the member at at, below the value resolved, as left without
+// a value it needs, for reason. Its text names the member as every refusal
+// of one does: by where it stands below the field's document, which base
+// places the value in, or by root for the value itself where base places it
+// nowhere.
+func (r *documentResolver) fail(at *valuePath, format string, args ...any) {
+	named := r.base.join(at)
+	if named == nil {
+		named = pathOf(r.root)
 	}
-	phrase := memberPhrase(below)
-	return phrase
+	failure := &memberError{below: at, named: named, reason: " " + fmt.Sprintf(format, args...)}
+	r.failures = append(r.failures, failure)
 }
 
 // value is v, a value of the rules' type depth levels below its field, at
 // at, resolved, and whether resolving changed it.
-func (r *documentResolver) value(rules *documentRules, v any, depth int, at []string) (any, bool, error) {
+func (r *documentResolver) value(rules *documentRules, v any, depth int, at *valuePath) (any, bool, error) {
 	if depth > maxDocumentDepth || rules == nil {
 		// Nothing decodes deeper; the decode refuses what nests further.
 		return v, false, nil
@@ -798,7 +806,7 @@ func (r *documentResolver) enter(container reflect.Value) (uintptr, bool) {
 // else in any case, in the order their type declares them
 // (documentRules.sent), then each it leaves without a value (missing). A
 // member sent twice is left as it is, for the decode to refuse.
-func (r *documentResolver) object(rules *documentRules, obj map[string]any, depth int, at []string) (map[string]any, bool, error) {
+func (r *documentResolver) object(rules *documentRules, obj map[string]any, depth int, at *valuePath) (map[string]any, bool, error) {
 	if len(obj) > 0 {
 		key, entered := r.enter(reflect.ValueOf(obj))
 		if !entered {
@@ -832,7 +840,7 @@ func (r *documentResolver) object(rules *documentRules, obj map[string]any, dept
 		if sentTwice(sent, i) {
 			continue
 		}
-		resolved, present, memberChanged, err := r.member(member, obj[name], depth+1, append(slices.Clip(at), member.name))
+		resolved, present, memberChanged, err := r.member(member, obj[name], depth+1, at.member(member.name))
 		if err != nil {
 			err = fmt.Errorf("member %q: %w", name, err)
 			return nil, false, err
@@ -855,7 +863,7 @@ func (r *documentResolver) object(rules *documentRules, obj map[string]any, dept
 		if given[member.name] {
 			continue
 		}
-		resolved, present, err := r.missing(member, depth+1, append(slices.Clip(at), member.name))
+		resolved, present, err := r.missing(member, depth+1, at.member(member.name))
 		if err != nil {
 			err = fmt.Errorf("member %q: %w", member.name, err)
 			return nil, false, err
@@ -872,7 +880,7 @@ func (r *documentResolver) object(rules *documentRules, obj map[string]any, dept
 // m holds none of is no value (missing); one it holds is its value, but
 // where a patch requires m, which a patch can neither remove nor set to
 // null.
-func (r *documentResolver) member(m *memberRule, v any, depth int, at []string) (any, bool, bool, error) {
+func (r *documentResolver) member(m *memberRule, v any, depth int, at *valuePath) (any, bool, bool, error) {
 	null := jsonNil(reflect.ValueOf(v))
 	switch {
 	case null && holdsJSONNull(m.t):
@@ -895,7 +903,7 @@ func (r *documentResolver) member(m *memberRule, v any, depth int, at []string) 
 // or a fixed-size array held by value whose members' rules fill it, its
 // zero value resolved (zero); else none, so that the decode gives it its
 // zero value.
-func (r *documentResolver) missing(m *memberRule, depth int, at []string) (any, bool, error) {
+func (r *documentResolver) missing(m *memberRule, depth int, at *valuePath) (any, bool, error) {
 	switch {
 	case m.rules.DefaultOn.Has(r.operation):
 		value, _ := copyDocument(m.defaultValue, 0)
@@ -917,7 +925,7 @@ func (r *documentResolver) missing(m *memberRule, depth int, at []string) (any, 
 // entries is obj, an object decoding into a map of the rules, resolved: a
 // null entry its value type holds none of takes the value type's zero
 // value (zero).
-func (r *documentResolver) entries(rules *documentRules, obj map[string]any, depth int, at []string) (map[string]any, bool, error) {
+func (r *documentResolver) entries(rules *documentRules, obj map[string]any, depth int, at *valuePath) (map[string]any, bool, error) {
 	if len(obj) == 0 {
 		return obj, false, nil
 	}
@@ -929,7 +937,7 @@ func (r *documentResolver) entries(rules *documentRules, obj map[string]any, dep
 	out := obj
 	changed := false
 	for _, name := range slices.Sorted(maps.Keys(obj)) {
-		resolved, entryChanged, err := r.entry(rules, obj[name], depth+1, append(slices.Clip(at), name))
+		resolved, entryChanged, err := r.entry(rules, obj[name], depth+1, at.member(name))
 		if err != nil {
 			err = fmt.Errorf("member %q: %w", name, err)
 			return nil, false, err
@@ -949,7 +957,7 @@ func (r *documentResolver) entries(rules *documentRules, obj map[string]any, dep
 // entry is v, an entry of a map, or an element of a list within a
 // document, of the rules, resolved, and whether resolving changed it: a
 // null the rules' element type holds none of is its zero value.
-func (r *documentResolver) entry(rules *documentRules, v any, depth int, at []string) (any, bool, error) {
+func (r *documentResolver) entry(rules *documentRules, v any, depth int, at *valuePath) (any, bool, error) {
 	null := jsonNil(reflect.ValueOf(v))
 	switch {
 	case null && holdsJSONNull(rules.elemType):
@@ -966,7 +974,7 @@ func (r *documentResolver) entry(rules *documentRules, v any, depth int, at []st
 // resolved. A list written at its field (depth 0) keeps its elements to
 // normalizeValue, which refuses a null its element type holds none of;
 // within a document such a null is the element's zero value.
-func (r *documentResolver) list(rules *documentRules, items []any, depth int, at []string) ([]any, bool, error) {
+func (r *documentResolver) list(rules *documentRules, items []any, depth int, at *valuePath) ([]any, bool, error) {
 	if len(items) == 0 {
 		return items, false, nil
 	}
@@ -988,7 +996,7 @@ func (r *documentResolver) list(rules *documentRules, items []any, depth int, at
 		if depth == 0 && null {
 			continue
 		}
-		resolved, itemChanged, err := r.entry(rules, item, depth+1, append(slices.Clip(at), strconv.Itoa(i)))
+		resolved, itemChanged, err := r.entry(rules, item, depth+1, at.member(strconv.Itoa(i)))
 		if err != nil {
 			err = fmt.Errorf("element %d: %w", i, err)
 			return nil, false, err
@@ -1011,7 +1019,7 @@ func (r *documentResolver) list(rules *documentRules, items []any, depth int, at
 // encoding/json decodes, an object that names no member, resolved as any
 // other; for a fixed-size array whose elements' rules fill them, each
 // element's own; for any other type, its own JSON of its zero value.
-func (r *documentResolver) zero(t reflect.Type, rules *documentRules, depth int, at []string) (any, error) {
+func (r *documentResolver) zero(t reflect.Type, rules *documentRules, depth int, at *valuePath) (any, error) {
 	kind := t.Kind()
 	if rules != nil && rules.kind == reflect.Struct && kind == reflect.Struct {
 		empty, _, err := r.object(rules, map[string]any{}, depth, at)
@@ -1020,7 +1028,7 @@ func (r *documentResolver) zero(t reflect.Type, rules *documentRules, depth int,
 	if rules != nil && rules.kind == reflect.Array && kind == reflect.Array && rules.fills {
 		elements := make([]any, rules.length)
 		for i := range elements {
-			element, err := r.zero(rules.elemType, rules.elem, depth+1, append(slices.Clip(at), strconv.Itoa(i)))
+			element, err := r.zero(rules.elemType, rules.elem, depth+1, at.member(strconv.Itoa(i)))
 			if err != nil {
 				err = fmt.Errorf("element %d: %w", i, err)
 				return nil, err
@@ -1283,7 +1291,7 @@ func (m *typedMember) write(value any) (any, bool, []*memberError, error) {
 // that writes no zero value.
 func (m *typedMember) resolve(value any) (any, bool, []*memberError, error) {
 	r := newDocumentResolver(operationPatch)
-	r.base = m.at
+	r.base = pathOf(m.at...)
 	if m.rule != nil {
 		member, present, _, err := r.member(m.rule, value, 1, nil)
 		return member, present, r.failures, err
@@ -1716,7 +1724,7 @@ func normalizeMergeReplacement(t reflect.Type, value any, declared bool) (any, e
 // it again once it is deleted (rewritesRemovedMember), naming what makes
 // the change: the value the struct writes for the member when it is empty,
 // which a merge sends but for a null, which it cannot.
-func rewrittenMember(name, phrase string, field *core.Field) *memberError {
+func rewrittenMember(name string, named *valuePath, field *core.Field) *memberError {
 	empty, _, err := missingJSONMember(field, reflect.Zero(field.Type()))
 	var text []byte
 	if err == nil {
@@ -1729,7 +1737,7 @@ func rewrittenMember(name, phrase string, field *core.Field) *memberError {
 	case empty == nil:
 		remedy = "set it to null with JSON Patch replace"
 	}
-	failure := newMemberError(name, "deleting %s: it is written again as its zero value; %s", phrase, remedy)
+	failure := &memberError{below: pathOf(name), named: named, lead: "deleting ", reason: ": it is written again as its zero value; " + remedy}
 	return failure
 }
 

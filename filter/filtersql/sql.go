@@ -267,13 +267,13 @@ type Dialect interface {
 	// (<, <=) otherwise, with a NaN of field's float or decimal column
 	// greater than every bound, as nanLast orders it.
 	nanOrdered(field *filter.FieldSchema, expr string, above bool, comparison string) string
-	// sortClasses splits key k's values, read by expr, into the classes
+	// sortClasses splits key k's values, as keySQL reads them, into the classes
 	// the dialect's indexes order apart from the order the keyset walks:
 	// each class's rows an index orders as the walk does, the classes in
 	// the walk's ascending order (sortSplit). nil where an index orders
 	// all of k's values as the walk does, and on a dialect whose lists
 	// read no segments.
-	sortClasses(k filter.CursorKey, expr string) []keyClass
+	sortClasses(k filter.CursorKey) []keyClass
 
 	// exactNumber renders f, an int, float or decimal field, as the exact
 	// number its aggregates and buckets read: NULL where f holds no finite

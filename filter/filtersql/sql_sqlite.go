@@ -720,7 +720,7 @@ func (sqliteDialect) nanOrdered(_ *filter.FieldSchema, _ string, _ bool, compari
 }
 
 // sortClasses is nil: SQLite's lists read no segments.
-func (sqliteDialect) sortClasses(filter.CursorKey, string) []keyClass { return nil }
+func (sqliteDialect) sortClasses(filter.CursorKey) []keyClass { return nil }
 
 // numberKey reads a number member's JSON literal as written through
 // parse_decimal, which json_extract would round to a double, and a REAL

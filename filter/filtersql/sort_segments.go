@@ -64,32 +64,41 @@ type sortSplit struct {
 // key, a key is no column of table an index holds (an expression, a
 // document member), or the combinations pass maxSortSegments.
 func splitSort(d Dialect, table string, keys, pk []filter.CursorKey) *sortSplit {
-	if slices.ContainsFunc(pk, func(k filter.CursorKey) bool {
-		ok := !tableColumn(d, table, k)
-		return ok
-	}) {
-		return nil
-	}
-	s := &sortSplit{d: d, table: table, keys: keys, pk: pk, classes: make([][]keyClass, len(keys)), segments: [][]int{nil}}
+	// The keys' classes come first: most keys have none, on every dialect but
+	// one, and the columns are rendered for a sort that is split alone.
+	var classes [][]keyClass
 	count := 1
 	for i, k := range keys {
-		if !tableColumn(d, table, k) {
-			return nil
-		}
-		classes := d.sortClasses(k, keySQL(k, d))
-		if len(classes) == 0 {
-			s.extend(-1)
+		of := d.sortClasses(k)
+		if len(of) == 0 {
 			continue
 		}
-		count *= len(classes)
+		count *= len(of)
 		if count > maxSortSegments {
 			return nil
 		}
-		s.classes[i] = classes
-		s.extend(len(classes))
+		if classes == nil {
+			classes = make([][]keyClass, len(keys))
+		}
+		classes[i] = of
 	}
 	if count == 1 {
 		return nil
+	}
+	unindexed := func(k filter.CursorKey) bool {
+		unheld := !tableColumn(d, table, k)
+		return unheld
+	}
+	if slices.ContainsFunc(pk, unindexed) || slices.ContainsFunc(keys, unindexed) {
+		return nil
+	}
+	s := &sortSplit{d: d, table: table, keys: keys, pk: pk, classes: classes, segments: [][]int{nil}}
+	for _, of := range classes {
+		if len(of) == 0 {
+			s.extend(-1)
+			continue
+		}
+		s.extend(len(of))
 	}
 	return s
 }

@@ -13,6 +13,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/corebase"
+	"github.com/ashtonian/quarry/internal/patchplan"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -28,7 +29,7 @@ const (
 	PatchOpTest    PatchOp = "test"
 
 	// PatchOpArrayAppend is the extension to JSON Patch RFC 6902
-	// for atomic single-statement array append. BuildPatchSQL renders it
+	// for atomic single-statement array append. patchsql.Render renders it
 	// to dialect-specific SQL:
 	//
 	//   Postgres: col = array_append(COALESCE(col, '{}'), $1)
@@ -357,12 +358,12 @@ type PathSchema struct {
 	Required core.WriteOperations
 
 	// Relation is non-nil when the path patches an M2M relation rather
-	// than a scalar column. When set, BuildPatchSQL emits
-	// junction INSERT/DELETE statements into PatchSQLResult.RelationOps
-	// instead of touching SQLColumn (which is "" for relation paths).
+	// than a scalar column. When set, ComposePatch splits its operations
+	// into ComposedPatch.RelationOps instead of touching SQLColumn (which
+	// is "" for relation paths).
 	// AllowedOps for a generated relation path is the relation-verb subset
 	// (replace / add / remove), so the parser refuses RFC 6902's
-	// move/copy/test there (E2064); BuildPatchSQL refuses one a hand-built
+	// move/copy/test there (E2064); ComposePatch refuses one a hand-built
 	// schema allows (E2117).
 	Relation *core.RelationSchema
 	// RelationKey are a membership path's target key columns when the key
@@ -477,14 +478,14 @@ type PatchOperation struct {
 	// array is, for an add at the end of a native array field ("/tags/-"),
 	// the field's path schema, and element the value normalized as the
 	// field's element, as an array_append's value is: the add is an append
-	// to the field (BuildPatchSQL).
+	// to the field (ComposePatch).
 	array   *PathSchema
 	element any
 
 	// Merge marks an op derived from an RFC 7396 merge patch whose value is
 	// an object — it requires RECURSIVE merge semantics, not whole-value
 	// replace. The apply path deep-merges via
-	// internal/jsonmerge; BuildPatchSQL compiles it to json_patch on SQLite
+	// internal/jsonmerge; patchsql.Render compiles it to json_patch on SQLite
 	// and per-level jsonb construction on PostgreSQL, so sibling keys survive.
 	Merge bool
 	// mergedWhole is, for a merge into a typed document (mergeWritesWhole),
@@ -546,7 +547,7 @@ func (op *PatchOperation) appended() any {
 // arrayPath is the path of the array an appending op appends to.
 func (op *PatchOperation) arrayPath() string {
 	if op.array != nil {
-		arrayPath := fieldPath(op)
+		arrayPath := patchplan.FieldPath(op.Path)
 		return arrayPath
 	}
 	return op.Path

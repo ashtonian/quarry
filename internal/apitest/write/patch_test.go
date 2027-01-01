@@ -23,6 +23,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
+	"github.com/ashtonian/quarry/internal/patchtest"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
@@ -193,7 +194,7 @@ type sensor struct {
 
 func setSQL(t *testing.T, p *patch.ParsedPatch) (string, []any) {
 	t.Helper()
-	res, err := patch.BuildPatchSQL(p, filtersql.Postgres(filtersql.PostgresConfig{}))
+	res, err := patchtest.Render(p, filtersql.Postgres(filtersql.PostgresConfig{}), nil)
 	require.NoError(t, err)
 	return res.SetClause, res.Args
 }
@@ -980,9 +981,9 @@ func TestValidateOperations_TypedNilTimestamp(t *testing.T) {
 			assert.Nil(t, built.Operations()[0].Value)
 			assert.Equal(t, wire.AffectedPaths(), built.AffectedPaths())
 			for _, dialect := range []filtersql.Dialect{filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.SQLite()} {
-				builtSQL, sqlErr := patch.BuildPatchSQL(built, dialect)
+				builtSQL, sqlErr := patchtest.Render(built, dialect, nil)
 				require.NoError(t, sqlErr)
-				wireSQL, sqlErr := patch.BuildPatchSQL(wire, dialect)
+				wireSQL, sqlErr := patchtest.Render(wire, dialect, nil)
 				require.NoError(t, sqlErr)
 				assert.Equal(t, wireSQL, builtSQL)
 				assert.Contains(t, builtSQL.SetClause, `"at" = NULL`)
@@ -1105,7 +1106,7 @@ func TestResource_ServerMergePatch(t *testing.T) {
 	assert.Equal(t, credentialRow{ID: "1", Name: "rotated", Fingerprint: got.Fingerprint, HasSecret: true}, got)
 	assert.Equal(t, "abc", *got.Fingerprint)
 
-	sql, err := patch.BuildPatchSQL(parsed, filtersql.Postgres(filtersql.PostgresConfig{}))
+	sql, err := patchtest.Render(parsed, filtersql.Postgres(filtersql.PostgresConfig{}), nil)
 	require.NoError(t, err)
 	for _, col := range []string{"name", "fingerprint", "has_secret"} {
 		assert.Contains(t, sql.SetClause, col)

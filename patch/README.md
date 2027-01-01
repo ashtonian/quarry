@@ -1,10 +1,10 @@
 # quarry/patch
 
-JSON Patch and Merge Patch validation, SQL `SET` compilation, relation membership statements, and patch policy. Parsing checks a patch against the schema. Applying one can still fail on runtime paths, tests, copy budgets or destination constraints.
+JSON Patch and Merge Patch validation, patch policy, and the update a patch makes of a row, for any store. [`patchsql`](patchsql/README.md) renders that update as SQL. Parsing checks a patch against the schema. Applying one can still fail on runtime paths, tests, copy budgets or destination constraints.
 
 ## Quick start
 
-Validate a JSON Patch and a merge patch against a schema generated from struct tags, then build each one's `SET` for a statement of your own. This is the entry point for an application that does not use `quarry.Resource`.
+Validate a JSON Patch and a merge patch against a schema generated from struct tags, then compose each one and render its `SET` for a statement of your own. This is the entry point for an application that does not use `quarry.Resource`.
 
 ```go
 type Device struct {
@@ -22,7 +22,11 @@ ops, err := patch.NewParser(schema, nil).Parse([]byte(
 if err != nil {
 	panic(err)
 }
-set, err := patch.BuildPatchSQL(ops, filtersql.Postgres(filtersql.PostgresConfig{}))
+update, err := patch.ComposePatch(ops)
+if err != nil {
+	panic(err)
+}
+set, err := patchsql.Render(update, filtersql.Postgres(filtersql.PostgresConfig{}))
 if err != nil {
 	panic(err)
 }
@@ -33,7 +37,11 @@ merge, err := patch.ParseMergePatch([]byte(`{"labels":{"floor":2,"legacy":null}}
 if err != nil {
 	panic(err)
 }
-set, err = patch.BuildPatchSQL(merge, filtersql.SQLite())
+update, err = patch.ComposePatch(merge)
+if err != nil {
+	panic(err)
+}
+set, err = patchsql.Render(update, filtersql.SQLite())
 if err != nil {
 	panic(err)
 }
@@ -67,14 +75,13 @@ The first line is the JSON Patch's `SET` on PostgreSQL. The second is the merge 
 | Keep the constraints a patch breaks, for the server to judge | `WithFindings`, `Finding`, `ErrUnjudged` | [Keeping broken constraints](../docs/guides/patch-validation.md#keeping-broken-constraints) |
 | Apply a patch to a Go value | `NewApplier`, `NewRowApplier` | [Patches built in code](../docs/guides/patches.md#patches-built-in-code) |
 | Compose an update for any store | `ComposePatch`, `ComposedPatch` | [Composed updates](../docs/reference/patch-sql.md#composed-updates) |
-| Compile the `SET` clause for a dialect | `BuildPatchSQL`, `RenderPreconditions` | [Patch SQL](../docs/reference/patch-sql.md) |
-| Write relation memberships | `RenderRelationOp`, `RenderRelationPairs` | [Update membership](../docs/guides/pair-tables.md#update-membership) |
+| Render an update, or its membership changes, as SQL | [`patchsql`](patchsql/README.md) | [Patch SQL](../docs/reference/patch-sql.md) |
 | Hold a patch to a server policy | `NewPatchPolicyConstraints`, `ApplyPolicy`, `PatchPolicyFromWritableFields` | [Policy](../docs/guides/policies.md#patch-policies) |
 
 ## Configuration
 
 - **Limits.** Parsers read their limits from `core.ParserConfig`, `MaxDocumentDepth` among them. Every value a patch or a create or replace body writes leaves its field's document at most that many levels deep, arrays and objects alike (E2074), since SQLite's JSON functions read no document nested more than 1,000 levels.
-- **SQL compilation** takes `PatchSQLOption`s ([patch configuration](../docs/guides/patches.md#configuration)).
+- **Composition** takes `ComposeOption`s ([patch configuration](../docs/guides/patches.md#configuration)).
 - **A policy** takes its `PolicyOption`s ([policy](../docs/guides/policies.md#patch-policies)).
 
 What bounds a patch ([patch configuration](../docs/guides/patches.md#configuration)):
@@ -85,25 +92,16 @@ What bounds a patch ([patch configuration](../docs/guides/patches.md#configurati
 - Every written value by `MaxDocumentDepth`, one a `move` or `copy` places included.
 - Typed copies by `MaxPatchCopyBytes`.
 
-## Dialects
-
-patch names no database: every piece of SQL whose form differs between databases is a method of the dialect it compiles for.
-
-- **The write SQL is an internal contract** (`internal/sqlwrite`) each dialect implements beside `filtersql.Dialect`.
-- **The renderers take a `filtersql.Dialect`.** `BuildPatchSQL`, `ComposedPatch.SQL`, `RenderPreconditions` and the relation renderers render through its write methods, and refuse a dialect that has none.
-- **A new SQL provider** is one type in `quarry/filter` that implements both.
-- **The set is sealed.** `filtersql.Dialect` has unexported methods, and a type outside the module that embeds a built-in dialect to override a method is not a dialect quarry supports ([dialects](../docs/reference/providers.md#sql-dialects)).
-
 ## When it fails
 
-patch validates operations and compiles them to SQL. It runs no statement and has no health check, metrics or logs of its own.
+patch validates operations and composes updates. It runs no statement and has no health check, metrics or logs of its own.
 
 - **A `*quarryerr.Error` is the request's fault.** Joined failures name each member's JSON Pointer ([error codes](../docs/reference/error-codes.md)).
   - An invalid operation or value (E2064–E2077).
   - A policy refusal (E2084, E2085).
   - A relation value it cannot take (E2118, E2119).
-  - From SQL compilation, a test or transfer it cannot render (E2068, E2070, E2117). That includes what the dialect refuses to write, test or compare (E2070, its path the operation's) or a document-member operation the patch's own operations make fail (E2077).
-- **`ErrUnparsed` is the server's:** a `ParsedPatch` no parser produced reached a compiler.
+  - From composition, a test or transfer no store writes (E2068, E2070, E2117), or a document-member operation the patch's own operations make fail (E2077).
+- **`ErrUnparsed` is the server's:** a `ParsedPatch` no parser produced reached what would write it.
 - **`ErrUnjudged` is the server's too:** a patch parsed with `WithFindings` has findings, and nothing that writes it was told the findings were judged. Parse without the option, or write it under `quarry.Judge`.
 - **`ErrSQLColumnMissing` is the schema's:** a path with no SQL column.
 - **`ErrRemoveNeedsNull` is the schema's too** (`GeneratePatchSchema`): a field whose `patch_ops` name `remove` while its type holds no NULL.
@@ -112,7 +110,6 @@ patch validates operations and compiles them to SQL. It runs no statement and ha
   - A counter at `math.MaxInt64`.
   - A stored value that is not of its column's type: a document or array that is not JSON text or not valid UTF-8, or a counter that is not an integer. It means the store holds a value in a form other than `corevalue.StorageValue`'s.
 - **An E2074 on a value whose path is a whole field** (`/attrs`) is `MaxDocumentDepth`: the value nests deeper than the bound once placed at the field. If a legitimate client hits it, raise `core.WithMaxDocumentDepth` (at most 1,000).
-- **An E2074 from `BuildPatchSQL` on SQLite wrapping `corevalue.ErrDocumentBeyondStorage`** means a parser was built directly with a `MaxDocumentDepth` above 1,000. Build it from a validated configuration.
 
 ## Security
 
@@ -140,11 +137,11 @@ See [policy](../docs/guides/policies.md#patch-policies) and [trust boundaries](.
 | `generate.go` | Schema generation from struct tags (`GeneratePatchSchema`, `GenerateServerPatchSchema`, `GenerateCreateSchema`, and each for a row type held as a `reflect.Type`: `GeneratePatchSchemaFor`, `GenerateServerPatchSchemaFor`, `GenerateCreateSchemaFor`), `RelationPath`, refusing a patch or server field promoted through an unexported embedded pointer, or whose type holds a document member promoted so; default operations |
 | `validate.go` | The value check both wire formats run (`valueChecker.check`); `Validator`, `ConstraintError` |
 | `validators.go` | Path validators from value tags: `enum`, `minlen` / `maxlen`, `min` / `max`, `numeric`, per element on an array path (`minitems` / `maxitems` count an array set whole: `checkItems` in `patch.go`) |
-| `compose.go` | `ComposePatch`, and every refusal `BuildPatchSQL` makes |
+| `compose.go` | `ComposePatch`, and every refusal it makes |
+| `compose_options.go` | The `ComposeOption`s, and the columns the server owns among them |
 | `compose_apply.go` | `ComposedPatch.Apply`, `StoredRow`, `RowWrite` — the composed update applied to a row's stored values as the SQL writes them, its preconditions checked in patch order, and its change verdict compared as values |
-| `sql.go` | `BuildPatchSQL` and `ComposedPatch.SQL`: a composed update rendered for a dialect (`PatchSQLResult`, `ColumnAssignment`, the `PatchSQLOption`s); a relation operation, `RelationPatchOp`, and its `RelationVerb` (`RelationVerbAdd`, `RelationVerbRemove`, `RelationVerbReplace`) |
-| `sql_member.go` | Document members: their path checks, preconditions, reads and writes |
-| `relation_sql.go` | Relation statements, one delete and one insert builder: `RenderRelationOp`, `RenderRelationOpOptions`, `RelationOwner`, `RelationPairs`, `RenderRelationPairs`, `RenderedRelationStatement` |
+| `relation_change.go` | A relation operation, `RelationPatchOp`, and its `RelationVerb` (`RelationVerbAdd`, `RelationVerbRemove`, `RelationVerbReplace`); `RelationPairs`, the pairs a create writes |
+| `member_path.go` | Document members: their path checks, preconditions, and reads and writes in memory |
 | `policy.go` | Patch policy and value constraints, judged by what operations write (`writes.go`) |
 | `pattern.go` | Path patterns: token check, matching (`*` one token, `**` zero or more), specificity order |
 | `typed_json.go` | Document values held to the Go type of the member they write |
@@ -175,22 +172,11 @@ See [policy](../docs/guides/policies.md#patch-policies) and [trust boundaries](.
   - Each column's operations folded in first-touched order: the last whole write the base and later appends onto it (an add at a native array's end among them), a merge, and member writes over the stored document. Then the `omitempty` maps and lists they may empty, dropped where empty.
   - The member writes' RFC 6902 preconditions are settled from the patch's own operations or left to the row.
   - Server columns dropped, relation operations, the stamp and counters.
-- **`sql.go`**
-  - Each column's SET expression, merge and append SQL.
-  - Member writes through the dialect's member methods (`jsonb_set`/`#-`, `json_set`/`json_remove`).
-  - A map or a list they or a merge empty dropped (`DropEmptyMember`).
-  - The change predicate (`WithChangePredicate`).
-  - Each value written whole bound as the table `WithTable` names takes it (`AssignedParam`).
-- **`sql_member.go`**
+- **`member_path.go`**
   - The path checks: a native array's element other than an add at its end, a name that reads as an array index, a member of a type that codes itself.
-  - Their preconditions (`Precondition`, `RenderPreconditions`), and a merge's that its column hold a document where the object it would write whole is refused.
+  - Their preconditions (`Precondition`), and a merge's that its column hold a document where the object it would write whole is refused.
   - A member's read and write on a decoded document.
   - An emptied map or list dropped from one (`dropEmptied`).
-- **`relation_sql.go`**
-  - Owners and values are each one set parameter, compared by type (`filtersql.Dialect.KeyIn`) and normalized by the one key rule (`corevalue.NormalizeKey`).
-  - An insert without a target table reads the rows the dialect renders (`RelationRows`).
-  - The held-pair guard for columns whose stored form is not their value.
-  - Junction tenancy and target visibility.
 - **`typed_json.go`**
   - A merge patch's document values checked and normalized against the Go type of the member they write, map keys decoded and named as encoding/json does, and the members the merge could leave as that type never writes them (`memberError`).
   - A JSON Patch member's path held to that type and its value written whole as that type writes it, or refused where no value of it writes the document the operation leaves (`typedMember`).
@@ -211,12 +197,11 @@ See [policy](../docs/guides/policies.md#patch-policies) and [trust boundaries](.
 
 ### Dependencies and tests
 
-- **Imports:** `quarry/core`, `quarry/core/corevalue`, `quarry/quarryerr`, `quarry/filter` (the dialect a patch's SQL is rendered for), `quarry/internal/{canonical,decimals,exactjson,jsonkeys,jsonmerge,sqlwrite}` (`exactjson`: declared JSON columns decode as rows scan them; `decimals`: whether a `numeric(precision, scale)` column holds a decimal as it is), `quarry/internal/corebase` (`JSONKind`, the JSON kind a refusal names a value by), `gowalker` (type text in schema generation's errors), `github.com/evanphx/json-patch/v5` (RFC 6902 application).
+- **Imports:** `quarry/core`, `quarry/core/corevalue`, `quarry/quarryerr`, `quarry/internal/{canonical,decimals,exactjson,jsonkeys,jsonmerge,pairkeys,patchplan}` (`exactjson`: declared JSON columns decode as rows scan them; `decimals`: whether a `numeric(precision, scale)` column holds a decimal as it is), `quarry/internal/corebase` (`JSONKind`, the JSON kind a refusal names a value by), `gowalker` (type text in schema generation's errors), `github.com/evanphx/json-patch/v5` (RFC 6902 application). No SQL: a layout test holds `patch` off `patchsql` and `filter/filtersql`.
 - **Imported by:** `quarry`, the example server, and servers that apply patches themselves.
 - **Tests:**
 
   ```bash
-  go test -tags=unit ./patch/...           # validation, typed apply, policy, SQL compilation, Apply's edge cases; the patch example
-  QUARRY_POSTGRES_DSN=postgres://… go test -tags=integration -count=1 ./patch/...    # compiled patches executed on PostgreSQL
-  go test -tags=integration -count=1 -run 'TestCorpus/ComposedPatch' ./quarrysql/    # Apply against SQLite's UPDATE; ./quarrypgx/ with QUARRY_POSTGRES_DSN for PostgreSQL's
+  go test -tags=unit ./patch/...           # validation, typed apply, policy, composition, its SQL, Apply's edge cases; the examples
+  go test -tags=integration -count=1 -run 'TestCorpus/ComposedPatch' ./quarrysql/   # Apply against SQLite's UPDATE; ./quarrypgx/ with QUARRY_POSTGRES_DSN for PostgreSQL's
   ```

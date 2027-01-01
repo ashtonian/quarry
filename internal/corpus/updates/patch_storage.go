@@ -28,6 +28,7 @@ import (
 	"github.com/ashtonian/quarry/internal/corpus/kit"
 	"github.com/ashtonian/quarry/internal/patchtest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/patch/patchsql"
 	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
 	"github.com/ashtonian/quarry/rowtype"
@@ -333,7 +334,7 @@ func storedPatchCases(t *testing.T) []storedPatchCase {
 		{name: "a nullable wrapper set to what it holds", body: `{"score":3}`},
 		{name: "an add of a whole field", body: `[{"op":"add","path":"/note","value":"x"}]`, changed: true},
 
-		// The fold cases (BuildPatchSQL_FoldsOrderedOps).
+		// The fold cases (RenderPatch_FoldsOrderedOps).
 		{name: "two appends keep both", body: `[{"op":"array_append","path":"/tags","value":"one"},{"op":"array_append","path":"/tags","value":"two"}]`, changed: true},
 		{name: "replace then append", body: `[{"op":"replace","path":"/tags","value":["a"]},{"op":"array_append","path":"/tags","value":"b"}]`, changed: true},
 		{name: "replace then appends", body: `[{"op":"replace","path":"/tags","value":["a"]},{"op":"array_append","path":"/tags","value":"b"},{"op":"array_append","path":"/tags","value":"c"}]`, changed: true},
@@ -431,7 +432,7 @@ func storedPatchCases(t *testing.T) []storedPatchCase {
 }
 
 // storedQuotedMemberCases are the member writes of names holding quotes
-// and backslashes (BuildPatchSQL_SQLiteWritesAQuoteOrBackslashInAMember),
+// and backslashes (RenderPatch_SQLiteWritesAQuoteOrBackslashInAMember),
 // and the labels of PathLabels_ReachTheMemberEncodingJSONNames, on the
 // document column column.
 func storedQuotedMemberCases(t *testing.T, column string) []storedPatchCase {
@@ -459,7 +460,7 @@ func storedQuotedMemberCases(t *testing.T, column string) []storedPatchCase {
 	return out
 }
 
-// storedMemberCases are the member cases (BuildPatchSQL_Members) on the
+// storedMemberCases are the member cases (RenderPatch_Members) on the
 // document column column: their patches, and their merge patches where
 // they have one.
 func storedMemberCases(column string) []storedPatchCase {
@@ -480,7 +481,7 @@ func storedMemberCases(column string) []storedPatchCase {
 	return out
 }
 
-// storedMergeCases are the merge cases (BuildPatchSQL_Merge) on the
+// storedMergeCases are the merge cases (RenderPatch_Merge) on the
 // document column column.
 func storedMergeCases(t *testing.T, column string) []storedPatchCase {
 	var out []storedPatchCase
@@ -777,14 +778,14 @@ func (f *storedPatchFixture) applyStored(tc storedPatchCase, parsed *patch.Parse
 	return update, write, nil
 }
 
-// guardedUpdate runs parsed's update of the stored row as BuildPatchSQL
+// guardedUpdate runs parsed's update of the stored row as patchsql.Render
 // writes it with its change predicate, and reports whether it wrote the
 // row: the predicate as the database evaluates it, before any read a
 // resource makes.
 func (f *storedPatchFixture) guardedUpdate(t *testing.T, parsed *patch.ParsedPatch) (bool, error) {
 	t.Helper()
 	d := kit.PatchDialectOn(t, f.b, f.db)
-	res, err := patch.BuildPatchSQL(parsed, d, patch.WithTable("patch_rows"), patch.WithChangePredicate())
+	res, err := patchtest.Render(parsed, d, nil, patchsql.WithTable("patch_rows"), patchsql.WithChangePredicate())
 	require.NoError(t, err)
 	stmt := "UPDATE patch_rows SET " + res.SetClause + " WHERE id = " + d.Placeholder(res.ParamCount+1) + " AND " + res.ChangePredicate
 	out, err := f.db.ExecContext(t.Context(), stmt, append(res.Args, 1)...)

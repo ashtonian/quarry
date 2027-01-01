@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/ashtonian/pkg/httpx/codec/cbor"
 	"github.com/ashtonian/pkg/httpx/codec/msgpack"
 
 	"github.com/ashtonian/quarry"
@@ -39,7 +40,7 @@ type database interface {
 // answer naming its state in an ETag; the create of one product or of a
 // batch; the merge patch and the delete of the products a batch's id[]
 // keys name) and schema discovery of one resource or of all of them,
-// mounted by quarryhttp in JSON and MessagePack. Each needs a bearer token, and
+// mounted by quarryhttp in JSON, CBOR and MessagePack. Each needs a bearer token, and
 // serves the tenant it names alone. It also answers a readiness probe,
 // which needs none.
 type server struct {
@@ -101,10 +102,17 @@ func newServer(db database, cat catalog, tokens *tokens, log *slog.Logger, reque
 		return nil, err
 	}
 	s := &server{db: db, tokens: tokens, policies: policies, log: log, requestTimeout: requestTimeout, metrics: m}
-	// Answers are JSON, or MessagePack where Accept prefers it, and a body
-	// may arrive in either: httpx's codec carries the JSON data model.
+	// Exact, so an answer with a number CBOR would round is sent in JSON.
+	binary, err := cbor.New(cbor.WithExactNumbers())
+	if err != nil {
+		err = fmt.Errorf("CBOR codec: %w", err)
+		return nil, err
+	}
+	// Answers are JSON, or CBOR or MessagePack where Accept prefers it, and
+	// a body may arrive in any of them.
 	s.binding, err = quarryhttp.New(
 		quarryhttp.WithQueryDiscovery(),
+		quarryhttp.WithCodec(binary),
 		quarryhttp.WithCodec(msgpack.Codec),
 		quarryhttp.WithReporter(s.report),
 	)
@@ -341,8 +349,8 @@ type readyAnswer struct {
 // none): ERROR.
 //
 // Of what a response could not carry, a schema document or error details
-// that would not encode are defects; an answer MessagePack does not hold
-// was sent in JSON, and one that could not be written was dropped.
+// that would not encode are defects; an answer CBOR or MessagePack does not
+// hold was sent in another encoding, and one that could not be written was dropped.
 func (s *server) report(r *http.Request, err error) {
 	ctx := r.Context()
 	attrs := []any{slog.String("method", r.Method), slog.String("path", r.URL.Path), slog.Any("error", err)}

@@ -20,6 +20,7 @@ import (
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/engine"
+	"github.com/ashtonian/quarry/internal/patchtest"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -373,7 +374,7 @@ func fieldRules(t *testing.T, items *quarry.Resource[fieldRuleItem]) map[quarrye
 				require.NoError(t, err)
 				p, err := patch.NewParser(schema, nil).Parse([]byte(`[{"op":"test","path":"/tags","value":["a"]}]`))
 				require.NoError(t, err)
-				_, err = patch.BuildPatchSQL(p, filtersql.SQLite())
+				_, err = patchtest.Render(p, filtersql.SQLite(), nil)
 				return err
 			}, "tags"},
 		}},

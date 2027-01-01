@@ -12,6 +12,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter/filtersql"
+	"github.com/ashtonian/quarry/internal/patchtest"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -62,7 +63,7 @@ func TestPatch_OwnsItsValues(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, want, second, "a result's values are its own")
 
-	res, err := patch.BuildPatchSQL(parsed, filtersql.SQLite())
+	res, err := patchtest.Render(parsed, filtersql.SQLite(), nil)
 	require.NoError(t, err)
 	args := fmt.Sprint(res.Args)
 	assert.NotContains(t, args, "changed")
@@ -142,7 +143,7 @@ func TestParsedPatch_IsSealed(t *testing.T) {
 	require.NoError(t, err)
 	want, err := applier.Apply(parsed, sealedRow{Note: new("old")})
 	require.NoError(t, err)
-	compiled, err := patch.BuildPatchSQL(parsed, filtersql.SQLite())
+	compiled, err := patchtest.Render(parsed, filtersql.SQLite(), nil)
 	require.NoError(t, err)
 	paths := parsed.AffectedPaths()
 
@@ -184,7 +185,7 @@ func TestParsedPatch_IsSealed(t *testing.T) {
 	got, err := applier.Apply(parsed, sealedRow{Note: new("old")})
 	require.NoError(t, err)
 	assert.Equal(t, want, got)
-	recompiled, err := patch.BuildPatchSQL(parsed, filtersql.SQLite())
+	recompiled, err := patchtest.Render(parsed, filtersql.SQLite(), nil)
 	require.NoError(t, err)
 	assert.Equal(t, compiled, recompiled)
 	assert.Equal(t, paths, parsed.AffectedPaths())

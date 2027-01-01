@@ -28,6 +28,7 @@ import (
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/patch/patchsql"
 	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
 	"github.com/ashtonian/quarry/rowtype"
@@ -383,7 +384,7 @@ func TestStoredValues_FacetsCursorsAndRelationsAgree(t *testing.T) {
 			rel := &core.RelationSchema{JoinTable: "pairs", SourceColumns: []string{"owner_id"}, TargetColumns: []string{"target"},
 				SourceTypes: []core.TypeInfo{{Type: core.FieldTypeString}}, TargetTypes: []core.TypeInfo{info}}
 			op := patch.RelationPatchOp{Field: "f", Schema: rel, Verb: patch.RelationVerbRemove, Values: []any{tc.v}}
-			stmts, err := patch.RenderRelationOp(op, filtersql.Postgres(filtersql.PostgresConfig{}), []core.Key{{"w1"}}, patch.RenderRelationOpOptions{})
+			stmts, err := patchsql.RenderRelationOp(op, filtersql.Postgres(filtersql.PostgresConfig{}), []core.Key{{"w1"}}, patchsql.RelationOptions{})
 			require.NoError(t, err, "relation")
 			require.Len(t, stmts, 1)
 			bound := stmts[0].Args[len(stmts[0].Args)-1]

@@ -110,10 +110,11 @@ func productsBinding(t *testing.T, opts ...quarryhttp.Option) exchangetest.Bindi
 	return served
 }
 
-// The step before deploying an encoder: exchanges recorded through the
-// default one are sent again through a binding of the other, on the same
-// data, and every answer is the recorded document under the recorded ETag.
-func TestJSONLibrary_WritesTheRecordedAnswers(t *testing.T) {
+// recordedProducts are exchanges recorded from acme's products in JSON, by
+// the default encoder: pages, one of them under a field mask, each write
+// and a refusal.
+func recordedProducts(t *testing.T) []exchangetest.Exchange {
+	t.Helper()
 	const jsonBody = "application/json"
 	requests := []struct {
 		status int
@@ -136,6 +137,14 @@ func TestJSONLibrary_WritesTheRecordedAnswers(t *testing.T) {
 		require.Equal(t, sent.status, res.Status, "%s %s: %s", sent.req.Method, sent.req.Path, res.Body)
 		recorded = append(recorded, exchangetest.Exchange{Request: sent.req, Response: res})
 	}
+	return recorded
+}
+
+// The step before deploying an encoder: exchanges recorded through the
+// default one are sent again through a binding of the other, on the same
+// data, and every answer is the recorded document under the recorded ETag.
+func TestJSONLibrary_WritesTheRecordedAnswers(t *testing.T) {
+	recorded := recordedProducts(t)
 
 	err := exchangetest.Check(t.Context(), productsBinding(t, quarryhttp.WithJSONEncoder(goccyEncoder{})), recorded, exchangetest.JSON)
 	require.NoError(t, err)

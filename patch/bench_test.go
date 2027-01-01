@@ -9,6 +9,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/patch/patchsql"
 )
 
 // benchSpec is the document column of benchDevice, whose members a patch
@@ -119,9 +120,9 @@ func BenchmarkApply(b *testing.B) {
 	}
 }
 
-// BenchmarkBuildPatchSQL compiles a parsed patch to an UPDATE's SET clause on
-// each dialect.
-func BenchmarkBuildPatchSQL(b *testing.B) {
+// BenchmarkComposeAndRender compiles a parsed patch to an UPDATE's SET clause
+// on each dialect.
+func BenchmarkComposeAndRender(b *testing.B) {
 	schema, _ := benchSchema(b)
 	for _, dialect := range []struct {
 		name string
@@ -138,7 +139,11 @@ func BenchmarkBuildPatchSQL(b *testing.B) {
 				parsed := benchParsed(b, schema, bb.body)
 				b.ReportAllocs()
 				for b.Loop() {
-					_, err := patch.BuildPatchSQL(parsed, dialect.d)
+					composed, err := patch.ComposePatch(parsed)
+					if err != nil {
+						b.Fatal(err)
+					}
+					_, err = patchsql.Render(composed, dialect.d)
 					if err != nil {
 						b.Fatal(err)
 					}

@@ -19,10 +19,16 @@ import (
 )
 
 // Codec encodes and decodes the documents of one media type, carrying the
-// JSON data model: Encode writes what encoding/json writes for v, members,
-// field masks and json:"-" alike, and Decode into a *json.RawMessage gives
-// the JSON text of a document, a member named twice kept twice. It has
-// httpx.Codec's shape, so httpx/codec/msgpack's Codec is one.
+// JSON data model: Encode writes the members encoding/json writes for v,
+// field masks, json:"-" and MarshalJSON alike, and Decode into a
+// *json.RawMessage gives the JSON text of a document, a member named twice
+// kept twice or refused.
+//
+// Encode may write a value in a form of the encoding's own, such as a time,
+// a UUID or bytes in binary, and a request may hold one, as long as Decode
+// gives JSON's form of it. It has httpx.Codec's shape, so
+// httpx/codec/msgpack's Codec is one, and a *Codec of httpx/codec/cbor
+// another.
 type Codec interface {
 	ContentType() string
 	Encode(v any) ([]byte, error)

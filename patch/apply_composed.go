@@ -9,6 +9,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/exactjson"
+	"github.com/ashtonian/quarry/internal/patchplan"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -137,53 +138,53 @@ func (a *applier) applyComposed(update *ComposedPatch, target reflect.Value, rea
 	}
 	out := newWorkingCopy(target)
 	for _, ch := range update.columns {
-		field, held := a.readField(ch.column, reads)
+		field, held := a.readField(ch.Name, reads)
 		if !held {
 			continue
 		}
 		dst, err := out.field(field)
 		if err != nil {
-			err = fmt.Errorf("patch: writing column %s: %w", ch.column, err)
+			err = fmt.Errorf("patch: writing column %s: %w", ch.Name, err)
 			return err
 		}
-		err = a.writeChange(dst, field, ch, stored[ch.column], reads.Text(ch.column))
+		err = a.writeChange(dst, field, ch, stored[ch.Name], reads.Text(ch.Name))
 		if err != nil {
-			path := fieldPath(ch.ops[0])
-			refused := quarryerr.NewError(quarryerr.CodePatchValueInvalid, fmt.Sprintf("setting column %s: %v", ch.column, err),
+			path := patchplan.FieldPath(ch.First.Path)
+			refused := quarryerr.NewError(quarryerr.CodePatchValueInvalid, fmt.Sprintf("setting column %s: %v", ch.Name, err),
 				quarryerr.WithPath(path), quarryerr.WithCause(err))
 			return refused
 		}
 		if !ch.holdsTimestamps() {
 			continue
 		}
-		err = settleTimes(dst, ch.column, reads.Time)
+		err = settleTimes(dst, ch.Name, reads.Time)
 		if err != nil {
-			err = fmt.Errorf("patch: column %s: %w", ch.column, err)
+			err = fmt.Errorf("patch: column %s: %w", ch.Name, err)
 			return err
 		}
 	}
 	for _, set := range update.sets {
-		field, held := a.readField(set.column, reads)
+		field, held := a.readField(set.Column, reads)
 		if !held {
 			continue
 		}
 		dst, err := out.field(field)
 		if err != nil {
-			err = fmt.Errorf("patch: setting column %s: %w", set.column, err)
+			err = fmt.Errorf("patch: setting column %s: %w", set.Column, err)
 			return err
 		}
-		if set.null {
+		if set.Null {
 			dst.SetZero()
 			continue
 		}
-		err = assignValue(dst, set.at)
+		err = assignValue(dst, set.At)
 		if err != nil {
-			err = fmt.Errorf("patch: setting column %s: %w", set.column, err)
+			err = fmt.Errorf("patch: setting column %s: %w", set.Column, err)
 			return err
 		}
-		err = settleTimes(dst, set.column, reads.Time)
+		err = settleTimes(dst, set.Column, reads.Time)
 		if err != nil {
-			err = fmt.Errorf("patch: column %s: %w", set.column, err)
+			err = fmt.Errorf("patch: column %s: %w", set.Column, err)
 			return err
 		}
 	}
@@ -219,8 +220,8 @@ func (a *applier) storedDocuments(update *ComposedPatch, target reflect.Value, r
 		read[need.Column] = true
 	}
 	for _, ch := range update.columns {
-		if ch.kind != changeSet {
-			read[ch.column] = true
+		if ch.Kind != patchplan.KindSet {
+			read[ch.Name] = true
 		}
 	}
 	documents := make(map[string]any, len(read))
@@ -261,16 +262,16 @@ func (a *applier) writeChange(dst reflect.Value, f *core.Field, ch *columnChange
 		err := writeText(dst, ch, stored)
 		return err
 	}
-	if ch.kind == changeSet {
-		if ch.value == nil {
+	if ch.Kind == patchplan.KindSet {
+		if ch.Value == nil {
 			dst.SetZero()
 			return nil
 		}
-		if ch.t.SQLType.IsJSON() {
-			err := assignStoredJSON(dst, ch.value)
+		if ch.Type.SQLType.IsJSON() {
+			err := assignStoredJSON(dst, ch.Value)
 			return err
 		}
-		err := assignValue(dst, ch.value)
+		err := assignValue(dst, ch.Value)
 		return err
 	}
 	changed, err := ch.applyDocument(stored)
@@ -292,15 +293,15 @@ func (a *applier) writeChange(dst reflect.Value, f *core.Field, ch *columnChange
 // writeText sets dst, an interface field, to the text of the document ch
 // makes of stored; a column set to NULL holds no text.
 func writeText(dst reflect.Value, ch *columnChange, stored any) error {
-	document := ch.value
-	if ch.kind != changeSet {
+	document := ch.Value
+	if ch.Kind != patchplan.KindSet {
 		var err error
 		document, err = ch.applyDocument(stored)
 		if err != nil {
 			return err
 		}
 	}
-	if document == nil && ch.kind == changeSet {
+	if document == nil && ch.Kind == patchplan.KindSet {
 		dst.SetZero()
 		return nil
 	}
@@ -316,46 +317,46 @@ func writeText(dst reflect.Value, ch *columnChange, stored any) error {
 // the column's document as a Go value encodes it. Its member writes follow
 // preconditions doc did not fail (Precondition.fails).
 func (ch *columnChange) applyDocument(doc any) (any, error) {
-	switch ch.kind {
-	case changeMerge:
+	switch ch.Kind {
+	case patchplan.KindMerge:
 		_, object := doc.(map[string]any)
 		if ch.whole != nil && !object {
-			whole, err := documentOf(ch.whole.value)
+			whole, err := documentOf(ch.whole.Value)
 			return whole, err
 		}
 		merge, err := ch.mergeDocument()
 		if err != nil {
 			return nil, err
 		}
-		merged, err := mergeInto(ch.ops[0], doc, merge)
+		merged, err := mergeInto(ch.op, doc, merge)
 		if err != nil {
 			return nil, err
 		}
-		dropEmptied(merged, ch.drops)
+		dropEmptied(merged, ch.Drops)
 		return merged, nil
-	case changeAppend:
+	case patchplan.KindAppend:
 		elems, array := doc.([]any)
 		if doc != nil && !array {
 			err := fmt.Errorf("the row holds %s, not an array, to append to", corebase.JSONKind(doc))
 			return nil, err
 		}
-		for _, op := range ch.appends {
-			elems = append(elems, op.appended())
+		for _, added := range ch.Appends {
+			elems = append(elems, added.Element)
 		}
 		return elems, nil
-	case changeMembers:
-		for _, e := range ch.edits {
+	case patchplan.KindMembers:
+		for _, e := range ch.Edits {
 			var value any
-			if e.op.Op != PatchOpRemove {
+			if !e.Remove {
 				var err error
-				value, err = exactjson.Document(e.value)
+				value, err = exactjson.Document(e.Value)
 				if err != nil {
 					return nil, err
 				}
 			}
-			writeMember(doc, e.op.Op, e.member, value)
+			writeMember(doc, PatchOp(e.Op), e.Member, value)
 		}
-		dropEmptied(doc, ch.drops)
+		dropEmptied(doc, ch.Drops)
 	}
 	return doc, nil
 }
@@ -404,7 +405,7 @@ func (p Precondition) fails(doc any, omits bool) bool {
 	}
 	need := p.Member
 	if !p.Exists {
-		need = p.holder()
+		need = p.Holder()
 	}
 	for _, token := range need {
 		parent, object := doc.(map[string]any)
@@ -455,11 +456,11 @@ func omitsMembers(t reflect.Type, member []string) bool {
 // or an array of them. A document holds their text as it was sent, and a
 // list that writes itself what its type makes of them.
 func (ch *columnChange) holdsTimestamps() bool {
-	if ch.kind != changeSet && ch.kind != changeAppend {
+	if ch.Kind != patchplan.KindSet && ch.Kind != patchplan.KindAppend {
 		return false
 	}
-	element := ch.t.Type == core.FieldTypeArray && ch.t.Elem == core.FieldTypeTimestamp && !ch.t.WritesItself()
-	holds := ch.t.Type == core.FieldTypeTimestamp || element
+	element := ch.Type.Type == core.FieldTypeArray && ch.Type.Elem == core.FieldTypeTimestamp && !ch.Type.WritesItself()
+	holds := ch.Type.Type == core.FieldTypeTimestamp || element
 	return holds
 }
 

@@ -969,13 +969,13 @@ func CaseInsensitiveText(t *testing.T, b SQLBackend, db *sql.DB) string {
 	return "TEXT COLLATE case_insensitive"
 }
 
-// The cases of patch's SQL (patch.BuildPatchSQL), each statement executed on
+// The cases of a patch's SQL (patchsql.Render), each statement executed on
 // the engine and the row it leaves read back.
 
 // PatchDialectOn is b's dialect as patch compiles a write of db's tables
 // for it, typed by their catalog (SQLBackend.Typed) as a provider's update
 // is: the tables must exist, and each patch rendered for it names the one
-// it writes (patch.WithTable).
+// it writes (patchsql.WithTable).
 func PatchDialectOn(t testing.TB, b SQLBackend, db *sql.DB) SQLDialect {
 	t.Helper()
 	typed := b.Typed(t, db)

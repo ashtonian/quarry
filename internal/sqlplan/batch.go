@@ -10,6 +10,7 @@ import (
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/patch/patchsql"
 )
 
 // Batch is a composed update batch compiled for a dialect: its rows in
@@ -100,7 +101,7 @@ func CompileBatch(untyped filtersql.Dialect, req backend.UpdateBatchRequest) (*B
 
 type compiledRow struct {
 	row         backend.BatchRow
-	assignments []patch.ColumnAssignment
+	assignments []patchsql.ColumnAssignment
 	where       string
 	change      string
 	args        []any
@@ -108,8 +109,8 @@ type compiledRow struct {
 
 // compileRow renders row's update, which CheckBatchRow admitted, with its
 // placeholders after offset ones.
-func compileRow(d filtersql.Dialect, req backend.UpdateBatchRequest, row backend.BatchRow, update *patch.ComposedPatch, options []patch.PatchSQLOption, offset int) (compiledRow, error) {
-	set, err := update.SQL(d, append(slices.Clone(options), patch.WithStartParam(offset))...)
+func compileRow(d filtersql.Dialect, req backend.UpdateBatchRequest, row backend.BatchRow, update *patch.ComposedPatch, options []patchsql.Option, offset int) (compiledRow, error) {
+	set, err := patchsql.Render(update, d, append(slices.Clone(options), patchsql.WithStartParam(offset))...)
 	if err != nil {
 		return compiledRow{}, err
 	}

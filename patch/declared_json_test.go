@@ -15,6 +15,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter/filtersql"
+	"github.com/ashtonian/quarry/internal/patchtest"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -260,7 +261,7 @@ func TestDeclaredJSONReplacementPreservesCustomCodecs(t *testing.T) {
 					}
 					require.NoError(t, err)
 					for _, dialect := range []filtersql.Dialect{filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.SQLite()} {
-						plan, err := patch.BuildPatchSQL(parsed, dialect)
+						plan, err := patchtest.Render(parsed, dialect, nil)
 						require.NoError(t, err)
 						require.Len(t, plan.Args, 1)
 						raw, ok := plan.Args[0].(string)
@@ -322,7 +323,7 @@ func TestDeclaredJSONReplacementPresence(t *testing.T) {
 		p = declaredJSONParser(typ)
 		parsed, err = p.ParseOps([]patch.RawPatchOp{{Op: "remove", Path: "/value"}})
 		require.NoError(t, err)
-		plan, err := patch.BuildPatchSQL(parsed, filtersql.Postgres(filtersql.PostgresConfig{}))
+		plan, err := patchtest.Render(parsed, filtersql.Postgres(filtersql.PostgresConfig{}), nil)
 		require.NoError(t, err)
 		assert.NotContains(t, plan.SetClause, "NULL")
 		require.Len(t, plan.Args, 1)
@@ -438,7 +439,7 @@ func TestDeclaredJSONMergeCanonicalMapKeys(t *testing.T) {
 // A member of a document whose type decodes itself parses, since only its
 // decoder judges the result, and so applies only through the typed path:
 // SQL would store a document nothing held to the type.
-func TestBuildPatchSQL_MemberOfASelfDecodingType(t *testing.T) {
+func TestComposePatch_MemberOfASelfDecodingType(t *testing.T) {
 	ops := []patch.PatchOp{patch.PatchOpAdd, patch.PatchOpReplace, patch.PatchOpRemove}
 	schema := newSchema("docs", 10, map[string]*patch.PathSchema{
 		"/value":   {AllowedOps: ops, DataType: core.FieldTypeJSON, SQLType: core.SQLJSONB, SQLColumn: "value", GoType: reflect.TypeFor[declaredItems]()},
@@ -446,7 +447,7 @@ func TestBuildPatchSQL_MemberOfASelfDecodingType(t *testing.T) {
 	})
 	parsed, err := patch.NewParser(schema, nil).Parse([]byte(`[{"op":"add","path":"/value/items","value":["a"]}]`))
 	require.NoError(t, err)
-	_, err = patch.BuildPatchSQL(parsed, filtersql.Postgres(filtersql.PostgresConfig{}))
+	_, err = patchtest.Render(parsed, filtersql.Postgres(filtersql.PostgresConfig{}), nil)
 	pe, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "%v is no Error", err)
 	assert.Equal(t, quarryerr.CodeOpNotSQLCompilable.String(), pe.Code)

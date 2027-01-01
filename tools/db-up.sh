@@ -14,7 +14,9 @@
 # reporting off, so it makes no telemetry or cloud-metadata requests. The
 # node is in the region local, so a test can create a multi-region database.
 # --memory bounds the server container's memory (docker's --memory);
-# CockroachDB sizes its cache and its SQL memory as a quarter of it each.
+# CockroachDB keeps its data in memory, in at most 40% of it, and sizes its
+# SQL memory as a quarter of it. It needs 1600 MiB, for the smallest store it
+# takes.
 # Each --pgbouncer, PostgreSQL's alone, listens on 127.0.0.1:PORT in
 # pool_mode MODE and serves every database of the server under its own
 # name, as U; they reach the server over the docker network N-net, which
@@ -187,8 +189,17 @@ cockroachdb)
 	# and to 169.254.169.254, which a runner that blocks link-local metadata
 	# reports as dropped connections. Opting out at startup starts neither;
 	# the cluster setting would only land after the probes.
+	#
+	# The node keeps nothing on disk: it ends itself when a write to its
+	# store or to a log file hangs for 20 s, as on a runner whose disk
+	# stalls. Its store is in memory, where a large block cache gains
+	# nothing, and its log goes to the container's output, which the image's
+	# own entrypoint would send to files.
 	run+=(-e COCKROACH_SKIP_ENABLING_DIAGNOSTIC_REPORTING=true
-		-p "127.0.0.1:$port:26257" "$image" start-single-node --insecure --locality=region=local --cache=.25 --max-sql-memory=.25)
+		--log-driver json-file --log-opt max-size=64m --log-opt max-file=2
+		--entrypoint /cockroach/cockroach
+		-p "127.0.0.1:$port:26257" "$image" start-single-node --insecure --locality=region=local
+		"--store=type=mem,size=.4" --cache=128MiB --max-sql-memory=.25)
 	start "$name" cockroachdb_ready "${run[@]}"
 	;;
 esac

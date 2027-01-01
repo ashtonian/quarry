@@ -101,9 +101,10 @@ func (f BindingFunc) RoundTrip(ctx context.Context, req Sent) (Received, error) 
 }
 
 // Codec is an encoding of the JSON data model a binding registers beside
-// JSON, in quarryhttp.Codec's shape: Encode writes what encoding/json
-// writes for v, and Decode into a *json.RawMessage gives a document's JSON
-// text.
+// JSON, in quarryhttp.Codec's shape: Encode writes the members
+// encoding/json writes for v, each value in JSON's form or one of the
+// encoding's own, and Decode into a *json.RawMessage gives a document's
+// JSON text.
 type Codec interface {
 	ContentType() string
 	Encode(v any) ([]byte, error)

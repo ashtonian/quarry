@@ -28,6 +28,7 @@ import (
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/patch/patchsql"
 	"github.com/ashtonian/quarry/quarryplan"
 )
 
@@ -229,8 +230,8 @@ func runValuerKeys(t *testing.T, b kit.SQLBackend) {
 	rel := &core.RelationSchema{JoinTable: "sku_tags", SourceColumns: []string{"tag_id"}, TargetColumns: []string{"sku_id"},
 		SourceTypes: []core.TypeInfo{{Type: core.FieldTypeString}}, TargetTypes: []core.TypeInfo{{Type: core.FieldTypeString}}}
 	typed := kit.PatchDialectOn(t, b, db)
-	members, err := patch.RenderRelationOp(patch.RelationPatchOp{Field: "items", Schema: rel, Verb: patch.RelationVerbRemove, Values: []any{skuCode("ab")}},
-		typed, []core.Key{{"t1"}}, patch.RenderRelationOpOptions{})
+	members, err := patchsql.RenderRelationOp(patch.RelationPatchOp{Field: "items", Schema: rel, Verb: patch.RelationVerbRemove, Values: []any{skuCode("ab")}},
+		typed, []core.Key{{"t1"}}, patchsql.RelationOptions{})
 	require.NoError(t, err)
 	require.Len(t, members, 1)
 	removed, err := db.ExecContext(ctx, members[0].SQL, members[0].Args...)

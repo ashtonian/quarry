@@ -44,6 +44,8 @@ For each exchange, in order, in the encoding given:
 - A binding that hands a route the bytes it received, answers without its codec, or carries a number through `float64` fails `Check`.
 - An encoder that reflects over Go structs (field names, `json:"-"` fields) cannot pass.
 
+A codec that writes values [in its encoding's own forms](../../docs/reference/http-encodings.md#values-in-an-encodings-own-form) is held to the same records, since each answer is compared as the JSON its `Decode` gives. `Check` encodes the JSON a request was recorded in, so it sends no value in such a form. Test those with a body encoded from Go values, as the example server's [`cbor_integration_test.go`](../../examples/server/cbor_integration_test.go) does.
+
 ### Another JSON library
 
 `Check` in `JSON` also holds a JSON library to the one it would replace (`quarryhttp.WithJSONEncoder`). Record the application's own exchanges with the default encoder, then replay them through a binding built with the other, on a database seeded alike. It compares documents, not bytes, so white space and escaping may differ ([another JSON encoder](../../docs/reference/http-encodings.md#another-json-encoder)).

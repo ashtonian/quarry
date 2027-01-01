@@ -16,9 +16,10 @@ import (
 	"github.com/ashtonian/quarry/internal/corpus/kit"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/patch/patchsql"
 )
 
-// The cases of patch's relation statements (patch.RenderRelationOp),
+// The cases of patch's relation statements (patchsql.RenderRelationOp),
 // executed on the engine and the pairs they leave read back. Owners are
 // integers, targets and tenants UUIDs (PostgreSQL's uuid, SQLite's text)
 // given as Go strings, as a resource's string key of a uuid column is.
@@ -96,16 +97,16 @@ func relationOpCases() []relationOpCase {
 	return cases
 }
 
-func relationOp(tenant, guarded bool, verb patch.RelationVerb, values []any) (patch.RelationPatchOp, patch.RenderRelationOpOptions) {
+func relationOp(tenant, guarded bool, verb patch.RelationVerb, values []any) (patch.RelationPatchOp, patchsql.RelationOptions) {
 	rel := &core.RelationSchema{JoinTable: "widget_tags", SourceColumns: []string{"widget_id"}, TargetColumns: []string{"tag_id"}, SourceTypes: []core.TypeInfo{{Type: core.FieldTypeInt, NumberKind: reflect.Int}}, TargetTypes: []core.TypeInfo{{Type: core.FieldTypeUUID}}}
-	var opts patch.RenderRelationOpOptions
+	var opts patchsql.RelationOptions
 	if tenant {
 		rel.TenantColumn = "tenant_id"
 		opts.TenantValue = tenant1
 	}
 	if guarded {
 		rel.TargetTable, rel.TargetKeys, rel.TargetTenant = "tags", []string{"id"}, "tenant_id"
-		opts.Owner = patch.RelationOwner{Table: "widgets", Key: []string{"id"}, Tenant: "tenant_id"}
+		opts.Owner = patchsql.RelationOwner{Table: "widgets", Key: []string{"id"}, Tenant: "tenant_id"}
 		opts.TargetVisible = func(alias string, bind func(any) string) (string, error) {
 			s := " AND " + alias + ".tenant_id = " + bind(tenant1) + " AND " + alias + ".deleted_at IS NULL"
 			return s, nil
@@ -157,7 +158,7 @@ func (rdb relationDB) reset(t *testing.T) {
 	}
 }
 
-func (rdb relationDB) execute(t *testing.T, stmts []patch.RenderedRelationStatement) {
+func (rdb relationDB) execute(t *testing.T, stmts []patchsql.RelationStatement) {
 	t.Helper()
 	ctx := t.Context()
 	tx, err := rdb.db.BeginTx(ctx, nil)
@@ -194,7 +195,7 @@ func renderRelationOpExecutes(t *testing.T, engine kit.Engine) {
 			t.Run(tc.name, func(t *testing.T) {
 				rdb.reset(t)
 				op, opts := relationOp(tc.tenant, tc.guarded, tc.verb, tc.values)
-				stmts, err := patch.RenderRelationOp(op, rdb.dialect, tc.owners, opts)
+				stmts, err := patchsql.RenderRelationOp(op, rdb.dialect, tc.owners, opts)
 				require.NoError(t, err)
 				rdb.execute(t, stmts)
 				assert.Equal(t, tc.want, rdb.pairs(t))
@@ -217,10 +218,10 @@ func renderRelationOpExecutes(t *testing.T, engine kit.Engine) {
 				}
 				for _, verb := range []patch.RelationVerb{patch.RelationVerbAdd, patch.RelationVerbReplace, patch.RelationVerbRemove} {
 					op, opts := relationOp(true, guarded, verb, values)
-					stmts, err := patch.RenderRelationOp(op, rdb.dialect, owners, opts)
+					stmts, err := patchsql.RenderRelationOp(op, rdb.dialect, owners, opts)
 					require.NoError(t, err)
 					small, smallOpts := relationOp(true, guarded, verb, values[:1])
-					few, err := patch.RenderRelationOp(small, rdb.dialect, owners[:1], smallOpts)
+					few, err := patchsql.RenderRelationOp(small, rdb.dialect, owners[:1], smallOpts)
 					require.NoError(t, err)
 					require.Len(t, few, len(stmts))
 					for i := range stmts {
@@ -264,7 +265,7 @@ func renderRelationOpWritesThePairColumnsAlone(t *testing.T, engine kit.Engine) 
 			{Field: "days", Schema: rel, Verb: patch.RelationVerbReplace, Values: []any{"2026-01-03", "2026-01-04"}},
 			{Field: "days", Schema: rel, Verb: patch.RelationVerbRemove, Values: []any{"2026-01-04"}},
 		} {
-			stmts, err := patch.RenderRelationOp(op, d, []core.Key{{"o1"}, {"o2"}}, patch.RenderRelationOpOptions{TenantValue: "t1"})
+			stmts, err := patchsql.RenderRelationOp(op, d, []core.Key{{"o1"}, {"o2"}}, patchsql.RelationOptions{TenantValue: "t1"})
 			require.NoError(t, err)
 			rdb := relationDB{db: db, dialect: d}
 			rdb.execute(t, stmts)
@@ -298,7 +299,7 @@ func renderRelationOpFindsKeysByTheirColumnsText(t *testing.T, engine kit.Engine
 			{Field: "days", Schema: rel, Verb: patch.RelationVerbReplace, Values: []any{"2026-01-02", "2026-01-03"}},
 			{Field: "days", Schema: rel, Verb: patch.RelationVerbRemove, Values: []any{"2026-01-03"}},
 		} {
-			stmts, err := patch.RenderRelationOp(op, d, []core.Key{{int64(1)}, {int64(2)}}, patch.RenderRelationOpOptions{})
+			stmts, err := patchsql.RenderRelationOp(op, d, []core.Key{{int64(1)}, {int64(2)}}, patchsql.RelationOptions{})
 			require.NoError(t, err)
 			rdb.execute(t, stmts)
 		}

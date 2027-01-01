@@ -306,7 +306,7 @@ func (e Executor) Update(ctx context.Context, req backend.UpdateRequest, sink ba
 		if op.Attempt > 1 {
 			sink.Reset()
 		}
-		compare := e.compareTexts(ctx, tx, op, req.Resource, req.Catalog)
+		compare := e.compareTexts(ctx, tx, op, req.Resource, req.Catalog, req.Resource.Table)
 		attemptErr := updateTargets(ctx, tx, op, plan, sink, compare, violated)
 		if attemptErr != nil {
 			return attemptErr
@@ -570,43 +570,40 @@ func (r *countedRows) Next() bool {
 // reports it.
 //
 // A membership is part of the row a read answers, so a change of one is a
-// write of the row, as a write of its columns is. The changed rows' columns
-// were written, so their membership changes go together. Each unchanged
-// row's are statements of its own, so the rows each changes say whether
-// its memberships moved without reading a pair back: a row whose did is
-// changed from then on (backend.UpdateSink.Moved), and the touch writes it
-// (sqlplan.Touch), stamping and counting it as Owner stamps and counts the
-// rows it writes, in the round trip after the membership changes, the
-// first that knows which rows they moved. A row whose memberships none of
-// its statements moved stays unchanged and is not written.
+// write of the row, as a write of its columns is. The changed rows were
+// written already. Where there are unchanged rows, each statement returns
+// the owner of every pair it changed, which says whose memberships moved
+// without reading a pair back: such a row is changed from then on
+// (backend.UpdateSink.Moved), and the touch writes it (sqlplan.Touch),
+// stamping and counting it as Owner stamps and counts the rows it writes, in
+// the round trip after the membership changes, the first that knows which
+// rows they moved. A row whose memberships no statement moved stays
+// unchanged and is not written. Every row's changes go together, so the
+// statements do not grow with the rows.
 func (e Executor) relate(ctx context.Context, tx Conn, op backend.Request, req backend.UpdateRequest, plan *sqlplan.Update, sink backend.UpdateSink, violated func(backend.Violation) error) error {
 	changed, unchanged, err := sink.Keys()
 	if err != nil {
 		return err
 	}
-	steps, err := e.relationSteps(req, plan, changed, sink.RelationRows, violated)
-	if err != nil {
+	told := len(unchanged) > 0
+	relations, err := sqlplan.Relations(e.dialect, req, plan, slices.Concat(changed, unchanged), told)
+	if err != nil || len(relations) == 0 {
 		return err
 	}
-	moved := make([]bool, len(unchanged))
-	for i, owner := range unchanged {
-		counted := func(n int64) {
-			sink.RelationRows(n)
-			if n > 0 {
-				moved[i] = true
+	steps := make([]Step, 0, len(relations))
+	for _, stmt := range relations {
+		step := Step{Name: observe.StageRelations, SQL: stmt.SQL, Args: stmt.Args, Violation: violated}
+		if told {
+			step.Read = func(rows backend.Rows) error {
+				pairedErr := sink.Paired(stmt.Relation, rows)
+				return pairedErr
 			}
+		} else {
+			step.Changed = sink.RelationRows
 		}
-		var ownerSteps []Step
-		ownerSteps, err = e.relationSteps(req, plan, []core.Key{owner}, counted, violated)
-		if err != nil {
-			return err
-		}
-		steps = append(steps, ownerSteps...)
+		steps = append(steps, step)
 	}
-	if len(steps) == 0 {
-		return nil
-	}
-	if len(unchanged) == 0 {
+	if !told {
 		// Every owner is changed already: no row's side of the split waits
 		// on its membership changes, so the rereads go with them.
 		var rereads []Step
@@ -622,15 +619,10 @@ func (e Executor) relate(ctx context.Context, tx Conn, op backend.Request, req b
 	if err != nil {
 		return err
 	}
-	var touched, left []core.Key
-	for i, owner := range unchanged {
-		if moved[i] {
-			touched = append(touched, owner)
-			continue
-		}
-		left = append(left, owner)
-	}
-	err = sink.Moved(touched)
+	touched, left, err := sink.Moved(func(table string) backend.CompareTexts {
+		compare := e.compareTexts(ctx, tx, op, req.Resource, req.Catalog, table)
+		return compare
+	})
 	if err != nil {
 		return err
 	}
@@ -654,20 +646,6 @@ func (e Executor) relate(ctx context.Context, tx Conn, op backend.Request, req b
 	}
 	err = tx.Send(ctx, op, after...)
 	return err
-}
-
-// relationSteps are the membership changes for owners, each statement's
-// rows changed counted by counted.
-func (e Executor) relationSteps(req backend.UpdateRequest, plan *sqlplan.Update, owners []core.Key, counted func(int64), violated func(backend.Violation) error) ([]Step, error) {
-	relations, err := sqlplan.Relations(e.dialect, req, plan, owners)
-	if err != nil {
-		return nil, err
-	}
-	steps := make([]Step, 0, len(relations))
-	for _, stmt := range relations {
-		steps = append(steps, Step{Name: observe.StageRelations, SQL: stmt.SQL, Args: stmt.Args, Changed: counted, Violation: violated})
-	}
-	return steps, nil
 }
 
 // rereadSteps read the changed and the unchanged rows again apart, for a
@@ -724,7 +702,7 @@ func (e Executor) UpdateBatch(ctx context.Context, req backend.UpdateBatchReques
 		if err != nil {
 			return err
 		}
-		err = sink.Pair(e.compareTexts(ctx, tx, op, req.Resource, req.Catalog))
+		err = sink.Pair(e.compareTexts(ctx, tx, op, req.Resource, req.Catalog, req.Resource.Table))
 		if err != nil {
 			return err
 		}
@@ -847,7 +825,7 @@ func (e Executor) Insert(ctx context.Context, req backend.InsertRequest, form *s
 		if attemptErr != nil {
 			return attemptErr
 		}
-		attemptErr = sink.Pair(e.compareTexts(ctx, tx, op, req.Resource, req.Catalog))
+		attemptErr = sink.Pair(e.compareTexts(ctx, tx, op, req.Resource, req.Catalog, req.Resource.Table))
 		if attemptErr != nil {
 			return attemptErr
 		}
@@ -981,7 +959,7 @@ func (e Executor) Delete(ctx context.Context, req backend.DeleteRequest, sink ba
 		if attemptErr != nil {
 			return attemptErr
 		}
-		attemptErr = sink.Pair(e.compareTexts(ctx, tx, op, req.Resource, req.Catalog))
+		attemptErr = sink.Pair(e.compareTexts(ctx, tx, op, req.Resource, req.Catalog, req.Resource.Table))
 		if attemptErr != nil {
 			return attemptErr
 		}
@@ -1087,15 +1065,16 @@ func lockedLeft(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.
 // column of res compares texts, between the statements the executor runs for
 // it.
 func (e Executor) CompareTexts(ctx context.Context, res *backend.Resource, catalog core.Catalog, op observe.Operation) backend.CompareTexts {
-	compare := e.compareTexts(ctx, e.conn, e.request(res.Table, op), res, catalog)
+	compare := e.compareTexts(ctx, e.conn, e.request(res.Table, op), res, catalog, res.Table)
 	return compare
 }
 
-// compareTexts sends each question of op, a statement of its own
-// (sqlplan.CompareTexts), through s.
-func (e Executor) compareTexts(ctx context.Context, s Sender, op backend.Request, res *backend.Resource, catalog core.Catalog) backend.CompareTexts {
+// compareTexts asks how table, res's own or one its statements name,
+// compares texts, each question of op a statement of its own
+// (sqlplan.CompareTexts), sent through s.
+func (e Executor) compareTexts(ctx context.Context, s Sender, op backend.Request, res *backend.Resource, catalog core.Catalog, table string) backend.CompareTexts {
 	compare := func(column string, texts []string) ([]int, error) {
-		stmt, err := sqlplan.CompareTexts(e.dialect, catalog, res, column, texts)
+		stmt, err := sqlplan.CompareTexts(e.dialect, catalog, res, table, column, texts)
 		if err != nil {
 			return nil, err
 		}
@@ -1118,7 +1097,7 @@ func (e Executor) compareTexts(ctx context.Context, s Sender, op backend.Request
 			return nil, err
 		}
 		if answered != len(texts) {
-			err = fmt.Errorf("quarry: %s: the database compared %d of %d texts of column %s", res.Table, answered, len(texts), column)
+			err = fmt.Errorf("quarry: %s: the database compared %d of %d texts of column %s", table, answered, len(texts), column)
 			return nil, err
 		}
 		return ranks, nil

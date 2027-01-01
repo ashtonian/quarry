@@ -217,6 +217,9 @@ type updateSink struct {
 	// returned are changed's or unchanged's.
 	ownerRead bool
 	relations int64
+	// paired are the owners of the pairs the update's relation changes moved,
+	// by relation (Paired).
+	paired []*pairedOwners
 	// pairs are the target's keys, nil for a filter's target, and match the
 	// rows they selected (Pair).
 	pairs *keyPairs
@@ -344,34 +347,55 @@ func (s *updateSink) Judge() error {
 	return err
 }
 
-// Moved moves the unchanged rows of owners to the changed: the update
-// moved their memberships, which writes the row.
-func (s *updateSink) Moved(owners []core.Key) error {
-	if len(owners) == 0 {
-		return nil
-	}
-	ids := make(map[string]bool, len(owners))
-	kc := s.r.keyColumns()
-	for _, owner := range owners {
-		id, err := kc.identity(owner)
-		if err != nil {
-			err = fmt.Errorf("quarry: %s: moved row key: %w", s.r.Table, err)
-			return err
-		}
-		ids[id] = true
-	}
-	err := s.unchanged.retain(func(row reflect.Value) (bool, error) {
-		id, keyErr := s.r.rowKey(row)
-		if keyErr != nil {
-			return false, keyErr
-		}
-		if !ids[id] {
-			return true, nil
-		}
-		s.changed.push(row)
-		return false, nil
+// Paired keeps the owner key of each pair rows holds (pairedOwners) and counts
+// the pairs.
+func (s *updateSink) Paired(relation *core.RelationSchema, rows backend.Rows) error {
+	i := slices.IndexFunc(s.paired, func(p *pairedOwners) bool {
+		same := p.relation == relation
+		return same
 	})
+	if i < 0 {
+		i = len(s.paired)
+		s.paired = append(s.paired, newPairedOwners(s.r, relation))
+	}
+	n, err := s.paired[i].scan(rows)
+	s.relations += n
 	return err
+}
+
+// Moved moves the unchanged rows Paired scanned a pair of to the changed: the
+// update moved their memberships, which writes the row.
+func (s *updateSink) Moved(compare func(table string) backend.CompareTexts) (moved, left []core.Key, err error) {
+	changed, unchanged, err := s.Keys()
+	if err != nil {
+		return nil, nil, err
+	}
+	owners := slices.Concat(changed, unchanged)
+	paired := make([]bool, len(owners))
+	for _, p := range s.paired {
+		err = p.mark(owners, paired, compare)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	paired = paired[len(changed):]
+	for i, owner := range unchanged {
+		if paired[i] {
+			moved = append(moved, owner)
+			continue
+		}
+		left = append(left, owner)
+	}
+	at := 0
+	err = s.unchanged.retain(func(row reflect.Value) (bool, error) {
+		stays := !paired[at]
+		at++
+		if !stays {
+			s.changed.push(row)
+		}
+		return stays, nil
+	})
+	return moved, left, err
 }
 
 // Touched replaces the changed rows of the keys of the rows it scans with

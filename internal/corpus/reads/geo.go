@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"math/big"
 	"math/rand/v2"
 	"strconv"
 	"testing"
@@ -257,6 +258,103 @@ func geoFiltersCockroachDecidesAsGo(t *testing.T, engine kit.Engine) {
 			}
 		}
 	})
+}
+
+// storedMembers are a stored point's latitude as JSON, in every form a
+// reader tells apart: what float8 reads, what it refuses, and a value a
+// hair either side of what it holds.
+func storedMembers() []string {
+	// Halfway between the largest float64 and 2^1024, which rounds up.
+	halfway := new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 1024), new(big.Int).Lsh(big.NewInt(1), 970))
+	overflows := halfway.String()
+	largest := new(big.Int).Sub(halfway, big.NewInt(1)).String()
+	members := []string{
+		`10`, `1e1`, `"10"`, `" 10 "`, `"\t10\n"`, `"+10"`, `"10."`, `"00010"`, `"1E1"`, `"100e-1"`, `"0.0001e5"`, `0`, `-0`, `"-0"`, `".5"`,
+		`"0xa"`, `"0XA"`, `"0xa.0"`, `"0x.ap4"`, `"0x1.4p3"`, `"0x1.4P+3"`, `"0x0p99999999999"`,
+		`"0e99999999999"`, `"0.000e-99999999999"`, `"1e000000000000000000001"`,
+		`"NaN"`, `" nan "`, `"-nan"`, `"nan(1)"`, `"inf"`, `"-Infinity"`, `"+INF"`,
+		`null`, `true`, `{}`, `{"lat":1}`, `[10]`, `[]`,
+		`""`, `" "`, `"north"`, `"1_0"`, `"10 x"`, `"1 0"`, `"1e"`, `"1e+"`, `"e1"`, `"."`, `"-"`, `"+-1"`, `"1.0.0"`, `"1,0"`,
+		`"0x"`, `"0x."`, `"0x-1"`, `"0x1p"`, `"0xg"`, `"nan("`, `"nan(1"`, `"nan(-1)"`, `"infinit"`, `"\u00a010"`, `"\u0661"`, `"\u0130nf"`, `"10\n\n10"`,
+		`1e400`, `-1e400`, `"1e400"`, `"-1e400"`, `"1e999999"`, `"1e99999999999"`, `"1e-400"`, `1e-400`, `"1e-99999999999"`, `"4.9e-324"`, `"2e-324"`, `"1e-320"`,
+		`"1.7976931348623157e308"`, `"1.7976931348623158e308"`, `"1.7976931348623159e308"`, `"0.00017976931348623159e312"`, `"17976931348623158e292"`,
+		`"` + largest + `"`, `"` + overflows + `"`, `"` + overflows + `.0"`, `"` + largest + `.99"`, `"00` + overflows + `"`,
+		`"0x1p1023"`, `"0x1p1024"`, `"0x1P99999"`, `"0x1p-1074"`, `"0x1p-2000"`,
+		`"0x1.fffffffffffff7p1023"`, `"0x1.fffffffffffff8p1023"`, `"0x3.fffffffffffffp1022"`, `"0x7.ffffffffffffep1021"`, `"0x7.ffffffffffffdp1021"`, `"0xf.ffffffffffffcp1020"`, `"0xf.ffffffffffffbp1020"`,
+	}
+	return members
+}
+
+// A geo filter reads any stored member as geo.Coordinate does: as a
+// coordinate, or as none, so its point is NULL and the filter unknown. No
+// member fails the query, which would take every other row's answer with it.
+func geoFiltersReadAnyStoredMember(t *testing.T, engine kit.Engine) {
+	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
+		_, db := b.Open(t)
+		schema, err := filtertest.GeoSchema()
+		require.NoError(t, err)
+		members := storedMembers()
+		var records []filtertest.GeoRecord
+		for i, member := range members {
+			records = append(records,
+				filtertest.GeoRecord{ID: fmt.Sprintf("lat %d", i), Loc: json.RawMessage(`{"lat":` + member + `,"lon":10}`)},
+				filtertest.GeoRecord{ID: fmt.Sprintf("lon %d", i), Loc: json.RawMessage(`{"lat":10,"lon":` + member + `}`)})
+		}
+		table := kit.SchemaTable(schema)
+		b.Load(t, db, table, kit.RecordRows(t, table, records))
+		selected := b.FilterIDs(t, db, schema)
+
+		center := geo.Point{Lat: 10, Lon: 10}
+		box := geo.Box{South: 5, North: 15, West: 5, East: 15}
+		ring := []geo.Point{{Lat: 5, Lon: 5}, {Lat: 15, Lon: 5}, {Lat: 15, Lon: 15}, {Lat: 5, Lon: 15}}
+		tests := []struct {
+			name, filter string
+			holds        func(geo.Point) bool
+		}{
+			{"near", `{"loc":{"$near":{"lat":10,"lon":10,"distance":"1km"}}}`, func(p geo.Point) bool {
+				near := geo.Near(p, center, 1000)
+				return near
+			}},
+			{"box", `{"loc":{"$within":{"top_left":{"lat":15,"lon":5},"bottom_right":{"lat":5,"lon":15}}}}`, box.Covers},
+			{"polygon", `{"loc":{"$intersects":{"points":[{"lat":5,"lon":5},{"lat":15,"lon":5},{"lat":15,"lon":15},{"lat":5,"lon":15}]}}}`, func(p geo.Point) bool {
+				covered := geo.CoveredBy(p, ring)
+				return covered
+			}},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				var holding, excluded []string
+				for _, r := range records {
+					p, known, err := geo.ReadPointJSON(r.Loc, "lat", "lon")
+					require.NoError(t, err)
+					switch {
+					case !known:
+					case tt.holds(p):
+						holding = append(holding, r.ID+" "+string(r.Loc))
+					default:
+						excluded = append(excluded, r.ID+" "+string(r.Loc))
+					}
+				}
+				stored := make(map[string]string, len(records))
+				for _, r := range records {
+					stored[r.ID] = r.ID + " " + string(r.Loc)
+				}
+				matches := func(query string) []string {
+					ast, err := filter.NewFilterParser(schema, nil).Parse(query)
+					require.NoError(t, err)
+					ids, err := selected(t, filter.NewParsedFilter(ast))
+					require.NoError(t, err)
+					got := make([]string, len(ids))
+					for i, id := range ids {
+						got[i] = stored[id]
+					}
+					return got
+				}
+				assert.ElementsMatch(t, holding, matches(tt.filter))
+				assert.ElementsMatch(t, excluded, matches(`{"$not":`+tt.filter+`}`))
+			})
+		}
+	}, kit.OnPostGIS())
 }
 
 // randomRing is a simple polygon of n vertices around the origin, in angle

@@ -101,10 +101,10 @@ func Example_arraysOfScalars() {
 	// Output:
 	// {"scores":{"$some":{"$gte":5,"$lt":10}}}
 	// postgres WHERE EXISTS (SELECT 1 FROM unnest("orders"."scores") AS elem1__(v) WHERE elem1__.v IS NOT NULL AND (elem1__.v >= $1 AND elem1__.v < $2)) ORDER BY "orders"."id" COLLATE pg_c_utf8 ASC [5 10]
-	// sqlite   WHERE EXISTS (SELECT 1 FROM json_each(CASE WHEN json_type("orders"."scores") = 'array' THEN "orders"."scores" END) AS elem1__ WHERE (CASE WHEN elem1__.type IN ('integer', 'real') THEN elem1__.value END) IS NOT NULL AND ((CASE WHEN elem1__.type IN ('integer', 'real') THEN elem1__.value END) >= ?1 AND (CASE WHEN elem1__.type IN ('integer', 'real') THEN elem1__.value END) < ?2)) ORDER BY "orders"."id" COLLATE BINARY ASC [5 10]
+	// sqlite   WHERE EXISTS (SELECT 1 FROM json_each("orders"."scores") AS elem1__ WHERE typeof(elem1__.key) = 'integer' AND (CASE WHEN elem1__.type IN ('integer', 'real') THEN elem1__.value END) IS NOT NULL AND ((CASE WHEN elem1__.type IN ('integer', 'real') THEN elem1__.value END) >= ?1 AND (CASE WHEN elem1__.type IN ('integer', 'real') THEN elem1__.value END) < ?2)) ORDER BY "orders"."id" COLLATE BINARY ASC [5 10]
 	// {"doc.tags":{"$some":{"$like":"a%"}}}
 	// postgres WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof("orders"."doc" -> 'tags') = 'array' THEN "orders"."doc" -> 'tags' END) AS elem1__(v) WHERE (CASE WHEN jsonb_typeof(elem1__.v) = 'string' THEN (elem1__.v #>> '{}') END) IS NOT NULL AND (CASE WHEN jsonb_typeof(elem1__.v) = 'string' THEN (elem1__.v #>> '{}') END) LIKE $1 ESCAPE '\') ORDER BY "orders"."id" COLLATE pg_c_utf8 ASC [a%]
-	// sqlite   WHERE EXISTS (SELECT 1 FROM json_each(CASE WHEN json_type("orders"."doc", '$."tags"') = 'array' THEN "orders"."doc" END, '$."tags"') AS elem1__ WHERE (CASE WHEN elem1__.type = 'text' THEN elem1__.value END) IS NOT NULL AND (CASE WHEN elem1__.type = 'text' THEN elem1__.value END) GLOB ?1) ORDER BY "orders"."id" COLLATE BINARY ASC [a*]
+	// sqlite   WHERE EXISTS (SELECT 1 FROM json_each("orders"."doc", '$."tags"') AS elem1__ WHERE typeof(elem1__.key) = 'integer' AND (CASE WHEN elem1__.type = 'text' THEN elem1__.value END) IS NOT NULL AND (CASE WHEN elem1__.type = 'text' THEN elem1__.value END) GLOB ?1) ORDER BY "orders"."id" COLLATE BINARY ASC [a*]
 }
 
 // Example_arraysOfObjects: every predicate inside one $some holds for one
@@ -114,7 +114,7 @@ func Example_arraysOfObjects() {
 	// Output:
 	// {"items":{"$some":{"sku":"a","qty":{"$gt":2}}}}
 	// postgres WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof("orders"."items") = 'array' THEN "orders"."items" END) AS elem1__(v) WHERE ((CASE WHEN (jsonb_typeof(elem1__.v -> 'qty') = 'number' AND length(split_part(ltrim((elem1__.v ->> 'qty'), '-'), '.', 1)) + length(rtrim(split_part((elem1__.v ->> 'qty'), '.', 2), '0')) <= 1000) THEN (elem1__.v ->> 'qty')::numeric END) > $1 AND elem1__.v @> $2::jsonb)) ORDER BY "orders"."id" COLLATE pg_c_utf8 ASC [2 {"sku":"a"}]
-	// sqlite   WHERE EXISTS (SELECT 1 FROM json_each(CASE WHEN json_type("orders"."items") = 'array' THEN "orders"."items" END) AS elem1__ WHERE ((CASE WHEN (json_type((CASE WHEN elem1__.type = 'object' THEN elem1__.value END), '$."qty"') IN ('integer', 'real') AND ((length(((CASE WHEN elem1__.type = 'object' THEN elem1__.value END) -> '$."qty"')) <= 1000 AND ((CASE WHEN elem1__.type = 'object' THEN elem1__.value END) -> '$."qty"') NOT GLOB '*[eE]*') OR parse_decimal(((CASE WHEN elem1__.type = 'object' THEN elem1__.value END) -> '$."qty"')) IS NOT NULL)) THEN json_extract((CASE WHEN elem1__.type = 'object' THEN elem1__.value END), '$."qty"') END) > ?1 AND (CASE WHEN json_type((CASE WHEN elem1__.type = 'object' THEN elem1__.value END), '$."sku"') = 'text' THEN json_extract((CASE WHEN elem1__.type = 'object' THEN elem1__.value END), '$."sku"') END) = ?2)) ORDER BY "orders"."id" COLLATE BINARY ASC [2 a]
+	// sqlite   WHERE EXISTS (SELECT 1 FROM json_each("orders"."items") AS elem1__ WHERE typeof(elem1__.key) = 'integer' AND ((CASE WHEN (json_type((CASE WHEN elem1__.type = 'object' THEN elem1__.value END), '$."qty"') IN ('integer', 'real') AND ((length(((CASE WHEN elem1__.type = 'object' THEN elem1__.value END) -> '$."qty"')) <= 1000 AND ((CASE WHEN elem1__.type = 'object' THEN elem1__.value END) -> '$."qty"') NOT GLOB '*[eE]*') OR parse_decimal(((CASE WHEN elem1__.type = 'object' THEN elem1__.value END) -> '$."qty"')) IS NOT NULL)) THEN json_extract((CASE WHEN elem1__.type = 'object' THEN elem1__.value END), '$."qty"') END) > ?1 AND (CASE WHEN json_type((CASE WHEN elem1__.type = 'object' THEN elem1__.value END), '$."sku"') = 'text' THEN json_extract((CASE WHEN elem1__.type = 'object' THEN elem1__.value END), '$."sku"') END) = ?2)) ORDER BY "orders"."id" COLLATE BINARY ASC [2 a]
 }
 
 type Document struct {
@@ -499,8 +499,8 @@ func Example_relations() {
 	// postgres WHERE NOT EXISTS (SELECT 1 FROM "product_collections" WHERE "product_collections"."product_id" = "products"."id" AND "product_collections"."collection_id" = ANY($1)) ORDER BY "products"."created_at" DESC, "products"."id" DESC [{0190f3c2-0000-7000-8000-000000000001}]
 	// sqlite   WHERE NOT EXISTS (SELECT 1 FROM "product_collections" WHERE likelihood("product_collections"."product_id" = "products"."id", 0.000001) AND "product_collections"."collection_id" IN (SELECT +value AS v FROM json_each(?1))) ORDER BY "products"."created_at" DESC, "products"."id" DESC [["0190f3c2-0000-7000-8000-000000000001"]]
 	// {"reviews":{"$null":false}}
-	// postgres WHERE EXISTS (SELECT 1 FROM "reviews" WHERE "reviews"."product_id" = "products"."id") ORDER BY "products"."created_at" DESC, "products"."id" DESC []
-	// sqlite   WHERE EXISTS (SELECT 1 FROM "reviews" WHERE likelihood("reviews"."product_id" = "products"."id", 0.000001)) ORDER BY "products"."created_at" DESC, "products"."id" DESC []
+	// postgres WHERE EXISTS (SELECT 1 FROM "reviews" WHERE "reviews"."product_id" = "products"."id" AND "reviews"."id" IS NOT NULL) ORDER BY "products"."created_at" DESC, "products"."id" DESC []
+	// sqlite   WHERE EXISTS (SELECT 1 FROM "reviews" WHERE likelihood("reviews"."product_id" = "products"."id", 0.000001) AND "reviews"."id" IS NOT NULL) ORDER BY "products"."created_at" DESC, "products"."id" DESC []
 	// {"supplier_id":"0190f3c2-0000-7000-8000-0000000000aa"}
 	// postgres WHERE "products"."supplier_id" = $1 ORDER BY "products"."created_at" DESC, "products"."id" DESC [0190f3c2-0000-7000-8000-0000000000aa]
 	// sqlite   WHERE "products"."supplier_id" = ?1 ORDER BY "products"."created_at" DESC, "products"."id" DESC [0190f3c2-0000-7000-8000-0000000000aa]
@@ -518,7 +518,7 @@ func Example_include() {
 	fmt.Println(q.SQL)
 	fmt.Println(q.Args)
 	// Output:
-	// SELECT CAST("quarry__owners"."quarry__owner" AS TEXT), CAST(include__.quarry__target AS TEXT) FROM unnest(COALESCE($1, ARRAY[(NULL::"product_collections")."product_id"])) AS "quarry__owners"("quarry__owner") CROSS JOIN LATERAL (SELECT DISTINCT ON (quarry__target) "j"."collection_id" AS quarry__target FROM "product_collections" j WHERE "j"."product_id" = "quarry__owners"."quarry__owner" ORDER BY quarry__target LIMIT 101) include__ ORDER BY "quarry__owners"."quarry__owner", include__.quarry__target
+	// SELECT CAST("quarry__owners"."quarry__owner" AS TEXT), CAST(include__.quarry__target AS TEXT) FROM unnest(COALESCE($1, ARRAY[(NULL::"product_collections")."product_id"])) AS "quarry__owners"("quarry__owner") CROSS JOIN LATERAL (SELECT DISTINCT ON (quarry__target) "j"."collection_id" AS quarry__target FROM "product_collections" j WHERE "j"."product_id" = "quarry__owners"."quarry__owner" AND "j"."collection_id" IS NOT NULL ORDER BY quarry__target LIMIT 101) include__ ORDER BY "quarry__owners"."quarry__owner", include__.quarry__target
 	// [{0190f3c2-0000-7000-8000-000000000011,0190f3c2-0000-7000-8000-000000000012}]
 }
 
@@ -537,7 +537,7 @@ func Example_jsonDocuments() {
 	// sqlite   WHERE (CASE WHEN "products"."attrs" IS NULL THEN NULL ELSE (CASE WHEN json_type("products"."attrs") = 'object' THEN (EXISTS (SELECT 1 FROM json_each("products"."attrs") je1 WHERE je1.key = ?1 AND (je1.type = 'text' AND je1.atom = ?2)) AND EXISTS (SELECT 1 FROM json_each("products"."attrs") je2 WHERE je2.key = ?3 AND (CASE WHEN je2.type = 'object' THEN (EXISTS (SELECT 1 FROM json_each(je2.value) je3 WHERE je3.key = ?4 AND (je3.type IN ('integer', 'real') AND je3.atom = ?5))) ELSE 0 END))) ELSE 0 END) END) ORDER BY "products"."created_at" DESC, "products"."id" DESC [color red dims w 10]
 	// {"tags":{"$contains":["sale"]}}
 	// postgres WHERE "products"."tags" @> $1 ORDER BY "products"."created_at" DESC, "products"."id" DESC [{sale}]
-	// sqlite   WHERE (CASE WHEN "products"."tags" IS NULL THEN NULL WHEN json_type("products"."tags") = 'array' THEN ((SELECT count(DISTINCT (CASE WHEN elem1__.type = 'text' THEN elem1__.value END)) FROM json_each(CASE WHEN json_type("products"."tags") = 'array' THEN "products"."tags" END) AS elem1__ WHERE (CASE WHEN elem1__.type = 'text' THEN elem1__.value END) IN (SELECT +value AS v FROM json_each(?1))) = (SELECT count(DISTINCT v) FROM (SELECT +value AS v FROM json_each(?1)) AS elem1__set)) ELSE 0 END) ORDER BY "products"."created_at" DESC, "products"."id" DESC [["sale"]]
+	// sqlite   WHERE (CASE WHEN "products"."tags" IS NULL THEN NULL WHEN json_type("products"."tags") = 'array' THEN ((SELECT count(DISTINCT (CASE WHEN elem1__.type = 'text' THEN elem1__.value END)) FROM json_each("products"."tags") AS elem1__ WHERE typeof(elem1__.key) = 'integer' AND (CASE WHEN elem1__.type = 'text' THEN elem1__.value END) IN (SELECT +value AS v FROM json_each(?1))) = (SELECT count(DISTINCT v) FROM (SELECT +value AS v FROM json_each(?1)) AS elem1__set)) ELSE 0 END) ORDER BY "products"."created_at" DESC, "products"."id" DESC [["sale"]]
 	// {"attrs.color":"red"}
 	// [E2071] field 'attrs.color' is not filterable
 }

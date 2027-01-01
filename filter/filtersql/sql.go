@@ -150,11 +150,14 @@ type Dialect interface {
 	// for it.
 	boundKey(key string, bind func(any) string) string
 
-	// elementRows is a FROM item yielding a row aliased alias per element
-	// of the array f holds — a JSON array document, an array path member or
-	// an array column — and none when f holds no array. `$some` / `$none`,
-	// an array path's NULL tests and `$contains`, and list facets read it.
-	elementRows(f *filter.FieldSchema, alias string) string
+	// elementRows is a FROM item and the condition under which a row of it,
+	// aliased alias, is an element of the array f holds — a JSON array
+	// document, an array path member or an array column — so that together
+	// they yield none when f holds no array. The condition is empty where
+	// the item yields elements alone, and comes first in the WHERE: the rest
+	// reads an element. `$some` / `$none`, an array path's NULL tests and
+	// `$contains`, and list facets read it.
+	elementRows(f *filter.FieldSchema, alias string) (from, isElement string)
 	// drivingJoin joins rows already bounded, on its left, to an indexed
 	// table, so the statement reads no more of the table than those rows
 	// name: the planner's own choice where it costs the join by statistics,
@@ -1242,9 +1245,11 @@ func (b *SQLBuilder) computed(n *filter.FilterNode) *filter.FilterNode {
 //
 //	$eq / $in / other ops  EXISTS     (… AND <tgt> <op> …)
 //	$ne / $nin             NOT EXISTS (… AND <tgt> = / IN …)
-//	$null: true            NOT EXISTS (…)   — no related rows
-//	$null: false           EXISTS     (…)   — at least one related row
+//	$null: true            NOT EXISTS (… AND <tgt> IS NOT NULL) — no related rows
+//	$null: false           EXISTS     (… AND <tgt> IS NOT NULL) — at least one related row
 //
+// A pair whose key is NULL names no row, as in a facet and an include
+// (pairKeyHeld), so the NULL tests read past it.
 // An empty `$in` matches no owner and an empty `$nin` every owner, without
 // a subquery.
 func (b *SQLBuilder) buildPairTable(s *buildState, node *filter.FilterNode) (string, error) {
@@ -1257,9 +1262,7 @@ func (b *SQLBuilder) buildPairTable(s *buildState, node *filter.FilterNode) (str
 	op, cond := filter.OpSome, node.Op
 	switch node.Op {
 	case filter.OpNull:
-		op, cond = filter.OpNone, ""
-	case filter.OpNotNull:
-		cond = ""
+		op, cond = filter.OpNone, filter.OpNotNull
 	case filter.OpNe:
 		op, cond = filter.OpNone, filter.OpEq
 	case filter.OpIn, filter.OpNin:
@@ -1279,19 +1282,27 @@ func (b *SQLBuilder) buildPairTable(s *buildState, node *filter.FilterNode) (str
 		}
 	}
 	pair := *f
-	pair.Related = &filter.ResourceSchema{Name: rel.JoinTable, PrimaryKey: slices.Clone(rel.TargetColumns)}
-	lowered := &filter.FilterNode{Field: &pair, Op: op}
-	if len(rel.TargetColumns) == 1 {
-		target := rel.TargetColumns[0]
-		key := &filter.FieldSchema{
-			ExternalName: f.ExternalName, Table: rel.JoinTable, Column: target,
-			DataType: f.DataType, NumberKind: f.NumberKind,
+	pair.Related = &filter.ResourceSchema{
+		Name: rel.JoinTable, PrimaryKey: slices.Clone(rel.TargetColumns),
+		SystemFields: make(map[string]*filter.FieldSchema, len(rel.TargetColumns)),
+	}
+	keys := make([]*filter.FieldSchema, len(rel.TargetColumns))
+	for i, target := range rel.TargetColumns {
+		key := &filter.FieldSchema{ExternalName: f.ExternalName, Table: rel.JoinTable, Column: target, DataType: f.DataType, NumberKind: f.NumberKind}
+		if len(keys) > 1 {
+			key.DataType, key.NumberKind = rel.TargetTypes[i].Type, rel.TargetTypes[i].NumberKind
 		}
-		pair.Related.SystemFields = map[string]*filter.FieldSchema{target: key}
-		if cond != "" {
-			lowered.Children = []*filter.FilterNode{{Field: key, Op: cond, Value: node.Value}}
+		pair.Related.SystemFields[target] = key
+		keys[i] = key
+	}
+	condition := &filter.FilterNode{Field: keys[0], Op: cond, Value: node.Value}
+	if cond == filter.OpNotNull && len(keys) > 1 {
+		condition = &filter.FilterNode{Op: filter.OpAnd}
+		for _, key := range keys {
+			condition.Children = append(condition.Children, &filter.FilterNode{Field: key, Op: filter.OpNotNull})
 		}
 	}
+	lowered := &filter.FilterNode{Field: &pair, Op: op, Children: []*filter.FilterNode{condition}}
 	pairTable, err := b.buildRelated(s, lowered)
 	return pairTable, err
 }

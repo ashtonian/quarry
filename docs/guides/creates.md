@@ -156,9 +156,12 @@ To refuse the body before any statement runs, declare the member `required:"crea
 
 ## A value its column cannot hold
 
-PostgreSQL and CockroachDB refuse a string longer than its column's length (`varchar(n)`) and a number outside its column's range (`int4`, `numeric(p,s)`, `real`). SQLite holds a column to neither, and stores the value. This is of values written: [comparing with such a number](../reference/providers.md#a-number-past-a-narrower-column) is no error.
+PostgreSQL and CockroachDB refuse a string longer than its column's length (`varchar(n)`) and a number outside its column's range (`int4`, `numeric(p,s)`, `real`), and quarry refuses on them a time their column would round out of range. SQLite holds a column to none of these, and stores the value. This is of values written: [comparing with such a number](../reference/providers.md#a-number-past-a-narrower-column) is no error.
 
-- The write fails with a `*quarryerr.ConstraintError` of kind `quarryerr.ConstraintRange`, under the `*quarryerr.StatementError` of the stage that wrote the value, and nothing of the write is kept. A number past a `REAL` on CockroachDB, which would store an infinity or zero, is refused before any statement, so no `StatementError` is above it ([CockroachDB's differences](../reference/cockroachdb.md#differences-from-postgresql)).
+- The write fails with a `*quarryerr.ConstraintError` of kind `quarryerr.ConstraintRange`, under the `*quarryerr.StatementError` of the stage that wrote the value, and nothing of the write is kept. A value the database would store as another, which no answer could carry, is refused before any statement, so no `StatementError` is above it:
+  - A timestamp its column would round past the year 9999, on PostgreSQL and CockroachDB: `9999-12-31T23:59:59.9999995Z` in a `TIMESTAMPTZ`, `…59.9995Z` in a `TIMESTAMPTZ(3)`.
+  - A time of day its column would round to `24:00:00`, on both: `23:59:59.5` in a `TIME(0)`.
+  - A number past a `REAL` on CockroachDB, which would store an infinity or zero ([CockroachDB's differences](../reference/cockroachdb.md#differences-from-postgresql)).
 - The databases report neither the column nor the row. quarry finds them by holding each value the statement wrote to what the catalog declares of its column: `Columns` holds the column, `Members` the JSON name of the member whose value it is, a relation's for a key its pair table cannot hold, and `Index` the row of the create or the batch update.
 - `exchange.Coded` answers it E2138 (`quarryerr.CodeValueOutOfRange`), 422, naming the member in `details.field`, `details.members` and `path`. The database's message is the error's cause and no part of the answer.
 - Where every value fits its own column, a value derived from them does not, such as a generated column's. `Members` then holds every member the body gave, the answer has no `path`, and `details.members` lists them.

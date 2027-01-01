@@ -264,7 +264,7 @@ func logical(op string, children []*node) Filter {
 // for a field named at run time. A condition on an array's element names
 // no field, "". An operand encoding/json cannot encode is ErrOperand.
 func Compare(field string, op FilterOp, operand any) Filter {
-	raw, err := json.Marshal(operand)
+	raw, err := encoded(operand)
 	if err != nil {
 		invalid := Filter{err: fmt.Errorf("%w: %s %s: %w", ErrOperand, field, op, err)}
 		return invalid

@@ -8,6 +8,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/coretext"
 	"github.com/ashtonian/quarry/internal/decimals"
 )
 
@@ -41,7 +42,7 @@ func ReadDocument(doc any) (*Document, error) {
 	case json.RawMessage:
 		data = d
 	default:
-		b, err := json.Marshal(d)
+		b, err := coretext.Marshal(d)
 		if err != nil {
 			err = fmt.Errorf("encode document: %w", err)
 			return nil, err
@@ -184,7 +185,7 @@ func DecodedDocument(doc any) (any, error) {
 	case json.RawMessage:
 		text = string(d)
 	default:
-		b, err := json.Marshal(d)
+		b, err := coretext.Marshal(d)
 		if err != nil {
 			err = fmt.Errorf("encode document: %w", err)
 			return nil, err

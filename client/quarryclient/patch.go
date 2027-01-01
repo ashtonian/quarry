@@ -27,7 +27,7 @@ const idsParam = "id[]"
 // *client.Error matching client.CodeNotFound.
 func (c *Client[T, C, P]) Patch(ctx context.Context, key Key, patch P, opts ...WriteOption) (client.PatchAnswer[T], error) {
 	var answer client.PatchAnswer[T]
-	err := c.collection.patchRow(ctx, key, mergePatch(patch), opts, &answer, &answer.ETag)
+	err := c.collection.patchRow(ctx, key, mergePatch(&patch), opts, &answer, &answer.ETag)
 	if err != nil {
 		return client.PatchAnswer[T]{}, err
 	}
@@ -65,7 +65,7 @@ func (c *Client[T, C, P]) PatchOps(ctx context.Context, key Key, ops []client.Op
 // their state. To hold a row to the state you read, write it with Patch.
 func (c *Client[T, C, P]) PatchMany(ctx context.Context, ids []any, patch P, opts ...WriteOption) (client.PatchAnswer[T], error) {
 	var answer client.PatchAnswer[T]
-	err := c.collection.patchRows(ctx, ids, mergePatch(patch), opts, &answer, &answer.ETag)
+	err := c.collection.patchRows(ctx, ids, mergePatch(&patch), opts, &answer, &answer.ETag)
 	if err != nil {
 		return client.PatchAnswer[T]{}, err
 	}
@@ -92,7 +92,7 @@ type patchBody struct {
 	err         error
 }
 
-// mergePatch is the body of the merge patch patch, a client's P.
+// mergePatch is the body of the merge patch patch, a pointer to a client's P.
 func mergePatch(patch any) patchBody {
 	data, err := json.Marshal(patch)
 	if err != nil {

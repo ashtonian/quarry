@@ -2,7 +2,6 @@ package corevalue
 
 import (
 	"database/sql/driver"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/corebase"
+	"github.com/ashtonian/quarry/internal/coretext"
 )
 
 // ErrIntegerBeyondStorage is an integer above math.MaxInt64: a value an
@@ -160,7 +160,7 @@ func StorageValue(t core.TypeInfo, v any) (driver.Value, error) {
 				return nil, err
 			}
 		}
-		text, err := json.Marshal(v)
+		text, err := coretext.Marshal(v)
 		if err != nil {
 			return nil, err
 		}

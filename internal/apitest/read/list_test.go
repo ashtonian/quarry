@@ -1812,7 +1812,7 @@ func TestPolicy_AmbiguousNamesAreRefused(t *testing.T) {
 type untypedPolicyFields struct {
 	ID   int      `json:"id"   db:"id"   quarry:"filter"`
 	Tags []string `json:"tags" db:"tags" storage:"jsonb"`
-	Spot string   `json:"-"    db:"spot" geo:"plane"`
+	Spot []string `json:"-"    db:"spot" storage:"json"`
 }
 
 // A field a filter field could not type does not stop the resource from
@@ -1827,7 +1827,7 @@ func TestPolicy_UntypedFieldsKeepTheirErrors(t *testing.T) {
 		wantErr string
 	}{
 		{"a visible field by name", "tags", `field Tags: storage "jsonb" applies to json and object fields, not array`},
-		{"a hidden field by column", "spot", `field Spot: geo storage "plane"`},
+		{"a hidden field by column", "spot", `field Spot: storage "json" applies to json and object fields, not array`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

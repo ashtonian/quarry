@@ -13,6 +13,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/canonical"
+	"github.com/ashtonian/quarry/internal/coretext"
 )
 
 // Operations are the verbs the resource serves a client.
@@ -100,7 +101,7 @@ func (r *Core) AppendState(dst []byte, rv reflect.Value, cfg StateConfig) ([]byt
 		if err != nil {
 			return nil, err
 		}
-		data, err := json.Marshal(v)
+		data, err := coretext.Marshal(v)
 		if err != nil {
 			err = fmt.Errorf("quarry: %s: column %s: %w", r.Table, column, err)
 			return nil, err

@@ -26,7 +26,7 @@ order, err := corevalue.CompareCanonical(decimal, "1.50", "1.5") // 0: equal by 
 | A value held unboxed, compared and keyed without an interface | `Scalar`, `ScalarOf`, `StoredScalarOf`, `CompareScalars`, `OrderScalars`, `ScalarSet` |
 | A request value normalized to its column's canonical form | `NormalizeScalar`, `NormalizeInt`, `NormalizeUint`, `NormalizeFloat`, `NormalizeJSON`, `CheckText`, `CheckValueText` |
 | A Go value as the database holds it, and as a row stores it | `StoredValue`, `StoredScalar`, `NormalizeStored`, `StorageValue`, `StoredInteger` |
-| Canonical timestamps and the stamp a write leaves | `FormatTimestamp`, `TimestampLayout`, `MicrosecondTimestamp`, `StampAfter` |
+| Canonical timestamps and the stamp a write leaves | `FormatTimestamp`, `TimestampLayout`, `MicrosecondTime`, `MicrosecondTimestamp`, `StampAfter` |
 | One key rule and a key's text | `NormalizeKey`, `KeyText`, `KeyTextOf`, `NormalizedKeyText`, `CanonicalText`, `CanonicalValue` |
 | Document and number comparison | `JSONEqual`, `CompareNumbers`, `IsNumber`, `PortableDecimal`, `NonFinite` |
 | Text folding for `$ilike` and substring search | `FoldText` |

@@ -9,9 +9,8 @@ import (
 	"time"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/sqlwrite"
 	"github.com/ashtonian/quarry/patch"
 )
 
@@ -212,25 +211,16 @@ func (r *RowRules) leavesText(column string) bool {
 }
 
 // heldTime is at as column of the resource's table holds it (patch.RowReads):
-// at the database's precision (filtersql.Dialect.StoredKeyValue), or the
-// column's own where the catalog check read a coarser one (stampStep).
+// at the database's precision, or the column's own where the catalog check
+// read a coarser one (sqlwrite.HeldTimestamp).
 func (r *Core) heldTime(column string, at time.Time) (time.Time, error) {
-	held, err := r.dialect.StoredKeyValue(core.TypeInfo{Type: core.FieldTypeTimestamp}, corevalue.FormatTimestamp(at))
-	if err != nil {
-		return time.Time{}, err
-	}
-	text, ok := held.(string)
-	if !ok {
-		err = fmt.Errorf("the %s dialect holds a timestamp as %s, not text", r.provider.Name(), gowalker.TypeText(reflect.TypeOf(held)))
-		return time.Time{}, err
-	}
-	stored, err := time.Parse(time.RFC3339Nano, text)
+	dialect, err := sqlwrite.Of(r.dialect)
 	if err != nil {
 		return time.Time{}, err
 	}
 	declared, _ := r.provider.typing().Column(r.Table, column)
-	if declared.Resolution > time.Microsecond {
-		stored = stored.Round(declared.Resolution)
-	}
-	return stored, nil
+	// A row reads its timestamps back in UTC.
+	sent := at.UTC().Round(0)
+	held := sqlwrite.HeldTimestamp(dialect, declared, sent)
+	return held, nil
 }

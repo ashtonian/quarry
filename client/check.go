@@ -1,7 +1,6 @@
 package client
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -149,7 +148,7 @@ const (
 // sentDocument is body as a server decodes what it encodes to, its numbers
 // exact.
 func sentDocument(body any) (any, error) {
-	data, err := json.Marshal(body)
+	data, err := encoded(body)
 	if err != nil {
 		err = fmt.Errorf("encoding the body to check: %w", err)
 		return nil, err

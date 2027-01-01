@@ -154,10 +154,10 @@ An array column keeps SQL's rules: `$contains` is Unknown on a NULL column and F
 ```text
 {"scores":{"$some":{"$gte":5,"$lt":10}}}
 postgres WHERE EXISTS (SELECT 1 FROM unnest("orders"."scores") AS elem1__(v) WHERE elem1__.v IS NOT NULL AND (elem1__.v >= $1 AND elem1__.v < $2)) … [5 10]
-sqlite   WHERE EXISTS (SELECT 1 FROM json_each(CASE WHEN json_type("orders"."scores") = 'array' THEN "orders"."scores" END) AS elem1__ WHERE (CASE WHEN elem1__.type IN ('integer', 'real') THEN elem1__.value END) IS NOT NULL AND … [5 10]
+sqlite   WHERE EXISTS (SELECT 1 FROM json_each("orders"."scores") AS elem1__ WHERE typeof(elem1__.key) = 'integer' AND (CASE WHEN elem1__.type IN ('integer', 'real') THEN elem1__.value END) IS NOT NULL AND … [5 10]
 {"doc.tags":{"$some":{"$like":"a%"}}}
 postgres WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof("orders"."doc" -> 'tags') = 'array' THEN "orders"."doc" -> 'tags' END) AS elem1__(v) WHERE (CASE WHEN jsonb_typeof(elem1__.v) = 'string' THEN (elem1__.v #>> '{}') END) IS NOT NULL AND … [a%]
-sqlite   WHERE EXISTS (SELECT 1 FROM json_each(CASE WHEN json_type("orders"."doc", '$."tags"') = 'array' THEN "orders"."doc" END, '$."tags"') AS elem1__ WHERE (CASE WHEN elem1__.type = 'text' THEN elem1__.value END) IS NOT NULL AND … [a*]
+sqlite   WHERE EXISTS (SELECT 1 FROM json_each("orders"."doc", '$."tags"') AS elem1__ WHERE typeof(elem1__.key) = 'integer' AND (CASE WHEN elem1__.type = 'text' THEN elem1__.value END) IS NOT NULL AND … [a*]
 ```
 
 How each backend reads the elements:
@@ -185,7 +185,7 @@ Element paths are declared like paths — the members tagged `quarry:"filter"` o
 ```text
 {"items":{"$some":{"sku":"a","qty":{"$gt":2}}}}
 postgres WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof("orders"."items") = 'array' THEN "orders"."items" END) AS elem1__(v) WHERE ((CASE WHEN (jsonb_typeof(elem1__.v -> 'qty') = 'number' AND … <= 1000) THEN (elem1__.v ->> 'qty')::numeric END) > $1 AND elem1__.v @> $2::jsonb)) … [2 {"sku":"a"}]
-sqlite   WHERE EXISTS (SELECT 1 FROM json_each(CASE WHEN json_type("orders"."items") = 'array' THEN "orders"."items" END) AS elem1__ WHERE ((CASE WHEN (json_type((CASE WHEN elem1__.type = 'object' THEN elem1__.value END), '$."qty"') IN ('integer', 'real') AND … IS NOT NULL)) THEN json_extract(…) END) > ?1 AND (CASE WHEN json_type(…, '$."sku"') = 'text' THEN json_extract(…) END) = ?2)) … [2 a]
+sqlite   WHERE EXISTS (SELECT 1 FROM json_each("orders"."items") AS elem1__ WHERE typeof(elem1__.key) = 'integer' AND ((CASE WHEN (json_type((CASE WHEN elem1__.type = 'object' THEN elem1__.value END), '$."qty"') IN ('integer', 'real') AND … IS NOT NULL)) THEN json_extract(…) END) > ?1 AND (CASE WHEN json_type(…, '$."sku"') = 'text' THEN json_extract(…) END) = ?2)) … [2 a]
 ```
 
 PostgreSQL tests the element's `sku` by containment and reads `qty` as a number only where it is one; SQLite reads each member by its JSON type.

@@ -387,9 +387,11 @@ func buildFacetQuery(schema *filter.ResourceSchema, dialect Dialect, filterWhere
 					in.WriteString(order)
 					in.WriteString(" AS v")
 				}
-				in.WriteString(" FROM " + names.base + ", ")
-				in.WriteString(dialect.elementRows(source, facetElementAlias))
-				in.WriteString(" WHERE ")
+				from, isElement := dialect.elementRows(source, facetElementAlias)
+				in.WriteString(" FROM " + names.base + ", " + from + " WHERE ")
+				if isElement != "" {
+					in.WriteString(isElement + " AND ")
+				}
 				in.WriteString(FieldExpr(dialect, elem))
 				in.WriteString(" IS NOT NULL) e")
 				in.WriteString(ord)
@@ -441,6 +443,7 @@ func buildFacetQuery(schema *filter.ResourceSchema, dialect Dialect, filterWhere
 						return filter.FacetQuery{}, err
 					}
 					in.WriteString(clause)
+					in.WriteString(pairKeyHeld(dialect, rel, names.junction))
 					in.WriteString(" GROUP BY " + strings.Join(relationKeyColumns(rel, dialect, names.junction), ", "))
 				} else {
 					ordered = m.order != ""

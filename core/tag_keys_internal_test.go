@@ -22,6 +22,11 @@ func TestQuarryTagKeys_AreRead(t *testing.T) {
 		ConstraintMinItems: "1", ConstraintMaxItems: "1", ConstraintNumeric: "1",
 		TagRequired: "create", TagDefaultOn: "create",
 	}
+	// beside are the tags some keys are read only beside.
+	beside := map[string]string{
+		"filter_ops": ` quarry:"filter"`, "elements": ` quarry:"filter"`, "patch_ops": ` quarry:"patch"`, "relation_name": ` relation:"x"`,
+		"geo_srid": ` geo:"jsonb"`, "geo_lat": ` geo:"jsonb"`, "geo_lon": ` geo:"jsonb"`,
+	}
 	k := fieldsKey{name: "json", column: "db"}
 	type read struct {
 		tags   Tags
@@ -40,16 +45,16 @@ func TestQuarryTagKeys_AreRead(t *testing.T) {
 		got := read{tags: tags, enum: enum, bounds: bounds, rules: rules}
 		return got, rulesErr
 	}
-	zero, err := readTag(t, "")
-	require.NoError(t, err)
 	for _, key := range TagKeys() {
 		t.Run(key, func(t *testing.T) {
 			value, ok := values[key]
 			if !ok {
 				value = "x"
 			}
-			got, rulesErr := readTag(t, ` `+key+`:"`+value+`"`)
-			changed := !reflect.DeepEqual(got, zero) || rulesErr != nil
+			without, err := readTag(t, beside[key])
+			require.NoError(t, err)
+			got, rulesErr := readTag(t, beside[key]+` `+key+`:"`+value+`"`)
+			changed := !reflect.DeepEqual(got, without) || rulesErr != nil
 			assert.True(t, changed, "tag key %q changes nothing quarry reads", key)
 		})
 	}

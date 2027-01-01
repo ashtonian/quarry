@@ -95,7 +95,7 @@ func (n Nullable[T]) Get() (T, bool) {
 func (n Nullable[T]) MarshalJSON() ([]byte, error) {
 	switch n.state {
 	case nullableSet:
-		data, err := json.Marshal(n.value)
+		data, err := json.Marshal(&n.value)
 		return data, err
 	case nullableNull:
 		data := []byte("null")
@@ -168,7 +168,7 @@ type Operation struct {
 
 // valued is an operation of op that carries value, encoded now.
 func valued(op, path string, value any) Operation {
-	raw, err := json.Marshal(value)
+	raw, err := encoded(value)
 	if err != nil {
 		refused := Operation{op: op, path: path, err: fmt.Errorf("%w: %s %s: %w", ErrOperand, op, path, err)}
 		return refused

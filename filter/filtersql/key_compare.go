@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
@@ -596,6 +597,15 @@ func pgStoredKeyValue(t core.TypeInfo, v any) (any, error) {
 	storedKeyValue, err := corevalue.MicrosecondTimestamp(text)
 	return storedKeyValue, err
 }
+
+// RoundTimestamp is at to the microsecond (corevalue.MicrosecondTime).
+func (postgresDialect) RoundTimestamp(at time.Time) time.Time {
+	held := corevalue.MicrosecondTime(at)
+	return held
+}
+
+// RoundTimestamp is at: SQLite holds its text, to the nanosecond.
+func (sqliteDialect) RoundTimestamp(at time.Time) time.Time { return at }
 
 func (postgresDialect) pairOrder(_ core.KeyColumn, order string, _ core.TypeInfo) (string, error) {
 	return order, nil

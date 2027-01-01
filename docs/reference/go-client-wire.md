@@ -145,7 +145,7 @@ if ok {
 
 The client refuses what the grammar cannot express and a list for no rows the server refuses (`ListParams.NoRows`), which needs no schema; the server judges everything else (an operator a field does not allow, a value out of bounds, a distance past the Earth's circumference). A filter is refused where it is built: it carries its error (`Filter.Err`, of the `Filter` a `Cond[T]` is) from then on, and encoding it, `client.ListQuery.Values` or `client.ListQuery.Body` returns it.
 
-Operands are encoded when their condition is built, by encoding/json with their own `MarshalJSON` and tag options, so a built filter's wire value is fixed. Changing a document, a slice, a pointer's target, raw JSON or the state a marshaler reads changes neither `client.ListQuery.Values` nor `Body` afterwards, in a filter alone or shared by several, and a number keeps the text it was encoded with.
+Operands are encoded when their condition is built, by encoding/json with their own `MarshalJSON`, one declared on the pointer included, and tag options, so a built filter's wire value is fixed. Changing a document, a slice, a pointer's target, raw JSON or the state a marshaler reads changes neither `client.ListQuery.Values` nor `Body` afterwards, in a filter alone or shared by several, and a number keeps the text it was encoded with.
 
 A patch `Operation` is held to the same rule: its value is encoded when the operation is built (`Add`, `Replace`, `Test`, `Append`, an `Array`'s or a `Relation`'s methods), it carries `ErrOperand` for a value encoding/json refuses (`client.Operation.Err`), and marshaling a document holding it returns that error.
 

@@ -42,7 +42,7 @@ func TestBuildIncludeQuery_Postgres_TenantScoped(t *testing.T) {
 	require.Equal(t, `SELECT CAST("quarry__owners"."quarry__owner" AS TEXT), CAST(include__.quarry__target AS TEXT) `+
 		`FROM unnest(COALESCE($1, ARRAY[(NULL::"widget_tags")."widget_id"])) AS "quarry__owners"("quarry__owner") `+
 		`CROSS JOIN LATERAL (SELECT DISTINCT ON (quarry__target) "j"."tag_id" COLLATE pg_c_utf8 AS quarry__target FROM "widget_tags" j `+
-		`WHERE "j"."widget_id" = "quarry__owners"."quarry__owner" AND "j"."tenant_id" = $2 ORDER BY quarry__target LIMIT 101) include__ `+
+		`WHERE "j"."widget_id" = "quarry__owners"."quarry__owner" AND "j"."tenant_id" = $2 AND "j"."tag_id" IS NOT NULL ORDER BY quarry__target LIMIT 101) include__ `+
 		`ORDER BY "quarry__owners"."quarry__owner" COLLATE pg_c_utf8, include__.quarry__target`, q.SQL,
 		"each owner's pairs to the default cap and one past it, in the tenant")
 	require.Equal(t, []any{`{w1,w2}`, "tenant-A"}, q.Args, "one owner set and the tenant")
@@ -206,7 +206,7 @@ func TestBuildIncludeQuery_CapsInSQL(t *testing.T) {
 		`FROM (SELECT DISTINCT +"keys__"."value" AS quarry__owner, "pair__"."tag_id" COLLATE BINARY AS quarry__target `+
 		`FROM json_each(?1) AS "keys__" JOIN "widget_tags" pair__ ON likelihood("pair__"."widget_id" = +"keys__"."value", 0.000001) `+
 		`WHERE "pair__"."tag_id" COLLATE BINARY IN (SELECT DISTINCT "j"."tag_id" COLLATE BINARY AS quarry__target FROM "widget_tags" j `+
-		`WHERE likelihood("j"."widget_id" = +"keys__"."value", 0.000001) ORDER BY "j"."tag_id" COLLATE BINARY LIMIT 3)) include__ `+
+		`WHERE likelihood("j"."widget_id" = +"keys__"."value", 0.000001) AND "j"."tag_id" IS NOT NULL ORDER BY "j"."tag_id" COLLATE BINARY LIMIT 3)) include__ `+
 		`ORDER BY include__.quarry__owner COLLATE BINARY, include__.quarry__target`, q.SQL,
 		"a list of each owner's first distinct pairs, one past the cap of 2, and the junction's rows by it")
 	require.Equal(t, []any{`["w1"]`}, q.Args)

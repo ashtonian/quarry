@@ -80,11 +80,12 @@ It holds:
 
 ### `violation/`
 
-`Error` tells a `backend.Violation` as the `*quarryerr.ConstraintError` the write returns. The executor calls it for a statement that failed, and the engine for a create's conflict it finds itself. It stands on the contract alone, and holds:
+`Error` tells a `backend.Violation` as the `*quarryerr.ConstraintError` the write returns. The executor calls it for a statement that failed, and the engine for a create's conflict it finds itself. It stands on the contract and the dialect's rounding (`sqlwrite`), and holds:
 
-- What a statement wrote (`Written`, [`written.go`](violation/written.go)): each row's columns with the members a body gave them by, and the constraints of the tables it wrote. `OfInsert`, `OfUpdate`, `OfUpdateBatch`, `OfInsertRelations` and `OfUpdateRelations` read it off the request, once a statement has failed.
+- What a statement wrote (`Written`, [`written.go`](violation/written.go)): each row's columns with the members a body gave them by, and the constraints of the tables it wrote. `OfInsert`, `OfUpdate`, `OfUpdateBatch`, `OfInsertRelations` and `OfUpdateRelations` read it off the request, once a statement has failed or a value overflows.
 - The constraint's name and columns ([`violation.go`](violation/violation.go)): the descriptor's declared `Unique` or key, or the catalog's unique constraint or foreign key of the name the database reports.
 - The value a column cannot hold ([`fit.go`](violation/fit.go)), found by holding each written value to its column's type, since PostgreSQL and CockroachDB name neither the column nor the row.
+- The value a database would store as one no answer carries ([`overflow.go`](violation/overflow.go)): a timestamp rounded past the year 9999, a time of day to `24:00:00`, or an infinity for a number past CockroachDB's `REAL`. The database raises nothing, so the executor asks `Overflows` before a write's first statement.
 
 ### `sqlplan/`
 
@@ -105,6 +106,7 @@ Each entry point compiles for the dialect the request's catalog types and refuse
 - A patch's SET expressions, change predicate and document member writes and tests.
 - A membership insert's rows without a target table.
 - An insert's rows and parameter budget, and whether `RETURNING` keeps their order.
+- A timestamp as its column holds it (`HeldTimestamp`), by the database's rounding and the precision the column declares.
 
 ### `sqlexec/`
 

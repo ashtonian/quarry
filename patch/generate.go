@@ -142,6 +142,9 @@ func generatePatchSchema(g *core.SchemaGenerator, t reflect.Type, fields schemaF
 		// Every field's, held or not: a rule tag a schema would leave
 		// unread is refused rather than ignored.
 		err = field.CheckMemberRules()
+		if err == nil {
+			err = g.CheckDocument(field)
+		}
 		if err != nil {
 			err = fmt.Errorf("field %s: %w", field.Label(), err)
 			return nil, err
@@ -158,12 +161,17 @@ func generatePatchSchema(g *core.SchemaGenerator, t reflect.Type, fields schemaF
 		bounds := field.Bounds()
 		// Refused here rather than when a request writes it: the path would
 		// be offered and then fail every write. A value decodes into the
-		// field's type, so a member encoding/json cannot decode fails it too.
+		// field's type and is stored as that type encodes, so a member
+		// encoding/json cannot decode, or writes without its own method,
+		// fails it too.
 		err = field.CheckWritable()
 		if err != nil {
 			return nil, err
 		}
 		err = jsonkeys.CheckDecodable(field.Type())
+		if err == nil {
+			err = jsonkeys.CheckEncodable(field.Type())
+		}
 		if err != nil {
 			err = fmt.Errorf("field %s: %w", field.Label(), err)
 			return nil, err

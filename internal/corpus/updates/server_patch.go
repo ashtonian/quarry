@@ -36,7 +36,7 @@ type serverSetting struct {
 	Note     *string        `json:"note"      db:"note"      quarry:"patch"`
 	Kept     *string        `json:"kept"      db:"kept"      quarry:"patch"        patch_ops:"replace"`
 	Spec     map[string]any `json:"spec"      db:"spec"      quarry:"patch"`
-	Typed    *serverSpec    `json:"typed"     db:"typed"     quarry:"patch"        filter_ops:"$eq"`
+	Typed    *serverSpec    `json:"typed"     db:"typed"     quarry:"patch"`
 	Secret   *string        `json:"secret"    db:"secret"    quarry:"server"`
 	Tags     []string       `json:"tags"      db:"-"         quarry:"filter,patch" relation:"sp_setting_tags,setting_id,tag_id,id,tenant_id" indexed:"true"`
 }

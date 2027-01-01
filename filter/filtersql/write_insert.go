@@ -13,6 +13,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/canonical"
+	"github.com/ashtonian/quarry/internal/coretext"
 	"github.com/ashtonian/quarry/internal/dialect"
 )
 
@@ -308,7 +309,7 @@ func pgRecordValue(stored any, t core.TypeInfo) (json.RawMessage, error) {
 		member, err := json.Marshal(text)
 		return member, err
 	}
-	member, err := json.Marshal(stored)
+	member, err := coretext.Marshal(stored)
 	return member, err
 }
 
@@ -340,7 +341,7 @@ func pgJSONMember(stored any) (json.RawMessage, error) {
 	case []byte:
 		text = v
 	default:
-		member, err := json.Marshal(stored)
+		member, err := coretext.Marshal(stored)
 		return member, err
 	}
 	if json.Valid(text) {
@@ -437,7 +438,7 @@ func pgTextValue(stored any, t core.TypeInfo) (json.RawMessage, error) {
 	case []byte:
 		text = string(v)
 	default:
-		value, err := json.Marshal(stored)
+		value, err := coretext.Marshal(stored)
 		if err != nil {
 			return nil, err
 		}

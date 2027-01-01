@@ -13,6 +13,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/exactjson"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -234,7 +235,7 @@ func (b *rulesBuilder) member(f *core.Field) (*memberRule, error) {
 		member.items = core.Bounds{MinItems: bounds.MinItems, MaxItems: bounds.MaxItems}
 	}
 	if member.rules.DefaultOn != 0 {
-		err = decodeJSONDocument([]byte(member.rules.Default), &member.defaultValue)
+		member.defaultValue, err = exactjson.Document([]byte(member.rules.Default))
 		if err != nil {
 			err = fmt.Errorf("default %s: %w", member.rules.Default, err)
 			return nil, err
@@ -595,12 +596,8 @@ func checkedDocument(value any) (any, error) {
 	case nil, map[string]any, []any, string, bool, json.Number:
 		return v, nil
 	case json.RawMessage:
-		var doc any
-		err := decodeJSONDocument(v, &doc)
-		if err != nil {
-			return nil, err
-		}
-		return doc, nil
+		doc, err := exactjson.Document(v)
+		return doc, err
 	}
 	doc, err := documentOf(value)
 	return doc, err

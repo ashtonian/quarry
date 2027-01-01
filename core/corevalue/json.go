@@ -1,7 +1,6 @@
 package corevalue
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/coretext"
+	"github.com/ashtonian/quarry/internal/exactjson"
 )
 
 // NormalizeJSON returns v as a generic JSON document: map[string]any, []any,
@@ -62,10 +62,7 @@ func NormalizeJSON(v any) (any, error) {
 		err = fmt.Errorf("value is not JSON: %w", err)
 		return nil, err
 	}
-	dec := json.NewDecoder(bytes.NewReader(b))
-	dec.UseNumber()
-	var generic any
-	err = dec.Decode(&generic)
+	generic, err := exactjson.Document(b)
 	if err != nil {
 		err = fmt.Errorf("value is not JSON: %w", err)
 		return nil, err

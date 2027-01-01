@@ -696,6 +696,17 @@ func TestRow_SplitsTheItemFromItsOwnMembers(t *testing.T) {
 			t.Errorf("%s decoded as a row", body)
 		}
 	}
+	for _, cut := range []string{``, `{`, `{"id"`, `{"id":"d1"`, `{"id":"d1",`} {
+		var row Row[json.RawMessage]
+		err = row.UnmarshalJSON([]byte(cut))
+		if err == nil {
+			t.Errorf("%s, cut short, decoded as a row", cut)
+		}
+	}
+	twice := `{"id":"d1","id":"d2","note":"` + "\xff" + `"}`
+	var loose Row[json.RawMessage]
+	must(t, json.Unmarshal([]byte(twice), &loose))
+	check(t, twice, string(loose.Item), "a member sent twice and invalid UTF-8 are the item's to judge")
 	_, err = json.Marshal(Row[[]string]{Item: []string{"d1"}})
 	if err == nil {
 		t.Error("an item that is no object encoded as a row")

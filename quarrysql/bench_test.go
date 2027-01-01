@@ -16,6 +16,7 @@ import (
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/internal/routebench"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarrysql"
 )
@@ -49,6 +50,49 @@ func BenchmarkListPartial(b *testing.B) {
 // and as an expansion, whole and under a mask (quarrytest.BenchExpandLists).
 func BenchmarkListExpand(b *testing.B) {
 	quarrytest.BenchExpandLists(b, benchProvider(b))
+}
+
+// benchKeyed is a row of bench_keyed.
+type benchKeyed struct {
+	ID   int64  `json:"id"   db:"id"`
+	Name string `json:"name" db:"name"`
+}
+
+// BenchmarkGetMany gets a hundred rows by their keys from an in-memory
+// database, in one statement.
+func BenchmarkGetMany(b *testing.B) {
+	db := quarrysql.MemoryDB(b)
+	dbtest.Exec(b, db, `CREATE TABLE bench_keyed (id INTEGER PRIMARY KEY, name TEXT NOT NULL)`)
+	keys := make([]quarry.Key, 100)
+	for i := range keys {
+		id := int64(i + 1)
+		_, err := db.ExecContext(b.Context(), "INSERT INTO bench_keyed (id, name) VALUES (?, ?)", id, fmt.Sprintf("row %d", id))
+		require.NoError(b, err)
+		keys[i] = quarry.Key{id}
+	}
+	p, err := quarrysql.New(b.Context(), db)
+	require.NoError(b, err)
+	r := quarry.MustNew[benchKeyed](p, "bench_keyed")
+	b.ReportAllocs()
+	for b.Loop() {
+		got, err := r.GetMany(b.Context(), nil, keys, quarry.Scope{})
+		require.NoError(b, err)
+		require.Len(b, got.Found, len(keys))
+	}
+}
+
+// BenchmarkRoutes serves a resource's routes over an in-memory database, each
+// from the HTTP request to its answer (routebench.Run).
+func BenchmarkRoutes(b *testing.B) {
+	db := quarrysql.MemoryDB(b)
+	for _, statement := range routebench.Table("TEXT", "TEXT") {
+		dbtest.Exec(b, db, statement)
+	}
+	p, err := quarrysql.New(b.Context(), db)
+	if err != nil {
+		b.Fatal(err)
+	}
+	routebench.Run(b, p)
 }
 
 // BenchmarkCompareDecimals compares two decimals as the collation of a decimal

@@ -65,7 +65,7 @@ type docAPI struct {
 	schemaRoutes []exchange.Route
 }
 
-func newDocAPI(t *testing.T) docAPI {
+func newDocAPI(t testing.TB) docAPI {
 	t.Helper()
 	p := providertest.Compile(filtersql.SQLite())
 	ownersDef := quarry.MustDefine[docOwner]("doc_owners", quarry.PrimaryKey("id", "name"))
@@ -94,7 +94,7 @@ func newDocAPI(t *testing.T) docAPI {
 	return api
 }
 
-func (api docAPI) build(t *testing.T, extra ...quarryopenapi.Part) *quarryopenapi.Document {
+func (api docAPI) build(t testing.TB, extra ...quarryopenapi.Part) *quarryopenapi.Document {
 	t.Helper()
 	parts := []quarryopenapi.Part{
 		quarryopenapi.Resource("/api/items", api.items, api.itemRoutes),

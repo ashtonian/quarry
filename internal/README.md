@@ -20,6 +20,7 @@ The root package forwards to `engine` everything that does not depend on a row t
 | `corpus/` | The database-backed corpus every provider is held to — `corpus.Run(t, engine)`, which `quarrysql`'s, `quarrypgx`'s and `quarrycrdb`'s `TestCorpus` run on SQLite, PostgreSQL and CockroachDB, each case on a fresh database and asserting the rows read and stored |
 | `observertest/` | A module of its own, never published: the observers (`quarryslog`, `quarryprom`, `quarryotel`) held to what SQLite and PostgreSQL report of the corpus' observed cases, through the providers' public API |
 | `quarrytest/` | The fixtures `internal/apitest`'s tests and the corpus share (model types, the resources built on them, the calls that run them), and `AssertRequestTerms`, which holds a refusal's message to the request's terms: no Go type and no struct tag |
+| `routebench/` | The benchmark of a resource's HTTP routes on a provider, from each request to its answer, which the provider modules run on their databases |
 | `patchtest/` | The patch schemas and row types patch's tests and the corpus share |
 | `stencilprobe/` | Quarry's generic API used for a row type as an application uses it (`Use`), from a package that binds one row type (`one`) and one that binds two (`two`) |
 | `alloctest/` | The bytes a call allocates (`Bytes`), which a test holds to a budget |

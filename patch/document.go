@@ -1,7 +1,6 @@
 package patch
 
 import (
-	"bytes"
 	"encoding/json"
 	"iter"
 	"maps"
@@ -9,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/exactjson"
 )
 
 // An operation's value is held in one of two forms. A path whose Go type
@@ -16,7 +16,7 @@ import (
 // value normalized to that type. Everywhere else — members inside a
 // document, an interface-typed field, a path with no Go type — it holds the
 // decoded JSON document: map[string]any, []any, string, bool, json.Number
-// and nil, as decodeJSONDocument reads the encoding SQL stores. Policy, SQL
+// and nil, as exactjson.Document reads the encoding SQL stores. Policy, SQL
 // and apply read that one form, so a typed Go value (a map[string]string, a
 // struct) cannot hide members from a constraint that SQL then writes.
 //
@@ -260,20 +260,8 @@ func documentOf(v any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	var doc any
-	err = decodeJSONDocument(raw, &doc)
-	if err != nil {
-		return nil, err
-	}
-	return doc, nil
-}
-
-// decodeJSONDocument decodes raw as a document, numbers kept as written.
-func decodeJSONDocument(raw []byte, dst any) error {
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber()
-	err := dec.Decode(dst)
-	return err
+	doc, err := exactjson.Document(raw)
+	return doc, err
 }
 
 // asDocument is value as a decoded JSON document holds it: a
@@ -283,10 +271,7 @@ func asDocument(value any) any {
 	case map[string]any, []any, nil, string, bool:
 		return v
 	case json.RawMessage:
-		var doc any
-		dec := json.NewDecoder(bytes.NewReader(v))
-		dec.UseNumber()
-		err := dec.Decode(&doc)
+		doc, err := exactjson.Document(v)
 		if err != nil {
 			return value
 		}

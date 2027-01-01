@@ -8,6 +8,7 @@ import (
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/corebase"
+	"github.com/ashtonian/quarry/internal/exactjson"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -242,8 +243,7 @@ func (a *applier) storedDocuments(update *ComposedPatch, target reflect.Value, r
 			continue
 		}
 		documents[column] = nil
-		var document any
-		err = decodeJSONDocument([]byte(text), &document)
+		document, err := exactjson.Document([]byte(text))
 		if err != nil {
 			err = fmt.Errorf("patch: decoding column %s's text: %w", column, err)
 			return nil, err
@@ -347,7 +347,8 @@ func (ch *columnChange) applyDocument(doc any) (any, error) {
 		for _, e := range ch.edits {
 			var value any
 			if e.op.Op != PatchOpRemove {
-				err := decodeJSONDocument(e.value, &value)
+				var err error
+				value, err = exactjson.Document(e.value)
 				if err != nil {
 					return nil, err
 				}

@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/url"
@@ -21,6 +22,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/corpus/kit"
+	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryplan"
 )
 
@@ -47,8 +49,14 @@ func wlWriteScope() quarry.Scope {
 // writer's: update/price writes the first, update/status-batch the twenty
 // after it. A timed update leaves its rows as its last run wrote them, one
 // patch or the other, so the two write disjoint rows and neither's answer
-// depends on how many times the other ran.
-const wlRepriced = int64(wlWriter)
+// depends on how many times the other ran. update/tags-filter writes the
+// memberships of the wlRetaggedLen products from wlRetaggedFirst, past them.
+const (
+	wlRepriced      = int64(wlWriter)
+	wlRetaggedFirst = int64(4*100 + wlWriter)
+	wlRetaggedLen   = quarry.DefaultMaxRows
+	wlRetaggedLast  = wlRetaggedFirst + 4*(wlRetaggedLen-1)
+)
 
 func wlBatch() []int64 {
 	ids := make([]int64, 20)
@@ -213,6 +221,7 @@ func wlCases() []wlCase {
 			// set's condition compiled, about 130 allocations SQLite, which
 			// takes no row locks, does not make.
 			allocating(map[kit.Kind]float64{kit.SQLite: 650, kit.Postgres: 650}),
+		wlRetagCase(),
 	}
 	return cases
 }
@@ -584,6 +593,164 @@ func wlUpdateCase(name string, ids []int64, body, other string, set func(q wlSQL
 	return c
 }
 
+// wlRetagCase changes the tags of as many of the writer's products as a
+// filter reaches by default, and no column of theirs. A run replaces each
+// product's two tags with one of them and another, then those with the first
+// two again, so every run but the first writes the same pairs, and the answer
+// is the second replacement's, which finds what the first left.
+func wlRetagCase() wlCase {
+	tag := func(n int64) int64 {
+		id := int64(wlWriter-1)*wlTagsEach + n
+		return id
+	}
+	swaps := [][2]int64{{tag(1), tag(2)}, {tag(1), tag(3)}}
+	parse := func(c wlCatalog, tags [2]int64) (*patch.ParsedPatch, quarry.Target, error) {
+		body := fmt.Sprintf(`{"tags":[%d,%d]}`, tags[0], tags[1])
+		parsed, err := c.products.Table().ParseMergePatch([]byte(body))
+		if err != nil {
+			return nil, quarry.Target{}, err
+		}
+		where, err := c.products.Table().ParseFilter(fmt.Sprintf(`{"id":{"$gte":%d,"$lte":%d}}`, wlRetaggedFirst, wlRetaggedLast))
+		target := quarry.ByFilter(where)
+		return parsed, target, err
+	}
+	const tenantOfID = "a row's tenant follows from its id, which the statistics of one column each take as independent of it"
+	c := wlCase{
+		name: "update/tags-filter",
+		quarry: func(t testing.TB, c wlCatalog) wlRun {
+			fn := func(ctx context.Context) (wlAnswer, error) {
+				var answer wlAnswer
+				for _, tags := range swaps {
+					parsed, target, err := parse(c, tags)
+					if err != nil {
+						return wlAnswer{}, err
+					}
+					res, err := c.products.Update(ctx, parsed, target, wlWriteScope())
+					if err != nil {
+						return wlAnswer{}, err
+					}
+					answer.Retagged = &wlRetagged{Products: len(res.Changed), Pairs: res.RelationRows}
+				}
+				return answer, nil
+			}
+			return fn
+		},
+		hand: func(t testing.TB, q wlSQL) wlRun {
+			hand := func(ctx context.Context) (wlAnswer, error) {
+				var answer wlAnswer
+				for _, tags := range swaps {
+					retagged, err := q.retag(ctx, tags)
+					if err != nil {
+						return wlAnswer{}, err
+					}
+					answer.Retagged = &retagged
+				}
+				return answer, nil
+			}
+			return hand
+		},
+		statements: func(t testing.TB, c wlCatalog) map[string]quarryplan.Statement {
+			t.Helper()
+			parsed, target, err := parse(c, swaps[0])
+			require.NoError(t, err)
+			plan, err := quarryplan.Update(c.products.Table(), parsed, target, wlWriteScope())
+			require.NoError(t, err)
+			owners := make([]quarry.Key, wlRetaggedLen)
+			for i := range owners {
+				owners[i] = quarry.Key{wlRetaggedFirst + 4*int64(i)}
+			}
+			relations, err := plan.Relations(owners)
+			require.NoError(t, err)
+			require.Len(t, relations, 2)
+			statements := map[string]quarryplan.Statement{"removed": relations[0], "written": relations[1]}
+			return statements
+		},
+		budgets: map[kit.Kind]map[string]wlBudget{
+			kit.SQLite: {
+				"removed": {indexes: []string{"wl_product_tags_tenant"}},
+				"written": {indexes: []string{"wl_products_tenant"}},
+			},
+			// The products, and the pairs they have, are read by their key or by
+			// their tenant's index: each engine takes either, as its statistics
+			// and its plan, custom or generic, have it, and reads as many rows.
+			kit.Postgres: {
+				"removed": {indexes: []string{"wl_tags_pkey"}, rows: 1100, estimates: tenantOfID},
+				"written": {indexes: []string{"wl_tags_pkey"}, rows: 1600, estimates: tenantOfID},
+			},
+			kit.Cockroach: {
+				"removed": {indexes: []string{"wl_tags_pkey"}, rows: 1100, estimates: tenantOfID},
+				"written": {indexes: []string{"wl_tags_pkey"}, rows: 1600, estimates: tenantOfID},
+			},
+		},
+	}
+	c = c.allocating(map[kit.Kind]float64{kit.SQLite: 44400, kit.Postgres: 35700})
+	return c
+}
+
+// retag is a replacement of the tags of wlRetagCase's products with tags, as
+// written by hand: the products read and locked, the pairs removed and
+// written, each naming its product.
+func (q wlSQL) retag(ctx context.Context, tags [2]int64) (retagged wlRetagged, err error) {
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return wlRetagged{}, err
+	}
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, tx.Rollback())
+		}
+	}()
+	const products = "tenant_id = {1} AND id BETWEEN {2} AND {3}"
+	lock := ""
+	if q.kind != kit.SQLite {
+		lock = " FOR UPDATE"
+	}
+	span := []any{wlWriter, wlRetaggedFirst, wlRetaggedLast}
+	_, err = q.productsOf(ctx, tx, "SELECT "+wlColumns+" FROM wl_products WHERE "+products+" ORDER BY id"+lock, span...)
+	if err != nil {
+		return wlRetagged{}, err
+	}
+	args := append(slices.Clip(span), tags[0], tags[1])
+	moved := map[int64]bool{}
+	for _, change := range []string{
+		"DELETE FROM wl_product_tags WHERE tenant_id = {1} AND product_id BETWEEN {2} AND {3} AND tag_id NOT IN ({4}, {5}) RETURNING product_id",
+		"INSERT INTO wl_product_tags (tenant_id, product_id, tag_id) SELECT p.tenant_id, p.id, t.id FROM wl_products p, wl_tags t " +
+			"WHERE p.tenant_id = {1} AND p.id BETWEEN {2} AND {3} AND t.tenant_id = {1} AND t.id IN ({4}, {5}) ON CONFLICT DO NOTHING RETURNING product_id",
+	} {
+		var pairs int64
+		pairs, err = q.pairsOf(ctx, tx, moved, change, args...)
+		if err != nil {
+			return wlRetagged{}, err
+		}
+		retagged.Pairs += pairs
+	}
+	retagged.Products = len(moved)
+	err = tx.Commit()
+	return retagged, err
+}
+
+// pairsOf runs query, which returns the product of each pair it changes, adds
+// the products to moved and returns how many pairs there were.
+func (q wlSQL) pairsOf(ctx context.Context, tx *sql.Tx, moved map[int64]bool, query string, args ...any) (int64, error) {
+	rows, err := tx.QueryContext(ctx, q.rewrite(query), args...)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = rows.Close() }()
+	var pairs int64
+	for rows.Next() {
+		var product int64
+		err = rows.Scan(&product)
+		if err != nil {
+			return 0, err
+		}
+		moved[product] = true
+		pairs++
+	}
+	err = rows.Err()
+	return pairs, err
+}
+
 func wlUpdatedAnswer(products []wlProduct) wlAnswer {
 	answer := wlAnswer{Updated: make([]wlUpdated, len(products))}
 	for i, p := range products {
@@ -754,7 +921,18 @@ type wlRow struct {
 
 // products runs query, which selects wlColumns, and scans its rows.
 func (q wlSQL) products(ctx context.Context, query string, args ...any) ([]wlRow, error) {
-	rows, err := q.db.QueryContext(ctx, q.rewrite(query), args...)
+	products, err := q.productsOf(ctx, q.db, query, args...)
+	return products, err
+}
+
+// wlReads is a database, or a transaction of one.
+type wlReads interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+// productsOf is products read through db.
+func (q wlSQL) productsOf(ctx context.Context, db wlReads, query string, args ...any) ([]wlRow, error) {
+	rows, err := db.QueryContext(ctx, q.rewrite(query), args...)
 	if err != nil {
 		return nil, err
 	}

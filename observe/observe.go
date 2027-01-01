@@ -141,8 +141,9 @@ const (
 	// StageKeys asks the database how a column compares texts, where a
 	// request of several rows cannot tell by their exact texts which is
 	// whose: a key it names that no row it read holds, since the row may be
-	// stored under another spelling, or a row a create inserted that came
-	// back under another text than given. A create that resolves conflicts
+	// stored under another spelling, a row a create inserted that came
+	// back under another text than given, or a pair an update moved that
+	// spells its row's key otherwise. A create that resolves conflicts
 	// (quarry.OnConflict) asks it of its rows' values of the target first.
 	StageKeys StageName = "keys"
 	// StageAcquire is the wait for a pool's connection on PostgreSQL,

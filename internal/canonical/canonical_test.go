@@ -105,7 +105,7 @@ func TestText_RefusesWhatHoldsNoValue(t *testing.T) {
 		err  string
 	}{
 		{"a document that is not JSON", Document, `{`, "decoding the stored document"},
-		{"a document followed by text", Document, `{} {}`, "decoding the stored document: text follows its value"},
+		{"a document followed by text", Document, `{} {}`, "decoding the stored document: invalid character '{' after top-level value"},
 		{"a document of invalid UTF-8", Document, "\"\xff\"", "decoding the stored document: its text is not valid UTF-8"},
 		{"a document that is not text", Document, int64(1), "a stored document is JSON text, not int64"},
 		{"an array that is not JSON", "array:uuid", `[`, "decoding the stored document"},

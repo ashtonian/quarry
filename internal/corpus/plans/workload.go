@@ -82,6 +82,7 @@ type wlAnswer struct {
 	Includes map[string][]string             `json:"includes,omitempty"`
 	Facets   map[string][]filter.FacetBucket `json:"facets,omitempty"`
 	Updated  []wlUpdated                     `json:"updated,omitempty"`
+	Retagged *wlRetagged                     `json:"retagged,omitempty"`
 }
 
 // canonical is a as the golden answers record it: JSON's, in which an
@@ -101,6 +102,13 @@ type wlUpdated struct {
 	ID     int64   `json:"id"`
 	Status string  `json:"status"`
 	Price  float64 `json:"price"`
+}
+
+// wlRetagged is what a change of memberships moved: the products, and the
+// pairs it removed and wrote.
+type wlRetagged struct {
+	Products int   `json:"products"`
+	Pairs    int64 `json:"pairs"`
 }
 
 // wlWorld is the seeded catalog on one engine.

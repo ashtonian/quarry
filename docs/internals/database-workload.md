@@ -29,6 +29,7 @@ The tag table holds a catalog's vocabulary rather than the few tags in use becau
 - Facets by status, supplier and tag.
 - The tags included on a page.
 - A patch of one product and a patch of twenty.
+- A patch of the tags of five hundred products chosen by a filter, and of no column of theirs.
 
 Lists and facets read tenant 2, patches write tenant 3.
 

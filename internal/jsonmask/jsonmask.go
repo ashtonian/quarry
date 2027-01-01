@@ -21,9 +21,9 @@ type Mask struct {
 
 // scratch is what one Append encodes a value into and reads it back with.
 type scratch struct {
+	// The decoder reads encoded's bytes where the encoder wrote them.
 	encoded bytes.Buffer
 	enc     *jsontext.Encoder
-	reader  bytes.Reader
 	dec     *jsontext.Decoder
 	// name is a member's unquoted name.
 	name []byte
@@ -38,7 +38,7 @@ func New(members []string) *Mask {
 	m.scratch.New = func() any {
 		s := &scratch{}
 		s.enc = jsontext.NewEncoder(&s.encoded)
-		s.dec = jsontext.NewDecoder(&s.reader)
+		s.dec = jsontext.NewDecoder(&s.encoded)
 		return s
 	}
 	return m
@@ -60,11 +60,10 @@ func (m *Mask) Append(dst []byte, v any, opts ...jsonv2.Options) ([]byte, error)
 		err = fmt.Errorf("encoding: %w", err)
 		return dst, err
 	}
-	s.reader.Reset(s.encoded.Bytes())
 	// The encoding is encoding/json's: valid JSON, though a MarshalJSON
 	// may still write a name twice or text that is not UTF-8, which
 	// encoding/json passes through.
-	s.dec.Reset(&s.reader, jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true))
+	s.dec.Reset(&s.encoded, jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true))
 	kind := s.dec.PeekKind()
 	if kind != jsontext.KindBeginObject {
 		err = fmt.Errorf("masking: it encodes as %s, not an object", kind)

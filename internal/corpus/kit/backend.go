@@ -595,11 +595,13 @@ type SQLTable struct {
 
 // SQLUnique is a unique constraint of a fixture table; LiveOn is the
 // deleted column of one among the live rows alone, whose unique index is
-// partial on it being NULL.
+// partial on it being NULL, and NullsConflict one that holds two NULLs equal
+// (NULLS NOT DISTINCT), which PostgreSQL alone has.
 type SQLUnique struct {
-	Name    string
-	Columns []string
-	LiveOn  string
+	Name          string
+	Columns       []string
+	LiveOn        string
+	NullsConflict bool
 }
 
 // SQLForeign is a foreign key of a fixture table: its Columns reference
@@ -732,12 +734,16 @@ func (b SQLBackend) Create(t testing.TB, db *sql.DB, tables ...SQLTable) {
 		}
 		var partial []string
 		for _, u := range table.Unique {
+			nulls := ""
+			if u.NullsConflict {
+				nulls = " NULLS NOT DISTINCT"
+			}
 			if u.LiveOn != "" {
 				partial = append(partial, "CREATE UNIQUE INDEX "+b.Dialect.QuoteIdent(u.Name)+" ON "+b.Dialect.QuoteIdent(table.Name)+
-					" ("+b.quoteIdents(u.Columns)+") WHERE "+b.Dialect.QuoteIdent(u.LiveOn)+" IS NULL")
+					" ("+b.quoteIdents(u.Columns)+")"+nulls+" WHERE "+b.Dialect.QuoteIdent(u.LiveOn)+" IS NULL")
 				continue
 			}
-			defs = append(defs, "CONSTRAINT "+b.Dialect.QuoteIdent(u.Name)+" UNIQUE ("+b.quoteIdents(u.Columns)+")")
+			defs = append(defs, "CONSTRAINT "+b.Dialect.QuoteIdent(u.Name)+" UNIQUE"+nulls+" ("+b.quoteIdents(u.Columns)+")")
 		}
 		for _, fk := range table.Foreign {
 			defs = append(defs, "CONSTRAINT "+b.Dialect.QuoteIdent(fk.Name)+" FOREIGN KEY ("+b.quoteIdents(fk.Columns)+") REFERENCES "+

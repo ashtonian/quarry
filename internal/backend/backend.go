@@ -153,7 +153,8 @@ type Unique struct {
 // reports it: the constraint's name where the database reports one, its
 // columns where it reports them instead (SQLite's unique constraints, and
 // the column of a NOT NULL violation), and the driver's error. One of
-// quarryerr.ConstraintRange reports neither.
+// quarryerr.ConstraintRange reports neither, but for the index an entry was too
+// long for, where the database names it.
 type Violation struct {
 	Kind       quarryerr.ConstraintKind
 	Constraint string
@@ -161,7 +162,10 @@ type Violation struct {
 	// Table is the table the database names, whose columns a violation
 	// reported by them names; "" where it names none.
 	Table string
-	Err   error
+	// TooLong marks a value refused by a size limit of the database's own, such
+	// as an index entry's, whatever length its column declares.
+	TooLong bool
+	Err     error
 }
 
 // CommitViolation is v, a violation the COMMIT of a transaction a caller

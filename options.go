@@ -606,6 +606,10 @@ func DatabaseDefault(column string) ResourceOption {
 // declarations share, no column, a column named twice, and a column that is
 // not one of T's or is computed (ReadExpr).
 //
+// Two rows holding NULL in one of columns do not conflict, unless the table's
+// constraint is PostgreSQL's NULLS NOT DISTINCT, which the catalog check reads
+// and no option declares.
+//
 // A filter on the constraint's first column, or on its first beside the
 // tenant's, costs as one on an indexed field (core.WithMaxCost).
 func Unique(name string, columns ...string) ResourceOption {

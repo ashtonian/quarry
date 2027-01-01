@@ -184,7 +184,7 @@ func (p *keyPairs) id(key Key) (string, error) {
 // and of rows.
 func (p *keyPairs) ask(rows []Key, compare backend.CompareTexts) error {
 	named := slices.Concat(p.target.Keys, rows)
-	texts := make([][]string, len(named))
+	texts := make([][]columnText, len(named))
 	for i, key := range named {
 		var err error
 		texts[i], err = p.kc.texts(key)

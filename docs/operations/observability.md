@@ -105,7 +105,7 @@ o := quarryotel.New(tracerProvider)
 
 `observe.Observer` has two methods:
 
-- `StageStart(ctx, stage)` runs before the stage and returns the context it runs under: `ctx`, or `ctx` holding a span or a start time.
+- `StageStart(ctx, stage)` runs before the stage and returns the context it runs under: `ctx`, or `ctx` holding a span or a start time. A nil context panics the request before the stage runs, and the message names the observer's type and the stage. An observer that tells others of a stage starts each by `observe.StartStage(ctx, other, stage)`, which makes that check, so the message names the one at fault.
 - `StageEnd(ctx, stage, end)` runs once, with that context, whether the stage succeeded, failed or panicked.
 
 Both run on the request's goroutine, but for the catalog check's read (operation `check`). That read runs on a goroutine of its own, since it answers every request waiting on it ([the catalog check](catalog-check.md)), unless SQLite reads it in the request's transaction. The stages of concurrent requests are reported concurrently, so an observer must be safe for concurrent use and must not block: the request waits for it.

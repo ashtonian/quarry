@@ -162,6 +162,18 @@ An index the migrations put over a document or array column refuses what its dat
   - A `UNIQUE` `text` column can therefore hold one document twice.
 - **An interval**, alone or in an array: `P1M` and `P30D` are equal to every filter ([interval equality](../reference/value-types.md#interval-equality)) and to PostgreSQL's unique index, which refuses the second. SQLite's and CockroachDB's indexes compare the units stored, and take both ([`UniqueIntervals_CompareAsStored`](../../internal/corpus/documents/document_unique.go)).
 
+### NULLs in a unique constraint
+
+Two rows that hold NULL in one of a unique constraint's columns may hold the same values in the others: NULLs are distinct, on every provider. PostgreSQL's `UNIQUE NULLS NOT DISTINCT` holds them equal instead, as any other value:
+
+```sql
+CONSTRAINT devices_serial_key UNIQUE NULLS NOT DISTINCT (tenant_id, serial)
+```
+
+- Declare it as any other (`quarry.Unique`, or `quarry.LiveUnique` for a partial index). quarry reads from the catalog that its NULLs conflict.
+- An upsert on it (`OnConflict`) skips or merges a row holding NULL whose values a stored row holds, and two such rows of one batch are E2097 ([`Create_OnConflictOnNullsThatConflict`](../../internal/corpus/writes/upsert_nulls.go)).
+- A provider that [reads no constraint](../operations/catalog-check.md#skipping-the-catalog-check) takes NULLs as distinct. The database still refuses the second row, so such an upsert is an `ErrConflict`.
+
 ### Unique among live rows
 
 `quarry.LiveUnique(name, columns...)` declares a unique constraint that holds among the live rows alone, the usual shape on a soft-deleting table: a deleted row's values are free for another row to take. The table holds it as a unique index partial on the deleted column being NULL, such as `CREATE UNIQUE INDEX devices_serial_key ON devices (tenant_id, serial) WHERE deleted_at IS NULL`.

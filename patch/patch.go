@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
@@ -354,6 +355,11 @@ func (p *Parser) validateOperation(raw RawPatchOp, at position, operation writeO
 		if err != nil {
 			return nil, nil, err
 		}
+		if op == PatchOpMove && isBelow(raw.Path, raw.From) {
+			malformed := quarryerr.NewError(quarryerr.CodeInvalidPatchOp, fmt.Sprintf("move from '%s' to '%s'%s: a location cannot be moved into one of its children", raw.From, raw.Path, at.phrase()),
+				at.options(quarryerr.WithPath(raw.Path))...)
+			return nil, nil, malformed
+		}
 		err = written.belowText(p.schema, raw.From)
 		if err != nil {
 			refused := quarryerr.NewError(quarryerr.CodePatchValueInvalid, fmt.Sprintf("%s from '%s' to '%s'%s: %v", op, raw.From, raw.Path, at.phrase(), err),
@@ -381,6 +387,14 @@ func (p *Parser) validateOperation(raw RawPatchOp, at position, operation writeO
 		parsed.emptiable = checker.member.emptiable()
 	}
 	return parsed, findings, nil
+}
+
+// isBelow reports whether path, a JSON Pointer, addresses a location below
+// parent's. In a pointer a "/" separates tokens and nothing else, and each
+// name escapes one way, so the text decides it.
+func isBelow(path, parent string) bool {
+	below := strings.HasPrefix(path, parent+"/")
+	return below
 }
 
 // checkerOf is the checker of an operation at path, depth tokens deep: one

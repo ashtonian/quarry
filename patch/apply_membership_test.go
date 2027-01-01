@@ -135,3 +135,43 @@ func TestApplier_RefusesAMembershipTheRowDoesNotHold(t *testing.T) {
 	_, err = applier.Apply(parsed, membershipRow{ID: "r1"})
 	requireCode(t, err, quarryerr.CodePatchFieldNotFound.String())
 }
+
+// RFC 6902 §4.4: a location cannot be moved into one of its children. The
+// move would remove the source first, and its path then name whatever
+// followed it. A copy into one is a document, and a member whose name
+// only starts with the source's is no child of it.
+func TestParse_RefusesAMoveIntoItsOwnChild(t *testing.T) {
+	type row struct {
+		ID  int64 `json:"id" db:"id"`
+		Doc any   `json:"doc" db:"doc" quarry:"patch"`
+	}
+	schema, err := patch.GeneratePatchSchema[row](core.NewSchemaGenerator())
+	require.NoError(t, err)
+	ops := []patch.PatchOp{patch.PatchOpAdd, patch.PatchOpRemove, patch.PatchOpMove, patch.PatchOpCopy}
+	require.NoError(t, schema.AddPath("/doc/**", &patch.PathSchema{AllowedOps: ops, DataType: core.FieldTypeAny, SQLColumn: "doc"}))
+	parser := patch.NewParser(schema, nil)
+	tests := []struct {
+		name, op, from, path string
+		refused              bool
+	}{
+		{"an element into its member", "move", "/doc/objs/0", "/doc/objs/0/in", true},
+		{"a member into one below its own", "move", "/doc/a", "/doc/a/b/c", true},
+		{"a name written another way", "move", "/doc/a~1b", "/doc/a~1b/c", true},
+		{"a name it only starts", "move", "/doc/a", "/doc/ab", false},
+		{"onto itself", "move", "/doc/a", "/doc/a", false},
+		{"into its parent", "move", "/doc/a/b", "/doc/a", false},
+		{"a copy", "copy", "/doc/a", "/doc/a/b", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := parser.ParseOps([]patch.RawPatchOp{{Op: tt.op, From: tt.from, Path: tt.path}})
+			if !tt.refused {
+				require.NoError(t, err)
+				return
+			}
+			requireCode(t, err, quarryerr.CodeInvalidPatchOp.String())
+			require.ErrorContains(t, err, "'"+tt.from+"'")
+			require.ErrorContains(t, err, "'"+tt.path+"'")
+		})
+	}
+}

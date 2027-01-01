@@ -69,8 +69,8 @@ Errors and symptoms of the SQLite provider, each with its cause and what to do. 
   - The function never reads such a key as NULL, which would order its row apart from PostgreSQL.
   - Find the rows by the text the error quotes, or with `SELECT key FROM t WHERE typeof(key) <> 'text'`, and store each value's text.
 - A point member that holds no coordinate (missing, JSON `null`, a boolean, an object or array, text float8 rejects such as `1_0`, a value beyond float8's range): the point is NULL, so the geo filter is unknown and `$not` does not select the row.
-  - PostgreSQL refuses the query on any of these but a missing or null member; check the stored documents when the two disagree.
-  - A member holding `NaN` or `Infinity` is a coordinate on both, and its point is near, in and on nothing.
+  - PostgreSQL and CockroachDB read it the same way. Find such rows by the member's stored text and correct it.
+  - A member holding `NaN` or `Infinity` is a coordinate, and its point is near, in and on nothing.
 - `parse_canonical: want the comparison kind as text, got …` or `parse_canonical: no comparison kind "…"`: hand-written SQL called the function with a kind `filtersql.SQLite` never passes; the error comes on the first row.
 - `parse_canonical: document: decoding the stored document: …` (or `array:<type>: …`): a merge, a member write, an append or a statement with the change predicate (`SkipUnchanged`, `patch.WithChangePredicate`) met a row whose document or array column another writer filled with text that is not JSON, or not valid UTF-8. Nothing was written.
   - A resource's update that skips unchanged rows of an untyped document usually fails first, reading its targets (`quarry: <table>: current: column <col>: …`).

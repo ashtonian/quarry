@@ -1,7 +1,6 @@
 package patch
 
 import (
-	"bytes"
 	"encoding"
 	"encoding/json"
 	"errors"
@@ -17,6 +16,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/coretext"
+	"github.com/ashtonian/quarry/internal/exactjson"
 	"github.com/ashtonian/quarry/internal/jsonkeys"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -81,8 +81,7 @@ func (e *unfitError) Unwrap() []error {
 // newUnfitError is the refusal of data, a document a decode into t refused
 // as cause says.
 func newUnfitError(t reflect.Type, data []byte, cause error) *unfitError {
-	var document any
-	err := decodeJSONDocument(data, &document)
+	document, err := exactjson.Document(data)
 	var misfits []*misfit
 	if err == nil {
 		misfits = misfitsOf(t, document)
@@ -215,10 +214,7 @@ func withinElement(i int, err error) error {
 // decodeStrict decodes data into dst as a write's value is decoded into its
 // Go type: numbers kept as written, and a member no field takes refused.
 func decodeStrict(data []byte, dst any) error {
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	dec.UseNumber()
-	err := dec.Decode(dst)
+	err := exactjson.For(reflect.TypeOf(dst)).UnmarshalKnown(data, dst)
 	return err
 }
 

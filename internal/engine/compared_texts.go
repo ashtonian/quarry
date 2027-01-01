@@ -27,9 +27,19 @@ type comparedTexts struct {
 // texts equal (loose), where the rows hold two. It is nil when no column is
 // asked of.
 func (r *Core) compareTexts(columns []string, rows [][]string, compare backend.CompareTexts) (*comparedTexts, error) {
+	compared, err := compareTextsOf(columns, func(i int) bool {
+		loose := r.loose(columns[i])
+		return loose
+	}, rows, compare)
+	return compared, err
+}
+
+// compareTextsOf is compareTexts of columns of any one table, loose reporting
+// which of them, by position, may hold two texts equal.
+func compareTextsOf(columns []string, loose func(i int) bool, rows [][]string, compare backend.CompareTexts) (*comparedTexts, error) {
 	var compared *comparedTexts
 	for i, column := range columns {
-		if !r.loose(column) {
+		if !loose(i) {
 			continue
 		}
 		ranks := map[string]int{}

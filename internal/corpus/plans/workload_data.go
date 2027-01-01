@@ -85,7 +85,7 @@ func wlResources(t testing.TB, p *quarry.Provider) wlCatalog {
 	pairs := quarry.Junction{Table: "wl_product_tags", Source: []string{"product_id"}, Target: []string{"tag_id"}, Tenant: "tenant_id"}
 	model, err := quarry.NewModel(
 		quarry.Related(products, "supplier", quarry.BelongsTo(suppliers, "supplier_id", quarry.Unenforced())),
-		quarry.Related(products, "tags", quarry.ManyToMany(tags, pairs, quarry.Indexed(), quarry.Includable(), quarry.Facetable())),
+		quarry.Related(products, "tags", quarry.ManyToMany(tags, pairs, quarry.Indexed(), quarry.Includable(), quarry.Facetable(), quarry.Writable())),
 	)
 	require.NoError(t, err)
 	bound := quarrytest.BindModel(t, model, p)

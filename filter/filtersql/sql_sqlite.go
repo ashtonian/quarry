@@ -635,18 +635,18 @@ func sqliteHasKey(expr, key string, bind func(any) string) string {
 }
 
 // elementRows reads a JSON array, an array path's member or an array
-// column's JSON text, with json_each when it is an array: json_each would
-// read an object's members, or a scalar as one row.
-func (d sqliteDialect) elementRows(f *filter.FieldSchema, alias string) string {
+// column's JSON text, with json_each, which also reads an object's members,
+// and a scalar as one row: an array's element alone has an integer key. A
+// test of the value's type before the read would parse the document twice.
+func (d sqliteDialect) elementRows(f *filter.FieldSchema, alias string) (from, isElement string) {
+	isElement = "typeof(" + alias + ".key) = 'integer'"
 	p := f.Path
 	if p != nil {
-		path := sqlitePathLiteral(d, p.Segments)
-		doc := pathDocument(p, d)
-		elementRows := "json_each(CASE WHEN json_type(" + doc + ", " + path + ") = 'array' THEN " + doc + " END, " + path + ") AS " + alias
-		return elementRows
+		from = "json_each(" + pathDocument(p, d) + ", " + sqlitePathLiteral(d, p.Segments) + ") AS " + alias
+		return from, isElement
 	}
-	elementRows := "json_each(CASE WHEN json_type(" + fieldSQL(f, d) + ") = 'array' THEN " + fieldSQL(f, d) + " END) AS " + alias
-	return elementRows
+	from = "json_each(" + fieldSQL(f, d) + ") AS " + alias
+	return from, isElement
 }
 
 // objectElement is an object element's JSON text; json_extract would refuse

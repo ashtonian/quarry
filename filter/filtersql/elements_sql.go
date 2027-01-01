@@ -36,7 +36,11 @@ func (b *SQLBuilder) buildElements(s *buildState, node *filter.FilterNode) (stri
 		}
 	}
 	alias := elementAlias(b.depth + 1)
+	from, isElement := b.dialect.elementRows(f, alias)
 	var conds []string
+	if isElement != "" {
+		conds = append(conds, isElement)
+	}
 	if f.IsScalarArray() {
 		elem := b.dialect.scalarElement(f, alias)
 		conds = append(conds, FieldExpr(b.dialect, elem)+" IS NOT NULL")
@@ -61,7 +65,7 @@ func (b *SQLBuilder) buildElements(s *buildState, node *filter.FilterNode) (stri
 		}
 		conds = append(conds, cond)
 	}
-	sql := negate + "EXISTS (SELECT 1 FROM " + b.dialect.elementRows(f, alias)
+	sql := negate + "EXISTS (SELECT 1 FROM " + from
 	if len(conds) > 0 {
 		sql += " WHERE " + strings.Join(conds, " AND ")
 	}
@@ -125,7 +129,11 @@ func containsAll(d Dialect, f *filter.FieldSchema, values []any, alias string, b
 	}
 	// set holds one placeholder, so its two uses read one parameter.
 	e := FieldExpr(d, elem)
-	s := "((SELECT count(DISTINCT " + e + ") FROM " + d.elementRows(f, alias) + " WHERE " + e + " IN (" + set + "))" +
+	from, isElement := d.elementRows(f, alias)
+	if isElement != "" {
+		isElement += " AND "
+	}
+	s := "((SELECT count(DISTINCT " + e + ") FROM " + from + " WHERE " + isElement + e + " IN (" + set + "))" +
 		" = (SELECT count(DISTINCT v) FROM (" + set + ") AS " + alias + "set))"
 	return s, nil
 }

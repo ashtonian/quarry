@@ -312,12 +312,12 @@ func (c *catalog) field(receiver, row, name string, f client.FilterFieldSchema, 
 		}
 		nested = receiver + "_element"
 		fmt.Fprintf(&c.Buffer, "type %s struct{}\n", nested)
-		reserved := map[string]bool{"Asc": true, "Desc": true, "FacetField": true, "IncludeField": true, "ExpandField": true}
+		reserved := map[string]bool{"Append": true, "Asc": true, "Desc": true, "FacetField": true, "IncludeField": true, "ExpandField": true}
 		for _, op := range f.Operators {
-			methodName := identifier(op)
+			methodName := operatorMethod(op)
 			reserved[methodName] = true
-			if op == "eq" {
-				reserved["OptionalEq"] = true
+			if takesOptional(op) {
+				reserved[optionalPrefix+methodName] = true
 			}
 		}
 		for _, function := range f.Aggregates {
@@ -364,10 +364,7 @@ func (c *catalog) field(receiver, row, name string, f client.FilterFieldSchema, 
 			fmt.Fprintf(&c.Buffer, "func (%s) Exists(v bool) %s { op := client.OpNull; if v { op = client.OpNotNull }; filter := client.Compare(%q, op, true); cond := %s(filter); return cond }\n", receiver, cond, name, cond)
 			continue
 		}
-		m := method{name: identifier(op), args: "v " + v}
-		if op == "ilike" {
-			m.name = "ILike"
-		}
+		m := method{name: operatorMethod(op), args: "v " + v}
 		// The client names each operator's constant as its method.
 		operator := "client.Op" + m.name
 		source := fmt.Sprintf("client.Compare(%q, %s, v)", name, operator)
@@ -400,11 +397,29 @@ func (c *catalog) field(receiver, row, name string, f client.FilterFieldSchema, 
 			return err
 		}
 		c.writeCondition(receiver, row, source, m)
-		if op == "eq" || op == "like" || op == "ilike" {
-			fmt.Fprintf(&c.Buffer, "func (f %s) Optional%s(v *%s) %s {if v==nil {return %s{}}; result:=f.%s(*v);return result}\n", receiver, m.name, v, cond, cond, m.name)
+		if takesOptional(op) {
+			fmt.Fprintf(&c.Buffer, "func (f %s) %s(v *%s) %s {if v==nil {return %s{}}; result:=f.%s(*v);return result}\n", receiver, optionalPrefix+m.name, v, cond, cond, m.name)
 		}
 	}
 	return nil
+}
+
+// operatorMethod is the method op's condition is on a handle.
+func operatorMethod(op string) string {
+	if op == "ilike" {
+		return "ILike"
+	}
+	name := identifier(op)
+	return name
+}
+
+// optionalPrefix begins the name of an operator's method that takes a
+// pointer, which the operators takesOptional reports have beside their own.
+const optionalPrefix = "Optional"
+
+func takesOptional(op string) bool {
+	optional := op == "eq" || op == "like" || op == "ilike"
+	return optional
 }
 
 // writePath writes receiver's Then, which names a path through relation, a

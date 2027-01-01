@@ -871,6 +871,7 @@ func (p ownerPairs) body(alias string, owners []string, ownerRowJoined bool) (st
 		return "", err
 	}
 	b.WriteString(relScope)
+	b.WriteString(pairKeyHeld(d, rel, alias))
 	spelling, err := p.firstSpelling(alias, owners, scope, bind)
 	if err != nil {
 		return "", err
@@ -1250,6 +1251,23 @@ func newPairAliases(d Dialect, field *filter.FieldSchema, owner *filter.Resource
 func (a pairAliases) visible() []string {
 	visible := []string{a.owners, a.junction, a.target, a.owner}
 	return visible
+}
+
+// pairKeyHeld holds the pairs of rel, read from its pair table as alias, to
+// those whose key has no NULL, appended to their conditions: any other names
+// no row, and would take a place of a facet's limit or an include's cap. A
+// target's join already drops them (relatedJoin), and a has-many's pairs
+// are the related rows, named by their own key.
+func pairKeyHeld(d Dialect, rel *core.RelationSchema, alias string) string {
+	if rel.TargetTable != "" || rel.Kind == core.HasMany {
+		return ""
+	}
+	var b strings.Builder
+	for _, column := range rel.TargetColumns {
+		b.WriteString(" AND " + qualified(d, alias, column) + " IS NOT NULL")
+	}
+	held := b.String()
+	return held
 }
 
 // relatedJoin is the JOIN of a many-to-many's target onto its pair table

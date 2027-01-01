@@ -189,6 +189,58 @@ func TestDecoder_DecodesAsEncodingJSON(t *testing.T) {
 	}
 }
 
+// UnmarshalKnown reads a document as a json.Decoder that keeps numbers as
+// written and refuses unknown fields does: the same value, or the same error.
+func TestDecoder_KnownDecodesAsAStrictStream(t *testing.T) {
+	for _, typ := range comparedTypes() {
+		t.Run(typ.String(), func(t *testing.T) {
+			for _, document := range comparedDocuments() {
+				if !json.Valid([]byte(document)) {
+					continue
+				}
+				want, got := reflect.New(typ), reflect.New(typ)
+				stream := json.NewDecoder(strings.NewReader(document))
+				stream.DisallowUnknownFields()
+				stream.UseNumber()
+				wantErr := stream.Decode(want.Interface())
+				err := For(typ).UnmarshalKnown([]byte(document), got.Interface())
+				assert.Equal(t, wantErr, err, "%.80s", document)
+				if wantErr == nil {
+					assert.Equal(t, want.Interface(), got.Interface(), "%.80s", document)
+				}
+			}
+		})
+	}
+}
+
+// Document reads one value, its numbers' digits kept, and refuses text that
+// is none or is followed by more.
+func TestDocument(t *testing.T) {
+	document, err := Document([]byte(` {"n":9007199254740993,"f":1.50,"l":[null,true,"a"]} `))
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{
+		"n": json.Number("9007199254740993"), "f": json.Number("1.50"), "l": []any{nil, true, "a"},
+	}, document)
+
+	for _, text := range []string{``, ` `, `{"a":`, `{} {}`, `1 2`, `nul`} {
+		document, err = Document([]byte(text))
+		require.Error(t, err, text)
+		assert.Nil(t, document, text)
+	}
+}
+
+// A long document is read where it is: it costs as many allocations as a
+// short one of its shape, with no buffer grown to hold it.
+func TestDocument_GrowsNoBuffer(t *testing.T) {
+	allocations := func(size int) float64 {
+		text := []byte(`{"text":"` + strings.Repeat("a", size) + `"}`)
+		allocations := testing.AllocsPerRun(20, func() { _, _ = Document(text) })
+		return allocations
+	}
+	short, long := allocations(64), allocations(1<<20)
+	assert.InDelta(t, short, long, 1)
+}
+
 // A document read by a token walk (untyped) is the value, digits included,
 // and the refusal the number rule alone gives, strict or not, into a
 // destination that holds a value already as into an empty one.

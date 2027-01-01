@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/ashtonian/quarry/client"
 	"github.com/ashtonian/quarry/core"
@@ -293,7 +294,7 @@ func (f *filterSchemas) quantified(owner, name string, field client.FilterFieldS
 // objects, the conditions of the members its elements declare; on an
 // array of scalars, the element type's operators but the null tests.
 func (f *filterSchemas) element(owner, name string, field client.FilterFieldSchema) (*Schema, error) {
-	component := owner + "." + name + ".element"
+	component := elementComponent(owner, name)
 	ref := RefTo(component)
 	if f.components[component] != nil {
 		return ref, nil
@@ -322,6 +323,42 @@ func (f *filterSchemas) element(owner, name string, field client.FilterFieldSche
 	f.combine(properties, component)
 	object.Properties = properties
 	return ref, nil
+}
+
+// elementPart ends the name of an element's component.
+const elementPart = "element"
+
+// elementComponent is the component of a condition on one element of the
+// field name of owner's. A field is named as its resource likes, a
+// component in letters, digits, "_", "." and "-" alone: the dots of name
+// stay, and its other characters, "-" among them, are written as "-" and two
+// hexadecimal digits a byte. A part of name that reads elementPart is
+// written so from its first letter, so the one that ends a component's name
+// is never a field's, and two fields share no component.
+func elementComponent(owner, name string) string {
+	parts := strings.Split(name, ".")
+	for i, part := range parts {
+		parts[i] = componentPart(part)
+	}
+	component := owner + "." + strings.Join(parts, ".") + "." + elementPart
+	return component
+}
+
+func componentPart(part string) string {
+	var out strings.Builder
+	for i := range len(part) {
+		char := part[i]
+		letter := 'a' <= char && char <= 'z' || 'A' <= char && char <= 'Z'
+		digit := '0' <= char && char <= '9'
+		ends := i == 0 && part == elementPart
+		if (letter || digit || char == '_') && !ends {
+			out.WriteByte(char)
+			continue
+		}
+		fmt.Fprintf(&out, "-%02X", char)
+	}
+	escaped := out.String()
+	return escaped
 }
 
 // geoPoint is a point's operand: its latitude and longitude, numbers.

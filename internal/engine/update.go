@@ -229,13 +229,13 @@ func (p *UpdatePlan) Relations(owners []Key) ([]Statement, error) {
 	if err != nil {
 		return nil, err
 	}
-	rendered, err := sqlplan.Relations(p.dialect, p.req, p.compiled, keys)
+	rendered, err := sqlplan.Relations(p.dialect, p.req, p.compiled, keys, false)
 	if err != nil {
 		return nil, err
 	}
 	stmts := make([]Statement, len(rendered))
 	for i, st := range rendered {
-		stmts[i] = Statement{SQL: st.SQL, Args: st.Args}
+		stmts[i] = Statement(st.Statement)
 	}
 	return stmts, nil
 }

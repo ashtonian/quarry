@@ -43,11 +43,19 @@ func KeyText(key core.Key) string {
 // or one its column's type cannot hold is a *KeyValueError naming its
 // position.
 func NormalizeKey(types []core.TypeInfo, key core.Key) (core.Key, error) {
+	// Small enough to inline, so a caller that keeps none of the key holds it
+	// on its stack.
+	out := make(core.Key, len(key))
+	normalized, err := normalizeKeyInto(out, types, key)
+	return normalized, err
+}
+
+// normalizeKeyInto is NormalizeKey, the key written to out, which is as long.
+func normalizeKeyInto(out core.Key, types []core.TypeInfo, key core.Key) (core.Key, error) {
 	if len(key) != len(types) {
 		err := fmt.Errorf("%d values for the %d key columns", len(key), len(types))
 		return nil, err
 	}
-	out := make(core.Key, len(key))
 	for i, v := range key {
 		n, err := normalizeKeyValue(types[i], v)
 		if err != nil {

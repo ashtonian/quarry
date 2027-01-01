@@ -11,6 +11,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/patch"
 )
@@ -570,13 +571,12 @@ func (r *Core) normalizedKeys(results ...RowSlice) ([]core.Key, error) {
 
 // keys are the rows' keys (Key), in the rows' order.
 func (r *Core) keys(items RowSlice) ([]Key, error) {
-	keys := make([]Key, items.Len())
-	for i := range items.Len() {
-		k, err := r.KeyOf(items.at(i))
+	keys := corebase.Slices[Key](items.Len(), len(r.PK))
+	for i, key := range keys {
+		_, err := r.keyInto(key, items.at(i))
 		if err != nil {
 			return nil, err
 		}
-		keys[i] = k
 	}
 	return keys, nil
 }

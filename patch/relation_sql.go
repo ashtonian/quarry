@@ -314,7 +314,7 @@ func valueKeys(values []any, columns []string) ([]core.Key, error) {
 // as a target and as a relation's member, and within what every store
 // holds (storedKeys).
 func relationKeys(keys []core.Key, columns []string, types []core.TypeInfo) ([]core.Key, error) {
-	out := make([]core.Key, len(keys))
+	out := corebase.Slices[core.Key](len(keys), len(types))
 	for i, k := range keys {
 		normalized, err := corevalue.NormalizeKey(types, k)
 		if err != nil {
@@ -330,7 +330,7 @@ func relationKeys(keys []core.Key, columns []string, types []core.TypeInfo) ([]c
 			err = fmt.Errorf("key %d: column %s: %w", i, columns[valueErr.Index], valueErr.Err)
 			return nil, err
 		}
-		out[i] = normalized
+		copy(out[i], normalized)
 	}
 	err := storedKeys(out, columns, types)
 	if err != nil {

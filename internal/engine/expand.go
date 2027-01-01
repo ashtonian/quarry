@@ -44,10 +44,10 @@ func (r *Core) expandedRows(rows backend.Rows, columns []string, mask *FieldMask
 	}
 	kc := r.keyColumns()
 	read := expandedSet{rows: make(map[string]any, items.Len()), names: make(map[string]string, items.Len())}
+	key := make(Key, len(r.PK))
 	for i := range items.Len() {
 		row := items.at(i)
-		var key Key
-		key, err = r.KeyOf(row)
+		_, err = r.keyInto(key, row)
 		if err != nil {
 			return expandedSet{}, err
 		}
@@ -63,10 +63,11 @@ func (r *Core) expandedRows(rows backend.Rows, columns []string, mask *FieldMask
 		}
 		// Several owners may name one row, which comes back once for each.
 		_, seen := read.rows[text]
-		if !seen {
-			read.keys = append(read.keys, normalized)
-			read.names[corevalue.KeyText(normalized)] = text
+		if seen {
+			continue
 		}
+		read.keys = append(read.keys, normalized)
+		read.names[corevalue.KeyText(normalized)] = text
 		read.rows[text] = r.PartialRow(row, mask)
 	}
 	return read, nil

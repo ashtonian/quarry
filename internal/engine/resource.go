@@ -886,6 +886,13 @@ func (a *Resource) Key(item any) (Key, error) {
 // KeyOf is row's key, row being a model value or a pointer to one (Key).
 func (r *Declared) KeyOf(row reflect.Value) (Key, error) {
 	key := make(Key, len(r.PK))
+	read, err := r.keyInto(key, row)
+	return read, err
+}
+
+// keyInto is KeyOf, the key written to key, which has a value a key column:
+// for a caller that reads many rows' keys, or keeps none.
+func (r *Declared) keyInto(key Key, row reflect.Value) (Key, error) {
 	for i, column := range r.PK {
 		v, err := r.ColumnValue(row, column)
 		if err != nil {

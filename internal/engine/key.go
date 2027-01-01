@@ -13,6 +13,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter/filtersql"
+	"github.com/ashtonian/quarry/internal/corebase"
 )
 
 // Key is a row's key.
@@ -23,14 +24,15 @@ type Key = core.Key
 // them, so they bind as the rows' targets did.
 func (r *Core) ownerKeys(keys []Key) ([]core.Key, error) {
 	kc := r.keyColumns()
-	out := make([]core.Key, len(keys))
+	out := corebase.Slices[core.Key](len(keys), len(kc.types))
 	for i, k := range keys {
-		normalized, err := kc.normalize(k)
+		normalized, err := corevalue.NormalizeKey(kc.types, k)
 		if err != nil {
+			err = kc.keyError(ErrKeyInvalid, err)
 			err = fmt.Errorf("quarry: %s: owner key %d: %w", r.Table, i, err)
 			return nil, err
 		}
-		out[i] = normalized
+		copy(out[i], normalized)
 	}
 	return out, nil
 }
@@ -147,8 +149,9 @@ func (kc keyColumns) stored(d filtersql.Dialect, key Key) (Key, error) {
 // Keys bound for one database compare there at its precision
 // (keyColumns.stored).
 func (kc keyColumns) identity(key Key) (string, error) {
-	normalized, err := kc.normalize(key)
+	normalized, err := corevalue.NormalizeKey(kc.types, key)
 	if err != nil {
+		err = kc.keyError(ErrKeyInvalid, err)
 		return "", err
 	}
 	id, err := kc.normalizedIdentity(normalized)
@@ -157,7 +160,7 @@ func (kc keyColumns) identity(key Key) (string, error) {
 
 // normalizedIdentity is identity of a key that is normalized already.
 func (kc keyColumns) normalizedIdentity(normalized Key) (string, error) {
-	text, err := corevalue.KeyTextOf(kc.types, normalized)
+	text, err := corevalue.NormalizedKeyText(kc.types, normalized)
 	if err != nil {
 		err = fmt.Errorf("%w: %w", ErrKeyInvalid, err)
 		return "", err

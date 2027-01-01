@@ -11,6 +11,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/filterbase"
 )
 
@@ -261,7 +262,7 @@ func newKeySet(table string, read func(column string) string, columns []string, 
 		fields[i] = keyField(c, read(c), types[i])
 		filterbase.OfField(fields[i]).Stored = filterbase.Column{Table: table, Column: c}
 	}
-	normalized := make([]core.Key, len(keys))
+	normalized := corebase.Slices[core.Key](len(keys), len(types))
 	for i, k := range keys {
 		n, err := corevalue.NormalizeKey(types, k)
 		if err != nil {
@@ -280,7 +281,7 @@ func newKeySet(table string, read func(column string) string, columns []string, 
 				return keySetOn{}, err
 			}
 		}
-		normalized[i] = n
+		copy(normalized[i], n)
 	}
 	set := keySetOn{table: table, fields: fields, keys: normalized}
 	return set, nil

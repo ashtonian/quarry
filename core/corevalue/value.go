@@ -9,7 +9,6 @@ import (
 	"net"
 	"net/netip"
 	"reflect"
-	"strconv"
 	"time"
 	"uuid"
 
@@ -510,11 +509,8 @@ func stampTime(v any) (time.Time, error) {
 }
 
 // MicrosecondTimestamp is text, a timestamp's canonical text
-// (FormatTimestamp), as a PostgreSQL TIMESTAMPTZ column holds it: rounded
-// to the microsecond as PostgreSQL rounds the text it reads, the fraction
-// with its point parsed as a double and scaled with rint, ties to even,
-// carrying into the next second. Two timestamps PostgreSQL holds equal
-// have one text.
+// (FormatTimestamp), as a PostgreSQL TIMESTAMPTZ column holds it
+// (MicrosecondTime). Two timestamps PostgreSQL holds equal have one text.
 func MicrosecondTimestamp(text string) (string, error) {
 	at, err := time.Parse(time.RFC3339Nano, text)
 	failed := err != nil || FormatTimestamp(at) != text
@@ -522,15 +518,20 @@ func MicrosecondTimestamp(text string) (string, error) {
 		err = fmt.Errorf("timestamp %q is not canonical text", text)
 		return "", err
 	}
-	const seconds = len("2006-01-02T15:04:05")
-	f, err := strconv.ParseFloat(text[seconds:len(text)-1], 64)
-	if err != nil {
-		err = fmt.Errorf("timestamp %q fraction: %w", text, err)
-		return "", err
-	}
-	micros := time.Duration(math.RoundToEven(f*1e6)) * time.Microsecond
-	microsecondTimestamp := FormatTimestamp(at.Truncate(time.Second).Add(micros))
+	microsecondTimestamp := FormatTimestamp(MicrosecondTime(at))
 	return microsecondTimestamp, nil
+}
+
+// MicrosecondTime is at as a PostgreSQL TIMESTAMPTZ column holds it: rounded
+// to the microsecond as PostgreSQL rounds the text it reads, the fraction of
+// its second a double scaled with rint, ties to even, carrying into the next
+// second, and so past the year 9999, whose last half microsecond no
+// timestamp in JSON follows.
+func MicrosecondTime(at time.Time) time.Time {
+	fraction := float64(at.Nanosecond()) / float64(time.Second)
+	micros := time.Duration(math.RoundToEven(fraction*1e6)) * time.Microsecond
+	held := at.Truncate(time.Second).Add(micros)
+	return held
 }
 
 // AnySlice returns v as []any when it is the decoder's []any or any typed

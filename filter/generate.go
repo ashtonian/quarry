@@ -81,11 +81,21 @@ func generateFilterSchema(g *core.SchemaGenerator, t reflect.Type) (*ResourceSch
 				return nil, err
 			}
 		}
+		err = g.CheckDocument(field)
+		if err != nil {
+			err = fmt.Errorf("field %s: %w", field.Label(), err)
+			return nil, err
+		}
 		fieldName := field.External()
 		if tags.Relation != "" {
 			fieldName = field.RelationName()
 		}
 		if !tags.Quarry.Filter || fieldName == "" {
+			err = checkColumnTags(tags)
+			if err != nil {
+				err = fmt.Errorf("field %s: %w", field.Label(), err)
+				return nil, err
+			}
 			c, ok := policyColumn(g, tableName, field)
 			if ok {
 				candidates = append(candidates, c)

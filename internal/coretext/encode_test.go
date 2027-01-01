@@ -83,3 +83,62 @@ func TestEncodeJSON_IsEncodingJSONsOtherwise(t *testing.T) {
 		})
 	}
 }
+
+// pointerCoded writes itself as "own" through a method of its pointer.
+type pointerCoded struct{ N int }
+
+func (*pointerCoded) MarshalJSON() ([]byte, error) {
+	data := []byte(`"own"`)
+	return data, nil
+}
+
+// A value, and each a document of maps and lists holds, is written as
+// encoding/json writes it through a pointer, and is left as it was given.
+func TestMarshal_CallsTheMethodsOfAPointer(t *testing.T) {
+	type holder struct {
+		Held pointerCoded `json:"held"`
+	}
+	var nilPointer *pointerCoded
+	tests := []struct {
+		name  string
+		value any
+		want  string
+	}{
+		{"itself", pointerCoded{}, `"own"`},
+		{"a pointer", &pointerCoded{}, `"own"`},
+		{"a nil pointer", nilPointer, `null`},
+		{"nil", nil, `null`},
+		{"a field", holder{}, `{"held":"own"}`},
+		{"an array", [1]pointerCoded{}, `["own"]`},
+		{"a document", map[string]any{"a": []any{pointerCoded{}, 1, nil}, "b": holder{}, "c": "text"}, `{"a":["own",1,null],"b":{"held":"own"},"c":"text"}`},
+		{"a nil document", map[string]any(nil), `null`},
+		{"a number", 7, `7`},
+		{"bytes", []byte("a"), `"YQ=="`},
+		{"raw JSON", json.RawMessage(`{"a":1}`), `{"a":1}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			data, err := Marshal(tt.value)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, string(data))
+			data, err = EncodeJSON(tt.value)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, string(data))
+		})
+	}
+
+	document := map[string]any{"list": []any{pointerCoded{}}}
+	_, err := Marshal(document)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"list": []any{pointerCoded{}}}, document, "the given document")
+}
+
+// A document that holds itself is refused, as encoding/json refuses it.
+func TestMarshal_RefusesADocumentThatHoldsItself(t *testing.T) {
+	document := map[string]any{"value": pointerCoded{}}
+	document["itself"] = document
+	_, err := Marshal(document)
+	require.ErrorContains(t, err, "encountered a cycle")
+	_, err = EncodeJSON(document)
+	require.ErrorContains(t, err, "encountered a cycle")
+}

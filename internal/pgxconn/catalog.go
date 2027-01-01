@@ -465,13 +465,14 @@ const (
 )
 
 // modified is c with what modifier, the type modifier of its base, or of its
-// base's elements, declares of the values it holds: a timestamp's step, the
-// length of a character or a bit string, and a numeric's digits.
+// base's elements, declares of the values it holds: the step of a timestamp or
+// a time of day, the length of a character or a bit string, and a numeric's
+// digits.
 func modified(c core.CatalogColumn, modifier int32) core.CatalogColumn {
 	element := strings.TrimSuffix(c.Base, "[]")
 	switch element {
-	case "timestamp without time zone", "timestamp with time zone":
-		c.Resolution = timestampResolution(modifier)
+	case "timestamp without time zone", "timestamp with time zone", "time without time zone":
+		c.Resolution = secondResolution(modifier)
 		return c
 	}
 	if modifier == undeclared {
@@ -492,14 +493,14 @@ func modified(c core.CatalogColumn, modifier int32) core.CatalogColumn {
 	return c
 }
 
-// microsecondDigits are the fractional digits of a second a timestamp
-// stores when its type declares no precision.
+// microsecondDigits are the fractional digits of a second a timestamp or a
+// time of day stores when its type declares no precision.
 const microsecondDigits = 6
 
-// timestampResolution is the step a timestamp column stores at precision,
-// its fractional digits of a second: undeclared for the default, a
+// secondResolution is the step a timestamp or a time column stores at
+// precision, its fractional digits of a second: undeclared for the default, a
 // microsecond.
-func timestampResolution(precision int32) time.Duration {
+func secondResolution(precision int32) time.Duration {
 	digits := int(precision)
 	if digits < 0 || digits > microsecondDigits {
 		digits = microsecondDigits

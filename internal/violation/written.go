@@ -1,12 +1,12 @@
 package violation
 
 import (
-	"encoding/json"
 	"slices"
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/coretext"
 	"github.com/ashtonian/quarry/patch"
 )
 
@@ -213,7 +213,7 @@ func operationValue(op *patch.PatchOperation, t core.TypeInfo) Value {
 	if appends {
 		part = []any{op.Value}
 	}
-	text, err := json.Marshal(part)
+	text, err := coretext.Marshal(part)
 	value := Value{Stored: string(text), Part: !appends, Evaluated: err != nil}
 	return value
 }

@@ -301,7 +301,7 @@ func TestStructFields_ReadWritability(t *testing.T) {
 		{tag: "filter,patch,required", err: `quarry tag capability required is the required tag: write required:"create,replace", which lists the writes that must name the field`},
 		{tag: "required,create", err: `quarry tag capability required is the required tag: write required:"create", which`},
 		{tag: "required", err: `write required:"create,replace" for a patch field, required:"create" for a create field`},
-		{tag: "filter,facet,include", want: core.Capabilities{Filter: true, Facet: true, Include: true}},
+		{tag: "filter,facet,group", want: core.Capabilities{Filter: true, Facet: true, Group: true}},
 		{tag: "create,facet", err: "quarry tag capability facet needs filter"},
 		{tag: "sort,include", err: "quarry tag capability include needs filter"},
 		{tag: "sort,search", want: core.Capabilities{Sort: true, Search: true}},
@@ -515,6 +515,8 @@ type misspeltRow struct {
 	misspeltSection
 	Name   string `json:"name" db:"name" filter_op:"eq" bson:"name" yaml:"name" validate:"required"`
 	Secret string `json:"-" db:"secret" Patch_Ops:"replace"`
+	//lint:ignore U1000 its tag is what the walk refuses
+	hidden string `filter_opss:"eq"`
 	Route  string `json:"route" path:"route"`
 	Code   string `json:"code" immutable:"true"`
 	Rank   int    `json:"rank" group:"basics" order:"1"`
@@ -534,6 +536,7 @@ func TestSchemaGenerator_RefusesMisspeltTagKeys(t *testing.T) {
 		`field Name of core_test.misspeltRow has tag key "filter_op"; did you mean "filter_ops"?`,
 		`field Secret of core_test.misspeltRow has tag key "Patch_Ops"; did you mean "patch_ops"?`,
 		`field Tags of core_test.misspeltSection has tag key "minItems"; did you mean "minitems"?`,
+		`field hidden of core_test.misspeltRow has tag key "filter_opss"; did you mean "filter_ops"?`,
 		`field Route of core_test.misspeltRow has tag key "path"; did you mean "paths"?`,
 		`field Note of core_test.misspeltRow has tag key "requried"; did you mean "required"?`,
 		`field Code of core_test.misspeltRow has tag key "immutable", which quarry no longer reads: the schema document's writable lists the verbs that write a field; tag a field only a create sets quarry:"create"`,
@@ -546,9 +549,9 @@ func TestSchemaGenerator_RefusesMisspeltTagKeys(t *testing.T) {
 		assert.NotContains(t, err.Error(), foreign)
 	}
 
-	_, err = core.NewSchemaGenerator(core.WithForeignTagKeys("filter_op"), core.WithForeignTagKeys("Patch_Ops", "minItems", "path", "immutable", "group", "order", "requried")).StructFields(typ)
+	_, err = core.NewSchemaGenerator(core.WithForeignTagKeys("filter_op"), core.WithForeignTagKeys("Patch_Ops", "minItems", "path", "immutable", "group", "order", "requried", "filter_opss")).StructFields(typ)
 	require.NoError(t, err)
-	_, err = core.NewSchemaGenerator(core.WithColumnTag("path"), core.WithForeignTagKeys("filter_op", "Patch_Ops", "minItems", "immutable", "group", "order", "requried")).StructFields(typ)
+	_, err = core.NewSchemaGenerator(core.WithColumnTag("path"), core.WithForeignTagKeys("filter_op", "Patch_Ops", "minItems", "immutable", "group", "order", "requried", "filter_opss")).StructFields(typ)
 	require.NoError(t, err, "path is the column tag")
 
 	_, err = core.StructFieldsOf(typ, "json", "db")

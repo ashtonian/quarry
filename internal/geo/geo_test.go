@@ -203,6 +203,7 @@ func TestCoordinate(t *testing.T) {
 		{"0x-1", 0, false},
 		{"+-1", 0, false},
 		{"infinit", 0, false},
+		{"\u0130nf", 0, false},
 		{"", 0, false},
 		{"ten", 0, false},
 		{true, 0, false},

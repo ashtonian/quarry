@@ -144,6 +144,7 @@ The module builds requests and decodes answers; it sends nothing, so timeouts an
 | `page.go` | `Page`, `PageInfo`, `FacetBucket`, `Group`, `Groups`, `ExpandedRows`, `ExpandedRowsOf`: a list's answer |
 | `row.go` | `GetParams`, `Row`: a get's request and answer |
 | `numbers.go` | `Unmarshal`, `ExactNumbers`: the decode every answer shares, which keeps the digits of a number an `any` receives |
+| `encode.go` | `encoded`: a value given by its own type, written by the methods of its pointer too |
 | `answer.go` | `FacetsAnswer`, `CreateAnswer`, `CreateIndexes`, `PatchAnswer`, `DeleteAnswer`, `Failure`: the facets and write answers |
 | `error.go` | `Code` and the `Code*` constants, `Error`, `ErrorResponse`, `DecodeErrorResponse`, `DecodeError`: a refused request |
 | `retry_after.go` | `Error.RetryAfter`: how a refused request's `Retry-After` is read |

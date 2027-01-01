@@ -291,44 +291,22 @@ func (e Executor) violation(res *backend.Resource, write func() violation.Writte
 	return raised
 }
 
-// refuseOverflow refuses a write of res that gives a real column a number it
-// cannot hold, on a database that would store an infinity or zero for it
-// (sqlwrite.Dialect.StoresOverflow), as a violation of the column's range,
-// which the other databases raise themselves. It runs before the write's first
-// statement. rows is what the write gives res's table, and pairs its relations'
-// tables, nil for a write that changes none; either is composed only where a
-// table it writes has such a column.
-func (e Executor) refuseOverflow(res *backend.Resource, catalog core.Catalog, rows, pairs func() violation.Written) error {
+// refuseOverflow refuses a write of res that gives a column a value the
+// database would overflow (violation.Overflows), as a violation of the
+// column's range, which a database that holds a value to its column raises
+// itself. It runs before the write's first statement; find is the write's
+// own.
+func (e Executor) refuseOverflow(res *backend.Resource, catalog core.Catalog, find func(violation.Overflows) *quarryerr.ConstraintError) error {
 	dialect, err := sqlwrite.Of(e.dialect)
 	if err != nil {
 		return err
 	}
-	if !dialect.StoresOverflow() {
-		return nil
-	}
-	var overflow *quarryerr.ConstraintError
-	if violation.HasReal(catalog[res.Table]) {
-		overflow = violation.Overflow(res, rows())
-	}
-	if overflow == nil && pairs != nil && pairsHoldReal(res, catalog) {
-		overflow = violation.Overflow(res, pairs())
-	}
+	overflow := find(violation.Overflows{Resource: res, Catalog: catalog, Dialect: dialect})
 	if overflow == nil {
 		return nil
 	}
 	err = fmt.Errorf("quarry: %s: %w", res.Table, overflow)
 	return err
-}
-
-// pairsHoldReal reports whether the table of one of res's relations has a real
-// column.
-func pairsHoldReal(res *backend.Resource, catalog core.Catalog) bool {
-	for _, rel := range res.Relations() {
-		if violation.HasReal(catalog[rel.JoinTable]) {
-			return true
-		}
-	}
-	return false
 }
 
 // valueless is what a statement that gives no column of a row a value wrote,

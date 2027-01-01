@@ -39,6 +39,7 @@ func Cases() []kit.Case {
 		{Name: "ArrayMatrix", Covers: []kit.Capability{kit.FilterOn(core.FieldTypeArray)}, Run: arrayMatrix},
 		{Name: "BuildFacetQuery_RelationFacet_KeysByCodePoint", Covers: []kit.Capability{kit.RelationFacets}, Run: buildFacetQueryRelationFacetKeysByCodePoint},
 		{Name: "BuildFacetQuery_RelationFacet_NumbersTieByValue", Run: buildFacetQueryRelationFacetNumbersTieByValue},
+		{Name: "BuildFacetQuery_RelationFacet_PairsOfNoKey", Run: buildFacetQueryRelationFacetPairsOfNoKey},
 		{Name: "BuildFacetQuery_RelationFacet_TargetKeyOfSeveralColumns", Run: buildFacetQueryRelationFacetTargetKeyOfSeveralColumns},
 		{Name: "BuildFacetQuery_RelationFacets_OwnKeyEach", Run: buildFacetQueryRelationFacetsOwnKeyEach},
 		{Name: "BuildFacetQuery_RoundTrip_BooleanKeysAreJSONLiterals", Run: buildFacetQueryRoundTripBooleanKeysAreJSONLiterals},
@@ -73,6 +74,7 @@ func Cases() []kit.Case {
 		{Name: "CoveredByMatchesPostGISConstantPolygon", Only: []kit.Kind{kit.Postgres}, Run: coveredByMatchesPostGISConstantPolygon},
 		{Name: "DistanceMatchesPostGIS", Only: []kit.Kind{kit.Postgres}, Run: distanceMatchesPostGIS},
 		{Name: "GeoFilters_CockroachDecidesAsGo", Only: []kit.Kind{kit.Cockroach}, Run: geoFiltersCockroachDecidesAsGo},
+		{Name: "GeoFilters_ReadAnyStoredMember", Run: geoFiltersReadAnyStoredMember},
 
 		{Name: "Get_BoundsItsReads", Covers: []kit.Capability{kit.Gets, kit.GetRelations}, Run: getBoundsItsReads},
 		{Name: "Get_CarriesIncludesAndExpansions", Covers: []kit.Capability{kit.GetRelations, kit.GetMasks, kit.OneSnapshot}, Run: getCarriesIncludesAndExpansions},

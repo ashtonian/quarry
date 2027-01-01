@@ -9,6 +9,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/coretext"
 	"github.com/ashtonian/quarry/internal/jsonkeys"
 	"github.com/ashtonian/quarry/patch"
 )
@@ -804,7 +805,7 @@ func (r *Declared) defaultDocument(member string, d columnDefault) (json.RawMess
 		err = fmt.Errorf("Default column %q: %w", d.column, err)
 		return nil, err
 	}
-	doc, err := json.Marshal(d.value)
+	doc, err := coretext.Marshal(d.value)
 	if err != nil {
 		err = fmt.Errorf("Default column %q: encoding the value: %w", d.column, err)
 		return nil, err

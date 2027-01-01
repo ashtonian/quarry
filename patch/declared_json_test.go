@@ -172,13 +172,20 @@ func (*declaredPointerMarshal) MarshalJSON() ([]byte, error) {
 	return data, err
 }
 
+func (v *declaredPointerMarshal) UnmarshalJSON(raw []byte) error {
+	var decoded string
+	err := json.Unmarshal(raw, &decoded)
+	*v = declaredPointerMarshal(len(decoded))
+	return err
+}
+
 func TestDeclaredJSONReplacementQuotedDefaults(t *testing.T) {
 	type row struct {
 		Int     declaredDecodedInt     `json:"int,string"`
 		Text    declaredDecodedString  `json:"text,string"`
 		Pointer declaredPointerMarshal `json:"pointer,string"`
 	}
-	zero, err := json.Marshal(row{})
+	zero, err := json.Marshal(&row{})
 	require.NoError(t, err)
 	for _, tt := range []struct{ body, want string }{{`{}`, string(zero)}, {`{"int":"3","text":"\"x\"","pointer":"4"}`, `{"int":"3","text":"\"x\"","pointer":"4"}`}} {
 		parsed, err := declaredJSONParser(reflect.TypeFor[row]()).Parse([]byte(`[{"op":"replace","path":"/value","value":` + tt.body + `}]`))

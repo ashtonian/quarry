@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"iter"
+	"math/big"
 	"reflect"
 	"slices"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/canonical"
+	"github.com/ashtonian/quarry/internal/coretext"
 	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/internal/filterkit"
@@ -382,7 +384,7 @@ func (d cockroachDialect) containmentMaxValues() int {
 // selectivity, which for a common set reads every match of every tenant.
 func (d cockroachDialect) memberIn(p *filter.JSONPath, members []any, bind func(any) string) (string, error) {
 	values, err := typedSlice(members, func(v any) (string, error) {
-		b, err := json.Marshal(v)
+		b, err := coretext.Marshal(v)
 		if err != nil {
 			err = fmt.Errorf("marshal member value: %w", err)
 			return "", err
@@ -788,23 +790,18 @@ func (d cockroachDialect) geoCondition(field *filter.FieldSchema, op filter.Filt
 
 // pointPredicate is holds, a predicate of the field's point as quarry_pt.lat
 // and quarry_pt.lon, NULL for a NULL point and false for a point with NaN or
-// an infinity (x - x is 0 for a finite x alone). The point is read once, in
-// a scalar subquery; with geodetic set it also holds quarry_pt.r, the
+// an infinity. The point is read once, in a scalar subquery
+// (crdbCoordinates); with geodetic set it also holds quarry_pt.r, the
 // latitude reduced to [-180, 180] for crdbGeodeticLat: fmod, then a turn
 // either way, each exact.
 func (d cockroachDialect) pointPredicate(field *filter.FieldSchema, holds string, geodetic bool) string {
-	latKey, lonKey := filterkit.GeoKeys(field)
-	member := func(key string) string {
-		member := crdbCoordinate(fieldSQL(field, d) + "->>" + d.QuoteLiteral(key))
-		return member
-	}
-	point := "SELECT " + member(latKey) + " AS lat, " + member(lonKey) + " AS lon"
+	point := crdbCoordinates(d, field)
 	if geodetic {
 		point = "SELECT lat, lon, CASE WHEN m > 180 THEN m - 360 WHEN m < -180 THEN m + 360 ELSE m END AS r" +
 			" FROM (SELECT lat, lon, lat % 360 AS m FROM (" + point + ") AS quarry_coords) AS quarry_coords"
 	}
 	pointPredicate := "(SELECT CASE WHEN quarry_pt.lat IS NULL OR quarry_pt.lon IS NULL THEN NULL" +
-		" WHEN quarry_pt.lat - quarry_pt.lat <> 0 OR quarry_pt.lon - quarry_pt.lon <> 0 THEN false" +
+		" WHEN quarry_pt.lat = 'NaN' OR quarry_pt.lon = 'NaN' THEN false" +
 		" ELSE " + holds + " END FROM (" + point + ") AS quarry_pt)"
 	return pointPredicate
 }
@@ -850,24 +847,81 @@ func crdbCoveredBy(ring []geo.Point, bind func(any) string) string {
 	return coveredBy
 }
 
-// crdbCoordinate is text, a point member's ->> text, read as PostgreSQL's
-// float8 input reads it (geo.Coordinate). CockroachDB's FLOAT8 input is Go's
-// strconv.ParseFloat, which refuses a hexadecimal number without a binary
-// exponent and NaN with a sign or payload, which float8 reads, and reads
-// underscores, non-ASCII spaces and a nonzero value too small for a float8
-// (as 0), which float8 refuses: the first are rewritten as it reads them,
-// the others are NULL points rather than refused queries, as
-// filtermem.Evaluate reads them. Anything else either reads alike or both
-// refuse.
-func crdbCoordinate(text string) string {
-	const space = `[ \t\n\v\f\r]*`
-	text = "(" + text + ")"
-	coordinate := "(CASE WHEN " + text + ` ~* '^` + space + `[+-]?nan(\([0-9a-z_]*\))?` + space + `$' THEN 'NaN'::FLOAT8` +
-		" WHEN " + text + ` ~ '[^\x01-\x7f]|_' THEN NULL` +
-		" WHEN " + text + ` ~* '^` + space + `[+-]?0x[0-9a-f]*\.?[0-9a-f]*` + space + `$' THEN (btrim(` + text + `, e' \t\n\x0b\f\r') || 'p0')::FLOAT8` +
-		" WHEN " + text + "::FLOAT8 = 0 AND " + text + ` ~ '^` + space + `[+-]?(0[xX]0*\.?0*[1-9a-fA-F]|0*\.?0*[1-9])' THEN NULL` +
-		" ELSE " + text + "::FLOAT8 END)"
+// crdbCoordinates is the statement reading the field's point as lat and lon,
+// each member as geo.Coordinate reads it: NULL where it is no coordinate,
+// NaN for an infinity too. CockroachDB's FLOAT8 input is Go's
+// strconv.ParseFloat, which fails the statement on a text that is no number
+// or past float8's range, and CockroachDB has no form of the cast that does
+// not fail, nor jsonpath's double(). So each text is taken apart first, a
+// step per subquery, and only one known to be a number in range is cast:
+//
+//	t         the text trimmed and lower-cased; NULL for one with a character no number has
+//	hex, dec  whether t is a hexadecimal or a decimal number
+//	m, x      its mantissa without sign or 0x, and its exponent
+//	d, p      the mantissa's digits from the first that is not 0, and the power of its base the point before them stands at
+func crdbCoordinates(d dialect.Dialect, field *filter.FieldSchema) string {
+	latKey, lonKey := filterkit.GeoKeys(field)
+	document := fieldSQL(field, d)
+	members := [...]struct{ name, text string }{
+		{"lat", "(" + document + "->>" + d.QuoteLiteral(latKey) + ")"},
+		{"lon", "(" + document + "->>" + d.QuoteLiteral(lonKey) + ")"},
+	}
+	var texts, kinds, parts, scales, values []string
+	for _, m := range members {
+		t, hex, dec, mantissa, exponent, digits, point := m.name+"_t", m.name+"_hex", m.name+"_dec", m.name+"_m", m.name+"_x", m.name+"_d", m.name+"_p"
+		texts = append(texts,
+			"CASE WHEN "+m.text+` !~ '[^\x01-\x7f]|_' THEN lower(btrim(`+m.text+`, e' \t\n\x0b\f\r')) END AS `+t)
+		kinds = append(kinds, t,
+			t+` ~ '^[+-]?0x([0-9a-f]+\.?[0-9a-f]*|\.[0-9a-f]+)(p[+-]?[0-9]+)?$' AS `+hex,
+			t+` ~ '^[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)(e[+-]?[0-9]+)?$' AS `+dec)
+		parts = append(parts, t, hex, dec,
+			"CASE WHEN "+hex+" THEN substr(split_part(ltrim("+t+", '+-'), 'p', 1), 3) WHEN "+dec+" THEN split_part(ltrim("+t+", '+-'), 'e', 1) END AS "+mantissa,
+			"CASE WHEN "+hex+" THEN split_part("+t+", 'p', 2) WHEN "+dec+" THEN split_part("+t+", 'e', 2) END AS "+exponent)
+		scales = append(scales, t, hex, dec, exponent,
+			"ltrim(replace("+mantissa+", '.', ''), '0') AS "+digits,
+			"(length(ltrim(replace("+mantissa+", '.', ''), '0')) - length(split_part("+mantissa+", '.', 2))) * CASE WHEN "+hex+" THEN 4 ELSE 1 END"+
+				" + CASE WHEN "+exponent+" = '' THEN 0 WHEN length(ltrim("+exponent+", '+-0')) < 10 THEN "+exponent+"::INT8"+
+				" WHEN "+exponent+" LIKE '-%' THEN -1000000000 ELSE 1000000000 END AS "+point)
+		values = append(values, crdbCoordinate(t, hex, dec, exponent, digits, point)+" AS "+m.name)
+	}
+	coordinates := "SELECT " + strings.Join(texts, ", ")
+	for _, step := range [][]string{kinds, parts, scales, values} {
+		coordinates = "SELECT " + strings.Join(step, ", ") + " FROM (" + coordinates + ") AS quarry_coords"
+	}
+	return coordinates
+}
+
+// crdbCoordinate is the coordinate of a member crdbCoordinates took apart,
+// by its columns. A number overflows where its digits are not below those of
+// the first value that rounds past the largest float64, at the power of the
+// base they stand at; digits without leading zeros compare as texts. One
+// that is not 0 and rounds to 0 underflows, which CockroachDB reads and
+// float8's input refuses.
+func crdbCoordinate(text, hex, dec, exponent, digits, point string) string {
+	inRange := digits + " = '' OR " +
+		"CASE WHEN " + hex + " THEN " + point + " < 1024 OR " + digits + " < CASE " + point +
+		" WHEN 1024 THEN 'fffffffffffffc' WHEN 1025 THEN '7ffffffffffffe' WHEN 1026 THEN '3fffffffffffff' WHEN 1027 THEN '1fffffffffffff8' END" +
+		" ELSE " + point + " < 309 OR " + point + " = 309 AND " + digits + " < '" + float64Overflow + "' END"
+	// ParseFloat reads a hexadecimal number only with its exponent.
+	value := "(" + text + " || CASE WHEN " + hex + " AND " + exponent + " = '' THEN 'p0' ELSE '' END)::FLOAT8"
+	coordinate := "CASE WHEN " + text + ` ~ '^[+-]?(nan(\([0-9a-z_]*\))?|inf(inity)?)$' THEN 'NaN'::FLOAT8` +
+		" WHEN (" + hex + " OR " + dec + ") AND (" + inRange + ") THEN" +
+		" CASE WHEN " + digits + " = '' OR " + value + " <> 0 THEN " + value + " END END"
 	return coordinate
+}
+
+// float64Overflow is overflowDigits' text.
+var float64Overflow = overflowDigits() //nolint:gochecknoglobals // read-only
+
+// overflowDigits are the digits of the least integer that rounds past the
+// largest float64, halfway between it and 2^1024, without the trailing
+// zeros.
+func overflowDigits() string {
+	past := new(big.Int).Lsh(big.NewInt(1), 1024)
+	half := new(big.Int).Lsh(big.NewInt(1), 970)
+	overflow := new(big.Int).Sub(past, half)
+	digits := strings.TrimRight(overflow.String(), "0")
+	return digits
 }
 
 // MarshalValue is postgresDialect.MarshalValue: CockroachDB reads the same SQL.
@@ -937,9 +991,9 @@ func (d cockroachDialect) codePointPair(column filter.ColumnRef, expr, operand s
 }
 
 // elementRows is postgresDialect.elementRows: CockroachDB reads the same SQL.
-func (d cockroachDialect) elementRows(f *filter.FieldSchema, alias string) string {
-	elementRows := pgElementRows(d, f, alias)
-	return elementRows
+func (d cockroachDialect) elementRows(f *filter.FieldSchema, alias string) (from, isElement string) {
+	from = pgElementRows(d, f, alias)
+	return from, ""
 }
 
 // objectElement is postgresDialect.objectElement: CockroachDB reads the same
@@ -1267,7 +1321,7 @@ func (d cockroachDialect) keyIn(table string, read func(column string) string, c
 // holds it: CockroachDB rounds the nanoseconds it reads to the microsecond,
 // half up (time.Round), where PostgreSQL rounds half to even. Any other
 // value is held as it is.
-func (cockroachDialect) StoredKeyValue(t core.TypeInfo, v any) (any, error) {
+func (d cockroachDialect) StoredKeyValue(t core.TypeInfo, v any) (any, error) {
 	if t.Type != core.FieldTypeTimestamp {
 		return v, nil
 	}
@@ -1282,8 +1336,14 @@ func (cockroachDialect) StoredKeyValue(t core.TypeInfo, v any) (any, error) {
 		err = fmt.Errorf("timestamp %q is not canonical text", text)
 		return nil, err
 	}
-	storedKeyValue := corevalue.FormatTimestamp(at.Round(time.Microsecond))
+	storedKeyValue := corevalue.FormatTimestamp(d.RoundTimestamp(at))
 	return storedKeyValue, nil
+}
+
+// RoundTimestamp is at to the microsecond, half up, as StoredKeyValue has it.
+func (cockroachDialect) RoundTimestamp(at time.Time) time.Time {
+	held := at.Round(time.Microsecond)
+	return held
 }
 
 // readsAsNull is postgresDialect.readsAsNull: CockroachDB reads the same SQL.

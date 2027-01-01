@@ -34,8 +34,8 @@ func TestPairTable_OperatorsBeyondEquality(t *testing.T) {
 
 	for filterJSON, want := range map[string]string{
 		`{"ranks":{"$in":[]}}`:      "1=0",
-		`{"ranks":{"$null":true}}`:  `NOT EXISTS (SELECT 1 FROM "item_ranks" WHERE "item_ranks"."item_id" = "ranked_items"."id")`,
-		`{"ranks":{"$null":false}}`: `EXISTS (SELECT 1 FROM "item_ranks" WHERE "item_ranks"."item_id" = "ranked_items"."id")`,
+		`{"ranks":{"$null":true}}`:  `NOT EXISTS (SELECT 1 FROM "item_ranks" WHERE "item_ranks"."item_id" = "ranked_items"."id" AND "item_ranks"."rank_id" IS NOT NULL)`,
+		`{"ranks":{"$null":false}}`: `EXISTS (SELECT 1 FROM "item_ranks" WHERE "item_ranks"."item_id" = "ranked_items"."id" AND "item_ranks"."rank_id" IS NOT NULL)`,
 	} {
 		parsed, err := filter.NewFilterParser(schema, nil).Parse(filterJSON)
 		require.NoError(t, err, filterJSON)
@@ -67,7 +67,7 @@ func TestPairTable_KeyOfSeveralColumns(t *testing.T) {
 	require.NoError(t, err)
 	res, err := filtersql.NewSQLBuilder(schema, filtersql.Postgres(filtersql.PostgresConfig{})).Build(parsed)
 	require.NoError(t, err)
-	assert.Equal(t, `NOT EXISTS (SELECT 1 FROM "stock_tags" WHERE "stock_tags"."tag_id" = "pair_tags"."id")`, res.Where)
+	assert.Equal(t, `NOT EXISTS (SELECT 1 FROM "stock_tags" WHERE "stock_tags"."tag_id" = "pair_tags"."id" AND ("stock_tags"."warehouse_id" IS NOT NULL AND "stock_tags"."sku" IS NOT NULL))`, res.Where)
 
 	compared := &filter.FilterAST{Root: &filter.FilterNode{Field: field, Op: filter.OpEq, Value: "1/a"}}
 	_, err = filtersql.NewSQLBuilder(schema, filtersql.Postgres(filtersql.PostgresConfig{})).Build(compared)

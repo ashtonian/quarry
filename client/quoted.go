@@ -30,7 +30,7 @@ func Quote[T QuotedScalar](v T) Quoted[T] {
 
 // MarshalJSON writes the value's JSON text inside a JSON string.
 func (q Quoted[T]) MarshalJSON() ([]byte, error) {
-	text, err := json.Marshal(q.Value)
+	text, err := json.Marshal(&q.Value)
 	if err != nil {
 		return nil, err
 	}

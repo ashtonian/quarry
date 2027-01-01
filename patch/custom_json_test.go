@@ -79,3 +79,32 @@ func TestMergePatch_ATypeThatWritesTextIsNoObject(t *testing.T) {
 		})
 	}
 }
+
+// pointerCoded writes itself through a method of its pointer, which
+// encoding/json calls only for a value it can address.
+type pointerCoded struct{ A int }
+
+func (*pointerCoded) MarshalJSON() ([]byte, error) {
+	json := []byte(`"coded"`)
+	return json, nil
+}
+
+func (*pointerCoded) UnmarshalJSON([]byte) error { return nil }
+
+// A written field whose map holds such a type by value is refused where it
+// is declared: encoding/json would store the type's fields for each value.
+func TestGeneratePatchSchema_RefusesAMapEncodedWithoutItsMethod(t *testing.T) {
+	type refused struct {
+		Named map[string]pointerCoded `json:"named" db:"named" quarry:"patch"`
+	}
+	type accepted struct {
+		Held    pointerCoded             `json:"held" db:"held" quarry:"patch"`
+		Named   map[string]*pointerCoded `json:"named" db:"named" quarry:"patch"`
+		Unwrote map[string]pointerCoded  `json:"unwrote" db:"unwrote"`
+	}
+	generator := core.NewSchemaGenerator()
+	_, err := patch.GeneratePatchSchema[refused](generator)
+	require.ErrorContains(t, err, "field Named: a map holds patch_test.pointerCoded by value")
+	_, err = patch.GeneratePatchSchema[accepted](generator)
+	require.NoError(t, err)
+}

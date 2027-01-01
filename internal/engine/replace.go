@@ -11,6 +11,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/coretext"
 	"github.com/ashtonian/quarry/internal/exactjson"
 	"github.com/ashtonian/quarry/internal/httpjson"
 	"github.com/ashtonian/quarry/internal/sqlplan"
@@ -493,12 +494,12 @@ func (r *Core) judgeRow(held []HeldMember, row reflect.Value) error {
 		if err != nil {
 			return err
 		}
-		storedJSON, err := json.Marshal(stored)
+		storedJSON, err := coretext.Marshal(stored)
 		if err != nil {
 			err = fmt.Errorf("quarry: %s: member %s: stored value: %w", r.Table, m.name, err)
 			return err
 		}
-		sentJSON, err := json.Marshal(m.value)
+		sentJSON, err := coretext.Marshal(m.value)
 		if err != nil {
 			err = fmt.Errorf("quarry: %s: member %s: %w", r.Table, m.name, err)
 			return err

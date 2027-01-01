@@ -3,16 +3,13 @@
 package quarrypgx_test
 
 import (
-	"errors"
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarrypgx/internal/pgtest"
 )
 
@@ -26,10 +23,8 @@ func TestPgBouncer_TransactionModeRunsEveryPath(t *testing.T) {
 
 // Behind PgBouncer in statement mode a plain list runs in every execution
 // mode, includes and all, and no transaction does: a one-snapshot list,
-// whether it takes one batch or two, is refused before anything is sent
-// (quarry.ErrUnsupported), and an update's BEGIN is refused by PgBouncer,
-// which closes the connection, with nothing written. The pool discards
-// that connection and serves the next list.
+// whether it takes one batch or two, and a write are refused before anything
+// is sent (quarry.ErrUnsupported), and the connection serves the next list.
 func TestPgBouncer_StatementModeRefusesTransactions(t *testing.T) {
 	db := pgtest.PgBouncer(t, pgtest.PgBouncerStatementDSNEnv)
 	c := newCatalogOn(t, db.Direct)
@@ -61,12 +56,8 @@ func TestPgBouncer_StatementModeRefusesTransactions(t *testing.T) {
 			assert.True(t, planned.PageInfo.TotalCountEstimated)
 
 			_, err = products.Update(ctx, mergePatch(t, products, `{"name":"renamed"}`), quarry.ByID(c.ids["a"]), c.scopeA)
-			failed, ok := errors.AsType[*quarryerr.StatementError](err)
-			require.True(t, ok, "%v", err)
-			assert.Equal(t, "begin", failed.Statement)
-			pgErr, ok := errors.AsType[*pgconn.PgError](err)
-			require.True(t, ok, "%v", err)
-			assert.Equal(t, "transaction blocks not allowed in statement pooling mode", pgErr.Message)
+			require.ErrorIs(t, err, quarry.ErrUnsupported)
+			require.EqualError(t, err, "quarry: products: the postgres provider does not support a write behind PgBouncer in statement pooling mode")
 			assert.Equal(t, "a", c.name(t, ctx, "a"), "nothing is written")
 
 			page, err = listProducts(t, ctx, products, walkQuery, c.scopeA)

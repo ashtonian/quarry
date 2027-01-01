@@ -174,10 +174,9 @@ func CheckValueStorage(column string, info TypeInfo, storage SQLType) error {
 }
 
 // ImpliedSQLType is the declaration a column of a value type takes when it
-// declares none: SQLDate for a Date, whose legacy SQLite text reads through
-// it, and SQLInterval or SQLIntervalArray for an Interval or an array of
-// them, which PostgreSQL then reads as ISO 8601 text under any
-// IntervalStyle. Other types imply none.
+// declares none: SQLDate for a Date, and SQLInterval or SQLIntervalArray for
+// an Interval or an array of them, which PostgreSQL then reads as ISO 8601
+// text under any IntervalStyle. Other types imply none.
 func ImpliedSQLType(info TypeInfo) (SQLType, bool) {
 	switch {
 	case info.Type == FieldTypeDate:

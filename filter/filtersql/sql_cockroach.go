@@ -253,22 +253,32 @@ func mayHoldText(t core.FieldType) bool {
 // declares a length takes its type without it, as a domain does: a literal,
 // which the simple protocol writes a parameter as, is read as the column's own
 // type, and CockroachDB cuts a bit string and an array's elements to its
-// length there, where the assignment of a typed value refuses one too long.
+// length there, where the assignment of a typed value refuses one too long. An
+// INT4 or INT2 column's is an INT8: CockroachDB types a bare one as the column,
+// and an INSERT then stores a number past its range.
 func (d cockroachDialect) AssignedParam(table, column, param string) (string, error) {
 	declared, err := d.columnType(table, column)
 	if err != nil {
 		err = fmt.Errorf("column %s: %w", column, err)
 		return "", err
 	}
+	assigned := castTo(param, d.assignedCast(declared))
+	return assigned, nil
+}
+
+// assignedCast is the type AssignedParam casts a parameter of a column of type
+// declared to, "" for none.
+func (cockroachDialect) assignedCast(declared core.CatalogColumn) string {
 	switch {
 	case declared.Domain, declared.Length > 0:
-		cast := param + "::" + castable(declared.Base)
-		return cast, nil
+		cast := castable(declared.Base)
+		return cast
 	case declared.Base == "citext[]":
-		cast := param + "::CITEXT[]"
-		return cast, nil
+		return "CITEXT[]"
+	case declared.Base == "integer", declared.Base == "smallint":
+		return "INT8"
 	}
-	return param, nil
+	return ""
 }
 
 // ComparedParam is param cast to CITEXT when the catalog declares column of
@@ -348,19 +358,13 @@ type postgresFamily interface {
 	// told it is typed: param itself where the database types it, and an
 	// error where the dialect cannot tell how it must be typed.
 	castArray(f *filter.FieldSchema, param string) (string, error)
-	// insertedColumn is what the catalog the dialect holds declares of
-	// column of table, whose type decides how an insert's document carries
-	// a value to it (pgInsertRows): an error where the dialect cannot tell
-	// and the database reads the document as JSONB (CockroachDB), which
-	// re-renders a member's text as a column of text would not keep it.
-	insertedColumn(table, column string) (core.CatalogColumn, error)
-	// cutsPopulated reports whether json_populate_record cuts a value to the
-	// length its column declares, silently, where an assignment refuses it.
-	cutsPopulated() bool
-	// populatedColumns is the column list that follows the alias of table's
-	// rows as json_populate_record returns them, "" where they keep the
-	// table's names.
-	populatedColumns(table string) string
+	// declaredColumn is what the catalog the dialect holds declares of
+	// column of table, whose type decides how a write binds values to it
+	// (writtenColumn): an error where the dialect must be told and is not.
+	declaredColumn(table, column string) (core.CatalogColumn, error)
+	// assignedCast is the type AssignedParam casts a parameter of a column of
+	// type declared to, "" for none.
+	assignedCast(declared core.CatalogColumn) string
 	// keyIn is KeyIn with each column read as read renders it (pgKeyIn).
 	keyIn(table string, read func(column string) string, columns []string, types []core.TypeInfo, keys []core.Key, member bool, bind func(any) string) (string, error)
 }
@@ -1207,7 +1211,11 @@ func (d cockroachDialect) ArrayAppend(table, column, array string, element any, 
 	case declared.Length > 0:
 		array += "::" + castable(declared.Base)
 	}
-	appended, err := pgArrayAppend(d, array, element, t, bind)
+	if citext {
+		// The element is appended as the STRING it is.
+		declared = core.CatalogColumn{}
+	}
+	appended, err := pgArrayAppend(d, declared, array, element, t, bind)
 	if err != nil {
 		return "", err
 	}

@@ -18,7 +18,9 @@ The pool's wait for a connection is the `acquire` stage, and in no other: once f
 
 ## Writes
 
-A write (a create, replace, update, delete or restore, or a batch) runs in a transaction of its own (`pgxconn.DB.Transact`: `BEGIN`, its batches, then `COMMIT` once every returned row has scanned).
+A write (a create, replace, update, delete or restore, or a batch) runs in a transaction of its own (`pgxconn.DB.Transact`): `BEGIN` leads its first batch, and `COMMIT` is sent alone once every returned row has scanned.
+
+- Behind PgBouncer in statement pooling mode it is refused before anything is sent (`refuseStatementPooled`).
 
 - In a transaction the caller began, it runs under a savepoint the provider names, released once the write succeeds and rolled back to otherwise (`transaction.Transact`).
 - Each settling statement runs under `sqlexec.Settle`, past the caller's cancellation and bounded by the provider's settle timeout, as a settle stage of the request (`backend.Request.Settle`).
@@ -27,7 +29,7 @@ A write (a create, replace, update, delete or restore, or a batch) runs in a tra
 
 A one-snapshot list reads on one connection in a `REPEATABLE READ READ ONLY` transaction whose `BEGIN` leads its first batch and whose `COMMIT` ends its last (`pgxconn.DB.Snapshot`), rolled back where a failure leaves it open.
 
-- Behind PgBouncer in statement pooling mode it is refused before anything is sent (`statementPooled`).
+- Behind PgBouncer in statement pooling mode it is refused before anything is sent (`refuseStatementPooled`).
 - In a caller's transaction the list reads there when the transaction holds one snapshot for its life, an isolation check leading its first batch (`transaction.Snapshot`), and is refused with `quarry.ErrSnapshotIsolation` at `READ COMMITTED`.
 
 ## Transactions run again

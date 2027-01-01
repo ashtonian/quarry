@@ -53,6 +53,10 @@ type writeSchemas struct {
 	// required are the members a create body must name
 	// (patch.PathSchema.Required), sorted.
 	required []string
+	// textKeys are the members of a create body that name a key column of
+	// text, in key order, empty where a body names no key: the keys whose
+	// value may have no item path (checkKeyPath).
+	textKeys []textKey
 	// responds are the members of the fields a response carries (maskable),
 	// each with its column: "" for a field the resource fills from no column
 	// of its own.
@@ -61,6 +65,13 @@ type writeSchemas struct {
 	// resource's rows removes: those its patches write (Writable), in field
 	// order.
 	pairs []*core.RelationSchema
+}
+
+// textKey is a create body's member that names a key column of text, by its
+// JSON name and its path, with the column's type.
+type textKey struct {
+	name, path string
+	info       core.TypeInfo
 }
 
 // newWriteSchemas reads the schemas of d, a declaration no relation is added
@@ -78,10 +89,27 @@ func newWriteSchemas(d *Declared) *writeSchemas {
 		}
 	}
 	slices.Sort(w.required)
+	if d.writes.keys.bodyNames() {
+		w.textKeys = textKeysOf(w.create, d.keyColumns())
+	}
 	for _, path := range d.ServerPatchSchema.Paths() {
 		if path.Relation != nil && path.Relation.Kind == core.ManyToMany {
 			w.pairs = append(w.pairs, path.Relation)
 		}
 	}
 	return w
+}
+
+// textKeysOf are members' of kc's columns that hold text. Any other type's
+// text, a number's or a UUID's, is always part of a path.
+func textKeysOf(members *bodyMembers, kc keyColumns) []textKey {
+	var keys []textKey
+	for _, member := range members.ordered {
+		column := slices.Index(kc.names, member.path.SQLColumn)
+		if column < 0 || kc.types[column].Type != core.FieldTypeString {
+			continue
+		}
+		keys = append(keys, textKey{name: member.name, path: member.key, info: kc.types[column]})
+	}
+	return keys
 }

@@ -157,8 +157,6 @@ func newValueChecker(schema *PatchSchema, config *core.ParserConfig) valueChecke
 // remove, a merge member's null, and a replace or an add of null at the
 // field itself. A patch clears no field it requires (clearsRequired).
 func (c valueChecker) check(ps *PathSchema, op PatchOp, value any, depth int, merge bool, operation writeOperation) (any, mergeWholes, []stepFailure) {
-	notAllowed := []stepFailure{{code: quarryerr.CodeOpNotAllowed}}
-	required := []stepFailure{{code: quarryerr.CodeOpNotAllowed, cause: errRequiredOnPatch}}
 	// The object a merge merges is the map sent, not one a wrapper holds.
 	_, object := value.(map[string]any)
 	value = columnValue(ps, value, depth)
@@ -169,13 +167,16 @@ func (c valueChecker) check(ps *PathSchema, op PatchOp, value any, depth int, me
 			return nil, mergeWholes{}, stepFailures
 		}
 		if !ps.AllowsOp(op) {
+			notAllowed := []stepFailure{{code: quarryerr.CodeOpNotAllowed}}
 			return nil, mergeWholes{}, notAllowed
 		}
 		if operation == operationPatch && clearsRequired(ps, op, value, depth) {
+			required := []stepFailure{{code: quarryerr.CodeOpNotAllowed, cause: errRequiredOnPatch}}
 			return nil, mergeWholes{}, required
 		}
 	} else {
 		if !ps.AllowsOp(op) {
+			notAllowed := []stepFailure{{code: quarryerr.CodeOpNotAllowed}}
 			return nil, mergeWholes{}, notAllowed
 		}
 		err := checkNullability(ps, op, value, depth)
@@ -189,6 +190,7 @@ func (c valueChecker) check(ps *PathSchema, op PatchOp, value any, depth int, me
 			return nil, mergeWholes{}, clearing
 		}
 		if operation == operationPatch && clearsRequired(ps, op, value, depth) {
+			required := []stepFailure{{code: quarryerr.CodeOpNotAllowed, cause: errRequiredOnPatch}}
 			return nil, mergeWholes{}, required
 		}
 	}

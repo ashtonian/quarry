@@ -152,7 +152,7 @@ A note's `{"title":"Agenda","rank":2}` with `StampSQL("updated_at", "NOW()")`, `
 ```text
 SELECT "notes"."id", … FROM "notes" WHERE (("notes"."tenant_id" = $1 AND "notes"."deleted_at" IS NULL) AND "notes"."id" = $2) FOR UPDATE
 [t1 n1]
-UPDATE "notes" SET "rank" = $1, "title" = $2, "updated_at" = NOW(), "version" = "version" + 1 WHERE (("notes"."tenant_id" = $3 AND "notes"."deleted_at" IS NULL) AND "notes"."id" = $4) AND (("rank" IS DISTINCT FROM $1 OR "rank"::text COLLATE "C" IS DISTINCT FROM ($1)::text) OR ("title" IS DISTINCT FROM $2 OR "title"::text COLLATE "C" IS DISTINCT FROM ($2)::text)) AND "notes"."id" = ANY($5) RETURNING "notes"."id", …
+UPDATE "notes" SET "rank" = $1, "title" = $2, "updated_at" = NOW(), "version" = "version" + 1 WHERE (("notes"."tenant_id" = $3 AND "notes"."deleted_at" IS NULL) AND "notes"."id" = $4) AND ("rank" IS DISTINCT FROM $1 OR ("title" IS DISTINCT FROM $2 OR "title"::text COLLATE "C" IS DISTINCT FROM ($2)::text)) AND "notes"."id" = ANY($5) RETURNING "notes"."id", …
 [2 Agenda t1 n1 {n1}]
 ```
 
@@ -197,13 +197,15 @@ A patch with columns and relations changes the memberships of every target row, 
 
 | Column | PostgreSQL | SQLite |
 |---|---|---|
-| Any | `(col IS DISTINCT FROM <value> OR col::text COLLATE "C" IS DISTINCT FROM (<value>)::text)`, one operand however a caller combines it: the text a read returns, byte for byte, NULL equal to NULL | `col COLLATE BINARY IS NOT <value>` (`IS NOT` is null-safe on every SQLite version): byte for byte whatever collation the column declares (NOCASE, RTRIM), numbers by value under the column's affinity |
+| Any not below | `(col IS DISTINCT FROM <value> OR col::text COLLATE "C" IS DISTINCT FROM (<value>)::text)`, one operand however a caller combines it: the text a read returns, byte for byte, NULL equal to NULL | `col COLLATE BINARY IS NOT <value>` (`IS NOT` is null-safe on every SQLite version): byte for byte whatever collation the column declares (NOCASE, RTRIM), numbers by value under the column's affinity |
 | Text (string fields, enum labels) | A change of case or accents counts where the column's equality ignores it: citext, a nondeterministic collation | The same, against NOCASE and RTRIM |
 | Interval (a string field) | `1 day` and `24 hours` differ: equal intervals, other text | By text |
 | Float | `-0` and `0` differ | By value; a REAL column stores `-0.0` as `0.0` |
+| Integer, boolean | By value, `col IS DISTINCT FROM <value>` alone: one value, one text | By value |
 | Decimal | By value, `col IS DISTINCT FROM <value>` alone | By value: its canonical decimal text, as `parse_decimal` reads an INTEGER, a REAL or TEXT |
-| Timestamp | One instant, whatever offset the patch wrote | By value: one instant, whatever offset and precision the stored RFC 3339 text has |
-| Civil date, UUID, time, interval, inet, cidr, macaddr | Their text: one value, one text | By value: their canonical text (`corevalue.NormalizeStored`) |
+| Timestamp | One instant, whatever offset the patch wrote, `col IS DISTINCT FROM <value>` alone | By value: one instant, whatever offset and precision the stored RFC 3339 text has |
+| Civil date, UUID, time | By value, `col IS DISTINCT FROM <value>` alone: one value, one text | By value: their canonical text (`corevalue.NormalizeStored`) |
+| Interval, inet, cidr, macaddr | Their text: one value, one text | By value: their canonical text (`corevalue.NormalizeStored`) |
 | JSON document | `col::jsonb::text COLLATE "C" IS DISTINCT FROM ((CASE WHEN false THEN col ELSE <value> END))::json::jsonb::text`, whatever the column's type, which the `CASE` gives the placeholder: jsonb's text, which is canonical | By value, as jsonb's equality compares: members sorted and unspaced, a duplicated member by its last value, and each number by its value (`1e2`, `100` and `100.0` are one, `-0` is `0`), exactly however many digits it takes |
 | What a type writes itself: a struct, map or list type that is a `driver.Valuer`, or whose pointer is, such as `pgtype.Timestamptz`, in a column neither declared a JSON type nor a native array | As stored, by the text the column's type gives each: `col::text COLLATE "C" IS DISTINCT FROM ((CASE WHEN false THEN col ELSE <value> END))::text` | As stored: `col COLLATE BINARY IS NOT <value>` |
 | A document a merge or a member write changes ([document members](../reference/patch-sql.md#document-members)) | Compared as `jsonb` text whatever the column's type (`jsonb`, `json` or `text`): the merge or the members are written over the stored document read as `jsonb`, whatever type wrote it | By value, as above, against the text `json_patch`, `json_set` and `json_remove` return |

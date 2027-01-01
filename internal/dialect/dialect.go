@@ -356,7 +356,60 @@ func quoteIdent(name string) string {
 type InsertRows interface {
 	// SQL is the source of rows rows.
 	SQL(rows int) string
+	// Params is how many parameters SQL(rows) binds.
+	Params(rows int) int
 	// Args are the parameters SQL(len(rows)) binds for rows, each a value
 	// per column in its storage form (corevalue.StorageValue).
 	Args(rows [][]any) ([]any, error)
+}
+
+// UpdateRows is what an UPDATE of several rows, or the read before it, takes
+// them from: a FROM item of a row per row, each a value per column and then the
+// texts the update's expressions read (sqlwrite.Dialect.UpdateRows). Its
+// parameters are the statement's first. It is immutable and safe for
+// concurrent use.
+type UpdateRows interface {
+	// With is the WITH clause that holds rows rows, which the statement starts
+	// with; "" where From holds them.
+	With(rows int) string
+	// From is the FROM item.
+	From() string
+	// Value is the expression of a row's value of column i, from zero, as the
+	// column takes it.
+	Value(i int) string
+	// Params is how many parameters rows rows bind.
+	Params(rows int) int
+	// Args are the parameters that bind rows, each a value per column in its
+	// storage form (corevalue.StorageValue), then its texts.
+	Args(rows [][]any) ([]any, error)
+}
+
+// RowsWithin is how many of the next left rows source binds in at most budget
+// parameters, zero where one row takes more.
+func RowsWithin(source UpdateRows, left, budget int) int {
+	all := source.Params(left)
+	if all <= budget {
+		return left
+	}
+	perRow := source.Params(1)
+	rows := min(budget/perRow, left)
+	bound := source.Params(rows)
+	if bound > budget {
+		return 0
+	}
+	return rows
+}
+
+// RowText is the expression of a row's text n, from one, in the FROM item
+// alias (UpdateRows), which is the same whatever columns the rows hold.
+func RowText(alias string, n int) string {
+	name := alias + "_text" + strconv.Itoa(n)
+	return name
+}
+
+// RowValue is the name of a row's value of column n, from one, in the FROM item
+// alias (UpdateRows).
+func RowValue(alias string, n int) string {
+	name := alias + "_value" + strconv.Itoa(n)
+	return name
 }

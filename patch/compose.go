@@ -193,10 +193,14 @@ type columnChange struct {
 	// document.
 	t core.TypeInfo
 	// value is what changeSet writes, nil for NULL, and base the operation
-	// that wrote it; stored is its storage form, computed once.
-	value  any
-	base   *PatchOperation
-	stored func() (any, error)
+	// that wrote it; storage is its storage form once stored has computed it.
+	value   any
+	base    *PatchOperation
+	storing sync.Once
+	storage struct {
+		value any
+		err   error
+	}
 	// merge is changeMerge's object, and mergeDocument its decoded JSON
 	// document, computed once. whole is, for a merge into a typed document,
 	// the changeSet of the merged object written whole, which the merge
@@ -252,10 +256,10 @@ func compose(p *ParsedPatch, cfg *patchSQLConfig) (*ComposedPatch, error) {
 	}
 	c := &ComposedPatch{sets: slices.Clone(cfg.sets)}
 	var (
-		columns   []string // first-touched order
-		columnOps = map[string][]*PatchOperation{}
+		columns   = make([]string, 0, len(p.operations)) // first-touched order
+		columnOps = make(map[string][]*PatchOperation, len(p.operations))
 	)
-	for _, op := range p.operations {
+	for i, op := range p.operations {
 		if op.Schema != nil && op.Schema.Relation != nil {
 			rop, err := buildRelationPatchOp(op)
 			if err != nil {
@@ -283,13 +287,18 @@ func compose(p *ParsedPatch, cfg *patchSQLConfig) (*ComposedPatch, error) {
 			// The server owns its stamped and counted columns; its value wins.
 			continue
 		}
-		_, seen := columnOps[col]
+		ops, seen := columnOps[col]
 		if !seen {
+			// Most columns take one operation: its list is the patch's own,
+			// with no room, so another is appended to a copy.
 			columns = append(columns, col)
+			columnOps[col] = p.operations[i : i+1 : i+1]
+			continue
 		}
-		columnOps[col] = append(columnOps[col], op)
+		columnOps[col] = append(ops, op)
 	}
 	f := &folder{operations: p.operations, catalog: cfg.catalog}
+	c.columns = make([]*columnChange, 0, len(columns))
 	for _, col := range columns {
 		ch, err := f.column(col, columnOps[col])
 		if err != nil {
@@ -367,8 +376,7 @@ func (f *folder) position(op *PatchOperation) int {
 // columnType is the type of the column col whose field schema declares, as
 // the column stores it (core.TypeInfo.StoredIn).
 func (f *folder) columnType(col string, schema *PathSchema) core.TypeInfo {
-	declared := pathType(schema)
-	stored := declared.StoredIn(f.catalog[col])
+	stored := schema.column.StoredIn(f.catalog[col])
 	return stored
 }
 
@@ -571,11 +579,20 @@ func (f *folder) setChange(col string, ops []*PatchOperation, base *PatchOperati
 		}
 	}
 	ch.value, ch.base = value, base
-	ch.stored = sync.OnceValues(func() (any, error) {
-		storageValue, err := corevalue.StorageValue(ch.t, value)
-		return storageValue, err
-	})
 	return ch, nil
+}
+
+// stored is the storage form of the value ch, a changeSet, writes, computed
+// once: an update's statement, its change predicate and its application to a
+// row each read it, from any goroutine. nil for NULL.
+func (ch *columnChange) stored() (any, error) {
+	if ch.base == nil {
+		return nil, nil
+	}
+	ch.storing.Do(func() {
+		ch.storage.value, ch.storage.err = corevalue.StorageValue(ch.t, ch.value)
+	})
+	return ch.storage.value, ch.storage.err
 }
 
 // pathType is the column type a path schema declares: its field type and

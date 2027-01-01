@@ -291,15 +291,8 @@ func (ch *columnChange) apply(r *storedRow) (any, error) {
 		text, documentTextErr := documentText(doc)
 		return text, documentTextErr
 	}
-	if ch.stored == nil {
-		return nil, nil
-	}
-	v, err := ch.stored()
-	if err != nil {
-		err = storageError(ch.base.Path, err)
-		return nil, err
-	}
-	return v, nil
+	value, err := ch.storedValue()
+	return value, err
 }
 
 // appendTo is the stored array with ch's elements appended, a NULL array
@@ -397,8 +390,8 @@ func storedEqual(t core.TypeInfo, a, b any) (bool, error) {
 	order, err := corevalue.CompareCanonical(t, a, b)
 	if err != nil {
 		// A stored value that holds no value of the column's type, which
-		// only SQLite stores (text that is no UUID, a legacy midnight
-		// timestamp in a date column), compares as stored, as SQLite's
+		// only SQLite stores (text that is no UUID, a timestamp in a date
+		// column), compares as stored, as SQLite's
 		// change predicate compares it; an undeclared type orders scalars
 		// of one kind, and values of two kinds differ.
 		ok := storedBytesEqual(a, b)

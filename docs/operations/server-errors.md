@@ -62,7 +62,7 @@ These are the server's mistakes, never the request's: none is a `quarryerr.Error
   - SQLite building a resource that searches by stemmed full text (`language search`, `quarry.SearchLanguage`): search by substring or serve it on PostgreSQL or CockroachDB.
   - A resource whose key or facets the dialect cannot compare as the other dialects do: key or facet the resource by another type. The operations are `the key the schema declares`, such as an `inet` or `cidr` key on CockroachDB, and `the facets the schema declares`, such as a terms facet on float32 values on CockroachDB, each wrapping `filtersql.ErrUnsupportedDialect`.
   - A write in a CockroachDB follower read (`writes in a follower read`): write in a transaction of its own ([follower reads](../reference/cockroachdb.md#follower-reads)).
-  - A one-snapshot list on PostgreSQL through PgBouncer in statement pooling mode, which holds no transaction (`one snapshot (quarry.OneSnapshot) behind PgBouncer in statement pooling mode`): connect directly or through transaction mode, or list without `OneSnapshot` ([poolers](../reference/postgresql.md#execution-modes)).
+  - A write or a one-snapshot list on PostgreSQL through PgBouncer in statement pooling mode, which holds no transaction (`a write behind PgBouncer in statement pooling mode`, `one snapshot (quarry.OneSnapshot) behind …`): connect directly or through transaction mode; a list also runs without `OneSnapshot` ([poolers](../reference/postgresql.md#execution-modes)).
 - `ErrUnsupported` from the declaration carries no `*quarryerr.UnsupportedError`:
   - A `Restore`, or `OnConflict`'s `Revive`, on a resource without a `DeletedColumn`.
   - A `Revive` on a `LiveUnique` conflict target, which no deleted row conflicts on.

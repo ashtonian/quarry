@@ -189,6 +189,8 @@ func comparedRangeOfAFilter(t *testing.T, engine kit.Engine) {
 			{`{"prices":{"$contains":[0.5]}}`, []int64{1}},
 			{`{"prices":{"$contains":[0.5,1e300]}}`, none},
 			{`{"prices":{"$some":{"$gt":1e300}}}`, none},
+			{`{"prices":{"$some":{"$in":[0.5,1e300]}}}`, []int64{1}},
+			{`{"prices":{"$none":{"$in":[0.5,1e300]}}}`, []int64{2, 3}},
 			{fmt.Sprintf(`{"groups":%d}`, pastInt4), none},
 			{fmt.Sprintf(`{"groups":{"$in":[8,%d]}}`, pastInt4), []int64{1}},
 			{fmt.Sprintf(`{"groups":{"$nin":[8,%d]}}`, pastInt4), []int64{2, 3}},

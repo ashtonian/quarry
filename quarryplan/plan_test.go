@@ -216,7 +216,7 @@ func TestChunkedPlans_EditsReachTheEngine(t *testing.T) {
 		require.Len(t, plan.Chunks, 1)
 
 		plan.Chunks[0].Current = *marked()
-		plan.Chunks[0].Owner = nil
+		plan.Owners = nil
 		described := plan.Describe()
 		require.Equal(t, []observe.StageName{observe.StageCurrent}, stageNames(described))
 		assert.Equal(t, []string{"bool"}, described.Stages[0].Params)

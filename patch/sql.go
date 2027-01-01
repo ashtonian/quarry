@@ -530,18 +530,18 @@ func storageError(path string, err error) error {
 
 // fieldPath is the path of the field op writes, or a member of.
 func fieldPath(op *PatchOperation) string {
-	tokens, err := core.ParsePointer(op.Path)
-	if err != nil || len(tokens) == 0 {
-		return op.Path
-	}
-	path := core.FormatPointer(tokens[0])
+	path := core.FormatPointer(op.tokens[0])
 	return path
 }
 
 // serverColumns are the columns the server writes on every update: the
 // sets, the stamps and the counters, each an identifier named once.
 func serverColumns(cfg *patchSQLConfig) (map[string]bool, error) {
-	cols := map[string]bool{}
+	named := len(cfg.sets) + len(cfg.stamps) + len(cfg.increments)
+	if named == 0 {
+		return nil, nil
+	}
+	cols := make(map[string]bool, named)
 	add := func(col string) error {
 		if !core.IsIdentifier(col) {
 			err := fmt.Errorf("patch: server column %q is not an identifier", col)

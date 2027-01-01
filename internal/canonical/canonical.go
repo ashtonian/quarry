@@ -188,11 +188,11 @@ func Stored(t core.TypeInfo, v any) any {
 // read it.
 //
 // A scalar that holds no value of kind — a BLOB, as parse_decimal reads
-// one, or text that does not parse, such as a legacy midnight timestamp in
-// a date column — is v itself, compared as stored, as Apply compares it: it
-// equals another value only where the two are one as stored, since every
-// form is a value of kind and Text is idempotent, so the write that stores
-// quarry's form counts as a change.
+// one, or text that does not parse, such as a timestamp in a date column —
+// is v itself, compared as stored, as Apply compares it: it equals another
+// value only where the two are one as stored, since every form is a value of
+// kind and Text is idempotent, so the write that stores quarry's form counts
+// as a change.
 func Value(kind Kind, v any) (any, error) {
 	if v == nil {
 		return nil, nil

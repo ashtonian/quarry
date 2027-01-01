@@ -114,12 +114,11 @@ func memberTokens(op *PatchOperation) []string {
 	if op.array != nil {
 		return nil
 	}
-	tokens, err := core.ParsePointer(op.Path)
-	if err != nil || len(tokens) < 2 {
+	if len(op.tokens) < 2 {
 		return nil
 	}
-	values := tokens[1:]
-	return values
+	below := op.tokens[1:]
+	return below
 }
 
 // indexLike matches a token PostgreSQL reads as an array index, which
@@ -138,37 +137,33 @@ var indexLike = regexp.MustCompile(`^\s*[+-]?[0-9]+\s*$|^-$`)
 // the parser holds a member of any other declared type to it
 // (typedMemberAt).
 func checkMemberPath(schema *PatchSchema, op *PatchOperation) error {
-	tokens, err := core.ParsePointer(op.Path)
-	if err != nil {
-		return err
-	}
 	var t reflect.Type
-	field, ok := schema.pathSet().resolve(core.FormatPointer(tokens[0]))
+	field, ok := schema.pathSet().resolve(core.FormatPointer(op.tokens[0]))
 	if ok {
 		if field.DataType == core.FieldTypeArray {
-			err = notCompilable(op, fmt.Sprintf("%s writes an element of a native array, which compiles to SQL only as an add at its end (%s) or the whole array", op.Path, core.FormatPointer(tokens[0], "-")))
+			err := notCompilable(op, fmt.Sprintf("%s writes an element of a native array, which compiles to SQL only as an add at its end (%s) or the whole array", op.Path, core.FormatPointer(op.tokens[0], "-")))
 			return err
 		}
 		if !documentType(field.DataType) {
-			err = notCompilable(op, fmt.Sprintf("%s is a member of a %s field, not of a JSON document", op.Path, field.DataType))
+			err := notCompilable(op, fmt.Sprintf("%s is a member of a %s field, not of a JSON document", op.Path, field.DataType))
 			return err
 		}
 		t = field.GoType
 	}
-	for _, token := range tokens[1:] {
+	for _, token := range op.tokens[1:] {
 		declared := derefType(t)
 		if declared != nil && core.CustomJSON(declared) {
-			err = notCompilable(op, fmt.Sprintf("%s is a member of a value that decodes itself, so SQL cannot hold the stored document to it", op.Path))
+			err := notCompilable(op, fmt.Sprintf("%s is a member of a value that decodes itself, so SQL cannot hold the stored document to it", op.Path))
 			return err
 		}
 		shape := shapeOf(t)
 		switch shape {
 		case shapeArray:
-			err = notCompilable(op, fmt.Sprintf("%s writes an array element, which compiles to SQL only as the whole array", op.Path))
+			err := notCompilable(op, fmt.Sprintf("%s writes an array element, which compiles to SQL only as the whole array", op.Path))
 			return err
 		case shapeUnknown:
 			if indexLike.MatchString(token) {
-				err = notCompilable(op, fmt.Sprintf("%s names member %q, which reads as an array index where the document's type does not make its parent an object", op.Path, token))
+				err := notCompilable(op, fmt.Sprintf("%s names member %q, which reads as an array index where the document's type does not make its parent an object", op.Path, token))
 				return err
 			}
 		}

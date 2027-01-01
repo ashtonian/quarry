@@ -9,6 +9,7 @@ import (
 	"maps"
 	"math"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -27,6 +28,7 @@ import (
 	"github.com/ashtonian/quarry/internal/canonical"
 	"github.com/ashtonian/quarry/internal/corpus/kit"
 	"github.com/ashtonian/quarry/internal/patchtest"
+	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
@@ -613,13 +615,23 @@ func storedPatchFixtureOn(t *testing.T, b kit.SQLBackend, provider *quarry.Provi
 // reset stores the seeded row as tc seeds it.
 func (f *storedPatchFixture) reset(t *testing.T, tc storedPatchCase) {
 	t.Helper()
+	f.resetRows(t, tc, 1)
+}
+
+// resetRows stores the seeded row as tc seeds it, once under each of ids.
+func (f *storedPatchFixture) resetRows(t *testing.T, tc storedPatchCase, ids ...int64) {
+	t.Helper()
 	_, err := f.db.ExecContext(t.Context(), "DELETE FROM patch_rows")
 	require.NoError(t, err)
-	row := storedPatchSeed()
-	if tc.seed != nil {
-		tc.seed(&row)
+	rows := make([]storedPatchRow, len(ids))
+	for i, id := range ids {
+		rows[i] = storedPatchSeed()
+		if tc.seed != nil {
+			tc.seed(&rows[i])
+		}
+		rows[i].ID = id
 	}
-	f.b.Insert(t, f.db, f.table, kit.RecordRows(t, f.table, []storedPatchRow{row})...)
+	f.b.Insert(t, f.db, f.table, kit.RecordRows(t, f.table, rows)...)
 	stmt, ok := kit.OnEngine(tc.seedSQL, f.b.Engine)
 	if ok {
 		_, err := f.db.ExecContext(t.Context(), stmt)
@@ -675,6 +687,13 @@ func (f *storedPatchFixture) readExpr(column string) string {
 // row reads the stored row, each column in filtermem.ColumnValue's domain.
 func (f *storedPatchFixture) row(t *testing.T) map[string]storedCell {
 	t.Helper()
+	row := f.rowWithID(t, 1)
+	return row
+}
+
+// rowWithID is row for the row stored under id.
+func (f *storedPatchFixture) rowWithID(t *testing.T, id int64) map[string]storedCell {
+	t.Helper()
 	exprs := make([]string, len(f.table.Columns))
 	values := make([]any, len(f.table.Columns))
 	dest := make([]any, len(f.table.Columns))
@@ -682,7 +701,7 @@ func (f *storedPatchFixture) row(t *testing.T) map[string]storedCell {
 		exprs[i] = f.readExpr(c.Name)
 		dest[i] = &values[i]
 	}
-	query := "SELECT " + strings.Join(exprs, ", ") + " FROM patch_rows WHERE id = 1"
+	query := "SELECT " + strings.Join(exprs, ", ") + " FROM patch_rows WHERE id = " + strconv.FormatInt(id, 10)
 	require.NoError(t, f.db.QueryRowContext(t.Context(), query).Scan(dest...), query)
 	out := make(map[string]storedCell, len(values))
 	for i, c := range f.table.Columns {
@@ -838,6 +857,88 @@ func sameRefusal(t *testing.T, sqlErr, memory error, code string) {
 	assert.Equal(t, pe.Message, mpe.Message)
 	assert.Equal(t, pe.Path, mpe.Path)
 	assert.Equal(t, pe.Index, mpe.Index)
+}
+
+// UpdateBatch_WritesEachRowAsAnUpdateDoes runs each case as a batch of two rows
+// whose patches assign the same columns, which one statement writes, beside a
+// third whose patch assigns another, which has its own: each of the two rows is
+// left as the single update leaves one, is refused with the same error, and
+// under SkipUnchanged is written exactly when that update writes it.
+func updateBatchWritesEachRowAsAnUpdateDoes(t *testing.T, engine kit.Engine) {
+	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
+		f := newStoredPatchFixture(t, b)
+		quarrytest.Checked(t, f.r.Table().Provider())
+		const single, first, second, apart = int64(1), int64(2), int64(3), int64(4)
+		other := f.parse(t, `{"flag":false,"labels":{"apart":"yes"}}`)
+		batched := 0
+		for _, tc := range storedPatchCases(t) {
+			if tc.only != "" && tc.only != b.Engine {
+				continue
+			}
+			t.Run(tc.name, func(t *testing.T) {
+				parsed := f.parse(t, tc.body)
+				rows := []quarry.RowUpdate{{Key: quarry.Key{second}, Patch: parsed}, {Key: quarry.Key{apart}, Patch: other}, {Key: quarry.Key{first}, Patch: parsed}}
+				plan, err := quarryplan.UpdateBatch(f.r.Table(), rows, quarry.Scope{}, f.options(tc)...)
+				refusal, isCoded := errors.AsType[*quarryerr.Error](err)
+				stored := quarryerr.CodeOpNotSQLCompilable.String()
+				if isCoded && refusal.Code == stored && tc.refused != stored {
+					// The stored row decides a write below a document, which a
+					// batch does not ask (backend.Resource.CheckBatchRow).
+					return
+				}
+				// The third row's statement, and the two rows' where their
+				// patch assigns something.
+				statements := 1
+				for _, skip := range []bool{false, true} {
+					opts := f.options(tc)
+					if skip {
+						opts = append(opts, quarry.SkipUnchanged())
+					}
+					f.resetRows(t, tc, single, first, second, apart)
+					before := f.rowWithID(t, first)
+					alone, aloneErr := f.r.Update(t.Context(), parsed, quarry.ByID(single), quarry.Scope{}, opts...)
+					res, batchErr := f.r.UpdateBatch(t.Context(), rows, quarry.Scope{}, opts...)
+					if tc.refused != "" {
+						require.Error(t, aloneErr)
+						_, coded := errors.AsType[*quarryerr.Error](aloneErr)
+						if coded {
+							sameRefusal(t, aloneErr, batchErr, tc.refused)
+						} else {
+							// The error names the call that made it.
+							require.ErrorContains(t, batchErr, tc.refused)
+						}
+						assert.Equal(t, before, f.rowWithID(t, first), "a refused batch writes nothing")
+						continue
+					}
+					require.NoError(t, aloneErr)
+					require.NoError(t, batchErr)
+					want := f.rowWithID(t, single)
+					for _, id := range []int64{first, second} {
+						got := f.rowWithID(t, id)
+						got["id"] = want["id"]
+						assert.Equal(t, want, got, "row %d of the batch is the row a single update leaves", id)
+					}
+					written := make([]int64, len(res.Changed))
+					for i, row := range res.Changed {
+						written[i] = row.ID
+					}
+					wantWritten := []int64{first, second, apart}
+					switch {
+					case len(alone.Changed) == 0:
+						wantWritten = []int64{apart}
+					case !skip:
+						statements = 2
+					}
+					assert.Equal(t, wantWritten, written, "the rows the batch wrote, in key order")
+				}
+				if err == nil {
+					batched++
+					assert.Len(t, plan.Owners, statements, "one statement for the two rows, one for the third")
+				}
+			})
+		}
+		assert.Greater(t, batched, 150, "the cases a batch writes")
+	})
 }
 
 // ComposedPatch_ApplyAgreesWithTheDatabase runs each case on the engine
@@ -999,11 +1100,9 @@ func composedPatchApplyAgreesWithTheDatabase(t *testing.T, engine kit.Engine) {
 		})
 
 		// A scalar that holds no value of its column's type, which only
-		// SQLite stores, compares as stored there and in Apply, as no form
-		// of a value: the write that stores quarry's text changes it. A
-		// legacy midnight timestamp in a date column, which quarry reads as
-		// its date, is one; text that is no UUID or timestamp, which quarry
-		// refuses to read, is another.
+		// SQLite stores and quarry refuses to read, compares as stored there
+		// and in Apply, as no form of a value: the write that stores quarry's
+		// text changes it.
 		if b.Engine == kit.SQLite {
 			t.Run("scalars stored as text of no value of their type", func(t *testing.T) {
 				for _, held := range []map[string]string{
@@ -1030,13 +1129,6 @@ func composedPatchApplyAgreesWithTheDatabase(t *testing.T, engine kit.Engine) {
 						assert.NotEqual(t, held[column], f.storedText(t, column), "the write stores quarry's text in %s", column)
 					}
 				}
-				f.reset(t, storedPatchCase{})
-				_, err := f.db.ExecContext(t.Context(), "UPDATE patch_rows SET day = '2026-01-02T00:00:00Z'")
-				require.NoError(t, err)
-				res, err := f.r.Update(t.Context(), f.parse(t, `{"day":"2026-01-02"}`), quarry.ByID(int64(1)), quarry.Scope{}, append(f.options(storedPatchCase{}), quarry.SkipUnchanged())...)
-				require.NoError(t, err)
-				assert.Len(t, res.Changed, 1, "the update skipping unchanged rows writes the legacy date")
-				assert.Equal(t, "2026-01-02", f.storedText(t, "day"))
 			})
 		}
 	})

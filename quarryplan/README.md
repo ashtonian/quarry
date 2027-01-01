@@ -81,7 +81,7 @@ Each function takes the resource first, after `ctx` where there is one: `quarryp
 - **`*CreatePlan`:** `Inserts` (`CreateChunk`), then `Relations` and `Reread` once the inserted keys are known. `HasRelations` and `Admits` say whether those run.
 - **`*UpdatePlan`:** `Current` or `Lock`, then `Conflict`, `Owner`, `Relations`, `Touch` and `Reread`, each rendered for the keys the statement before returned. `Writes`, `Assigns`, `MaxRows`, `HasConflict` and `HasRelations` describe it.
 - **`*ReplacePlan[T]`:** an `*UpdatePlan` and `Judge`, the check of the members the body named that it does not write against the rows `Current` or `Owner` returned.
-- **`*UpdateBatchPlan`:** `Chunks`, each `UpdateBatchChunk`'s `Keys`, `Current` and `Owner`.
+- **`*UpdateBatchPlan`:** `Chunks`, each `UpdateBatchChunk`'s `Keys`, `Current` and `Stale`, and `Owners`, each `UpdateBatchOwner`'s `Keys` and statement.
 - **`*DeletePlan`:** a soft delete's `Soft` update, or a hard delete's `Lock`, `Pairs` and `Owner`. `Delete` refuses `quarry.RequireAll()` (`quarry.ErrUnsupported`), which only the rows the statements return can answer.
 
 ### Describe
@@ -128,7 +128,7 @@ A plan's `Args` are the request's values, bound as parameters, never formatted i
 | [`list.go`](list.go) | `ListPlan`, `List`, `Count`, `Facets`, `Page`, `PagePointers`, `ReadPlan` and `IncludeQueries` |
 | [`get.go`](get.go) | `GetPlan`, `Get` and `Exists` |
 | [`create.go`](create.go) | `CreatePlan`, `CreateChunk` and `Create` |
-| [`update.go`](update.go) | `UpdatePlan`, `Update`, `Restore`, `UpdateBatchPlan`, `UpdateBatchChunk` and `UpdateBatch` |
+| [`update.go`](update.go) | `UpdatePlan`, `Update`, `Restore`, `UpdateBatchPlan`, `UpdateBatchChunk`, `UpdateBatchOwner` and `UpdateBatch` |
 | [`replace.go`](replace.go) | `ReplacePlan` and `Replace` |
 | [`delete.go`](delete.go) | `DeletePlan` and `Delete` |
 | [`scan.go`](scan.go) | `RowScanner`, `NewRowScanner`, `ScanOption`, `ScanJSON`, `KeyScanner`, `NewKeyScanner` and `QueryStatement` |

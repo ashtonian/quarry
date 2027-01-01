@@ -22,17 +22,19 @@ import (
 )
 
 // planDoc is a document store's row: a GIN-indexed jsonb document with
-// declared paths.
+// declared paths, and a GIN-indexed text array.
 type planDoc struct {
-	ID  int64           `json:"id"  db:"id"  quarry:"filter" filter_ops:"eq,in"`
-	Doc json.RawMessage `json:"doc" db:"doc" quarry:"filter" paths:"k:string;n:int;tags:[]string"`
+	ID     int64           `json:"id"     db:"id"     quarry:"filter" filter_ops:"eq,in"`
+	Doc    json.RawMessage `json:"doc"    db:"doc"    quarry:"filter" paths:"k:string;n:int;tags:[]string"`
+	Labels []string        `json:"labels" db:"labels" quarry:"filter"`
 }
 
 // The plans PostgreSQL gives the renderings the builder chooses, custom and
 // generic (pgx caches prepared statements, and a cached statement may run a
 // generic plan): a GIN index serves a jsonb path's equality and small sets
 // under $and and $or, and an array path's `$some` of an element equal to a
-// value or in a small set, and its `$contains`; a large path set is a hash
+// value or in a small set, and its `$contains`, and an array column's `$some`
+// alike; a large path set is a hash
 // join, and a large column set is served by the column's index.
 func TestSetPlans(t *testing.T) {
 	ctx := t.Context()
@@ -44,9 +46,10 @@ func TestSetPlans(t *testing.T) {
 	require.NoError(t, err)
 	table := schema.Name
 	for _, stmt := range []string{
-		"CREATE TABLE " + table + " (id bigint PRIMARY KEY, doc jsonb NOT NULL)",
-		"INSERT INTO " + table + " SELECT g, jsonb_build_object('k', 'v' || g, 'n', g % 100, 'tags', jsonb_build_array('t' || g, 'x')) FROM generate_series(1, 50000) g",
+		"CREATE TABLE " + table + " (id bigint PRIMARY KEY, doc jsonb NOT NULL, labels text[])",
+		"INSERT INTO " + table + " SELECT g, jsonb_build_object('k', 'v' || g, 'n', g % 100, 'tags', jsonb_build_array('t' || g, 'x')), ARRAY['t' || g, 'x'] FROM generate_series(1, 50000) g",
 		"CREATE INDEX " + table + "_gin ON " + table + " USING gin (doc jsonb_path_ops)",
+		"CREATE INDEX " + table + "_labels ON " + table + " USING gin (labels)",
 		"ANALYZE " + table,
 		"SET max_parallel_workers_per_gather = 0",
 	} {
@@ -132,6 +135,13 @@ func TestSetPlans(t *testing.T) {
 		custom, generic := plans(t, `{"doc.tags":{"$contains":["t777","x"]}}`)
 		assert.Contains(t, custom, gin)
 		assert.Contains(t, generic, gin)
+	})
+	t.Run("an array column's element uses its GIN index", func(t *testing.T) {
+		for _, condition := range []string{`{"$eq":"t777"}`, `{"$in":["t1","t2","t3"]}`} {
+			custom, generic := plans(t, `{"labels":{"$some":`+condition+`}}`)
+			assert.Contains(t, custom, "Bitmap Index Scan on "+table+"_labels")
+			assert.Contains(t, generic, "Bitmap Index Scan on "+table+"_labels")
+		}
 	})
 	t.Run("a large path set is a hash join in a generic plan", func(t *testing.T) {
 		_, generic := plans(t, `{"doc.k":{"$in":`+keys(100_000)+`}}`)

@@ -24,7 +24,7 @@ func TestBuildPatchSQL_ChangePredicateSQL(t *testing.T) {
 	}{
 		{"text and an integer, postgres", filtersql.Postgres(filtersql.PostgresConfig{}), `{"name":"n","rank":2}`,
 			`"name" = $1, "rank" = $2, "updated_at" = NOW(), "version" = "version" + 1`,
-			`(("name" IS DISTINCT FROM $1 OR "name"::text COLLATE "C" IS DISTINCT FROM ($1)::text) OR ("rank" IS DISTINCT FROM $2 OR "rank"::text COLLATE "C" IS DISTINCT FROM ($2)::text))`},
+			`(("name" IS DISTINCT FROM $1 OR "name"::text COLLATE "C" IS DISTINCT FROM ($1)::text) OR "rank" IS DISTINCT FROM $2)`},
 		{"text and an integer, sqlite", filtersql.SQLite(), `{"name":"n","rank":2}`,
 			`"name" = ?1, "rank" = ?2, "updated_at" = NOW(), "version" = "version" + 1`,
 			`("name" COLLATE BINARY IS NOT ?1 OR "rank" COLLATE BINARY IS NOT ?2)`},

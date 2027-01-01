@@ -156,12 +156,19 @@ type Dialect interface {
 	// exprs) writes, its text the same whatever the rows hold: rows of a
 	// value per column of the type types names, then exprs, expressions the
 	// database evaluates for every row alike (the server's trusted SQL,
-	// such as NOW()), as a SELECT reading one bound document (PostgreSQL,
-	// CockroachDB), or a VALUES list of a parameter per value (SQLite).
+	// such as NOW()), as a VALUES list of a parameter per value, or a SELECT
+	// over an array per column for more rows than one (PostgreSQL,
+	// CockroachDB).
 	InsertRows(table string, columns []string, types []core.TypeInfo, exprs []string) (dialect.InsertRows, error)
-	// InsertParams is how many parameters InsertRows binds for rows rows
-	// of columns columns.
-	InsertParams(columns, rows int) int
+	// UpdateRows is what an UPDATE of several rows of table reads the values
+	// it gives columns from, of the types types names, and the texts texts its
+	// expressions read beside them (dialect.RowText): an array per column and
+	// per text (PostgreSQL, CockroachDB), or a VALUES list (SQLite). alias
+	// names the FROM item and leads every name in it, so the caller takes one
+	// that no column of table starts with. It is nil where the catalog does not
+	// declare the columns, whose types an array needs: each row is then an
+	// UPDATE of its own.
+	UpdateRows(table, alias string, columns []string, types []core.TypeInfo, texts int) (dialect.UpdateRows, error)
 	// ReturnsInsertOrder reports whether the database's RETURNING reports
 	// the rows in the order InsertRows lists them, which an insert whose
 	// keys the database fills relies on to tell its rows apart.

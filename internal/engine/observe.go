@@ -154,14 +154,12 @@ func (p *CreatePlan) Describe() PlanDescription {
 
 // Describe describes the batch's stages in the order they run.
 func (p *UpdateBatchPlan) Describe() PlanDescription {
-	stages := make([]observe.StageDescription, 0, 2*len(p.Chunks))
+	stages := make([]observe.StageDescription, 0, len(p.Chunks)+len(p.Owners))
 	for _, chunk := range p.Chunks {
 		stages = append(stages, observe.DescribeStage(observe.StageCurrent, "", chunk.Current.Args))
 	}
-	for _, chunk := range p.Chunks {
-		if chunk.Owner != nil {
-			stages = append(stages, observe.DescribeStage(observe.StageOwner, "", chunk.Owner.Args))
-		}
+	for _, owner := range p.Owners {
+		stages = append(stages, observe.DescribeStage(observe.StageOwner, "", owner.Args))
 	}
 	d := PlanDescription{Operation: observe.OperationUpdateBatch, Table: p.table, Stages: stages}
 	return d

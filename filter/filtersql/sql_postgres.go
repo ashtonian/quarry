@@ -556,6 +556,12 @@ func pgArrayTexts(elem core.TypeInfo, value any) ([]string, error) {
 // literal's own text: written as array_out writes it, it is the text of a
 // column holding those elements.
 func pgArray(texts []string) string {
+	literal := pgArrayLiteral(texts, nil)
+	return literal
+}
+
+// pgArrayLiteral is pgArray's, with NULL for each text null marks.
+func pgArrayLiteral(texts []string, null []bool) string {
 	size := len("{}")
 	for _, text := range texts {
 		size += len(`"",`) + len(text)
@@ -566,6 +572,10 @@ func pgArray(texts []string) string {
 	for i, text := range texts {
 		if i > 0 {
 			b.WriteByte(',')
+		}
+		if null != nil && null[i] {
+			b.WriteString("NULL")
+			continue
 		}
 		if !pgArrayQuotes(text) {
 			b.WriteString(text)
@@ -1243,6 +1253,9 @@ func (d postgresDialect) castArray(f *filter.FieldSchema, param string) (string,
 
 // AssignedParam is param: PostgreSQL types a written value by its column.
 func (postgresDialect) AssignedParam(_, _, param string) (string, error) { return param, nil }
+
+// assignedCast is none, as AssignedParam casts none.
+func (postgresDialect) assignedCast(core.CatalogColumn) string { return "" }
 
 // nanLast is expr: float8 and numeric order NaN after +Infinity.
 func (postgresDialect) nanLast(expr string, _ core.FieldType) string { return expr }

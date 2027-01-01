@@ -64,6 +64,12 @@ func (p *ParsedPatch) WritesTo(path string) []MemberWrite {
 // (ParsedPatch.WritesTo), for a PatchValidator, which is given an operation
 // at a time.
 func (op *PatchOperation) WritesTo(path string) []MemberWrite {
+	if op.From == "" && path != "" {
+		written, asked := fieldToken(op.Path), fieldToken(path)
+		if written != asked {
+			return nil
+		}
+	}
 	member := pointerTokens(path)
 	var written []MemberWrite
 	for _, w := range op.writes() {

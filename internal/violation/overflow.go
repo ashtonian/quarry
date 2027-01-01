@@ -49,7 +49,8 @@ func (o Overflows) Insert(r backend.InsertRequest) *quarryerr.ConstraintError {
 
 // Update is the violation of r, nil for none.
 func (o Overflows) Update(r backend.UpdateRequest) *quarryerr.ConstraintError {
-	if o.patchOverflows(r.Patch) {
+	judged := o.judgedColumns()
+	if o.patchOverflows(r.Patch, judged) {
 		err := o.find(OfUpdate(r))
 		return err
 	}
@@ -62,8 +63,9 @@ func (o Overflows) Update(r backend.UpdateRequest) *quarryerr.ConstraintError {
 
 // UpdateBatch is the violation of r, nil for none.
 func (o Overflows) UpdateBatch(r backend.UpdateBatchRequest) *quarryerr.ConstraintError {
+	judged := o.judgedColumns()
 	for _, row := range r.Rows {
-		if o.patchOverflows(row.Patch) {
+		if o.patchOverflows(row.Patch, judged) {
 			err := o.find(OfUpdateBatch(r))
 			return err
 		}
@@ -121,22 +123,42 @@ func (o Overflows) insertOverflows(r backend.InsertRequest) bool {
 	return false
 }
 
-// patchOverflows reports whether an operation of p gives a column a value the
-// database would overflow.
-func (o Overflows) patchOverflows(p *patch.ParsedPatch) bool {
+// judgedColumn is a column the database may overflow: its type as the column
+// stores it, what the catalog declares of it, and what judges its values
+// (judge).
+type judgedColumn struct {
+	stored   core.TypeInfo
+	declared core.CatalogColumn
+	judge    func(string) fit
+}
+
+// judgedColumns are the table's, by name, which hold for every row of a write.
+func (o Overflows) judgedColumns() map[string]judgedColumn {
+	judged := map[string]judgedColumn{}
+	for _, c := range o.Resource.TableColumns {
+		declared := o.declared(o.Resource.Table, c.Name)
+		judge, _ := o.judge(declared)
+		if judge != nil {
+			judged[c.Name] = judgedColumn{stored: c.Type.StoredIn(declared), declared: declared, judge: judge}
+		}
+	}
+	return judged
+}
+
+// patchOverflows reports whether an operation of p gives one of the judged
+// columns a value the database would overflow.
+func (o Overflows) patchOverflows(p *patch.ParsedPatch, judged map[string]judgedColumn) bool {
+	if len(judged) == 0 {
+		return false
+	}
 	for _, op := range p.Operations() {
-		name := op.Schema.SQLColumn
-		if name == "" || op.Op == patch.PatchOpTest {
+		column, ok := judged[op.Schema.SQLColumn]
+		if !ok || op.Op == patch.PatchOpTest {
 			continue
 		}
-		column := o.declared(o.Resource.Table, name)
-		judge, _ := o.judge(column)
-		if judge == nil {
-			continue
-		}
-		v := operationValue(op, o.typeOf(name).StoredIn(column))
-		v.Declared = column
-		verdict := v.judged(judge)
+		v := operationValue(op, column.stored)
+		v.Declared = column.declared
+		verdict := v.judged(column.judge)
 		if verdict == fitRefused {
 			return true
 		}

@@ -211,7 +211,7 @@ func TestSkipUnchanged_SQL(t *testing.T) {
 		{fixture.OnPostgres, "2", "{n1}",
 			`UPDATE "notes" SET "rank" = $1, "title" = $2, "updated_at" = $3, "version" = "version" + 1 ` +
 				`WHERE (("notes"."tenant_id" = $4 AND "notes"."deleted_at" IS NULL) AND "notes"."id" = $5) ` +
-				`AND (("rank" IS DISTINCT FROM $1 OR "rank"::text COLLATE "C" IS DISTINCT FROM ($1)::text) ` +
+				`AND ("rank" IS DISTINCT FROM $1 ` +
 				`OR ("title" IS DISTINCT FROM $2 OR "title"::text COLLATE "C" IS DISTINCT FROM ($2)::text)) ` +
 				`AND "notes"."id" = ANY($6) RETURNING ` + columns,
 			`SELECT ` + columns + ` FROM "notes" WHERE (("notes"."tenant_id" = $1 AND "notes"."deleted_at" IS NULL) AND "notes"."id" = $2) FOR UPDATE`},
@@ -619,11 +619,12 @@ func TestClock_OneInstantPerUpdatePlan(t *testing.T) {
 		require.NoError(t, err)
 		read := at
 		require.Len(t, plan.Chunks, 1)
-		chunk := plan.Chunks[0]
-		require.NotNil(t, chunk.Owner)
-		policy := []time.Time{read.Add(time.Hour), read.Add(time.Hour)}
-		assert.Equal(t, policy, timestamps(t, chunk.Current.Args), "every row's Current at the batch's one instant")
-		assert.Equal(t, policy, timestamps(t, chunk.Owner.Args), "every row's Owner at the batch's one instant")
+		policy := []time.Time{read.Add(time.Hour)}
+		assert.Equal(t, policy, timestamps(t, plan.Chunks[0].Current.Args), "the rows' Current at the batch's one instant")
+		require.NotEmpty(t, plan.Owners)
+		for _, owner := range plan.Owners {
+			assert.Equal(t, policy, timestamps(t, owner.Args), "each Owner at the batch's one instant")
+		}
 	})
 }
 

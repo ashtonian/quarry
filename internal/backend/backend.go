@@ -603,16 +603,48 @@ type Stamp struct {
 // there holds something else, and the write fails (Stale), where no row is
 // a key the scope does not reach.
 type Expectation struct {
-	// Reach is Where without the expected values.
+	// Reach is Where without the expected values; nil for a batch's row that
+	// its key reaches under the batch's Where (BatchRow.Where).
 	Reach *filter.FilterAST
-	// Columns are the columns compared, in the order they were stated.
-	Columns []string
+	// Values are what Where holds the row to beyond Reach, at least one, in
+	// the order they were stated.
+	Values []ExpectedValue
+}
+
+// ExpectedValue is what a row is to hold in Column: Condition is an equality,
+// a test for NULL, or one no row passes (filter.OpUnknown).
+type ExpectedValue struct {
+	Column    string
+	Condition *filter.FilterNode
+}
+
+// Within is where narrowed to a row that holds what is expected.
+func (e *Expectation) Within(where *filter.FilterAST) *filter.FilterAST {
+	conditions := make([]*filter.FilterNode, len(e.Values))
+	for i, value := range e.Values {
+		conditions[i] = value.Condition
+	}
+	held := conditions[0]
+	if len(conditions) > 1 {
+		held = &filter.FilterNode{Op: filter.OpAnd, Children: conditions}
+	}
+	if where != nil && where.Root != nil {
+		held = &filter.FilterNode{Op: filter.OpAnd, Children: []*filter.FilterNode{where.Root, held}}
+	}
+	narrowed := &filter.FilterAST{Root: held}
+	return narrowed
 }
 
 // Stale is the E2094 of a write of table whose stored row does not hold what
 // the write expects of it (Expectation), with opts beside its cause.
 func (e *Expectation) Stale(table string, opts ...quarryerr.ErrorOption) error {
-	cause := fmt.Errorf("quarry: %s: the stored row does not hold the expected %s", table, strings.Join(e.Columns, ", "))
+	var columns []string
+	for _, value := range e.Values {
+		if !slices.Contains(columns, value.Column) {
+			columns = append(columns, value.Column)
+		}
+	}
+	cause := fmt.Errorf("quarry: %s: the stored row does not hold the expected %s", table, strings.Join(columns, ", "))
 	opts = append(opts, quarryerr.WithCause(cause))
 	stale := quarryerr.NewError(quarryerr.CodePreconditionFailed, "the row is not in the state this write expects", opts...)
 	return stale
@@ -631,6 +663,9 @@ func StaleRows(table string, rows []int) error {
 // UpdateBatchRequest is a composed update batch.
 type UpdateBatchRequest struct {
 	Resource *Resource
+	// Where is what every row is held to beside its key: the tenant, live
+	// rows and the batch's policy; nil for nothing.
+	Where *filter.FilterAST
 	// Rows are the batch's rows in key order, their keys distinct as the
 	// provider's database holds them.
 	Rows []BatchRow
@@ -646,15 +681,16 @@ type UpdateBatchRequest struct {
 	Constraints Constraints
 }
 
-// BatchRow is one row of an update batch: its key, its column patch, and
-// the filter selecting it, the batch's floor and policy and the row's own
-// policy ANDed with its key.
+// BatchRow is one row of an update batch: its key and its column patch.
 type BatchRow struct {
 	Key   core.Key
 	Patch *patch.ParsedPatch
+	// Where selects a row with a policy of its own, which its write is held
+	// to as its read is: the batch's Where, that policy and the row's key.
+	// Nil for a row its key selects under the batch's Where.
 	Where *filter.FilterAST
-	// Expected is what Where holds the row to beyond its key, policy and
-	// scope (UpdateRequest.Expected).
+	// Expected is what the row's read holds it to beyond Where, or beyond
+	// its key and the batch's (UpdateRequest.Expected).
 	Expected *Expectation
 	// At is the row's position among the rows the call gave.
 	At int
@@ -1030,10 +1066,11 @@ type BatchSink interface {
 	// passed and before the batch writes any, while its locks hold them. The
 	// executor returns its error with nothing written.
 	Judge() error
-	// Changed scans the rows the batch wrote of part, as it left them.
-	Changed(part int, rows Rows) error
-	// Split ends the batch's reads: each part's unchanged rows are its
-	// targets whose keys none of its changed rows hold.
+	// Changed scans rows the batch wrote, as it left them: once per
+	// statement that writes, in any order.
+	Changed(rows Rows) error
+	// Split ends the batch's reads: the unchanged rows are the targets whose
+	// keys none of the changed rows hold.
 	Split() error
 	// Reset discards every part the sink kept, for an executor that runs
 	// the batch again from its start (UpdateSink.Reset).

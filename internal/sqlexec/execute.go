@@ -682,12 +682,12 @@ func (e Executor) rereadSteps(req backend.UpdateRequest, plan *sqlplan.Update, c
 }
 
 // UpdateBatch runs the batch in one transaction, held as Update holds its
-// own. Every chunk's Current goes first, locking its targets in key order,
-// and each chunk's rows must be exactly its keys (backend.BatchSink.Check),
-// a row that does not hold what the batch expects of it told apart from a key
-// of no row (refuseStaleRows), and pass the sink's judgment (backend.BatchSink.Judge), or nothing is
-// written; every Owner then goes. A batch of no rows sends
-// nothing.
+// own. Every chunk's Current goes first, locking its targets in key order.
+// Each chunk's rows must be exactly its keys (backend.BatchSink.Check), a row
+// that does not hold what the batch expects of it told apart from a key of no
+// row (refuseStaleRows), and pass the sink's judgment
+// (backend.BatchSink.Judge), or nothing is written. Every Owner then goes, in
+// one batch of statements. A batch of no rows sends nothing.
 func (e Executor) UpdateBatch(ctx context.Context, req backend.UpdateBatchRequest, sink backend.BatchSink) error {
 	plan, err := sqlplan.CompileBatch(e.dialect, req)
 	if err != nil || len(plan.Chunks) == 0 {
@@ -738,16 +738,10 @@ func (e Executor) UpdateBatch(ctx context.Context, req backend.UpdateBatchReques
 		if err != nil {
 			return err
 		}
-		steps = make([]Step, 0, len(plan.Chunks))
-		for i, chunk := range plan.Chunks {
-			if chunk.Owner != nil {
-				ownerStep := rowsStep(observe.StageOwner, *chunk.Owner, func(rows backend.Rows) error {
-					changedErr := sink.Changed(i, rows)
-					return changedErr
-				})
-				ownerStep.Violation = violated
-				steps = append(steps, ownerStep)
-			}
+		steps = make([]Step, len(plan.Owners))
+		for i, owner := range plan.Owners {
+			steps[i] = rowsStep(observe.StageOwner, owner.Statement, sink.Changed)
+			steps[i].Violation = violated
 		}
 		if len(steps) > 0 {
 			err := tx.Send(ctx, op, steps...)

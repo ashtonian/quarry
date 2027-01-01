@@ -186,10 +186,10 @@ type Seam struct {
 	Exec     sqlexec.Executor
 	declared *declarations
 	// catalog is the provider's catalog reader, nil for one that reads
-	// none, and constraints what it found, by table (Constraints).
-	catalog       backend.CatalogReader
-	constraintsMu sync.Mutex
-	constraints   map[string]backend.Constraints
+	// none, and reads what it found, by table (read).
+	catalog backend.CatalogReader
+	readsMu sync.Mutex
+	reads   map[string]backend.CatalogRead
 }
 
 // newSeam is the provider cfg describes, which hands every descriptor the
@@ -203,7 +203,7 @@ func newSeam(t testing.TB, cfg sqlexec.Config, db *sql.DB) *Seam {
 	provider, err := engine.NewProvider(cfg)
 	require.NoError(t, err)
 	under := sqlexec.Open(cfg)
-	s := &Seam{Provider: (*quarry.Provider)(provider), DB: db, Database: under, Exec: under.Writer(), declared: declared, catalog: under.Catalog(), constraints: map[string]backend.Constraints{}}
+	s := &Seam{Provider: (*quarry.Provider)(provider), DB: db, Database: under, Exec: under.Writer(), declared: declared, catalog: under.Catalog(), reads: map[string]backend.CatalogRead{}}
 	return s
 }
 
@@ -214,18 +214,38 @@ func newSeam(t testing.TB, cfg sqlexec.Config, db *sql.DB) *Seam {
 // catalog.
 func (s *Seam) Constraints(t testing.TB, table string) backend.Constraints {
 	t.Helper()
-	s.constraintsMu.Lock()
-	defer s.constraintsMu.Unlock()
-	held, read := s.constraints[table]
+	if s.catalog == nil {
+		return backend.Constraints{}
+	}
+	found := s.read(t, table)
+	columns, key := found.Constraints[table].Named()
+	held := backend.Constraints{Key: key, Columns: map[string]map[string][]string{table: columns}}
+	return held
+}
+
+// Catalog is what the database's catalog declares of table's columns, which
+// types a write request a case hands the executor itself as the engine types
+// its own (backend.InsertRequest.Catalog): read as Constraints is.
+func (s *Seam) Catalog(t testing.TB, table string) core.Catalog {
+	t.Helper()
+	found := s.read(t, table)
+	return found.Columns
+}
+
+// read is the provider's catalog read of table, its zero for a provider that
+// reads none.
+func (s *Seam) read(t testing.TB, table string) backend.CatalogRead {
+	t.Helper()
+	s.readsMu.Lock()
+	defer s.readsMu.Unlock()
+	found, read := s.reads[table]
 	if read || s.catalog == nil {
-		return held
+		return found
 	}
 	found, err := s.catalog.ReadCatalog(t.Context(), table, []string{table})
 	require.NoError(t, err)
-	columns, key := found.Constraints[table].Named()
-	held = backend.Constraints{Key: key, Columns: map[string]map[string][]string{table: columns}}
-	s.constraints[table] = held
-	return held
+	s.reads[table] = found
+	return found
 }
 
 // Descriptor is the descriptor of the resource last declared on table: a

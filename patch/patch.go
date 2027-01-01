@@ -130,8 +130,10 @@ func ParsePatchMembers(raw map[string]any, schema *PatchSchema, config *core.Par
 // memberReplaces are the replaces that write each member of raw whole, in
 // member order.
 func memberReplaces(raw map[string]any) []RawPatchOp {
+	names := slices.AppendSeq(make([]string, 0, len(raw)), maps.Keys(raw))
+	slices.Sort(names)
 	ops := make([]RawPatchOp, 0, len(raw))
-	for _, name := range slices.Sorted(maps.Keys(raw)) {
+	for _, name := range names {
 		ops = append(ops, RawPatchOp{Op: string(PatchOpReplace), Path: core.FormatPointer(name), Value: raw[name], HasValue: true})
 	}
 	return ops
@@ -300,10 +302,11 @@ func (p *Parser) validateOperation(raw RawPatchOp, at position, operation writeO
 		return nil, nil, err
 	}
 
-	pathSchema, depth, err := p.resolvePath(raw.Path, at)
+	pathSchema, tokens, err := p.resolvePath(raw.Path, at)
 	if err != nil {
 		return nil, nil, err
 	}
+	depth := len(tokens)
 
 	// An operation carries only the value it writes: a remove writes null
 	// whatever value a client attached, and a move or copy writes its
@@ -314,7 +317,7 @@ func (p *Parser) validateOperation(raw RawPatchOp, at position, operation writeO
 	}
 	// A column whose type writes itself has no members to walk unless it
 	// is declared JSON, so it is refused before the type is read.
-	err = written.belowText(p.schema, raw.Path)
+	err = written.belowText(p.schema, tokens)
 	if err != nil {
 		refused := invalidMember(raw.Path, at, err)
 		return nil, nil, refused
@@ -326,7 +329,7 @@ func (p *Parser) validateOperation(raw RawPatchOp, at position, operation writeO
 		err = operationFailures(failures, op, raw.Path, at)
 		return nil, nil, err
 	}
-	array, element, appendFailures := p.arrayEnd(checker, op, raw.Path, supplied)
+	array, element, appendFailures := p.arrayEnd(checker, op, tokens, supplied)
 	failures = append(failures, unnamed(appendFailures, failures)...)
 	if p.parse.refuses(pathSchema, op, failures) {
 		err = operationFailures(failures, op, raw.Path, at)
@@ -350,17 +353,18 @@ func (p *Parser) validateOperation(raw RawPatchOp, at position, operation writeO
 		// an unlisted source would expose a field the schema never made
 		// patchable.
 		var from *PathSchema
-		var fromDepth int
-		from, fromDepth, err = p.resolvePath(raw.From, at)
+		var fromTokens []string
+		from, fromTokens, err = p.resolvePath(raw.From, at)
 		if err != nil {
 			return nil, nil, err
 		}
+		fromDepth := len(fromTokens)
 		if op == PatchOpMove && isBelow(raw.Path, raw.From) {
 			malformed := quarryerr.NewError(quarryerr.CodeInvalidPatchOp, fmt.Sprintf("move from '%s' to '%s'%s: a location cannot be moved into one of its children", raw.From, raw.Path, at.phrase()),
 				at.options(quarryerr.WithPath(raw.Path))...)
 			return nil, nil, malformed
 		}
-		err = written.belowText(p.schema, raw.From)
+		err = written.belowText(p.schema, fromTokens)
 		if err != nil {
 			refused := quarryerr.NewError(quarryerr.CodePatchValueInvalid, fmt.Sprintf("%s from '%s' to '%s'%s: %v", op, raw.From, raw.Path, at.phrase(), err),
 				at.options(quarryerr.WithPath(raw.Path), quarryerr.WithCause(err))...)
@@ -382,7 +386,7 @@ func (p *Parser) validateOperation(raw RawPatchOp, at position, operation writeO
 		}
 		fromSchema = from
 	}
-	parsed := &PatchOperation{Op: op, Path: raw.Path, From: raw.From, Value: value, Schema: pathSchema, fromSchema: fromSchema, array: array, element: element, fromEmptiable: fromEmptiable}
+	parsed := &PatchOperation{Op: op, Path: raw.Path, tokens: tokens, From: raw.From, Value: value, Schema: pathSchema, fromSchema: fromSchema, array: array, element: element, fromEmptiable: fromEmptiable}
 	if fromSchema != nil {
 		parsed.destination = checker.member
 	}
@@ -579,12 +583,8 @@ func (e *operationErrors) refusal() error {
 // the add resolved to, the element's, allows it and validates it too, as
 // for any add. Nil for any other operation. The element comes with the
 // failures of the constraints it breaks (valueChecker.check).
-func (p *Parser) arrayEnd(checker valueChecker, op PatchOp, path string, value any) (*PathSchema, any, []stepFailure) {
-	if op != PatchOpAdd {
-		return nil, nil, nil
-	}
-	tokens, err := core.ParsePointer(path)
-	if err != nil || len(tokens) != 2 || tokens[1] != "-" {
+func (p *Parser) arrayEnd(checker valueChecker, op PatchOp, tokens []string, value any) (*PathSchema, any, []stepFailure) {
+	if op != PatchOpAdd || len(tokens) != 2 || tokens[1] != "-" {
 		return nil, nil, nil
 	}
 	array, ok := p.schema.pathSet().resolve(core.FormatPointer(tokens[0]))
@@ -597,8 +597,8 @@ func (p *Parser) arrayEnd(checker valueChecker, op PatchOp, path string, value a
 
 // resolvePath validates a JSON Pointer (RFC 6901 syntax, valid UTF-8
 // without U+0000, depth within ParserConfig.MaxDepth) and returns its
-// schema entry and token count.
-func (p *Parser) resolvePath(path string, at position) (*PathSchema, int, error) {
+// schema entry and tokens.
+func (p *Parser) resolvePath(path string, at position) (*PathSchema, []string, error) {
 	tokens, err := core.ParsePointer(path)
 	if err == nil {
 		// SQL binds a member's tokens as text (a jsonb path).
@@ -607,26 +607,25 @@ func (p *Parser) resolvePath(path string, at position) (*PathSchema, int, error)
 	if err != nil {
 		err = quarryerr.NewError(quarryerr.CodeInvalidPatchOp, fmt.Sprintf("invalid path%s: %v", at.phrase(), err),
 			at.options(quarryerr.WithPath(path), quarryerr.WithCause(err))...)
-		return nil, 0, err
+		return nil, nil, err
 	}
 	if len(tokens) == 0 {
 		err = quarryerr.NewError(quarryerr.CodePatchFieldNotFound, fmt.Sprintf("path%s targets the whole document; patch a field instead", at.phrase()),
 			at.options(quarryerr.WithPath(path))...)
-		return nil, 0, err
+		return nil, nil, err
 	}
 	if len(tokens) > p.config.MaxDepth {
 		err = quarryerr.NewError(quarryerr.CodeDepthExceeded, fmt.Sprintf("path '%s'%s has %d segments; maximum is %d", path, at.phrase(), len(tokens), p.config.MaxDepth),
 			at.options(quarryerr.WithPath(path))...)
-		return nil, 0, err
+		return nil, nil, err
 	}
 	ps, err := matchPath(p.schema, path)
 	if err != nil {
 		err = quarryerr.NewError(quarryerr.CodePatchFieldNotFound, fmt.Sprintf("path '%s'%s: %v", path, at.phrase(), err),
 			at.options(quarryerr.WithPath(path), quarryerr.WithCause(err))...)
-		return nil, 0, err
+		return nil, nil, err
 	}
-	n := len(tokens)
-	return ps, n, nil
+	return ps, tokens, nil
 }
 
 func matchPath(schema *PatchSchema, path string) (*PathSchema, error) {

@@ -142,6 +142,8 @@ Relation paths go to `PatchSQLResult.RelationOps`. `RenderRelationOp(op, dialect
 
 `PatchSQLResult.Assignments` exposes each folded `ColumnAssignment{Column, Expression}` before rendering the comma-separated `SetClause`. Both forms share `Args` and placeholder numbering. `quarryplan.UpdateBatch` composes these expressions for distinct per-key column patches; its [transaction and exact-preimage contract](../operations/concurrency.md#varied-native-update-batches) applies to every chunk. A row patch with a document-member precondition the stored row decides is E2070 there: update that row with `quarryplan.Update`, whose `Conflict` reports the operation it fails.
 
+`patch.BuildRowsSQL` renders the updates of several rows together. The rows whose patches assign the same columns in the same way share one `RowsSQL`, which reads each row's key and values from a `FROM` item and binds at most `RowsTable.MaxParameters`. A row it returns in no statement, one no other shares a form with or one the database cannot write so, is the caller's to write with its own `BuildPatchSQL`.
+
 A SET clause is not a complete UPDATE. `quarryplan.Update` builds the complete statement ([Update rows](../guides/updates.md)); without a resource, add a trusted table/column projection, scoped WHERE, and correctly offset placeholders, and reject or deliberately handle an empty patch before executing SQL. The [example server](../../examples/server/server.go) runs every update through `Resource.Update`. With `WithChangePredicate()`, `ChangePredicate` ANDed into that WHERE writes only the rows the patch changes; it uses the SET clause's placeholders, so the WHERE's own still start after `ParamCount`.
 
 ## Composed updates

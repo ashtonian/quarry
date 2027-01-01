@@ -545,7 +545,8 @@ func createOnConflictInsertsInTheTargetsOrder(t *testing.T, engine kit.Engine) {
 // createOnConflictTakesAsManyStatements: a create with OnConflict of a
 // large batch inserts in as many statements as a plain create of as many
 // rows, reads the rows that conflicted in one statement, and merges them
-// in as many statements as an update batch of them takes.
+// in as many statements as an update batch that assigns the same columns
+// takes.
 func createOnConflictTakesAsManyStatements(t *testing.T, engine kit.Engine) {
 	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
 		recorder := &kit.StageRecorder{}
@@ -570,7 +571,7 @@ func createOnConflictTakesAsManyStatements(t *testing.T, engine kit.Engine) {
 
 		updates := make([]quarry.RowUpdate, half)
 		for i := range half {
-			parsed, parseErr := f.devices.Table().ParseMergePatch([]byte(`{"name":"batched"}`))
+			parsed, parseErr := f.devices.Table().ParseMergePatch(fmt.Appendf(nil, `{"name":"batched","serial":"p%03d"}`, i))
 			require.NoError(t, parseErr)
 			updates[i] = quarry.RowUpdate{Key: quarry.Key{"t1", fmt.Sprintf("p%03d", i)}, Patch: parsed}
 		}

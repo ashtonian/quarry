@@ -9,7 +9,6 @@ import (
 	"io"
 	"maps"
 	"reflect"
-	"slices"
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
@@ -185,37 +184,22 @@ func (r *Core) checkWholeKey(members map[string]any) error {
 // (E2077 on its member). A value its column cannot hold is left to the
 // create's own refusal (ErrKeyInvalid).
 func (r *Core) checkKeyPath(body *patch.ParsedPatch) error {
-	if !r.writes.keys.bodyNames() {
-		return nil
-	}
-	kc := r.keyColumns()
-	for _, op := range body.Operations() {
-		column := slices.Index(kc.names, op.Schema.SQLColumn)
-		if column < 0 {
-			continue
+	for _, key := range r.members.textKeys {
+		for _, write := range body.WritesTo(key.path) {
+			text, err := corevalue.CanonicalText(key.info, write.Value)
+			if err != nil {
+				continue
+			}
+			switch text {
+			case "", ".", "..":
+			default:
+				continue
+			}
+			refused := quarryerr.NewError(quarryerr.CodePatchValueInvalid,
+				fmt.Sprintf("invalid value for path '%s': key value %q has no item path, since URL parsing drops it from a path", key.path, text),
+				quarryerr.WithPath(key.path), quarryerr.WithField(key.name))
+			return refused
 		}
-		types := kc.types[column : column+1]
-		normalized, err := corevalue.NormalizeKey(types, core.Key{op.Value})
-		if err != nil {
-			continue
-		}
-		text, err := corevalue.CanonicalText(types[0], normalized[0])
-		if err != nil {
-			continue
-		}
-		switch text {
-		case "", ".", "..":
-		default:
-			continue
-		}
-		name, err := core.ParsePointer(op.Path)
-		if err != nil {
-			return err
-		}
-		refused := quarryerr.NewError(quarryerr.CodePatchValueInvalid,
-			fmt.Sprintf("invalid value for path '%s': key value %q has no item path, since URL parsing drops it from a path", op.Path, text),
-			quarryerr.WithPath(op.Path), quarryerr.WithField(name[0]))
-		return refused
 	}
 	return nil
 }
@@ -225,20 +209,24 @@ func (r *Core) checkKeyPath(body *patch.ParsedPatch) error {
 // a path of schema: E2091, naming the first in member order. A member no
 // field has is left to the members' validation (E2076).
 func (r *Core) checkCreateMembers(members map[string]any, schema *bodyMembers) error {
-	for _, name := range slices.Sorted(maps.Keys(members)) {
+	unwritten := ""
+	refused := false
+	for name := range members {
 		member, inSchema := schema.byName[name]
 		_, responds := r.members.responds[name]
-		if member.whole {
+		if member.whole || (!inSchema && !responds) {
 			continue
 		}
-		if !inSchema && !responds {
-			continue
+		if !refused || name < unwritten {
+			unwritten, refused = name, true
 		}
-		err := quarryerr.NewError(quarryerr.CodeMemberNotWritable, fmt.Sprintf("member %q is not written by a create", name),
-			quarryerr.WithPath(core.FormatPointer(name)), quarryerr.WithField(name))
-		return err
 	}
-	return nil
+	if !refused {
+		return nil
+	}
+	err := quarryerr.NewError(quarryerr.CodeMemberNotWritable, fmt.Sprintf("member %q is not written by a create", unwritten),
+		quarryerr.WithPath(core.FormatPointer(unwritten)), quarryerr.WithField(unwritten))
+	return err
 }
 
 // writesWhole reports whether a create or a replace writes the member of

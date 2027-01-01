@@ -182,7 +182,7 @@ More on four of those options:
 | [`statements_internal_test.go`](statements_internal_test.go) | `TestConnector_*`: the statement cache's runs, nested runs, evictions, failures, closes and goroutines, its statements counted from prepare to finalize |
 | [`ondisk_integration_test.go`](ondisk_integration_test.go) | The on-disk tests that hold [SQLite configuration](../docs/operations/sqlite.md#database-settings), and a one-snapshot list beside another writer |
 | [`partial_integration_test.go`](partial_integration_test.go) | A list under a field mask (`ListPartial`) selecting only the mask's columns and the page's own, in the statement text, and its partial items |
-| [`bench_test.go`](bench_test.go) | `BenchmarkListPartial`, `BenchmarkListExpand` and `BenchmarkStages` |
+| [`bench_test.go`](bench_test.go) | `BenchmarkListPartial`, `BenchmarkListExpand`, `BenchmarkStages` and `BenchmarkTypedWrites` |
 | [`statements_in_integration_test.go`](statements_in_integration_test.go) | The application's statements in both kinds of transaction: what it leaves unread closed by the commit, one that ends the transaction reported by it and by everything after it, none taken once settled |
 | [`connection_integration_test.go`](connection_integration_test.go) | A connection wait under the caller's context, and a connection left usable by a statement that ended its transaction |
 | [`drivers_test.go`](drivers_test.go) | The [supported SQLite](../docs/reference/sqlite.md#supported-sqlite) check: the required driver's release and the constructs the minimum is for |
@@ -204,6 +204,7 @@ More on four of those options:
   - `BenchmarkListPartial`: a 100-row page of wide rows from an in-memory database through `List` and `ListPartial`, whole and under a two-field mask, encoded ([field mask](../docs/guides/response-fields.md#field-mask)).
   - `BenchmarkListExpand`: a page of owners with their children as keys, as a second list, and expanded, whole and under a mask.
   - `BenchmarkStages`: a list and an update on a provider without an observer and on one observed by a counter, the cost of reporting stages.
+  - `BenchmarkTypedWrites`: creates, and updates by merge patch, of 1 to 500 rows over a column of each scalar type.
 
 ### Dependencies
 

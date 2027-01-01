@@ -345,11 +345,33 @@ func parseSDKPatch(r *quarry.Resource[mergePrefsRow], body string) (*patch.Parse
 	return parsed, err
 }
 
-func updateBatchDatabase(t *testing.T, engine kit.Engine) {
-	kit.RunOn(t, engine, testUpdateBatchDatabase)
+// heldBatch is how the rows of a batch are held to the version they were read
+// at.
+type heldBatch struct {
+	name string
+	// row holds one row to it, and policy every row of the batch.
+	row    func(*quarry.RowUpdate)
+	policy *filter.PolicyConstraints
+	// apart is whether each row takes conditions and a write of its own, in
+	// place of the one read and the shared writes of rows held alike.
+	apart bool
 }
 
-func testUpdateBatchDatabase(t *testing.T, b kit.SQLBackend) {
+func updateBatchDatabase(t *testing.T, engine kit.Engine) {
+	version := updateBatchVersion(3)
+	held := []heldBatch{
+		{name: "by a policy of its own", row: func(row *quarry.RowUpdate) { row.Policy = version }, apart: true},
+		{name: "by what it expects", row: func(row *quarry.RowUpdate) { row.Expect = []quarry.Expectation{quarry.Expect("version", int64(3))} }},
+		{name: "by the batch's policy", row: func(*quarry.RowUpdate) {}, policy: version},
+	}
+	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
+		for _, h := range held {
+			t.Run(h.name, func(t *testing.T) { testUpdateBatchDatabase(t, b, h) })
+		}
+	})
+}
+
+func testUpdateBatchDatabase(t *testing.T, b kit.SQLBackend, held heldBatch) {
 	t.Helper()
 	provider, db := b.Open(t)
 	r := quarrytest.UpdateBatchResource(t, provider)
@@ -387,15 +409,26 @@ func testUpdateBatchDatabase(t *testing.T, b kit.SQLBackend) {
 		if id == 5 {
 			raw = `{"reference":null}`
 		}
-		requests = append(requests, quarry.RowUpdate{Key: quarry.Key{id}, Patch: quarrytest.UpdateBatchPatch(t, r, raw), Policy: updateBatchVersion(3)})
+		request := quarry.RowUpdate{Key: quarry.Key{id}, Patch: quarrytest.UpdateBatchPatch(t, r, raw)}
+		held.row(&request)
+		requests = append(requests, request)
 	}
 	opts := []quarry.UpdateOption{quarry.SkipUnchanged(), quarry.Stamp("updated_at", stamp), quarry.Increment("version"), quarry.WithLimits(quarry.Limits{MaxParameters: 40})}
 	quarrytest.Checked(t, r.Table().Provider())
-	plan, err := quarryplan.UpdateBatch(r.Table(), requests, quarry.Scope{Tenant: "t1"}, opts...)
+	scope := quarry.Scope{Tenant: "t1", Policy: held.policy}
+	plan, err := quarryplan.UpdateBatch(r.Table(), requests, scope, opts...)
 	require.NoError(t, err)
-	require.Greater(t, len(plan.Chunks), 1)
 	require.Less(t, len(plan.Chunks), len(requests))
-	res, err := r.UpdateBatch(t.Context(), requests, quarry.Scope{Tenant: "t1"}, opts...)
+	if held.apart {
+		require.Greater(t, len(plan.Chunks), 1)
+		require.Len(t, plan.Owners, 39, "a statement for each row that assigns a column")
+	} else {
+		if b.Engine != kit.SQLite {
+			require.Len(t, plan.Chunks, 1)
+		}
+		require.Less(t, len(plan.Owners), 10, "the rows that assign the same columns share statements")
+	}
+	res, err := r.UpdateBatch(t.Context(), requests, scope, opts...)
 	require.NoError(t, err)
 	require.Len(t, res.Changed, 38)
 	for _, row := range res.Changed {
@@ -429,6 +462,7 @@ func testUpdateBatchDatabase(t *testing.T, b kit.SQLBackend) {
 	for i, row := range res.Changed {
 		changed[i] = row.ID
 	}
+	assert.True(t, slices.IsSorted(changed), "the changed rows are in key order: %v", changed)
 	assert.Equal(t, changed, named(res.Indexes.Changed), "each changed row's request")
 	assert.Equal(t, unchanged, named(res.Indexes.Unchanged), "each unchanged row's request")
 	assert.Zero(t, res.RelationRows)

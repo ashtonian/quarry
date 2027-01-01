@@ -143,6 +143,7 @@ See [policy](../docs/guides/policies.md#patch-policies) and [trust boundaries](.
 | `compose.go` | `ComposePatch`, and every refusal `BuildPatchSQL` makes |
 | `compose_apply.go` | `ComposedPatch.Apply`, `StoredRow`, `RowWrite` — the composed update applied to a row's stored values as the SQL writes them, its preconditions checked in patch order, and its change verdict compared as values |
 | `sql.go` | `BuildPatchSQL` and `ComposedPatch.SQL`: a composed update rendered for a dialect (`PatchSQLResult`, `ColumnAssignment`, the `PatchSQLOption`s); a relation operation, `RelationPatchOp`, and its `RelationVerb` (`RelationVerbAdd`, `RelationVerbRemove`, `RelationVerbReplace`) |
+| `rows.go` | `BuildRowsSQL`, `KeyedPatch`, `RowsTable`, `RowsSQL` — the updates of several rows rendered together, those that assign the same columns alike as one statement |
 | `sql_member.go` | Document members: their path checks, preconditions, reads and writes |
 | `relation_sql.go` | Relation statements, one delete and one insert builder: `RenderRelationOp`, `RenderRelationOpOptions`, `RelationOwner`, `RelationPairs`, `RenderRelationPairs`, `RenderedRelationStatement` |
 | `policy.go` | Patch policy and value constraints, judged by what operations write (`writes.go`) |

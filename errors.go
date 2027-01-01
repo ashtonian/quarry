@@ -193,9 +193,9 @@ var ErrBindOptionUndeclared = engine.ErrBindOptionUndeclared
 // declaration, does not support, refused before anything runs and never
 // approximated: stemmed search (SearchLanguage) on SQLite, a key or facet
 // the dialect cannot compare, a write in a CockroachDB follower read
-// (quarrycrdb.FollowerRead), the PostgreSQL provider's one-snapshot list
-// (OneSnapshot) on a connection through PgBouncer in statement pooling mode,
-// which holds no transaction, a restore or Revive on a resource without a
+// (quarrycrdb.FollowerRead), the PostgreSQL provider's write or one-snapshot
+// list (OneSnapshot) on a connection through PgBouncer in statement pooling
+// mode, which holds no transaction, a restore or Revive on a resource without a
 // deleted column, a Revive on a LiveUnique conflict target, and a
 // quarryplan.Create under OnConflict. *quarryerr.UnsupportedError names the
 // provider and the operation where a provider refuses it; errors.Is matches

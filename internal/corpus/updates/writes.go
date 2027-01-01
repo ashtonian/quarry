@@ -70,7 +70,7 @@ func openWrites(t *testing.T, b kit.SQLBackend) (*kit.Seam, *quarry.Resource[wri
 	r := quarry.MustNew[writeItem](s.Provider, "write_items", quarry.Unique(writeSKU, "sku"))
 	b.Load(t, s.DB, writeItemsTable(), [][]any{{"w1", "a", "one"}, {"w2", "b", "two"}})
 	require.NoError(t, s.Provider.Check(t.Context()))
-	catalog := b.Catalog(t, s.DB)
+	catalog := s.Catalog(t, "write_items")
 	s.Constraints(t, "write_items")
 	return s, r, catalog
 }
@@ -286,9 +286,9 @@ func insertConflicts(t *testing.T, engine kit.Engine) {
 
 // insertChunksAtTheParameterBudget: an insert's rows go in as few
 // statements as the parameter budget allows, each an insert stage of the
-// create: one for 500 rows on PostgreSQL and CockroachDB, which bind a
-// chunk as one document, and on SQLite as many as the rows a budget's
-// parameters hold take.
+// create: one for 500 rows on PostgreSQL and CockroachDB, which bind an array
+// per column, and on SQLite as many as the rows a budget's parameters hold
+// take.
 func insertChunksAtTheParameterBudget(t *testing.T, engine kit.Engine) {
 	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
 		recorder := &kit.StageRecorder{}
@@ -593,7 +593,7 @@ func insertDatabaseKeys(t *testing.T, engine kit.Engine) {
 		require.NoError(t, s.Provider.Check(t.Context()))
 		recorder.Take(t)
 
-		req := backend.InsertRequest{Resource: s.Descriptor(t, "wk_serials"), Columns: []string{"name"}, Rows: [][]any{{"a"}, {"b"}, {"c"}}, Catalog: b.Catalog(t, s.DB)}
+		req := backend.InsertRequest{Resource: s.Descriptor(t, "wk_serials"), Columns: []string{"name"}, Rows: [][]any{{"a"}, {"b"}, {"c"}}, Catalog: s.Catalog(t, "wk_serials")}
 		require.True(t, req.DatabaseKeys())
 		sink := newWrittenRows(req.Resource)
 		require.NoError(t, s.Exec.Insert(t.Context(), req, nil, sink))
@@ -616,9 +616,9 @@ func insertDatabaseKeys(t *testing.T, engine kit.Engine) {
 
 // insertStoresEveryKind: an insert stores a value of every kind of column
 // a patch writes, each in its storage form as a create composes it
-// (corevalue.StorageValue), as the fixture's own insert stores it, through the
-// document PostgreSQL and CockroachDB read each value from by its column's
-// type, and SQLite's bound values; the resource reads the row back alike.
+// (corevalue.StorageValue), as the fixture's own insert stores it: as one
+// row, whose values bind one by one, and as several, whose columns bind as
+// arrays on PostgreSQL and CockroachDB. The resource reads each row back alike.
 func insertStoresEveryKind(t *testing.T, engine kit.Engine) {
 	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
 		s := b.OpenSeam(t, core.DefaultSettleTimeout)
@@ -643,13 +643,28 @@ func insertStoresEveryKind(t *testing.T, engine kit.Engine) {
 			require.NoError(t, err, "column %s", c.Name)
 			values[i] = stored
 		}
-		req := backend.InsertRequest{Resource: desc, Columns: columns, Rows: [][]any{values}, Catalog: b.Catalog(t, s.DB)}
-		require.NoError(t, s.Exec.Insert(t.Context(), req, nil, newWrittenRows(desc)))
-		got := f.row(t)
-		for _, c := range f.table.Columns {
-			assert.Equal(t, want[c.Name], got[c.Name], "column %s", c.Name)
+		id := slices.Index(columns, "id")
+		for _, count := range []int64{1, 3} {
+			dbtest.Exec(t, s.DB, "DELETE FROM patch_rows")
+			rows := make([][]any, count)
+			wantListed := make([]storedPatchRow, count)
+			for i := range rows {
+				rows[i] = slices.Clone(values)
+				rows[i][id] = int64(i) + 1
+				wantListed[i] = wantItems[0]
+				wantListed[i].ID = int64(i) + 1
+			}
+			req := backend.InsertRequest{Resource: desc, Columns: columns, Rows: rows, Catalog: s.Catalog(t, desc.Table)}
+			require.NoError(t, s.Exec.Insert(t.Context(), req, nil, newWrittenRows(desc)))
+			for i := range count {
+				got := f.rowWithID(t, i+1)
+				got["id"] = want["id"]
+				for _, c := range f.table.Columns {
+					assert.Equal(t, want[c.Name], got[c.Name], "column %s of row %d of %d", c.Name, i+1, count)
+				}
+			}
+			assert.Equal(t, wantListed, kit.ListPage(t, f.r, kit.ListAll(t, f.r), quarry.Scope{}).Items)
 		}
-		assert.Equal(t, wantItems, kit.ListPage(t, f.r, kit.ListAll(t, f.r), quarry.Scope{}).Items)
 	})
 }
 

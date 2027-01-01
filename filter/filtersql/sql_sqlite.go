@@ -547,18 +547,9 @@ func (sqliteDialect) RowLock() string { return "" }
 // estimated total counts exactly.
 func (sqliteDialect) EstimateRows(string) (string, bool) { return "", false }
 
-// ReadColumn returns column: SQLite stores network and interval values as
-// TEXT, which a string field scans.
-func (sqliteDialect) ReadColumn(column string, t core.SQLType) string {
-	if t == core.SQLDate {
-		// Legacy SQLite DATE adapters stored midnight timestamps in TEXT.
-		// Keep their written calendar components in reads, filters and keysets;
-		// SQLite date() would instead apply the timestamp's UTC offset.
-		s := "substr(" + column + ", 1, 10)"
-		return s
-	}
-	return column
-}
+// ReadColumn returns column: SQLite stores date, network and interval
+// values as TEXT, which the field scans, and an index on the column serves.
+func (sqliteDialect) ReadColumn(column string, _ core.SQLType) string { return column }
 
 // DecimalValue reads a column or a member through parse_decimal
 // (quarrysql): its canonical decimal text, exact for an INTEGER or for
@@ -746,6 +737,26 @@ func (d sqliteDialect) numberKey(f *filter.FieldSchema) string {
 	return numberKey
 }
 
+// groupedValue is an integer, a boolean's integer or a double itself, which
+// SQLite compares by value; it holds every other type as text. The doubles of
+// a float32 field share a key where they round to one float32, and a member's
+// number has digits past a double's.
+func (d sqliteDialect) groupedValue(f *filter.FieldSchema) (string, bool) {
+	if f.Path != nil || f.NumberKind == reflect.Float32 {
+		return "", false
+	}
+	expr := FieldExpr(d, f)
+	switch f.DataType {
+	case core.FieldTypeInt, core.FieldTypeBool:
+		return expr, true
+	case core.FieldTypeFloat:
+		// 9e999 reads as infinity.
+		value := "(CASE WHEN (" + expr + ") < 9e999 AND (" + expr + ") > -9e999 THEN " + expr + " END)"
+		return value, true
+	}
+	return "", false
+}
+
 // exactNumber is the value's canonical decimal text, numberKey's, which
 // quarry_sum, quarry_min and quarry_max read exactly.
 func (d sqliteDialect) exactNumber(f *filter.FieldSchema) string {
@@ -802,6 +813,8 @@ func (d sqliteDialect) timeBucket(f *filter.FieldSchema, unit filter.TimeUnit) s
 	bucket := day + " || 'T00:00:00.000000000Z'"
 	return bucket
 }
+
+func (sqliteDialect) timeBucketKey(_ *filter.FieldSchema, bucket string) string { return bucket }
 
 // PathExpr renders p's typed value for SQLite, whose documents are JSON
 // text: json_type selects the member's kind; json_extract reads it. A

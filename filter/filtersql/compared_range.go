@@ -185,16 +185,16 @@ func beyondRange(base, text string) int {
 	return 0
 }
 
-// pgContainsNumbers is where expr, the array f reads, holds each of texts, the
-// numbers a `$contains` names. An array is contained in one of its own type
-// alone, so a number the column's elements cannot be binds as NULL, which no
-// array contains; an expression that reads integers, whose type is not known,
+// pgNumbersCondition compares expr, the array f reads, with texts, numbers, by
+// op (pgArrayCondition). An array compares with one of its own type alone, so
+// a number the column's elements cannot be binds as NULL, which no array
+// contains or overlaps; an expression that reads integers, whose type is not known,
 // is read as bigint[].
-func pgContainsNumbers(d postgresFamily, f *filter.FieldSchema, expr string, texts []string, bind func(any) string) string {
+func pgNumbersCondition(d postgresFamily, f *filter.FieldSchema, expr, op string, texts []string, bind func(any) string) string {
 	if computedInteger(f) {
 		literal := pgArray(texts)
-		contains := "(" + expr + ")::bigint[] @> " + bind(literal) + "::bigint[]"
-		return contains
+		condition := "(" + expr + ")::bigint[]" + op + bind(literal) + "::bigint[]"
+		return condition
 	}
 	base := declaredBase(d, f)
 	elements := make([]string, len(texts))
@@ -206,8 +206,8 @@ func pgContainsNumbers(d postgresFamily, f *filter.FieldSchema, expr string, tex
 		}
 	}
 	literal := "{" + strings.Join(elements, ",") + "}"
-	contains := expr + " @> " + bind(literal)
-	return contains
+	condition := expr + op + bind(literal)
+	return condition
 }
 
 // unfoldedEquality is the operator `$eq` of value compares f's column by on

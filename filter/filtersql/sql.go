@@ -275,12 +275,17 @@ type Dialect interface {
 	// read no segments.
 	sortClasses(k filter.CursorKey, expr string) []keyClass
 
+	// groupedValue renders what a statement groups f's rows by in place of
+	// the key's text (termsKeyExpr): an expression two rows hold equal exactly
+	// where their keys are, ordered as f's type is, NULL where f's value has
+	// no key. ok is false where the database compares f's values otherwise, or
+	// holds them as the text itself.
+	groupedValue(f *filter.FieldSchema) (expr string, ok bool)
 	// exactNumber renders f, an int, float or decimal field, as the exact
-	// number its aggregates and buckets read: NULL where f holds no finite
-	// number.
+	// number its sums and buckets read: NULL where f holds no finite number.
 	exactNumber(f *filter.FieldSchema) string
 	// aggregateNumbers renders fn, sum, min or max, of expr, exactNumber's
-	// values, over a group.
+	// values, over a group, exactly.
 	aggregateNumbers(fn filter.AggregateFunc, expr string) string
 	// numberBucket renders the greatest multiple of width, a decimal bound
 	// at that placeholder, not above value, exactNumber's.
@@ -288,9 +293,11 @@ type Dialect interface {
 	// averageOrder renders what orders groups by sum over count: their
 	// float64 quotient, which every provider computes alike.
 	averageOrder(sum, count string) string
-	// timeBucket renders the key of the UTC bucket of unit holding f's date
-	// or timestamp, as termsKeyExpr keys one.
+	// timeBucket renders the UTC bucket of unit holding f's date or
+	// timestamp, which a statement groups by, and timeBucketKey the key of
+	// one, as termsKeyExpr keys a value of f.
 	timeBucket(f *filter.FieldSchema, unit filter.TimeUnit) string
+	timeBucketKey(f *filter.FieldSchema, bucket string) string
 	// checkTermsFacet refuses a terms facet on f whose keys the dialect
 	// cannot render as filtermem.FacetKeys gives them, wrapping
 	// ErrUnsupportedDialect; nil for any facet it keys.

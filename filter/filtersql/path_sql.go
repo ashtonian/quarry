@@ -39,9 +39,6 @@ func FieldExpr(d Dialect, f *filter.FieldSchema) string {
 	}
 	column := fieldSQL(f, d)
 	switch f.DataType {
-	case core.FieldTypeDate:
-		fieldExpr := d.ReadColumn(column, core.SQLDate)
-		return fieldExpr
 	case core.FieldTypeDecimal:
 		fieldExpr := d.decimalValue(DecimalColumn(column))
 		return fieldExpr
@@ -229,9 +226,9 @@ func sqlitePathMember(d dialect.Dialect, p *filter.JSONPath) (kind, val, literal
 // sqliteTypedMember is a JSON value of type t, NULL when it has another
 // kind: kind is its json_type, val its json_extract and literal its JSON
 // text as written (`->`); member is false for an array column's element
-// (filter.JSONPath.columnElement). A date is an element of SQLite's JSON text
-// array column, read as ReadColumn reads a date column; a time, interval or
-// network element is the canonical text the column was written with.
+// (filter.JSONPath.columnElement). A date, time, interval or network element
+// of SQLite's JSON text array column is the canonical text the column was
+// written with.
 func sqliteTypedMember(t core.FieldType, kind, val, literal string, member bool) string {
 	switch t {
 	case core.FieldTypeString:
@@ -243,10 +240,7 @@ func sqliteTypedMember(t core.FieldType, kind, val, literal string, member bool)
 	case core.FieldTypeDecimal:
 		s := decimals.SQLiteValueFunc + "(" + literal + ")"
 		return s
-	case core.FieldTypeDate:
-		s := "(CASE WHEN " + kind + " = 'text' THEN substr(" + val + ", 1, 10) END)"
-		return s
-	case core.FieldTypeTime, core.FieldTypeInterval, core.FieldTypeInet, core.FieldTypeCIDR, core.FieldTypeMACAddr:
+	case core.FieldTypeDate, core.FieldTypeTime, core.FieldTypeInterval, core.FieldTypeInet, core.FieldTypeCIDR, core.FieldTypeMACAddr:
 		s := "(CASE WHEN " + kind + " = 'text' THEN " + val + " END)"
 		return s
 	case core.FieldTypeBool:

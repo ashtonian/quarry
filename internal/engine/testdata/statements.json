@@ -59,11 +59,11 @@
       ],
       "get two": [
         {
-          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($2, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\"))) ORDER BY (\"stock_lines\".\"warehouse\")::STRING ASC, \"stock_lines\".\"number\" ASC LIMIT 3",
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($2, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), $3::bigint[]) AS \"k\"(\"warehouse\", \"number\"))) ORDER BY (\"stock_lines\".\"warehouse\")::STRING ASC, \"stock_lines\".\"number\" ASC LIMIT 3",
           "args": [
             "string acme",
             "string {north,south}",
-            "string {7,8}"
+            "[]int64 [7 8]"
           ]
         }
       ],
@@ -126,14 +126,14 @@
           ]
         },
         {
-          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE (\"stock_lines\".\"name\" = $3 AND (\"stock_lines\".\"tenant_id\" = $4 AND \"stock_lines\".\"deleted_at\" IS NULL)) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($5, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($6, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE (\"stock_lines\".\"name\" = $3 AND (\"stock_lines\".\"tenant_id\" = $4 AND \"stock_lines\".\"deleted_at\" IS NULL)) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($5, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), $6::bigint[]) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
           "args": [
             "string washer",
             "string 2026-01-02T12:00:00.000000000Z",
             "string bolt",
             "string acme",
             "string {north}",
-            "string {7}"
+            "[]int64 [7]"
           ]
         }
       ],
@@ -153,23 +153,23 @@
       ],
       "update of two": [
         {
-          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($2, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\"))) ORDER BY (\"stock_lines\".\"warehouse\")::STRING, \"stock_lines\".\"number\" FOR UPDATE",
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($2, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), $3::bigint[]) AS \"k\"(\"warehouse\", \"number\"))) ORDER BY (\"stock_lines\".\"warehouse\")::STRING, \"stock_lines\".\"number\" FOR UPDATE",
           "args": [
             "string acme",
             "string {north,south}",
-            "string {7,8}"
+            "[]int64 [7 8]"
           ]
         },
         {
-          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($4, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($5, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\"))) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($6, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($7, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($4, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), $5::bigint[]) AS \"k\"(\"warehouse\", \"number\"))) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($6, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), $7::bigint[]) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
           "args": [
             "string washer",
             "string 2026-01-02T12:00:00.000000000Z",
             "string acme",
             "string {north,south}",
-            "string {7,8}",
+            "[]int64 [7 8]",
             "string {north}",
-            "string {7}"
+            "[]int64 [7]"
           ]
         }
       ],
@@ -183,7 +183,7 @@
           ]
         },
         {
-          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\" = $4 AND \"stock_lines\".\"number\" = $5)) AND ((\"name\" IS DISTINCT FROM $1 OR \"name\"::text COLLATE \"C\" IS DISTINCT FROM ($1)::text)) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($6, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($7, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\" = $4 AND \"stock_lines\".\"number\" = $5)) AND ((\"name\" IS DISTINCT FROM $1 OR \"name\"::text COLLATE \"C\" IS DISTINCT FROM ($1)::text)) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($6, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), $7::bigint[]) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
           "args": [
             "string washer",
             "string 2026-01-02T12:00:00.000000000Z",
@@ -191,7 +191,7 @@
             "string north",
             "string 7",
             "string {north}",
-            "string {7}"
+            "[]int64 [7]"
           ]
         }
       ]
@@ -215,12 +215,12 @@
           ]
         },
         {
-          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE (((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $2) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($4, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")))",
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE (((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $2) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), $4::bigint[]) AS \"k\"(\"warehouse\", \"number\")))",
           "args": [
             "string acme",
             "string 1",
             "string {north}",
-            "string {7}"
+            "[]int64 [7]"
           ]
         }
       ],
@@ -242,12 +242,12 @@
           ]
         },
         {
-          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE (((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $2) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($4, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")))",
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE (((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $2) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), $4::bigint[]) AS \"k\"(\"warehouse\", \"number\")))",
           "args": [
             "string acme",
             "string 1",
             "string {north}",
-            "string {7}"
+            "[]int64 [7]"
           ]
         }
       ],
@@ -275,12 +275,12 @@
       ],
       "get two": [
         {
-          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $2 AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($4, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\"))) ORDER BY (\"stock_lines\".\"warehouse\")::STRING ASC, \"stock_lines\".\"number\" ASC LIMIT 3",
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $2 AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), $4::bigint[]) AS \"k\"(\"warehouse\", \"number\"))) ORDER BY (\"stock_lines\".\"warehouse\")::STRING ASC, \"stock_lines\".\"number\" ASC LIMIT 3",
           "args": [
             "string acme",
             "string 1",
             "string {north,south}",
-            "string {7,8}"
+            "[]int64 [7 8]"
           ]
         }
       ],
@@ -349,7 +349,7 @@
           ]
         },
         {
-          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE (\"stock_lines\".\"name\" = $3 AND ((\"stock_lines\".\"tenant_id\" = $4 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $5)) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($6, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($7, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE (\"stock_lines\".\"name\" = $3 AND ((\"stock_lines\".\"tenant_id\" = $4 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $5)) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($6, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), $7::bigint[]) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
           "args": [
             "string washer",
             "string 2026-01-02T12:00:00.000000000Z",
@@ -357,7 +357,7 @@
             "string acme",
             "string 1",
             "string {north}",
-            "string {7}"
+            "[]int64 [7]"
           ]
         }
       ],
@@ -378,25 +378,25 @@
       ],
       "update of two": [
         {
-          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $2 AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($4, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\"))) ORDER BY (\"stock_lines\".\"warehouse\")::STRING, \"stock_lines\".\"number\" FOR UPDATE",
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $2 AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), $4::bigint[]) AS \"k\"(\"warehouse\", \"number\"))) ORDER BY (\"stock_lines\".\"warehouse\")::STRING, \"stock_lines\".\"number\" FOR UPDATE",
           "args": [
             "string acme",
             "string 1",
             "string {north,south}",
-            "string {7,8}"
+            "[]int64 [7 8]"
           ]
         },
         {
-          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $4 AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($5, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($6, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\"))) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($7, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($8, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $4 AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($5, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), $6::bigint[]) AS \"k\"(\"warehouse\", \"number\"))) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($7, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), $8::bigint[]) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
           "args": [
             "string washer",
             "string 2026-01-02T12:00:00.000000000Z",
             "string acme",
             "string 1",
             "string {north,south}",
-            "string {7,8}",
+            "[]int64 [7 8]",
             "string {north}",
-            "string {7}"
+            "[]int64 [7]"
           ]
         }
       ],
@@ -411,7 +411,7 @@
           ]
         },
         {
-          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $4 AND (\"stock_lines\".\"warehouse\" = $5 AND \"stock_lines\".\"number\" = $6)) AND ((\"name\" IS DISTINCT FROM $1 OR \"name\"::text COLLATE \"C\" IS DISTINCT FROM ($1)::text)) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($7, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($8, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $4 AND (\"stock_lines\".\"warehouse\" = $5 AND \"stock_lines\".\"number\" = $6)) AND ((\"name\" IS DISTINCT FROM $1 OR \"name\"::text COLLATE \"C\" IS DISTINCT FROM ($1)::text)) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($7, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), $8::bigint[]) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
           "args": [
             "string washer",
             "string 2026-01-02T12:00:00.000000000Z",
@@ -420,7 +420,7 @@
             "string north",
             "string 7",
             "string {north}",
-            "string {7}"
+            "[]int64 [7]"
           ]
         }
       ]
@@ -486,11 +486,11 @@
       ],
       "get two": [
         {
-          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($2, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\"))) ORDER BY \"stock_lines\".\"warehouse\" COLLATE pg_c_utf8 ASC, \"stock_lines\".\"number\" ASC LIMIT 3",
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($2, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), $3::bigint[]) AS \"k\"(\"warehouse\", \"number\"))) ORDER BY \"stock_lines\".\"warehouse\" COLLATE pg_c_utf8 ASC, \"stock_lines\".\"number\" ASC LIMIT 3",
           "args": [
             "string acme",
             "string {north,south}",
-            "string {7,8}"
+            "[]int64 [7 8]"
           ]
         }
       ],
@@ -553,14 +553,14 @@
           ]
         },
         {
-          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE (\"stock_lines\".\"name\" = $3 AND (\"stock_lines\".\"tenant_id\" = $4 AND \"stock_lines\".\"deleted_at\" IS NULL)) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($5, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($6, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE (\"stock_lines\".\"name\" = $3 AND (\"stock_lines\".\"tenant_id\" = $4 AND \"stock_lines\".\"deleted_at\" IS NULL)) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($5, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), $6::bigint[]) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
           "args": [
             "string washer",
             "string 2026-01-02T12:00:00.000000000Z",
             "string bolt",
             "string acme",
             "string {north}",
-            "string {7}"
+            "[]int64 [7]"
           ]
         }
       ],
@@ -580,23 +580,23 @@
       ],
       "update of two": [
         {
-          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($2, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\"))) ORDER BY \"stock_lines\".\"warehouse\" COLLATE pg_c_utf8, \"stock_lines\".\"number\" FOR UPDATE",
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($2, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), $3::bigint[]) AS \"k\"(\"warehouse\", \"number\"))) ORDER BY \"stock_lines\".\"warehouse\" COLLATE pg_c_utf8, \"stock_lines\".\"number\" FOR UPDATE",
           "args": [
             "string acme",
             "string {north,south}",
-            "string {7,8}"
+            "[]int64 [7 8]"
           ]
         },
         {
-          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($4, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($5, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\"))) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($6, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($7, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($4, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), $5::bigint[]) AS \"k\"(\"warehouse\", \"number\"))) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($6, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), $7::bigint[]) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
           "args": [
             "string washer",
             "string 2026-01-02T12:00:00.000000000Z",
             "string acme",
             "string {north,south}",
-            "string {7,8}",
+            "[]int64 [7 8]",
             "string {north}",
-            "string {7}"
+            "[]int64 [7]"
           ]
         }
       ],
@@ -610,7 +610,7 @@
           ]
         },
         {
-          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\" = $4 AND \"stock_lines\".\"number\" = $5)) AND ((\"name\" IS DISTINCT FROM $1 OR \"name\"::text COLLATE \"C\" IS DISTINCT FROM ($1)::text)) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($6, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($7, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\" = $4 AND \"stock_lines\".\"number\" = $5)) AND ((\"name\" IS DISTINCT FROM $1 OR \"name\"::text COLLATE \"C\" IS DISTINCT FROM ($1)::text)) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($6, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), $7::bigint[]) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
           "args": [
             "string washer",
             "string 2026-01-02T12:00:00.000000000Z",
@@ -618,7 +618,7 @@
             "string north",
             "string 7",
             "string {north}",
-            "string {7}"
+            "[]int64 [7]"
           ]
         }
       ]
@@ -642,12 +642,12 @@
           ]
         },
         {
-          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE (((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $2) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($4, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")))",
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE (((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $2) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), $4::bigint[]) AS \"k\"(\"warehouse\", \"number\")))",
           "args": [
             "string acme",
             "string 1",
             "string {north}",
-            "string {7}"
+            "[]int64 [7]"
           ]
         }
       ],
@@ -669,12 +669,12 @@
           ]
         },
         {
-          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE (((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $2) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($4, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")))",
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE (((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $2) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), $4::bigint[]) AS \"k\"(\"warehouse\", \"number\")))",
           "args": [
             "string acme",
             "string 1",
             "string {north}",
-            "string {7}"
+            "[]int64 [7]"
           ]
         }
       ],
@@ -702,12 +702,12 @@
       ],
       "get two": [
         {
-          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $2 AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($4, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\"))) ORDER BY \"stock_lines\".\"warehouse\" COLLATE pg_c_utf8 ASC, \"stock_lines\".\"number\" ASC LIMIT 3",
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $2 AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), $4::bigint[]) AS \"k\"(\"warehouse\", \"number\"))) ORDER BY \"stock_lines\".\"warehouse\" COLLATE pg_c_utf8 ASC, \"stock_lines\".\"number\" ASC LIMIT 3",
           "args": [
             "string acme",
             "string 1",
             "string {north,south}",
-            "string {7,8}"
+            "[]int64 [7 8]"
           ]
         }
       ],
@@ -776,7 +776,7 @@
           ]
         },
         {
-          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE (\"stock_lines\".\"name\" = $3 AND ((\"stock_lines\".\"tenant_id\" = $4 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $5)) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($6, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($7, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE (\"stock_lines\".\"name\" = $3 AND ((\"stock_lines\".\"tenant_id\" = $4 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $5)) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($6, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), $7::bigint[]) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
           "args": [
             "string washer",
             "string 2026-01-02T12:00:00.000000000Z",
@@ -784,7 +784,7 @@
             "string acme",
             "string 1",
             "string {north}",
-            "string {7}"
+            "[]int64 [7]"
           ]
         }
       ],
@@ -805,25 +805,25 @@
       ],
       "update of two": [
         {
-          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $2 AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($4, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\"))) ORDER BY \"stock_lines\".\"warehouse\" COLLATE pg_c_utf8, \"stock_lines\".\"number\" FOR UPDATE",
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = $1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $2 AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($3, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), $4::bigint[]) AS \"k\"(\"warehouse\", \"number\"))) ORDER BY \"stock_lines\".\"warehouse\" COLLATE pg_c_utf8, \"stock_lines\".\"number\" FOR UPDATE",
           "args": [
             "string acme",
             "string 1",
             "string {north,south}",
-            "string {7,8}"
+            "[]int64 [7 8]"
           ]
         },
         {
-          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $4 AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($5, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($6, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\"))) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($7, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($8, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $4 AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($5, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), $6::bigint[]) AS \"k\"(\"warehouse\", \"number\"))) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($7, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), $8::bigint[]) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
           "args": [
             "string washer",
             "string 2026-01-02T12:00:00.000000000Z",
             "string acme",
             "string 1",
             "string {north,south}",
-            "string {7,8}",
+            "[]int64 [7 8]",
             "string {north}",
-            "string {7}"
+            "[]int64 [7]"
           ]
         }
       ],
@@ -838,7 +838,7 @@
           ]
         },
         {
-          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $4 AND (\"stock_lines\".\"warehouse\" = $5 AND \"stock_lines\".\"number\" = $6)) AND ((\"name\" IS DISTINCT FROM $1 OR \"name\"::text COLLATE \"C\" IS DISTINCT FROM ($1)::text)) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($7, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), COALESCE($8, ARRAY[(NULL::\"stock_lines\").\"number\"])) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = $1, \"updated_at\" = GREATEST($2, \"updated_at\" + INTERVAL '1 microseconds'), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = $3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= $4 AND (\"stock_lines\".\"warehouse\" = $5 AND \"stock_lines\".\"number\" = $6)) AND ((\"name\" IS DISTINCT FROM $1 OR \"name\"::text COLLATE \"C\" IS DISTINCT FROM ($1)::text)) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT \"k\".\"warehouse\", \"k\".\"number\" FROM unnest(COALESCE($7, ARRAY[(NULL::\"stock_lines\").\"warehouse\"]), $8::bigint[]) AS \"k\"(\"warehouse\", \"number\")) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
           "args": [
             "string washer",
             "string 2026-01-02T12:00:00.000000000Z",
@@ -847,7 +847,7 @@
             "string north",
             "string 7",
             "string {north}",
-            "string {7}"
+            "[]int64 [7]"
           ]
         }
       ]

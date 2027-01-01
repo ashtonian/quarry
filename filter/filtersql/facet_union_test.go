@@ -34,7 +34,7 @@ func TestBuildFacetQuery_Postgres(t *testing.T) {
 	want := []string{
 		"WITH quarry__base AS MATERIALIZED",
 		`"items"."status" AS facet__0`,
-		`"items"."owner_id"::text AS facet__1`,
+		`"items"."owner_id" AS facet__1`,
 		`CASE WHEN "items"."price" >= $2::numeric AND "items"."price" < $3::numeric THEN '0-50'`,
 		`"items"."price" >= $4::numeric AND "items"."price" < $5::numeric THEN '50-100'`,
 		`"items"."price" >= $6::numeric THEN '100+' END AS facet__2`,
@@ -42,7 +42,8 @@ func TestBuildFacetQuery_Postgres(t *testing.T) {
 		"SELECT 'status' AS facet_field",
 		"ORDER BY c DESC, facet__0 COLLATE pg_c_utf8 LIMIT 25",
 		"SELECT 'owner_id' AS facet_field",
-		"ORDER BY c DESC, facet__1 COLLATE pg_c_utf8 LIMIT 10",
+		"SELECT facet__1::text AS k, COUNT(*) AS c FROM quarry__base WHERE facet__1 IS NOT NULL GROUP BY facet__1",
+		"ORDER BY c DESC, facet__1::text COLLATE pg_c_utf8 LIMIT 10",
 		"SELECT 'price' AS facet_field, facet__2 AS facet_key, COUNT(*) AS facet_count, 2 AS facet_ord, " +
 			"CASE facet__2 WHEN '0-50' THEN 0 WHEN '50-100' THEN 1 WHEN '100+' THEN 2 END AS facet_rank FROM quarry__base WHERE facet__2 IS NOT NULL GROUP BY facet__2",
 		"UNION ALL",

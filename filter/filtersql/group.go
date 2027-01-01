@@ -88,8 +88,8 @@ type groupBuilder struct {
 	// columns are the outer select list, named apart from the columns it
 	// selects, which ORDER BY names: a bare name there is an output's first.
 	columns []string
-	// values are the projected aggregate inputs, by field; computed the
-	// group's aggregates, by input and function.
+	// values are the aliases of the projected aggregate inputs, by expression;
+	// computed those of the group's aggregates.
 	values   map[string]string
 	computed map[string]string
 	// order is what orders the groups by each name a request may sort by.
@@ -192,8 +192,9 @@ func (b *groupBuilder) term(i int, term filter.GroupTerm) (groupColumn, error) {
 	output := key
 	switch {
 	case term.Unit != "":
-		bucket := b.d.timeBucket(f, term.Unit)
-		b.rows = append(b.rows, b.d.CodePointOrder("("+bucket+")")+" AS "+key)
+		b.rows = append(b.rows, b.d.timeBucket(f, term.Unit)+" AS "+key)
+		output = b.d.timeBucketKey(f, key)
+		order.expr = b.d.CodePointOrder("(" + output + ")")
 	case term.Width != "":
 		width := b.st.binder(b.d)(term.Width)
 		bucket := b.d.numberBucket(b.d.exactNumber(f), width)
@@ -202,15 +203,22 @@ func (b *groupBuilder) term(i int, term filter.GroupTerm) (groupColumn, error) {
 		output = b.d.textKey(key)
 		column.number = true
 	default:
-		expr := termsKeyExpr(f, b.d)
+		grouped := groupingOf(f, b.d)
 		if f.DataType == core.FieldTypeString {
 			// Grouped by code point, as a relation facet's keys are: a column
 			// collation that equates two texts must not merge their groups.
-			expr = b.d.CodePointOrder("(" + b.d.textKey(expr) + ")")
+			grouped.row = b.d.CodePointOrder("(" + b.d.textKey(grouped.row) + ")")
 		}
-		b.rows = append(b.rows, expr+" AS "+key)
+		b.rows = append(b.rows, grouped.row+" AS "+key)
 		value := facetValueOrder(f, b.d)
-		if value != "" {
+		switch {
+		case grouped.field != nil:
+			output = grouped.key(key)
+			order.expr = grouped.order(key)
+			if order.expr == "" {
+				order.expr = b.d.CodePointOrder("(" + output + ")")
+			}
+		case value != "":
 			ordered := "o" + strconv.Itoa(i)
 			b.rows = append(b.rows, value+" AS "+ordered)
 			b.groups = append(b.groups, "MIN("+ordered+") AS "+ordered)
@@ -224,46 +232,27 @@ func (b *groupBuilder) term(i int, term filter.GroupTerm) (groupColumn, error) {
 	return column, nil
 }
 
-// value projects the values field f's aggregates read, once.
-func (b *groupBuilder) value(name string, f *filter.FieldSchema, number bool) string {
-	alias, ok := b.values[name]
+// value projects expr, what an aggregate reads of each row, once.
+func (b *groupBuilder) value(expr string) string {
+	alias, ok := b.values[expr]
 	if ok {
 		return alias
 	}
 	alias = "v" + strconv.Itoa(len(b.values))
-	var expr string
-	if number {
-		expr = b.d.exactNumber(f)
-	} else {
-		// A date's and a timestamp's canonical text orders as its value.
-		expr = b.d.CodePointOrder("(" + termsKeyExpr(f, b.d) + ")")
-	}
 	b.rows = append(b.rows, expr+" AS "+alias)
-	b.values[name] = alias
+	b.values[expr] = alias
 	return alias
 }
 
-// compute selects fn of the values projected as value, once.
-func (b *groupBuilder) compute(fn filter.AggregateFunc, value string, number bool) string {
-	name := string(fn) + " " + value
-	alias, ok := b.computed[name]
+// compute selects aggregate, once.
+func (b *groupBuilder) compute(aggregate string) string {
+	alias, ok := b.computed[aggregate]
 	if ok {
 		return alias
 	}
 	alias = "a" + strconv.Itoa(len(b.computed))
-	var expr string
-	switch {
-	case fn == filter.AggregateCount:
-		expr = "COUNT(" + value + ")"
-	case number:
-		expr = b.d.aggregateNumbers(fn, value)
-	case fn == filter.AggregateMin:
-		expr = "MIN(" + value + ")"
-	default:
-		expr = "MAX(" + value + ")"
-	}
-	b.groups = append(b.groups, expr+" AS "+alias)
-	b.computed[name] = alias
+	b.groups = append(b.groups, aggregate+" AS "+alias)
+	b.computed[aggregate] = alias
 	return alias
 }
 
@@ -278,30 +267,59 @@ func (b *groupBuilder) aggregate(a filter.Aggregate) (aggregateColumns, error) {
 		return aggregateColumns{}, err
 	}
 	number := f.DataType == core.FieldTypeInt || f.DataType == core.FieldTypeFloat || f.DataType == core.FieldTypeDecimal
-	value := b.value(a.Field, f, number)
 	columns := aggregateColumns{name: a.Name, fn: a.Func, number: number}
 	switch a.Func {
 	case filter.AggregateCount:
-		count := b.compute(filter.AggregateCount, value, number)
+		count := b.compute("COUNT(" + b.value(groupingOf(f, b.d).row) + ")")
 		b.output(count)
 		b.order[a.Name] = groupOrder{expr: count}
 	case filter.AggregateAvg:
-		sum := b.compute(filter.AggregateSum, value, number)
-		count := b.compute(filter.AggregateCount, value, number)
+		value := b.value(b.d.exactNumber(f))
+		sum := b.compute(b.d.aggregateNumbers(filter.AggregateSum, value))
+		count := b.compute("COUNT(" + value + ")")
 		b.output(b.d.textKey(sum))
 		b.output(count)
 		b.order[a.Name] = groupOrder{null: sum, expr: b.d.averageOrder(sum, count)}
+	case filter.AggregateSum:
+		sum := b.compute(b.d.aggregateNumbers(filter.AggregateSum, b.value(b.d.exactNumber(f))))
+		b.output(b.d.textKey(sum))
+		b.order[a.Name] = groupOrder{null: sum, expr: b.d.decimalOrder(DecimalColumn(sum))}
 	default:
-		result := b.compute(a.Func, value, number)
-		output, order := result, b.d.CodePointOrder(result)
-		if number {
-			output = b.d.textKey(result)
-			order = b.d.decimalOrder(DecimalColumn(result))
-		}
-		b.output(output)
-		b.order[a.Name] = groupOrder{null: result, expr: order}
+		b.extreme(a, f, number)
 	}
 	return columns, nil
+}
+
+// extreme selects f's least or greatest value: the values' own where the
+// dialect compares them, and otherwise a number's exact one or a text's by
+// code point, in which a date's and a timestamp's canonical text orders as its
+// value.
+func (b *groupBuilder) extreme(a filter.Aggregate, f *filter.FieldSchema, number bool) {
+	fn := "MIN"
+	if a.Func == filter.AggregateMax {
+		fn = "MAX"
+	}
+	grouped := groupingOf(f, b.d)
+	if grouped.field != nil {
+		result := b.compute(fn + "(" + b.value(grouped.row) + ")")
+		key := grouped.key(result)
+		order := grouped.order(result)
+		if order == "" {
+			order = b.d.CodePointOrder("(" + key + ")")
+		}
+		b.output(key)
+		b.order[a.Name] = groupOrder{null: result, expr: order}
+		return
+	}
+	if number {
+		result := b.compute(b.d.aggregateNumbers(a.Func, b.value(b.d.exactNumber(f))))
+		b.output(b.d.textKey(result))
+		b.order[a.Name] = groupOrder{null: result, expr: b.d.decimalOrder(DecimalColumn(result))}
+		return
+	}
+	result := b.compute(fn + "(" + b.value(b.d.CodePointOrder("("+grouped.row+")")) + ")")
+	b.output(result)
+	b.order[a.Name] = groupOrder{null: result, expr: b.d.CodePointOrder(result)}
 }
 
 // orderBy orders the groups as g.Sort names, then by each term ascending,

@@ -1,16 +1,19 @@
 package filtersql
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 	"time"
+	"uuid"
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/filterbase"
 )
 
@@ -375,12 +378,16 @@ func pgKeyInRead(d postgresFamily, table string, read func(column string) string
 func (s keySetOn) pgRows(d postgresFamily, alias string, names []string, bind func(any) string) (string, error) {
 	arrays, quoted := make([]string, len(s.fields)), make([]string, len(s.fields))
 	for i, f := range s.fields {
-		array, err := pgColumnArray(d, f, s.position(i))
+		array, cast, err := pgColumnArray(d, f, s.position(i))
 		if err != nil {
 			err = fmt.Errorf("key set on %s: %w", s.table, err)
 			return "", err
 		}
 		quoted[i] = d.QuoteIdent(names[i])
+		if cast != "" {
+			arrays[i] = bind(array) + "::" + cast
+			continue
+		}
 		wider := comparedType(d, f)
 		if wider != "" {
 			arrays[i] = bind(array) + "::" + wider + "[]"
@@ -418,42 +425,86 @@ func pgColumnTyped(d postgresFamily, table, column, param string, array bool) (s
 	return columnTyped, nil
 }
 
-// pgColumnArray is members, values of f, as one array literal (pgArray) of
-// the texts f's scalar parameter binds them as (comparedBinder), which a
-// parameter typed as an array of the column binds (pgColumnTyped, or the
-// operand of `= ANY`): the column's input reads each text whatever type
+// pgColumnArray is members, values of f, as one array parameter, and the type
+// it is cast to, "" for a parameter its use types. UUIDs of a uuid column and
+// integers of an integer one bind as they are, which the database reads
+// without parsing a text. Any other member binds as the text f's scalar
+// parameter binds it as (comparedBinder), in one array literal (pgArray),
+// which a parameter typed as an array of the column reads (pgColumnTyped, or
+// the operand of `= ANY`): the column's input reads each text whatever type
 // stores the field (a date in a text column), where pgx encodes a typed Go
 // value only into its own type's column, and reads a member as the value
 // an `$eq` of it compares. A float32 member is its value widened, as
 // float32 0.1 is the double 0.10000000149011612, not its shortest float32
 // text ("0.1"), which double precision reads as another number.
-func pgColumnArray(d postgresFamily, f *filter.FieldSchema, members []any) (string, error) {
+func pgColumnArray(d postgresFamily, f *filter.FieldSchema, members []any) (array any, cast string, err error) {
 	t := core.TypeInfo{Type: f.DataType, NumberKind: f.NumberKind}
 	texts, err := pgArrayTexts(t, members)
 	if err != nil {
 		err = fmt.Errorf("field %s: %w", f.ExternalName, err)
-		return "", err
+		return nil, "", err
+	}
+	base := declaredBase(d, f)
+	switch {
+	case f.DataType == core.FieldTypeUUID && base == "uuid":
+		ids, ok := parseAll(texts, parseUUID)
+		if ok {
+			array = dialect.UUIDs(ids)
+			return array, "uuid[]", nil
+		}
+	case f.DataType == core.FieldTypeInt && (base == "bigint" || base == "integer" || base == "smallint"):
+		integers, ok := parseAll(texts, parseInteger)
+		if ok {
+			return integers, "bigint[]", nil
+		}
 	}
 	if comparesNumbers(f) {
 		for i, text := range texts {
 			texts[i] = comparedNumber(d, f, text)
 		}
 	}
-	array := pgArray(texts)
-	return array, nil
+	literal := pgArray(texts)
+	return literal, "", nil
+}
+
+// parseAll is each of texts as parse reads it, ok false where it refuses one.
+func parseAll[T any](texts []string, parse func(string) (T, error)) (values []T, ok bool) {
+	values = make([]T, len(texts))
+	for i, text := range texts {
+		value, err := parse(text)
+		if err != nil {
+			return nil, false
+		}
+		values[i] = value
+	}
+	return values, true
+}
+
+func parseUUID(text string) (sql.Null[uuid.UUID], error) {
+	id, err := uuid.Parse(text)
+	member := sql.Null[uuid.UUID]{V: id, Valid: err == nil}
+	return member, err
+}
+
+func parseInteger(text string) (int64, error) {
+	integer, err := strconv.ParseInt(text, 10, 64)
+	return integer, err
 }
 
 // pgSetParam binds a set's members, values of f, as the array `= ANY`
-// compares f's operand with: their parameter texts (pgColumnArray), which
-// PostgreSQL types as an array of the operand's own type, so the column's
-// input reads each member whatever type stores the field (a date in a text
-// column), as a scalar comparison's canonical value is read. An interval's
-// texts are read as what compares them by value (intervalArrayOrder), and
+// compares f's operand with (pgColumnArray). PostgreSQL types texts as an array
+// of the operand's own type, so the column's input reads each member whatever
+// type stores the field (a date in a text column), as a scalar comparison's
+// canonical value is read. An interval's texts are read as what compares them by value (intervalArrayOrder), and
 // any other type's as the dialect must be told it is typed (castArray).
 func pgSetParam(d postgresFamily, f *filter.FieldSchema, members []any, bind func(any) string) (string, error) {
-	array, err := pgColumnArray(d, f, members)
+	array, cast, err := pgColumnArray(d, f, members)
 	if err != nil {
 		return "", err
+	}
+	if cast != "" {
+		param := bind(array) + "::" + cast
+		return param, nil
 	}
 	if f.DataType == core.FieldTypeInterval {
 		set := d.intervalArrayOrder(intervalParam(bind(array)))

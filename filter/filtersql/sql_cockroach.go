@@ -677,14 +677,13 @@ func (d cockroachDialect) numberKey(f *filter.FieldSchema) string {
 		numberKey := crdbPlainDecimal(expr)
 		return numberKey
 	case f.DataType == core.FieldTypeDecimal:
-		numberKey := finiteKey("("+expr+")::STRING", crdbPlainDecimal(expr))
+		numberKey := finite(expr, crdbPlainDecimal(expr))
 		return numberKey
 	case f.DataType == core.FieldTypeInt:
 		numberKey := "(" + expr + ")::STRING"
 		return numberKey
 	}
-	text := "(" + expr + ")::FLOAT8::STRING"
-	numberKey := finiteKey(text, crdbPlainDecimal("("+expr+")::FLOAT8::DECIMAL"))
+	numberKey := finite(expr, crdbPlainDecimal("("+expr+")::FLOAT8::DECIMAL"))
 	return numberKey
 }
 
@@ -1032,6 +1031,13 @@ func (cockroachDialect) timestampKey(expr string) string {
 	return timestampKey
 }
 
+// groupedValue is postgresDialect.groupedValue: CockroachDB compares and
+// hashes the same types by value.
+func (d cockroachDialect) groupedValue(f *filter.FieldSchema) (string, bool) {
+	value, ok := pgGroupedValue(d, f)
+	return value, ok
+}
+
 // exactNumber is postgresDialect.exactNumber: CockroachDB reads the same
 // SQL. It reads no float32 (checkTermsFacet).
 func (d cockroachDialect) exactNumber(f *filter.FieldSchema) string {
@@ -1064,6 +1070,13 @@ func (cockroachDialect) averageOrder(sum, count string) string {
 func (d cockroachDialect) timeBucket(f *filter.FieldSchema, unit filter.TimeUnit) string {
 	bucket := pgTimeBucket(d, f, unit)
 	return bucket
+}
+
+// timeBucketKey is postgresDialect.timeBucketKey: CockroachDB reads the same
+// SQL.
+func (cockroachDialect) timeBucketKey(f *filter.FieldSchema, bucket string) string {
+	key := pgTimeBucketKey(f, bucket)
+	return key
 }
 
 // PathExpr is postgresDialect.PathExpr: CockroachDB reads the same SQL.

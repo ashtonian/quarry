@@ -143,7 +143,7 @@ See [trust boundaries](../../docs/operations/trust-boundaries.md).
 | `group.go` / `sqlite_group.go` | The group statement and its scan; the names of SQLite's functions for it |
 | `facet_union.go` / `facet_buckets.go` | The single facet query (`BuildFacetQuery`, `ScanFacetUnion`), a terms facet's default bucket cap (`DefaultTermsLimit`) and a range facet's buckets |
 | `relation_sql.go` | Relation predicates: one correlated EXISTS per predicate with per-depth aliases |
-| `elements_sql.go` | One EXISTS over the elements per `$some` / `$none` / `$every`; PostgreSQL element containment; array path NULL tests; array `$contains` as a count over its list bound as one set (`containsAll`) |
+| `elements_sql.go` | One EXISTS over the elements per `$some` / `$none` / `$every`; PostgreSQL and CockroachDB element containment; array path NULL tests; array `$contains` as a count over its list bound as one set (`containsAll`) |
 | `membership_sql.go` | Lookups' SQL subqueries |
 | `search_sql.go` | `SearchesLanguage` and the search condition: substring search through each dialect's `$ilike` (SQLite's `quarry_fold`), stemmed search through `to_tsvector` |
 | `include.go` | `include` relation projections and `expand` rows (`ExpandQuery`, `ExpandColumn`), capped per owner (`DefaultMaxIncludePerRelation`) and per list (`MaxIncludes`) |

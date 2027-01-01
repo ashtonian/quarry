@@ -521,7 +521,8 @@ func TestDefinitionCatalog_MembersNamedAsTheHandlesMethods(t *testing.T) {
 	require.True(t, ok)
 	appends := map[string]bool{}
 	for handle := range handles.Fields() {
-		if handle.Name() == "ID" {
+		field := handle.Name()
+		if field == "ID" {
 			continue
 		}
 		methods := types.NewMethodSet(handle.Type())
@@ -531,9 +532,9 @@ func TestDefinitionCatalog_MembersNamedAsTheHandlesMethods(t *testing.T) {
 				continue
 			}
 			named := methods.Lookup(pkg, "Member_"+method)
-			assert.NotNil(t, named, "shapes.Step declares no member named as %s.%s", handle.Name(), method)
+			assert.NotNil(t, named, "shapes.Step declares no member named as %s.%s", field, method)
 			if method == "Append" {
-				appends[handle.Name()] = true
+				appends[field] = true
 			}
 		}
 	}

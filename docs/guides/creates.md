@@ -164,6 +164,18 @@ PostgreSQL and CockroachDB refuse a string longer than its column's length (`var
 - Where every value fits its own column, a value derived from them does not, such as a generated column's. `Members` then holds every member the body gave, the answer has no `path`, and `details.members` lists them.
 - `Members` is empty for a value the server filled: a default, a `server` field, a stamp, or a version or counter past its column's range. That is the server's failure, so it is not coded.
 
+### A value past a size limit
+
+PostgreSQL also limits the size of an index entry, a row and a text search vector, whatever length the column declares: a B-tree index takes values of about 2,700 bytes after compression, and the index of a [`SearchLanguage` search](../reference/postgresql.md#search) a text of about 110,000 distinct words. It refuses a write past one with SQLSTATE `54000`, which is the same `ConstraintRange` error and E2138.
+
+- `Members` holds the member whose value is long enough to pass a limit alone, and `Columns` and `Index` its column and row. Where several are, `Members` holds each.
+- Where none is, as when an update's text passes the limit together with a stored one, `Members` holds every member that gave text, an array or a document.
+- `54000` for anything but a value's size, such as transaction IDs running out, is the server's failure: a `*quarryerr.StatementError` alone.
+
+CockroachDB has no such limit. Its `54000` is a limit its operator sets (`transaction_rows_written_err`, `sql.guardrails.max_row_size_err`), and stays a `*quarryerr.StatementError`.
+
+### Refuse it before the write
+
 To refuse the string before any statement runs, declare the length on the field (`maxlen:"100"`). The [catalog check](../operations/catalog-check.md#lengths-above-the-columns) holds it to the column's.
 
 ## Statements and transaction

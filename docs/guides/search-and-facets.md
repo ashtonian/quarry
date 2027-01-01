@@ -25,6 +25,8 @@ and `éclair` finds "Éclair" on every provider. SQLite matches through `quarry_
 
 `quarry.SearchLanguage(lang)` searches by stemmed full text instead: `to_tsvector('<lang>', …) @@ plainto_tsquery('<lang>', …)`, every query word required in any order, on PostgreSQL and CockroachDB. `New` refuses it on SQLite (`ErrUnsupported`) rather than search by substring there. The schema document's search section states the mode (`"mode": "substring"`, or `"language"` with `"language"`), and the clients read it. Relevance ranking is not offered: search filters and never orders.
 
+On PostgreSQL, serve it with the [search index](../reference/postgresql.md#search). Without one, a single stored text of more than about 110,000 distinct words fails every search that reads it; with one, the database refuses the write of such a text instead.
+
 ## Facets
 
 `filtersql.ListFacets` builds aggregations for fields tagged `quarry:"filter,facet"` (`facet` goes beside `filter`, and `Define` refuses it alone); a list type that writes itself counts its elements only where its column holds them ([types that write themselves](json-documents.md#types-that-write-themselves)).

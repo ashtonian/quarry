@@ -50,6 +50,7 @@ const (
 	stringTooLong              = "22001"
 	numberOutOfRange           = "22003"
 	bitLengthMismatch          = "22026"
+	programLimitExceeded       = "54000"
 )
 
 // Config is how a provider runs its database (NewDB).
@@ -608,19 +609,38 @@ func classify(err error) error {
 	return err
 }
 
+// limitsSize reports whether routine, which PostgreSQL names as the source of a
+// 54000, raises it for the size of a value written: an index entry's, a text
+// search vector's or a row's. The code is also that of limits no value passes,
+// such as transaction ids running out or CockroachDB's
+// transaction_rows_written_err, which are the server's failures. The message,
+// which tells them apart too, is translated.
+func limitsSize(routine string) bool {
+	switch routine {
+	case "index_form_tuple_context", "_bt_check_third_page", "_hash_doinsert",
+		"GinFormTuple", "gistSplit", "spgdoinsert",
+		"brin_doinsert", "brin_doupdate", "brin_getinsertbuffer",
+		"make_tsvector", "RelationGetBufferForTuple":
+		return true
+	}
+	return false
+}
+
 // violation is the constraint violation err, a statement's failure or a
 // COMMIT's, reports: its kind, by SQLSTATE, and the constraint the database names,
 // which PostgreSQL and CockroachDB both report (the error's constraint
 // name field), and no columns. A NOT NULL violation (23502) names no
 // constraint: it reports its column and that column's table instead
 // (notNull). A value its column cannot hold (22001, 22003, and 22026 for a bit
-// string of another length) names nothing.
+// string of another length) names nothing, and one past a size limit of
+// PostgreSQL's own (54000, where limitsSize) at most the index.
 func violation(err error) (backend.Violation, bool) {
 	pgErr, ok := errors.AsType[*pgconn.PgError](err)
 	if !ok {
 		return backend.Violation{}, false
 	}
 	var kind quarryerr.ConstraintKind
+	tooLong := false
 	switch pgErr.Code {
 	case uniqueViolation:
 		kind = quarryerr.ConstraintUnique
@@ -633,10 +653,15 @@ func violation(err error) (backend.Violation, bool) {
 		return v, true
 	case stringTooLong, numberOutOfRange, bitLengthMismatch:
 		kind = quarryerr.ConstraintRange
+	case programLimitExceeded:
+		if !limitsSize(pgErr.Routine) {
+			return backend.Violation{}, false
+		}
+		kind, tooLong = quarryerr.ConstraintRange, true
 	default:
 		return backend.Violation{}, false
 	}
-	v := backend.Violation{Kind: kind, Constraint: pgErr.ConstraintName, Table: pgErr.TableName, Err: err}
+	v := backend.Violation{Kind: kind, Constraint: pgErr.ConstraintName, Table: pgErr.TableName, TooLong: tooLong, Err: err}
 	return v, true
 }
 

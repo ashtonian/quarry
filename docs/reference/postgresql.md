@@ -233,6 +233,10 @@ A resource searches its `quarry:"search"` fields by substring unless it is built
   CREATE INDEX products_search ON products USING gin (to_tsvector('english', coalesce(name, '') || ' ' || coalesce(description, '')));
   ```
 
+  PostgreSQL limits a row's `tsvector`, which is of all the search fields together, to 1,048,575 bytes: about 110,000 distinct words.
+  - **With the index**, it refuses the write of a longer text, [answered E2138](../guides/creates.md#a-value-past-a-size-limit), so every search keeps answering.
+  - **Without it**, the text is stored, and every search that reads its row fails with `string is too long for tsvector` (`54000`), whatever it looks for ([`SearchLanguage_BesideATextPastItsLimit`](../../internal/corpus/reads/search_limit.go)). Create the index wherever a text that long can be stored, by quarry or by another writer. `CREATE INDEX` fails while such a row is there: shorten or remove it first.
+
 ## Estimated totals
 
 `include_total=estimated` ([totals](../guides/lists.md#totals)) sends `EXPLAIN (FORMAT JSON) SELECT 1 FROM <table> WHERE …`, the count's `WHERE` with its bound values, in the page's batch, in the count's place, and reads the top plan node's `Plan Rows`.

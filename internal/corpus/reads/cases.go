@@ -101,6 +101,7 @@ func Cases() []kit.Case {
 		{Name: "SearchSubstring", Covers: []kit.Capability{kit.Search}, Run: searchSubstring},
 		{Name: "SearchFolds", Covers: []kit.Capability{kit.Search}, Run: searchFolds},
 		{Name: "SearchLanguage", Covers: []kit.Capability{kit.LanguageSearch}, Run: searchLanguage},
+		{Name: "SearchLanguage_BesideATextPastItsLimit", Only: []kit.Kind{kit.Postgres, kit.Cockroach}, Covers: []kit.Capability{kit.LanguageSearch, kit.Creates, kit.CreateBatches}, Run: searchLanguageBesideATextPastItsLimit},
 
 		{Name: "ServerList_HeldToNoRequestLimit", Run: serverListsAreHeldToNoRequestLimit},
 		{Name: "List_FilterForms", Run: listFilterForms},

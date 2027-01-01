@@ -157,3 +157,44 @@ func TestOverflow(t *testing.T) {
 		})
 	}
 }
+
+// A limit of the database's own refuses a value for its size, and the values
+// long enough to pass one alone tell whose it was.
+func TestError_BlamesAValueByItsLength(t *testing.T) {
+	long := strings.Repeat("x", leastLimit)
+	half := long[:leastLimit/2]
+	value := func(column, member, base string, stored any) Value {
+		v := Value{Column: column, Member: member, Declared: core.CatalogColumn{Base: base}, Stored: stored}
+		return v
+	}
+	short := Row{Table: "items", Index: 0, Values: []Value{value("id", "id", "text", "a"), value("body", "body", "text", "b"), value("rank", "rank", "integer", int64(1))}}
+	type blamed struct {
+		Members, Columns []string
+		Index            int
+	}
+	for _, tt := range []struct {
+		name string
+		rows []Row
+		want blamed
+	}{
+		{"the long one of a batch", []Row{short, {Table: "items", Index: 1, Values: []Value{value("id", "id", "text", "c"), value("body", "body", "text", long)}}},
+			blamed{Members: []string{"body"}, Columns: []string{"body"}, Index: 1}},
+		{"either of two long ones", []Row{{Table: "items", Values: []Value{value("title", "title", "text", long), value("body", "body", "jsonb", long)}}},
+			blamed{Members: []string{"title", "body"}}},
+		{"several that pass it together", []Row{{Table: "items", Values: []Value{value("title", "title", "text", half), value("body", "body", "text", half), value("rank", "rank", "integer", int64(1))}}},
+			blamed{Members: []string{"title", "body"}}},
+		{"a list its elements' headers make long", []Row{{Table: "items", Values: []Value{value("title", "title", "text", half), value("tags", "tags", "text[]", half)}}},
+			blamed{Members: []string{"tags"}, Columns: []string{"tags"}}},
+		{"a part of a document", []Row{{Table: "items", Index: -1, Values: []Value{{Column: "doc", Member: "doc", Declared: core.CatalogColumn{Base: "jsonb"}, Stored: "a", Part: true}, value("title", "title", "text", "b")}}},
+			blamed{Members: []string{"doc"}, Columns: []string{"doc"}, Index: -1}},
+		{"one the server filled", []Row{{Table: "items", Values: []Value{value("title", "title", "text", "b"), value("token", "", "text", long)}}},
+			blamed{Index: -1}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			v := backend.Violation{Kind: quarryerr.ConstraintRange, TooLong: true}
+			err := Error(&backend.Resource{Table: "items"}, v, Written{Index: -1, Rows: tt.rows})
+			got := blamed{Members: err.Members, Columns: err.Columns, Index: err.Index}
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}

@@ -28,7 +28,8 @@ import (
 //     (Written.Nullable), unless the database names another table than r's, as
 //     PostgreSQL and SQLite do for a row a trigger writes; CockroachDB names no
 //     table, so there the column's name alone decides.
-//   - A value its column cannot hold is told by what w wrote (blameRange).
+//   - A value its column cannot hold is told by what w wrote (blameRange), and
+//     one past a size limit of the database's by its length (blameLength).
 //
 // A violation of anything else names what the database reports.
 func Error(r *backend.Resource, v backend.Violation, w Written) *quarryerr.ConstraintError {
@@ -44,6 +45,10 @@ func Error(r *backend.Resource, v backend.Violation, w Written) *quarryerr.Const
 			err.Members = []string{member}
 		}
 	case quarryerr.ConstraintRange:
+		if v.TooLong {
+			blameLength(err, w.Rows)
+			return err
+		}
 		blameRange(err, w.Rows)
 	case quarryerr.ConstraintUnique:
 		nameUnique(r, err, v, w)

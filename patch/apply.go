@@ -791,6 +791,10 @@ func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error
 	run := &jsonPatchRun{operations: ops, copyBudget: a.copyBudget}
 	for i := 0; i < len(ops); {
 		op := ops[i]
+		err = checkIndexes(doc, op, i)
+		if err != nil {
+			return err
+		}
 		switch {
 		case op.Merge:
 			// RFC 7396: nested keys merge, nested nulls delete, siblings
@@ -833,6 +837,21 @@ func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error
 			if err != nil {
 				return err
 			}
+			if exists && op.Op == PatchOpMove && respellsIndex(op) {
+				// RFC 6902 §4.4: a move removes its source, then adds it,
+				// and an array's later elements move up in between. What
+				// the destination names is judged there.
+				removal := map[string]any{memberOp: string(PatchOpRemove), memberPath: op.From}
+				doc, err = run.apply(doc, []map[string]any{removal}, []int{i})
+				if err != nil {
+					return err
+				}
+				err = checkIndexes(doc, op, i)
+				if err != nil {
+					return err
+				}
+				w = addOp(op.Path, value)
+			}
 			doc, err = run.apply(doc, []map[string]any{w}, []int{i})
 			if err != nil {
 				return err
@@ -867,6 +886,10 @@ func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error
 				indexes []int
 			)
 			for j < len(ops) && !ops[j].Merge && ops[j].Op != PatchOpTest && !ops[j].appends() && ops[j].Op != PatchOpCopy && ops[j].Op != PatchOpMove {
+				if j > i && respellsIndex(ops[j]) {
+					// Judged against the document this run leaves.
+					break
+				}
 				w, err := wireOp(ops[j])
 				if err != nil {
 					return err
@@ -1215,8 +1238,8 @@ func pointerValue(doc map[string]any, pointer string) (any, bool) {
 			}
 			cur = v
 		case []any:
-			i, err := strconv.Atoi(tok)
-			if err != nil || i < 0 || i >= len(node) {
+			i, ok := arrayIndex(tok)
+			if !ok || i >= len(node) {
 				return nil, false
 			}
 			cur = node[i]
@@ -1225,4 +1248,69 @@ func pointerValue(doc map[string]any, pointer string) (any, bool) {
 		}
 	}
 	return cur, true
+}
+
+// arrayIndex is the index a reference token names in an array, and whether
+// it names one as RFC 6901 §4 spells it: 0, or digits with no sign and no
+// leading zero.
+func arrayIndex(token string) (int, bool) {
+	i, err := strconv.Atoi(token)
+	named := err == nil && i >= 0 && strconv.Itoa(i) == token
+	return i, named
+}
+
+// respelledIndex reports a token that is a number, as json-patch reads an
+// index, in a spelling RFC 6901 gives no element: 01, +1 or -0. It is an
+// object's member like any other.
+func respelledIndex(token string) bool {
+	i, err := strconv.Atoi(token)
+	respelled := err == nil && strconv.Itoa(i) != token
+	return respelled
+}
+
+// respellsIndex reports whether a path of op holds a respelledIndex.
+func respellsIndex(op *PatchOperation) bool {
+	for _, pointer := range []string{op.Path, op.From} {
+		if slices.ContainsFunc(pointerTokens(pointer), respelledIndex) {
+			return true
+		}
+	}
+	return false
+}
+
+// checkIndexes refuses op, the patch's index-th, where a path of it names an
+// element of an array in doc by a respelledIndex: a policy judges a path by
+// its text, so an element has one.
+func checkIndexes(doc map[string]any, op *PatchOperation, index int) error {
+	if !respellsIndex(op) {
+		return nil
+	}
+	for _, pointer := range []string{op.Path, op.From} {
+		token, found := arrayRespelled(doc, pointer)
+		if found {
+			err := quarryerr.NewError(quarryerr.CodePatchValueInvalid,
+				fmt.Sprintf("applying operation %d: %q in %s is no array index: an index is 0, or digits with no sign and no leading zero", index, token, pointer),
+				quarryerr.WithPath(op.Path), quarryerr.WithIndex(index))
+			return err
+		}
+	}
+	return nil
+}
+
+// arrayRespelled is the first respelledIndex pointer names where doc holds an
+// array.
+func arrayRespelled(doc map[string]any, pointer string) (string, bool) {
+	tokens, err := core.ParsePointer(pointer)
+	if err != nil {
+		return "", false
+	}
+	var at any = doc
+	for _, token := range tokens {
+		_, array := at.([]any)
+		if array && respelledIndex(token) {
+			return token, true
+		}
+		at = documentElement(at, token)
+	}
+	return "", false
 }

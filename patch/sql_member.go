@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/ashtonian/quarry/core"
@@ -321,8 +320,8 @@ func documentElement(v any, token string) any {
 		element := node[token]
 		return element
 	case []any:
-		i, err := strconv.Atoi(token)
-		if err != nil || i < 0 || i >= len(node) {
+		i, ok := arrayIndex(token)
+		if !ok || i >= len(node) {
 			return nil
 		}
 		element := node[i]

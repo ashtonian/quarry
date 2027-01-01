@@ -735,14 +735,34 @@ func pgGeography(d dialect.Dialect, field *filter.FieldSchema) string {
 	return geography
 }
 
-// pgJSONBPoint builds the point geometry of a JSONB {lat, lon} column, each
-// key a string literal (QuoteLiteral).
+// pgJSONBPoint builds the point geometry of a JSONB {lat, lon} column, NULL
+// where either member is no coordinate (pgCoordinate).
 func pgJSONBPoint(d dialect.Dialect, field *filter.FieldSchema) string {
 	latKey, lonKey := filterkit.GeoKeys(field)
-	jsonbPoint := fmt.Sprintf("ST_SetSRID(ST_MakePoint((%s->>%s)::float8, (%s->>%s)::float8), 4326)",
-		fieldSQL(field, d), d.QuoteLiteral(lonKey), fieldSQL(field, d), d.QuoteLiteral(latKey))
+	document := fieldSQL(field, d)
+	lon := pgCoordinate(document, d.QuoteLiteral(lonKey))
+	lat := pgCoordinate(document, d.QuoteLiteral(latKey))
+	jsonbPoint := "ST_SetSRID(ST_MakePoint(" + lon + ", " + lat + "), 4326)"
 	return jsonbPoint
 }
+
+// pgCoordinate reads the member key, a string literal, of document as
+// geo.Coordinate does: NULL where it is no coordinate, which a bare cast to
+// float8 would fail the statement on. jsonpath's double() is that cast with
+// its error suppressed (silent), and it refuses NaN and the infinities,
+// which are read before it is asked to. Every function is immutable, so an
+// index can hold the expression; pg_input_is_valid is not.
+func pgCoordinate(document, key string) string {
+	text := "(" + document + "->>" + key + ")"
+	coordinate := "CASE WHEN jsonb_path_exists(" + document + "->" + key + ", 'strict $.double()', '{}', true) THEN " + text + "::float8" +
+		" WHEN " + text + " ~* '" + nonFiniteText + "' THEN 'NaN'::float8 END"
+	return coordinate
+}
+
+// nonFiniteText matches, in any case, the texts float8's input reads as NaN
+// or an infinity. A point that holds one is near, in and on nothing, so
+// each reads as NaN.
+const nonFiniteText = `^[ \t\n\v\f\r]*[+-]?(nan(\([0-9a-z_]*\))?|inf(inity)?)[ \t\n\v\f\r]*$`
 
 // MarshalValue is value as a PostgreSQL parameter for a column of type t,
 // which types the parameter: a scalar's text (pgParam), a native array's

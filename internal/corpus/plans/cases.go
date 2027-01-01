@@ -18,6 +18,7 @@ import (
 func Cases() []kit.Case {
 	cases := []kit.Case{
 		// SQLite's, PostgreSQL's and CockroachDB's plans, custom and generic.
+		{Name: "GeoPointIndexes", Only: []kit.Kind{kit.Postgres}, Run: geoPointIndexes},
 		{Name: "IntervalPlans", Run: intervalPlans},
 		{Name: "SkipUnchanged_IntervalsCompareStoredText", Covers: []kit.Capability{kit.SkipUnchanged}, Run: skipUnchangedIntervalsCompareStoredText},
 		{Name: "IntervalGridSQL", Covers: kit.FiltersOn(core.FieldTypeInterval), Run: intervalGridSQL},

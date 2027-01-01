@@ -26,7 +26,9 @@ type GeoRecord struct {
 // beyond the pole (100, which geography reads as 80) and h's longitude past
 // the antimeridian (370, which wraps to 10). l and n hold NaN and Infinity,
 // which float8 reads, so their points are near, in and on nothing; m's
-// strings are hexadecimal (16, 16). Only a to k declare a pos.
+// strings are hexadecimal (16, 16). p's latitude is no number and q's
+// longitude past float8's range, so those two are NULL points as well. Only
+// a to k declare a pos.
 func GeoRecords() []GeoRecord {
 	geoRecords := []GeoRecord{
 		geoRecord("a", `{"lat":10,"lon":10}`, `{"y":10,"x":10}`),
@@ -43,6 +45,8 @@ func GeoRecords() []GeoRecord {
 		geoRecord("m", `{"lat":"0x10","lon":"0x10"}`, `{}`),
 		geoRecord("n", `{"lat":"Infinity","lon":10}`, `{}`),
 		geoRecord("o", `{"lat":50,"lon":10,"lat":10}`, `{}`),
+		geoRecord("p", `{"lat":"north","lon":10}`, `{}`),
+		geoRecord("q", `{"lat":10,"lon":1e999}`, `{}`),
 	}
 	return geoRecords
 }

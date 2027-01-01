@@ -676,6 +676,9 @@ func assignValue(dst reflect.Value, v any) error {
 	if vOK {
 		tu, ok := reflect.TypeAssert[encoding.TextUnmarshaler](dst.Addr())
 		if ok {
+			// The type may decode into memory its value holds, which is the
+			// caller's.
+			dst.SetZero()
 			err := tu.UnmarshalText([]byte(text))
 			return err
 		}

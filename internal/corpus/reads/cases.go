@@ -39,6 +39,7 @@ func Cases() []kit.Case {
 		{Name: "ArrayMatrix", Covers: []kit.Capability{kit.FilterOn(core.FieldTypeArray)}, Run: arrayMatrix},
 		{Name: "BuildFacetQuery_RelationFacet_KeysByCodePoint", Covers: []kit.Capability{kit.RelationFacets}, Run: buildFacetQueryRelationFacetKeysByCodePoint},
 		{Name: "BuildFacetQuery_RelationFacet_NumbersTieByValue", Run: buildFacetQueryRelationFacetNumbersTieByValue},
+		{Name: "BuildFacetQuery_RelationFacet_PairsOfNoKey", Run: buildFacetQueryRelationFacetPairsOfNoKey},
 		{Name: "BuildFacetQuery_RelationFacet_TargetKeyOfSeveralColumns", Run: buildFacetQueryRelationFacetTargetKeyOfSeveralColumns},
 		{Name: "BuildFacetQuery_RelationFacets_OwnKeyEach", Run: buildFacetQueryRelationFacetsOwnKeyEach},
 		{Name: "BuildFacetQuery_RoundTrip_BooleanKeysAreJSONLiterals", Run: buildFacetQueryRoundTripBooleanKeysAreJSONLiterals},

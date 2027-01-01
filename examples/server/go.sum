@@ -13,8 +13,10 @@ github.com/ashtonian/pkg/config/kongprovider v0.10.0 h1:bnaek8nyRY94g5iCwsYTBo1U
 github.com/ashtonian/pkg/config/kongprovider v0.10.0/go.mod h1:oSnOmx0/mGk/jQh/Rk7j4G6KlHdXVpoL7rOcMnaosuU=
 github.com/ashtonian/pkg/gowalker v0.11.1 h1:URjFlkv5BrBmQwIu9KUXdG4Vdx/u0uFHzU+K2UToLoA=
 github.com/ashtonian/pkg/gowalker v0.11.1/go.mod h1:xJM4ID4zwmfvussuRaLJMGn+3bUeNGLlETMCdOfmn0o=
-github.com/ashtonian/pkg/httpx v0.11.0 h1:FJYGJ6M5R49CJspw82ENHJLoZEimqBevYx+Zr9J6Z18=
-github.com/ashtonian/pkg/httpx v0.11.0/go.mod h1:oLFQmeD4ZqDFBITukwUdu4XKLHPdERFim+IPXrNtU9M=
+github.com/ashtonian/pkg/httpx v0.17.0 h1:7fY5Ccznf6gbNlUd2rLUoA4Aks9/ePnyc19X8uBS06g=
+github.com/ashtonian/pkg/httpx v0.17.0/go.mod h1:oLFQmeD4ZqDFBITukwUdu4XKLHPdERFim+IPXrNtU9M=
+github.com/ashtonian/pkg/httpx/codec/cbor v0.3.1 h1:QBbji3Y08oWZ9wn/RTz9MY1Q1QbgPg7WS13tOOmFsdM=
+github.com/ashtonian/pkg/httpx/codec/cbor v0.3.1/go.mod h1:mE643PQOJNeJA5fyarKasSqJb/qpv+l91eXw69g+okg=
 github.com/ashtonian/pkg/httpx/codec/msgpack v0.5.1 h1:WH5mbGgZr6yXTi8g5/2yv1h0+mp9ENnfDPfAiuCOFY8=
 github.com/ashtonian/pkg/httpx/codec/msgpack v0.5.1/go.mod h1:xLWTogoA8pTVfTcu6HoINI5MPmHUb9Vaixv6+mGkU7o=
 github.com/bahlo/generic-list-go v0.2.0 h1:5sz/EEAK+ls5wF+NeqDpk5+iNdMDXrh3z3nPnH1Wvgk=
@@ -42,6 +44,8 @@ github.com/evanphx/json-patch/v5 v5.9.11 h1:/8HVnzMq13/3x9TPvjG08wUGqBTmZBsCWzjT
 github.com/evanphx/json-patch/v5 v5.9.11/go.mod h1:3j+LviiESTElxA4p3EMKAB9HXj3/XEtnUf6OZxqIQTM=
 github.com/fsnotify/fsnotify v1.10.1 h1:b0/UzAf9yR5rhf3RPm9gf3ehBPpf0oZKIjtpKrx59Ho=
 github.com/fsnotify/fsnotify v1.10.1/go.mod h1:TLheqan6HD6GBK6PrDWyDPBaEV8LspOxvPSjC+bVfgo=
+github.com/fxamacker/cbor/v2 v2.10.0 h1:HVF3T5vYwLqO81ebPirWEPNv2SMrUMD3HLnKgEr6uWE=
+github.com/fxamacker/cbor/v2 v2.10.0/go.mod h1:uSwlToFuT9BZAKRxxVm3qQC8DR4tlWl7D6pf20iRYH4=
 github.com/gabriel-vasile/mimetype v1.4.16 h1:5izNFuvA37st1dDRAcA7TtmngBmRgiIPDmTtiEvjx1E=
 github.com/gabriel-vasile/mimetype v1.4.16/go.mod h1:3oFFwxX8kTklZwzIl2aQEDZT0lKY8xH92ST88bAwba4=
 github.com/getkin/kin-openapi v0.153.0 h1:Qo4qWW+Pj8o90LUTE6MDyG5TJAtWnfvrcWOBcWg7eBw=
@@ -152,6 +156,8 @@ github.com/vmihailenco/msgpack/v5 v5.4.1 h1:cQriyiUvjTwOHg8QZaPihLWeRAAVoCpE00IU
 github.com/vmihailenco/msgpack/v5 v5.4.1/go.mod h1:GaZTsDaehaPpQVyxrf5mtQlH+pc21PIudVV/E3rRQok=
 github.com/vmihailenco/tagparser/v2 v2.0.0 h1:y09buUbR+b5aycVFQs/g70pqKVZNBmxwAhO7/IwNM9g=
 github.com/vmihailenco/tagparser/v2 v2.0.0/go.mod h1:Wri+At7QHww0WTrCBeu4J6bNtoV6mEfg5OIWRZA9qds=
+github.com/x448/float16 v0.8.4 h1:qLwI1I70+NjRFUR3zs1JPUCgaCXSh3SW62uAKT1mSBM=
+github.com/x448/float16 v0.8.4/go.mod h1:14CWIYCyZA/cWjXOioeEpHeN/83MdbZDRQHoFcYsOfg=
 github.com/yuin/goldmark v1.4.13/go.mod h1:6yULJ656Px+3vBD8DxQVa3kxgyrAnzto9xy5taEt/CY=
 go.uber.org/goleak v1.3.0 h1:2K3zAYmnTNqV73imy9J1T3WC+gmCePx2hEGkimedGto=
 go.uber.org/goleak v1.3.0/go.mod h1:CoHD4mav9JJNrW/WLlf7HGZPjdw8EucARQHekz1X6bE=

@@ -13,6 +13,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/patch/patchsql"
 )
 
 // composeSchema has a scalar, a counter, a stamp, a native array and a
@@ -49,36 +50,33 @@ func storedRow(values map[string]any) patch.StoredRow {
 	return row
 }
 
-// A composed update assigns its columns in the order BuildPatchSQL's SET
-// clause does, and none, the stamp and counters included, when the patch
+// A composed update assigns its columns in the order patchsql.Render's
+// SET clause does, and none, the stamp and counters included, when the patch
 // assigns no column of its own. Its Touch, the write of a row whose
 // memberships it moves, assigns the stamp and counters alone.
 func TestComposedPatch_ColumnsAreTheSetClauses(t *testing.T) {
 	at := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
-	opts := []patch.PatchSQLOption{patch.WithAutoTimestamp("updated_at"), patch.WithTimeFunc(func() time.Time { return at }), patch.WithIncrement("version")}
+	opts := []patch.ComposeOption{patch.WithAutoTimestamp("updated_at"), patch.WithTimeFunc(func() time.Time { return at }), patch.WithIncrement("version")}
 	parsed := composeParse(t, `[{"op":"replace","path":"/rank","value":2},{"op":"add","path":"/doc/x","value":1},{"op":"replace","path":"/name","value":"a"},{"op":"replace","path":"/version","value":9}]`)
 	composed, err := patch.ComposePatch(parsed, opts...)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"rank", "doc", "name", "updated_at", "version"}, composed.Columns())
-	built, err := patch.BuildPatchSQL(parsed, filtersql.SQLite(), opts...)
+	rendered, err := patchsql.Render(composed, filtersql.SQLite())
 	require.NoError(t, err)
 	var assigned []string
-	for _, a := range built.Assignments {
+	for _, a := range rendered.Assignments {
 		assigned = append(assigned, a.Column)
 	}
 	assert.Equal(t, assigned, composed.Columns())
-	rendered, err := composed.SQL(filtersql.SQLite())
-	require.NoError(t, err)
-	assert.Equal(t, built, rendered, "BuildPatchSQL renders the composed update")
 
 	serverOnly, err := patch.ComposePatch(composeParse(t, `[{"op":"replace","path":"/version","value":9}]`), opts...)
 	require.NoError(t, err)
 	assert.Empty(t, serverOnly.Columns())
 	assert.False(t, serverOnly.Assigns())
 	assert.Empty(t, serverOnly.RelationOps())
-	nothing, err := serverOnly.SQL(filtersql.SQLite())
+	nothing, err := patchsql.Render(serverOnly, filtersql.SQLite())
 	require.NoError(t, err)
-	assert.True(t, nothing.Empty, "an update assigning nothing renders no statement")
+	assert.Empty(t, nothing.SetClause, "an update assigning nothing renders no statement")
 	write, err := serverOnly.Apply(storedRow(nil))
 	require.NoError(t, err)
 	assert.Equal(t, patch.RowWrite{}, write, "an update assigning nothing writes nothing")
@@ -88,7 +86,7 @@ func TestComposedPatch_ColumnsAreTheSetClauses(t *testing.T) {
 	assert.True(t, touch.Assigns())
 	assert.Empty(t, touch.RelationOps())
 	assert.Empty(t, touch.Preconditions())
-	touched, err := touch.SQL(filtersql.SQLite())
+	touched, err := patchsql.Render(touch, filtersql.SQLite())
 	require.NoError(t, err)
 	assert.Equal(t, `"updated_at" = ?1, "version" = "version" + 1`, touched.SetClause)
 	write, err = touch.Apply(storedRow(map[string]any{"updated_at": nil, "version": int64(3)}))
@@ -115,9 +113,8 @@ func TestComposedPatch_SetsAssignTheirColumns(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, deleted.Assigns())
 	assert.Equal(t, []string{"deleted_at", "updated_at", "version"}, deleted.Columns())
-	built, err := deleted.SQL(filtersql.SQLite())
+	built, err := patchsql.Render(deleted, filtersql.SQLite())
 	require.NoError(t, err)
-	assert.False(t, built.Empty)
 	assert.Equal(t, []any{stored, stored}, built.Args)
 	write, err := deleted.Apply(storedRow(map[string]any{"deleted_at": nil, "updated_at": nil, "version": int64(1)}))
 	require.NoError(t, err)
@@ -126,7 +123,7 @@ func TestComposedPatch_SetsAssignTheirColumns(t *testing.T) {
 	restored, err := patch.ComposePatch(none, patch.WithSetNull("deleted_at"), patch.WithAutoTimestamp("updated_at"), clock)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"deleted_at", "updated_at"}, restored.Columns())
-	built, err = restored.SQL(filtersql.SQLite(), patch.WithChangePredicate())
+	built, err = patchsql.Render(restored, filtersql.SQLite(), patchsql.WithChangePredicate())
 	require.NoError(t, err)
 	assert.Contains(t, built.SetClause, `"deleted_at" = NULL`)
 	assert.NotEmpty(t, built.ChangePredicate, "the set is compared")
@@ -139,23 +136,6 @@ func TestComposedPatch_SetsAssignTheirColumns(t *testing.T) {
 
 	_, err = patch.ComposePatch(none, patch.WithSetNull("updated_at"), patch.WithAutoTimestamp("updated_at"))
 	require.ErrorContains(t, err, `patch: server column "updated_at" is named twice`)
-}
-
-// Each step takes its own options: composing decides what the update
-// writes, rendering how its SQL reads.
-func TestComposePatch_TakesTheCompositionOptionsAlone(t *testing.T) {
-	parsed := composeParse(t, `[{"op":"replace","path":"/rank","value":2}]`)
-	_, err := patch.ComposePatch(parsed, patch.WithStartParam(3))
-	require.ErrorContains(t, err, "ComposePatch takes no rendering option")
-	_, err = patch.ComposePatch(parsed, patch.WithChangePredicate())
-	require.ErrorContains(t, err, "ComposePatch takes no rendering option")
-
-	composed, err := patch.ComposePatch(parsed)
-	require.NoError(t, err)
-	for _, opt := range []patch.PatchSQLOption{patch.WithIncrement("version"), patch.WithAutoTimestamp("updated_at"), patch.WithTimeFunc(time.Now)} {
-		_, err := composed.SQL(filtersql.SQLite(), opt)
-		require.ErrorContains(t, err, "ComposedPatch.SQL takes no composition option")
-	}
 }
 
 // What Apply cannot write as the database does it refuses: a stamp only
@@ -228,7 +208,7 @@ func TestComposedPatch_StampsSeveralColumns(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"name", "updated_at", "seen_at", "synced_at"}, composed.Columns())
 	assert.Equal(t, 1, reads, "the clock is read once for every bound stamp")
-	built, err := composed.SQL(filtersql.SQLite())
+	built, err := patchsql.Render(composed, filtersql.SQLite())
 	require.NoError(t, err)
 	assert.Equal(t, `"name" = ?1, "updated_at" = ?2, "seen_at" = NOW(), "synced_at" = ?3`, built.SetClause)
 	assert.Equal(t, []any{"x", "2026-11-27T12:00:00.000000000Z", "2026-11-27T12:00:00.000000000Z"}, built.Args)
@@ -273,10 +253,10 @@ func TestComposedPatch_StampsAfterTheStoredStamp(t *testing.T) {
 	_, err = composed.Apply(storedRow(map[string]any{"name": "n", "updated_at": "yesterday"}))
 	require.ErrorContains(t, err, "patch: column updated_at: stored stamp: invalid timestamp")
 
-	sqlite, err := composed.SQL(filtersql.SQLite())
+	sqlite, err := patchsql.Render(composed, filtersql.SQLite())
 	require.NoError(t, err)
 	assert.Equal(t, `"name" = ?1, "updated_at" = quarry_stamp(?2, "updated_at", 1000)`, sqlite.SetClause)
-	postgres, err := composed.SQL(filtersql.Postgres(filtersql.PostgresConfig{}))
+	postgres, err := patchsql.Render(composed, filtersql.Postgres(filtersql.PostgresConfig{}))
 	require.NoError(t, err)
 	assert.Equal(t, `"name" = $1, "updated_at" = GREATEST($2, "updated_at" + INTERVAL '1000 microseconds')`, postgres.SetClause)
 	assert.Equal(t, []any{"x", "2026-11-27T12:00:00.000000000Z"}, postgres.Args)

@@ -1,37 +1,38 @@
 //go:build unit || concurrency
 
-package patch
+package patchsql_test
 
 import (
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter/filtersql"
+	"github.com/ashtonian/quarry/internal/patchtest"
+	"github.com/ashtonian/quarry/patch"
 )
 
 // parseAppend parses an array_append of value to path, the column col.
-func parseAppend(t *testing.T, path, col, value string) *ParsedPatch {
+func parseAppend(t *testing.T, path, col, value string) *patch.ParsedPatch {
 	t.Helper()
-	schema, err := NewPatchSchema("items", map[string]*PathSchema{
-		path: {AllowedOps: []PatchOp{PatchOpArrayAppend}, DataType: core.FieldTypeArray, SQLColumn: col},
+	schema, err := patch.NewPatchSchema("items", map[string]*patch.PathSchema{
+		path: {AllowedOps: []patch.PatchOp{patch.PatchOpArrayAppend}, DataType: core.FieldTypeArray, SQLColumn: col},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := NewParser(schema, nil).Parse([]byte(`[{"op":"array_append","path":"` + path + `","value":` + value + `}]`))
+	p, err := patch.NewParser(schema, nil).Parse([]byte(`[{"op":"array_append","path":"` + path + `","value":` + value + `}]`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return p
 }
 
-// TestBuildPatchSQL_ArrayAppend asserts the dialect-specific SET fragment
+// TestRender_ArrayAppend asserts the dialect-specific SET fragment
 // for the PatchOpArrayAppend extension. The fragment must
 // COALESCE NULL into the empty container so first-append against a
 // freshly-inserted NULL column produces a one-element array.
-func TestBuildPatchSQL_ArrayAppend(t *testing.T) {
+func TestRender_ArrayAppend(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
@@ -65,12 +66,9 @@ func TestBuildPatchSQL_ArrayAppend(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			p := parseAppend(t, "/photo_blob_keys", "photo_blob_keys", `"tenants/x/work_orders/y/photos/abc.jpg"`)
-			got, err := BuildPatchSQL(p, tc.dialect)
+			got, err := patchtest.Render(p, tc.dialect, nil)
 			if err != nil {
-				t.Fatalf("BuildPatchSQL: %v", err)
-			}
-			if got.Empty {
-				t.Fatal("expected non-empty patch result")
+				t.Fatalf("Render: %v", err)
 			}
 			if len(got.Args) != 1 {
 				t.Fatalf("expected 1 arg, got %d", len(got.Args))
@@ -81,17 +79,5 @@ func TestBuildPatchSQL_ArrayAppend(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-// TestValidOps_IncludesArrayAppend locks in that the wire-level
-// validator recognises the new op. Without this entry the parser would
-// reject `{"op":"array_append",...}` at validation time, defeating the
-// helper's purpose.
-func TestValidOps_IncludesArrayAppend(t *testing.T) {
-	t.Parallel()
-	unexpected := !IsValidOp(PatchOpArrayAppend) || !slices.Contains(Ops(), PatchOpArrayAppend)
-	if unexpected {
-		t.Fatal("PatchOpArrayAppend is not a recognized operation")
 	}
 }

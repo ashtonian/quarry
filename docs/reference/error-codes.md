@@ -83,7 +83,7 @@ The last three are 5xx. A code quarry does not define has no class.
 | E2114 | 400 | request | Invalid geo polygon |
 | E2115 | 400 | request | Geo operator or shape not supported by the dialect |
 | E2116 | 400 | request | Invalid UUID |
-| E2117 | 422 | request | `move`, `copy` or `test` on a relation path, refused by `BuildPatchSQL` when a hand-built schema allows it; a generated schema allows none of them, so the parser refuses them as E2064 |
+| E2117 | 422 | request | `move`, `copy` or `test` on a relation path, refused by `ComposePatch` when a hand-built schema allows it; a generated schema allows none of them, so the parser refuses them as E2064 |
 | E2118 | 422 | request | Relation patch value is not a set of keys: an `add` or `remove` naming none, or a null key (a value that is not a list, or a key of the wrong type, is E2077) |
 | E2119 | 422 | request | Relation patch exceeds its maximum: more keys in one relation operation than `PatchSchema.MaxRelationValues`; `Details` holds `count` and `limit` |
 | E2120 | 500 | server | A schema discovery handler could not encode its document |

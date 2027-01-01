@@ -15,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry/internal/corpus/kit"
 	"github.com/ashtonian/quarry/internal/patchtest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/patch/patchsql"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -116,7 +117,7 @@ func applierAgreesWithTheDatabase(t *testing.T, engine kit.Engine) {
 				db := b.DB(t)
 				loadApplySeed(t, b, db)
 				typed := kit.PatchDialectOn(t, b, db)
-				res, err := patch.BuildPatchSQL(parsed, typed, patch.WithTable(applyTable().Name))
+				res, err := patchtest.Render(parsed, typed, nil, patchsql.WithTable(applyTable().Name))
 				require.NoError(t, err)
 				stmt := "UPDATE apply_rows SET " + res.SetClause + " WHERE id = " + d.Placeholder(res.ParamCount+1)
 				if res.Precondition != "" {
@@ -156,7 +157,9 @@ func applierFailingMemberOperationAgreesWithTheDatabase(t *testing.T, engine kit
 		db := b.DB(t)
 		loadApplySeed(t, b, db)
 		typed := kit.PatchDialectOn(t, b, db)
-		res, err := patch.BuildPatchSQL(parsed, typed, patch.WithTable(applyTable().Name))
+		update, err := patch.ComposePatch(parsed)
+		require.NoError(t, err)
+		res, err := patchsql.Render(update, typed, patchsql.WithTable(applyTable().Name))
 		require.NoError(t, err)
 		stmt := "UPDATE apply_rows SET " + res.SetClause + " WHERE id = " + d.Placeholder(res.ParamCount+1) + " AND " + res.Precondition
 		result, err := db.ExecContext(ctx, stmt, append(res.Args, seed.ID)...)
@@ -165,7 +168,8 @@ func applierFailingMemberOperationAgreesWithTheDatabase(t *testing.T, engine kit
 		require.NoError(t, err)
 		assert.Zero(t, written)
 		var args []any
-		_, firstUnmet, err := patch.RenderPreconditions(d, res.Preconditions, func(v any) string {
+		needs := update.Preconditions()
+		_, firstUnmet, err := patchsql.RenderPreconditions(d, needs, func(v any) string {
 			args = append(args, v)
 			bind := d.Placeholder(len(args))
 			return bind
@@ -173,8 +177,8 @@ func applierFailingMemberOperationAgreesWithTheDatabase(t *testing.T, engine kit
 		require.NoError(t, err)
 		var unmet int
 		require.NoError(t, db.QueryRowContext(ctx, "SELECT "+firstUnmet+" FROM apply_rows WHERE id = 1", args...).Scan(&unmet))
-		require.Less(t, unmet, len(res.Preconditions))
-		assert.Equal(t, *pe.Index, res.Preconditions[unmet].Op)
+		require.Less(t, unmet, len(needs))
+		assert.Equal(t, *pe.Index, needs[unmet].Op)
 	})
 }
 
@@ -255,7 +259,7 @@ func applierMergesIntoARawMessageMember(t *testing.T, engine kit.Engine) {
 				db := b.DB(t)
 				table := kit.SQLTable{Name: "raw_member_rows", Key: []string{"id"}, Columns: []kit.SQLColumn{kit.Column[int64]("id"), kit.Column[json.RawMessage]("doc").Required()}}
 				b.Load(t, db, table, [][]any{{1, json.RawMessage(`{"r":{"k":2,"z":3},"n":1}`)}})
-				res, err := patch.BuildPatchSQL(parsed, d)
+				res, err := patchtest.Render(parsed, d, nil)
 				require.NoError(t, err)
 				_, err = db.ExecContext(ctx, "UPDATE raw_member_rows SET "+res.SetClause+" WHERE id = "+d.Placeholder(res.ParamCount+1), append(res.Args, 1)...)
 				require.NoError(t, err)

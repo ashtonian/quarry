@@ -18,7 +18,7 @@ import (
 // empty array, and the document as it is where the member holds anything
 // else, is null, is a string that spells {}, or is absent, and NULL for a
 // NULL document. It also wraps a remove of the member's last entry, and
-// itself, as patch.BuildPatchSQL wraps it over the member writes, each
+// itself, as patchsql.Render wraps it over the member writes, each
 // document expression written once in the statement.
 func dropEmptyMemberDropsOnlyAnEmptyMember(t *testing.T, engine kit.Engine) {
 	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {

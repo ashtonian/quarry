@@ -18,7 +18,7 @@ import (
 
 // composedOn is the parse of body against ApplyRow composed under opts, and
 // the applier of its rows.
-func composedOn(t *testing.T, body string, opts ...patch.PatchSQLOption) (*patch.ComposedPatch, *patch.Applier[patchtest.ApplyRow]) {
+func composedOn(t *testing.T, body string, opts ...patch.ComposeOption) (*patch.ComposedPatch, *patch.Applier[patchtest.ApplyRow]) {
 	t.Helper()
 	gen := core.NewSchemaGenerator()
 	schema := patchtest.MemberPatchSchema(t, gen)

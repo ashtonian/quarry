@@ -15,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/dbtest"
+	"github.com/ashtonian/quarry/internal/patchtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarrysql"
@@ -123,7 +124,7 @@ func BenchmarkWriteDocuments(b *testing.B) {
 
 	b.Run("merge statement", func(b *testing.B) {
 		for i := 0; b.Loop(); i++ {
-			set, err := patch.BuildPatchSQL(merges[i%2], filtersql.SQLite())
+			set, err := patchtest.Render(merges[i%2], filtersql.SQLite(), nil)
 			require.NoError(b, err)
 			_, err = db.ExecContext(b.Context(), "UPDATE bench_documents SET "+set.SetClause, set.Args...)
 			require.NoError(b, err)

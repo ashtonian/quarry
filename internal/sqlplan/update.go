@@ -11,6 +11,7 @@ import (
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/patch/patchsql"
 )
 
 // Update is a composed update compiled for a dialect: the statements that
@@ -86,7 +87,7 @@ func (u *Update) StaleError() error {
 
 // ConflictError is the failure of an update whose Conflict statement
 // returned unmet, the position of the first precondition the row fails:
-// its operation's E2077, as patch.ApplyValidatedPatch reports an operation
+// its operation's E2077, as patch.Applier reports an operation
 // that does not apply.
 func (u *Update) ConflictError(unmet int64) error {
 	if unmet < 0 || unmet >= int64(len(u.preconditions)) {
@@ -146,7 +147,7 @@ func CompileUpdate(untyped filtersql.Dialect, req backend.UpdateRequest) (*Updat
 	if err != nil {
 		return nil, err
 	}
-	set, err := update.SQL(d, renderOptions(res, req.Options)...)
+	set, err := patchsql.Render(update, d, renderOptions(res, req.Options)...)
 	if err != nil {
 		return nil, err
 	}
@@ -169,7 +170,8 @@ func CompileUpdate(untyped filtersql.Dialect, req backend.UpdateRequest) (*Updat
 	}
 	// A filter target's reads stop one row past its bound: that row tells
 	// the executor the filter matches too many.
-	maxRows, byPairs, err := req.PairBound(set.RelationOps)
+	relations := update.RelationOps()
+	maxRows, byPairs, err := req.PairBound(relations)
 	if err != nil {
 		return nil, err
 	}
@@ -178,12 +180,12 @@ func CompileUpdate(untyped filtersql.Dialect, req backend.UpdateRequest) (*Updat
 		bound = " LIMIT " + strconv.Itoa(maxRows+1)
 	}
 	locked := order + bound + lock
-	plan := &Update{relations: set.RelationOps, table: res.Table, MaxRows: maxRows, Judged: req.Judged, RequireAll: req.RequireAll}
+	plan := &Update{relations: relations, table: res.Table, MaxRows: maxRows, Judged: req.Judged, RequireAll: req.RequireAll}
 	if byPairs {
-		plan.pastPairs, plan.pastRelation = backend.RelationPairs(set.RelationOps, maxRows+1, req.MaxPairs)
+		plan.pastPairs, plan.pastRelation = backend.RelationPairs(relations, maxRows+1, req.MaxPairs)
 		plan.maxPairs = req.MaxPairs
 	}
-	if len(set.RelationOps) > 0 {
+	if len(relations) > 0 {
 		touch := update.Touch()
 		if touch.Assigns() {
 			plan.touch = touch
@@ -227,11 +229,11 @@ func CompileUpdate(untyped filtersql.Dialect, req backend.UpdateRequest) (*Updat
 		// the rows it locked and no other.
 		first := plan.Current != nil || plan.Lock != nil
 		if set.Precondition != "" {
-			plan.Conflict, err = conflictStatement(d, req, set.Preconditions, first)
+			plan.preconditions = update.Preconditions()
+			plan.Conflict, err = conflictStatement(d, req, plan.preconditions, first)
 			if err != nil {
 				return nil, err
 			}
-			plan.preconditions = set.Preconditions
 		}
 		updating := "UPDATE " + table + " SET " + set.SetClause + " WHERE "
 		returning := " RETURNING " + columns
@@ -243,7 +245,7 @@ func CompileUpdate(untyped filtersql.Dialect, req backend.UpdateRequest) (*Updat
 			plan.Owner = unbound(res.Table, updating+guarded, returning, ownerArgs)
 		}
 		plan.Writes, plan.Assigns = true, true
-	case len(set.RelationOps) > 0:
+	case len(relations) > 0:
 		// No column changes: lock the owners so concurrent replacements of
 		// one relation cannot interleave their DELETE and INSERT.
 		plan.Owner = unbound(res.Table, "SELECT "+columns+" FROM "+table+" WHERE "+where+locked, "", args)
@@ -301,7 +303,7 @@ func conflictStatement(d filtersql.Dialect, req backend.UpdateRequest, pre []pat
 		bind := d.Placeholder(len(args))
 		return bind
 	}
-	all, firstUnmet, err := patch.RenderPreconditions(d, pre, bind)
+	all, firstUnmet, err := patchsql.RenderPreconditions(d, pre, bind)
 	if err != nil {
 		return nil, err
 	}
@@ -350,7 +352,7 @@ type RelationStatement struct {
 // rows times the patch's values: bound the target as the batch it is.
 //
 // With returnOwners each statement returns the owner key of every pair it
-// changes (patch.RenderRelationOpOptions.ReturnOwners).
+// changes (patchsql.RelationOptions.ReturnOwners).
 func Relations(untyped filtersql.Dialect, req backend.UpdateRequest, plan *Update, owners []core.Key, returnOwners bool) ([]RelationStatement, error) {
 	if len(plan.relations) == 0 || len(owners) == 0 {
 		return nil, nil
@@ -364,8 +366,8 @@ func Relations(untyped filtersql.Dialect, req backend.UpdateRequest, plan *Updat
 	for _, op := range plan.relations {
 		opts := relationOptions(d, res, req.Relations, op.Field, op.Schema)
 		opts.ReturnOwners = returnOwners
-		var stmts []patch.RenderedRelationStatement
-		stmts, err = patch.RenderRelationOp(op, d, owners, opts)
+		var stmts []patchsql.RelationStatement
+		stmts, err = patchsql.RenderRelationOp(op, d, owners, opts)
 		if err != nil {
 			err = fmt.Errorf("quarry: %s: relation %q: %w", res.Table, op.Field, err)
 			return nil, err
@@ -381,8 +383,8 @@ func Relations(untyped filtersql.Dialect, req backend.UpdateRequest, plan *Updat
 // of schema rel, are rendered with under scope: res's rows as the owners,
 // scope's tenant, and, through a target table, the targets scope may
 // relate (filtersql.VisibleRelated).
-func relationOptions(d filtersql.Dialect, res *backend.Resource, scope filtersql.RelationScope, field string, rel *core.RelationSchema) patch.RenderRelationOpOptions {
-	opts := patch.RenderRelationOpOptions{Owner: patch.RelationOwner{Table: res.Table, Key: slices.Clone(res.Key), Tenant: res.Tenant}}
+func relationOptions(d filtersql.Dialect, res *backend.Resource, scope filtersql.RelationScope, field string, rel *core.RelationSchema) patchsql.RelationOptions {
+	opts := patchsql.RelationOptions{Owner: patchsql.RelationOwner{Table: res.Table, Key: slices.Clone(res.Key), Tenant: res.Tenant}}
 	opts.TenantValue = scope.Tenant
 	if rel.TargetTable != "" {
 		schema := res.Schema.Fields[field]
@@ -456,7 +458,7 @@ func Touch(untyped filtersql.Dialect, req backend.UpdateRequest, plan *Update, o
 	if err != nil {
 		return nil, err
 	}
-	set, err := plan.touch.SQL(d, patch.WithTable(res.Table))
+	set, err := patchsql.Render(plan.touch, d, patchsql.WithTable(res.Table))
 	if err != nil {
 		err = fmt.Errorf("quarry: %s: touch: %w", res.Table, err)
 		return nil, err
@@ -489,10 +491,10 @@ func ownersWhere(d filtersql.Dialect, res *backend.Resource, tenant any, owners 
 // beyond its placeholders' offset: the table it writes, whose columns the
 // dialect types the values it binds by, and the change predicate, for an
 // update that skips the rows it leaves unchanged.
-func renderOptions(res *backend.Resource, o backend.UpdateOptions) []patch.PatchSQLOption {
-	opts := []patch.PatchSQLOption{patch.WithTable(res.Table)}
+func renderOptions(res *backend.Resource, o backend.UpdateOptions) []patchsql.Option {
+	opts := []patchsql.Option{patchsql.WithTable(res.Table)}
 	if o.SkipUnchanged {
-		opts = append(opts, patch.WithChangePredicate())
+		opts = append(opts, patchsql.WithChangePredicate())
 	}
 	return opts
 }

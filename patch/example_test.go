@@ -9,6 +9,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/patch/patchsql"
 )
 
 // Example is the README Quick Start: a generated schema validates a JSON
@@ -29,7 +30,11 @@ func Example() {
 	if err != nil {
 		panic(err)
 	}
-	set, err := patch.BuildPatchSQL(ops, filtersql.Postgres(filtersql.PostgresConfig{}))
+	update, err := patch.ComposePatch(ops)
+	if err != nil {
+		panic(err)
+	}
+	set, err := patchsql.Render(update, filtersql.Postgres(filtersql.PostgresConfig{}))
 	if err != nil {
 		panic(err)
 	}
@@ -40,7 +45,11 @@ func Example() {
 	if err != nil {
 		panic(err)
 	}
-	set, err = patch.BuildPatchSQL(merge, filtersql.SQLite())
+	update, err = patch.ComposePatch(merge)
+	if err != nil {
+		panic(err)
+	}
+	set, err = patchsql.Render(update, filtersql.SQLite())
 	if err != nil {
 		panic(err)
 	}
@@ -72,34 +81,6 @@ func ExampleParser_Parse() {
 	// Output:
 	// operations: 1
 	// affected: [/name]
-}
-
-func ExampleBuildPatchSQL() {
-	schema, err := patch.NewPatchSchema("devices", map[string]*patch.PathSchema{
-		"/name":   {AllowedOps: []patch.PatchOp{patch.PatchOpReplace}, DataType: core.FieldTypeString, SQLColumn: "name"},
-		"/status": {AllowedOps: []patch.PatchOp{patch.PatchOpReplace}, DataType: core.FieldTypeString, SQLColumn: "status"},
-	})
-	if err != nil {
-		fmt.Println("error:", err)
-		return
-	}
-	parsed, err := patch.ParseMergePatch([]byte(`{"name":"new","status":"active"}`), schema, nil)
-	if err != nil {
-		fmt.Println("error:", err)
-		return
-	}
-
-	result, err := patch.BuildPatchSQL(parsed, filtersql.Postgres(filtersql.PostgresConfig{}))
-	if err != nil {
-		fmt.Println("error:", err)
-		return
-	}
-
-	fmt.Println("SET:", result.SetClause)
-	fmt.Println("args:", result.Args)
-	// Output:
-	// SET: "name" = $1, "status" = $2
-	// args: [new active]
 }
 
 func ExampleGeneratePatchSchema() {

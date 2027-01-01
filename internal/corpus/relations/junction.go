@@ -16,6 +16,7 @@ import (
 	"github.com/ashtonian/quarry/internal/corpus/kit"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/patch/patchsql"
 )
 
 // End-to-end smoke on each engine. Exercises every surface the relation tag
@@ -132,14 +133,15 @@ func relationE2EPatchReplaceAddRemoveAtomic(t *testing.T, engine kit.Engine) {
 		_, ps := widgetSchema(t)
 		d := b.Dialect
 		parser := patch.NewParser(ps, nil)
-		statements := func(t *testing.T, op patch.RawPatchOp) []patch.RenderedRelationStatement {
+		statements := func(t *testing.T, op patch.RawPatchOp) []patchsql.RelationStatement {
 			t.Helper()
 			parsed, err := parser.ParseOps([]patch.RawPatchOp{op})
 			require.NoError(t, err)
-			result, err := patch.BuildPatchSQL(parsed, d)
+			update, err := patch.ComposePatch(parsed)
 			require.NoError(t, err)
-			require.Len(t, result.RelationOps, 1)
-			stmts, err := patch.RenderRelationOp(result.RelationOps[0], d, []core.Key{{"w1"}}, patch.RenderRelationOpOptions{TenantValue: "t1"})
+			changes := update.RelationOps()
+			require.Len(t, changes, 1)
+			stmts, err := patchsql.RenderRelationOp(changes[0], d, []core.Key{{"w1"}}, patchsql.RelationOptions{TenantValue: "t1"})
 			require.NoError(t, err)
 			return stmts
 		}

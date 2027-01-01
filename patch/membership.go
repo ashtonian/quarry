@@ -7,6 +7,7 @@ import (
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/pairkeys"
 )
 
 // changesMembership reports an operation that sets, extends or shrinks a
@@ -34,7 +35,7 @@ type membership struct {
 
 // membershipOf is the membership field holds of rel.
 func (a *applier) membershipOf(field *core.Field, rel *core.RelationSchema) (membership, error) {
-	columns, types := namedColumns(rel)
+	columns, types := pairkeys.NamedColumns(rel)
 	m := membership{columns: columns, types: types}
 	targets, err := a.gen.RelationTargetFields(field, rel)
 	if err != nil {
@@ -65,7 +66,7 @@ func (a *applier) changeMembership(dst reflect.Value, field *core.Field, op *Pat
 		err = fmt.Errorf("patch: relation %s: %w", change.Field, err)
 		return err
 	}
-	named, err := valueKeys(change.Values, m.columns)
+	named, err := pairkeys.OfValues(change.Values, m.columns)
 	if err != nil {
 		err = fmt.Errorf("patch: relation %s: values: %w", change.Field, err)
 		return err
@@ -187,7 +188,7 @@ func (m membership) keys(elements reflect.Value) ([]core.Key, error) {
 // texts are the text of each of keys (corevalue.NormalizedKeyText), one for
 // two keys a database holds equal.
 func (m membership) texts(keys []core.Key) ([]string, error) {
-	normalized, err := relationKeys(keys, m.columns, m.types)
+	normalized, err := pairkeys.Normalized(keys, m.columns, m.types)
 	if err != nil {
 		return nil, err
 	}

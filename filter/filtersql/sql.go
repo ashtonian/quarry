@@ -27,7 +27,7 @@ const unknownSQL = "NULL"
 // methods render filters, lists, facets and includes, and say what a row
 // scan decodes (StoresAsText). Each dialect also renders the SQL a write
 // needs, through methods only quarry's own packages consume, which is why
-// patch.BuildPatchSQL and the relation renderers take a Dialect. Those
+// patchsql.Render and the relation renderers take a Dialect. Those
 // write methods are the internal write contract's (internal/sqlwrite),
 // exported because Go needs exported names to satisfy an interface
 // declared in another package: they are outside Dialect's contract and

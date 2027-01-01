@@ -172,7 +172,7 @@ func (d cockroachDialect) catalogColumn(table, column string) (core.CatalogColum
 
 // uncheckedTables is core.ErrCatalogUnchecked naming tables, those the
 // dialect's catalog lacks, each once and in order; "" is the table a
-// statement left unnamed (patch.WithTable).
+// statement left unnamed (patchsql.WithTable).
 func uncheckedTables(tables []string) error {
 	slices.Sort(tables)
 	tables = slices.Compact(tables)

@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/stretchr/testify/require"
 )
@@ -26,11 +25,12 @@ func TestHiddenRelationDeclaredPatchName(t *testing.T) {
 	parser := patch.NewParser(schema, nil)
 	parsed, err := parser.Parse([]byte(`[{"op":"replace","path":"/tag_ids","value":["a"]}]`))
 	require.NoError(t, err)
-	sql, err := patch.BuildPatchSQL(parsed, filtersql.Postgres(filtersql.PostgresConfig{}))
+	update, err := patch.ComposePatch(parsed)
 	require.NoError(t, err)
-	require.Empty(t, sql.SetClause)
-	require.Len(t, sql.RelationOps, 1)
-	require.Equal(t, "tag_ids", sql.RelationOps[0].Field)
+	require.False(t, update.Assigns())
+	changes := update.RelationOps()
+	require.Len(t, changes, 1)
+	require.Equal(t, "tag_ids", changes[0].Field)
 	_, err = parser.Parse([]byte(`[{"op":"replace","path":"/tag_i_ds","value":["a"]}]`))
 	require.Error(t, err)
 	encoded, err := json.Marshal(row{TagIDs: []string{"a"}})

@@ -24,6 +24,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/filter/filtersql"
+	"github.com/ashtonian/quarry/internal/patchtest"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
@@ -346,7 +347,7 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 		quarryerr.CodeRelationVerbNotAllowed: func() Response {
 			parsed, err := patch.NewParser(relationTestSchema(t), nil).Parse([]byte(`[{"op":"test","path":"/tags","value":["a"]}]`))
 			require.NoError(t, err)
-			_, err = patch.BuildPatchSQL(parsed, filtersql.SQLite())
+			_, err = patchtest.Render(parsed, filtersql.SQLite(), nil)
 			res := answer(err)
 			return res
 		},

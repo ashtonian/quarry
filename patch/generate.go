@@ -292,8 +292,8 @@ func generatePatchSchema(g *core.SchemaGenerator, t reflect.Type, fields schemaF
 		// a field carrying both `quarry:"patch"` and `relation:"…"`
 		// becomes a relation-patch path. Override the allowed-ops to the
 		// relation-verb subset (replace / add / remove) and clear SQLColumn
-		// so BuildPatchSQL routes it into RelationOps instead of the SET
-		// clause.
+		// so ComposePatch splits it into RelationOps instead of assigning a
+		// column.
 		var relSchema *core.RelationSchema
 		// A target key of several columns: its membership's keys are
 		// arrays of a value per column, as a declared relation's.
@@ -433,7 +433,7 @@ func DefaultPatchOps() map[core.FieldType][]PatchOp {
 // relationPatchOps returns the allowed-ops subset for a relation-patch
 // path: replace / add / remove. JSON Patch's move / copy / test have no
 // translation to setting, extending or shrinking a membership, so the parser
-// refuses them on a generated relation path (E2064); BuildPatchSQL refuses
+// refuses them on a generated relation path (E2064); ComposePatch refuses
 // one a hand-built schema allows (E2117).
 func relationPatchOps() []PatchOp {
 	patchOps := []PatchOp{PatchOpReplace, PatchOpAdd, PatchOpRemove}

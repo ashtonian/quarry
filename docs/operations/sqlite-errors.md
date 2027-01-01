@@ -72,7 +72,7 @@ Errors and symptoms of the SQLite provider, each with its cause and what to do. 
   - PostgreSQL and CockroachDB read it the same way. Find such rows by the member's stored text and correct it.
   - A member holding `NaN` or `Infinity` is a coordinate, and its point is near, in and on nothing.
 - `parse_canonical: want the comparison kind as text, got …` or `parse_canonical: no comparison kind "…"`: hand-written SQL called the function with a kind `filtersql.SQLite` never passes; the error comes on the first row.
-- `parse_canonical: document: decoding the stored document: …` (or `array:<type>: …`): a merge, a member write, an append or a statement with the change predicate (`SkipUnchanged`, `patch.WithChangePredicate`) met a row whose document or array column another writer filled with text that is not JSON, or not valid UTF-8. Nothing was written.
+- `parse_canonical: document: decoding the stored document: …` (or `array:<type>: …`): a merge, a member write, an append or a statement with the change predicate (`SkipUnchanged`, `patchsql.WithChangePredicate`) met a row whose document or array column another writer filled with text that is not JSON, or not valid UTF-8. Nothing was written.
   - A resource's update that skips unchanged rows of an untyped document usually fails first, reading its targets (`quarry: <table>: current: column <col>: …`).
   - Find the rows with `SELECT … WHERE json_valid(col) = 0`, then repair the value, or write it with an update that does not skip unchanged rows, which replaces it.
   - PostgreSQL fails the same statement with `invalid input syntax for type json`.

@@ -1,6 +1,6 @@
 //go:build unit
 
-package patch
+package patchsql_test
 
 import (
 	"encoding/json"
@@ -16,7 +16,10 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/jsonmerge"
+	"github.com/ashtonian/quarry/internal/patchtest"
 	"github.com/ashtonian/quarry/internal/sqlwrite"
+	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/patch/patchsql"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -194,13 +197,13 @@ type seamProfile struct {
 // seamSchema declares a json column raw, a native array tags, a document
 // doc whose members a patch writes at any depth, and prof, a seamProfile
 // whose members a patch writes.
-func seamSchema(t *testing.T) *PatchSchema {
+func seamSchema(t *testing.T) *patch.PatchSchema {
 	t.Helper()
-	ops := []PatchOp{PatchOpAdd, PatchOpReplace, PatchOpRemove}
-	s, err := NewPatchSchema("things", map[string]*PathSchema{
+	ops := []patch.PatchOp{patch.PatchOpAdd, patch.PatchOpReplace, patch.PatchOpRemove}
+	s, err := patch.NewPatchSchema("things", map[string]*patch.PathSchema{
 		"/raw":     {AllowedOps: ops, DataType: core.FieldTypeJSON, SQLType: core.SQLJSON, SQLColumn: "raw"},
 		"/amount":  {AllowedOps: ops, DataType: core.FieldTypeDecimal, SQLColumn: "amount"},
-		"/tags":    {AllowedOps: append(slices.Clone(ops), PatchOpArrayAppend), DataType: core.FieldTypeArray, SQLColumn: "tags", GoType: reflect.TypeFor[[]string]()},
+		"/tags":    {AllowedOps: append(slices.Clone(ops), patch.PatchOpArrayAppend), DataType: core.FieldTypeArray, SQLColumn: "tags", GoType: reflect.TypeFor[[]string]()},
 		"/doc":     {AllowedOps: ops, DataType: core.FieldTypeJSON, SQLType: core.SQLJSONB, SQLColumn: "doc"},
 		"/doc/**":  {AllowedOps: ops, DataType: core.FieldTypeAny, SQLColumn: "doc"},
 		"/prof":    {AllowedOps: ops, DataType: core.FieldTypeJSON, SQLType: core.SQLJSONB, SQLColumn: "prof", GoType: reflect.TypeFor[seamProfile]()},
@@ -210,10 +213,10 @@ func seamSchema(t *testing.T) *PatchSchema {
 	return s
 }
 
-// TestBuildPatchSQL_WritesThroughTheDialect compiles each piece of a
+// TestRender_WritesThroughTheDialect compiles each piece of a
 // patch's dialect-specific SQL for a provider of its own: the statement is
 // what the provider's methods render, so a new SQL provider is one type.
-func TestBuildPatchSQL_WritesThroughTheDialect(t *testing.T) {
+func TestRender_WritesThroughTheDialect(t *testing.T) {
 	for _, tc := range []struct {
 		name              string
 		body              string
@@ -253,15 +256,15 @@ func TestBuildPatchSQL_WritesThroughTheDialect(t *testing.T) {
 			args:    []any{"labels.a", "labels", "labels.a"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var parsed *ParsedPatch
+			var parsed *patch.ParsedPatch
 			var err error
 			if strings.HasPrefix(tc.body, "[") {
-				parsed, err = NewParser(seamSchema(t), nil).Parse([]byte(tc.body))
+				parsed, err = patch.NewParser(seamSchema(t), nil).Parse([]byte(tc.body))
 			} else {
-				parsed, err = ParseMergePatch([]byte(tc.body), seamSchema(t), nil)
+				parsed, err = patch.ParseMergePatch([]byte(tc.body), seamSchema(t), nil)
 			}
 			require.NoError(t, err)
-			res, err := BuildPatchSQL(parsed, newProviderDialect(t), WithTable("things"), WithChangePredicate())
+			res, err := patchtest.Render(parsed, newProviderDialect(t), nil, patchsql.WithTable("things"), patchsql.WithChangePredicate())
 			require.NoError(t, err)
 			assert.Equal(t, tc.set, res.SetClause)
 			assert.Equal(t, tc.pre, res.Precondition)
@@ -271,22 +274,22 @@ func TestBuildPatchSQL_WritesThroughTheDialect(t *testing.T) {
 	}
 }
 
-// TestBuildPatchSQL_StampsThroughTheDialect: a monotonic stamp is the
+// TestRender_StampsThroughTheDialect: a monotonic stamp is the
 // provider's expression over the column's quoted name and its time bound
 // as the column takes it.
-func TestBuildPatchSQL_StampsThroughTheDialect(t *testing.T) {
+func TestRender_StampsThroughTheDialect(t *testing.T) {
 	at := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
-	parsed, err := ParseMergePatch([]byte(`{"tags":["x"]}`), seamSchema(t), nil)
+	parsed, err := patch.ParseMergePatch([]byte(`{"tags":["x"]}`), seamSchema(t), nil)
 	require.NoError(t, err)
-	res, err := BuildPatchSQL(parsed, newProviderDialect(t), WithTable("things"), WithMonotonicTimestamp("updated_at", at, time.Millisecond))
+	res, err := patchtest.Render(parsed, newProviderDialect(t), []patch.ComposeOption{patch.WithMonotonicTimestamp("updated_at", at, time.Millisecond)}, patchsql.WithTable("things"))
 	require.NoError(t, err)
 	assert.Equal(t, `"tags" = assigned(things.tags, ?1), "updated_at" = monotonic("updated_at", assigned(things.updated_at, ?2), 1ms)`, res.SetClause)
 	assert.Equal(t, []any{[]any{"x"}, "2026-11-27T12:00:00.000000000Z"}, res.Args)
 }
 
-// TestBuildPatchSQL_ReportsTheDialectsRefusal: what a provider refuses to
+// TestRender_ReportsTheDialectsRefusal: what a provider refuses to
 // write, test or compare is the operation's E2070, naming its path.
-func TestBuildPatchSQL_ReportsTheDialectsRefusal(t *testing.T) {
+func TestRender_ReportsTheDialectsRefusal(t *testing.T) {
 	for _, tc := range []struct {
 		name, body, path string
 	}{
@@ -297,9 +300,9 @@ func TestBuildPatchSQL_ReportsTheDialectsRefusal(t *testing.T) {
 		{"a column compared", `[{"op":"replace","path":"/amount","value":"1.5"}]`, "/amount"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			parsed, err := NewParser(seamSchema(t), nil).Parse([]byte(tc.body))
+			parsed, err := patch.NewParser(seamSchema(t), nil).Parse([]byte(tc.body))
 			require.NoError(t, err)
-			_, err = BuildPatchSQL(parsed, newProviderDialect(t), WithChangePredicate())
+			_, err = patchtest.Render(parsed, newProviderDialect(t), nil, patchsql.WithChangePredicate())
 			require.ErrorIs(t, err, quarryerr.CodeOpNotSQLCompilable)
 			var pe *quarryerr.Error
 			require.ErrorAs(t, err, &pe)
@@ -312,7 +315,7 @@ func TestBuildPatchSQL_ReportsTheDialectsRefusal(t *testing.T) {
 // TestRenderPreconditions_RefusesNoMember: a precondition is on a member
 // of a document, never on the document whole.
 func TestRenderPreconditions_RefusesNoMember(t *testing.T) {
-	_, _, err := RenderPreconditions(newProviderDialect(t), []Precondition{{Op: 0, Path: "/doc", Column: "doc", Exists: true}}, func(any) string { return "?1" })
+	_, _, err := patchsql.RenderPreconditions(newProviderDialect(t), []patch.Precondition{{Op: 0, Path: "/doc", Column: "doc", Exists: true}}, func(any) string { return "?1" })
 	require.ErrorContains(t, err, "names no member")
 }
 
@@ -326,15 +329,15 @@ func TestRenderRelationOp_InsertsThroughTheDialect(t *testing.T) {
 		TenantColumn: "tenant_id"}
 	const tenant = "00000000-0000-0000-0000-000000000101"
 	const tag = "00000000-0000-0000-0000-00000000000c"
-	opts := RenderRelationOpOptions{TenantValue: tenant}
+	opts := patchsql.RelationOptions{TenantValue: tenant}
 
-	stmts, err := RenderRelationOp(RelationPatchOp{Field: "tags", Schema: rel, Verb: RelationVerbAdd, Values: []any{tag}}, newProviderDialect(t), []core.Key{{1}, {2}}, opts)
+	stmts, err := patchsql.RenderRelationOp(patch.RelationPatchOp{Field: "tags", Schema: rel, Verb: patch.RelationVerbAdd, Values: []any{tag}}, newProviderDialect(t), []core.Key{{1}, {2}}, opts)
 	require.NoError(t, err)
 	require.Len(t, stmts, 1)
 	assert.Equal(t, `INSERT INTO "widget_tags" ("widget_id", "tag_id", "tenant_id") SELECT o.k, v.k, t.?3 FROM pairs(?1, ?2) WHERE rows_ok ON CONFLICT DO NOTHING`, stmts[0].SQL)
 	assert.Equal(t, []any{2, 1, tenant}, stmts[0].Args)
 
-	stmts, err = RenderRelationOp(RelationPatchOp{Field: "tags", Schema: rel, Verb: RelationVerbReplace, Values: []any{tag}}, newProviderDialect(t), []core.Key{{1}}, opts)
+	stmts, err = patchsql.RenderRelationOp(patch.RelationPatchOp{Field: "tags", Schema: rel, Verb: patch.RelationVerbReplace, Values: []any{tag}}, newProviderDialect(t), []core.Key{{1}}, opts)
 	require.NoError(t, err)
 	require.Len(t, stmts, 2)
 	assert.Equal(t, `DELETE FROM "widget_tags" AS "pairs__" WHERE likelihood(in(pairs__.widget_id, ?1), 0.000001) AND likely("pairs__"."tenant_id" = ?2) AND not_in(pairs__.tag_id, ?3)`, stmts[0].SQL)
@@ -352,19 +355,19 @@ func TestRenderRelationPairs_InsertsEveryOwnersOwnTargets(t *testing.T) {
 	const tenant = "00000000-0000-0000-0000-000000000101"
 	const red = "00000000-0000-0000-0000-00000000000c"
 	const blue = "00000000-0000-0000-0000-00000000000d"
-	opts := RenderRelationOpOptions{TenantValue: tenant}
+	opts := patchsql.RelationOptions{TenantValue: tenant}
 
-	pairs := RelationPairs{Field: "tags", Schema: rel, Owners: []core.Key{{1}, {2}, {3}}, Targets: [][]any{{red, blue}, nil, {"00000000-0000-0000-0000-00000000000C"}}}
-	st, err := RenderRelationPairs(pairs, newProviderDialect(t), opts)
+	pairs := patch.RelationPairs{Field: "tags", Schema: rel, Owners: []core.Key{{1}, {2}, {3}}, Targets: [][]any{{red, blue}, nil, {"00000000-0000-0000-0000-00000000000C"}}}
+	st, err := patchsql.RenderRelationPairs(pairs, newProviderDialect(t), opts)
 	require.NoError(t, err)
 	assert.Equal(t, `INSERT INTO "widget_tags" ("widget_id", "tag_id", "tenant_id") SELECT p.o, p.v, t.?2 FROM pairs(?1) WHERE rows_ok ON CONFLICT DO NOTHING`, st.SQL)
 	want := []core.Key{{int64(1), red}, {int64(1), blue}, {int64(3), red}}
 	assert.Equal(t, []any{want, tenant}, st.Args)
 
-	st, err = RenderRelationPairs(RelationPairs{Field: "tags", Schema: rel, Owners: []core.Key{{1}}, Targets: [][]any{nil}}, newProviderDialect(t), opts)
+	st, err = patchsql.RenderRelationPairs(patch.RelationPairs{Field: "tags", Schema: rel, Owners: []core.Key{{1}}, Targets: [][]any{nil}}, newProviderDialect(t), opts)
 	require.NoError(t, err)
 	assert.Empty(t, st.SQL)
 
-	_, err = RenderRelationPairs(RelationPairs{Field: "tags", Schema: rel, Owners: []core.Key{{1}}, Targets: [][]any{{red}}}, newProviderDialect(t), RenderRelationOpOptions{})
+	_, err = patchsql.RenderRelationPairs(patch.RelationPairs{Field: "tags", Schema: rel, Owners: []core.Key{{1}}, Targets: [][]any{{red}}}, newProviderDialect(t), patchsql.RelationOptions{})
 	require.ErrorContains(t, err, "tenant-scoped")
 }

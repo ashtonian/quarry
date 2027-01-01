@@ -29,6 +29,7 @@ import (
 	"github.com/ashtonian/quarry/internal/jsonmerge"
 	"github.com/ashtonian/quarry/internal/patchtest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/patch/patchsql"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -181,7 +182,7 @@ func changeCases() []changeCase {
 // same after the unguarded write too. On PostgreSQL equality is coarser
 // than a read for numeric scale, intervals, a float's zero sign, citext and
 // a nondeterministic collation, and a json column has no equality operator.
-func buildPatchSQLChangePredicate(t *testing.T, engine kit.Engine) {
+func renderPatchChangePredicate(t *testing.T, engine kit.Engine) {
 	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
 		db, table := b.DB(t), changeTableOn(b.Engine)
 		ctx := t.Context()
@@ -190,7 +191,7 @@ func buildPatchSQLChangePredicate(t *testing.T, engine kit.Engine) {
 			require.NoError(t, err, stmt)
 		}
 		d := kit.PatchDialectOn(t, b, db)
-		stamps := []patch.PatchSQLOption{patch.WithTable("things"), patch.WithAutoTimestampSQL("updated_at", "CURRENT_TIMESTAMP"), patch.WithIncrement("version")}
+		stamps := []patch.ComposeOption{patch.WithAutoTimestampSQL("updated_at", "CURRENT_TIMESTAMP"), patch.WithIncrement("version")}
 		for _, tc := range changeCases() {
 			t.Run(tc.name, func(t *testing.T) {
 				ctx := t.Context()
@@ -199,7 +200,7 @@ func buildPatchSQLChangePredicate(t *testing.T, engine kit.Engine) {
 				_, err = db.ExecContext(ctx, `INSERT INTO things (id) VALUES (1)`)
 				require.NoError(t, err)
 				if tc.seed != "" {
-					seed, err := patch.BuildPatchSQL(patchtest.ChangePatch(t, tc.seed), d, patch.WithTable("things"))
+					seed, err := patchtest.Render(patchtest.ChangePatch(t, tc.seed), d, nil, patchsql.WithTable("things"))
 					require.NoError(t, err)
 					stmt := "UPDATE things SET " + seed.SetClause + " WHERE id = " + d.Placeholder(seed.ParamCount+1)
 					_, err = db.ExecContext(ctx, stmt, append(seed.Args, 1)...)
@@ -211,9 +212,9 @@ func buildPatchSQLChangePredicate(t *testing.T, engine kit.Engine) {
 				}
 
 				p := patchtest.ChangePatch(t, tc.patch)
-				plain, err := patch.BuildPatchSQL(p, d, stamps...)
+				plain, err := patchtest.Render(p, d, stamps, patchsql.WithTable("things"))
 				require.NoError(t, err)
-				res, err := patch.BuildPatchSQL(p, d, append(stamps, patch.WithChangePredicate())...)
+				res, err := patchtest.Render(p, d, stamps, patchsql.WithTable("things"), patchsql.WithChangePredicate())
 				require.NoError(t, err)
 				assert.Equal(t, plain.SetClause, res.SetClause, "the predicate leaves the SET clause as it is")
 				assert.Equal(t, plain.Args, res.Args, "the predicate binds nothing of its own")
@@ -350,13 +351,13 @@ func foldCases() []foldCase {
 // Ordered operations on one column compose, not overwrite each other,
 // executed and asserting the stored values; PostgreSQL also rejects any
 // repeated column assignment.
-func buildPatchSQLFoldsOrderedOps(t *testing.T, engine kit.Engine) {
+func renderPatchFoldsOrderedOps(t *testing.T, engine kit.Engine) {
 	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
 		db, table := b.DB(t), foldTableOn(b.Engine)
 		resetFoldTable(t, db, table)
-		d, items := kit.PatchDialectOn(t, b, db), patch.WithTable("items")
+		d, items := kit.PatchDialectOn(t, b, db), patchsql.WithTable("items")
 		parser := patch.NewParser(patchtest.FoldSchema(), nil)
-		update := func(t *testing.T, res *patch.PatchSQLResult) {
+		update := func(t *testing.T, res *patchsql.Result) {
 			t.Helper()
 			stmt := fmt.Sprintf("UPDATE items SET %s WHERE id = %s", res.SetClause, d.Placeholder(res.ParamCount+1))
 			_, err := db.ExecContext(t.Context(), stmt, append(res.Args, 1)...)
@@ -367,7 +368,7 @@ func buildPatchSQLFoldsOrderedOps(t *testing.T, engine kit.Engine) {
 				resetFoldTable(t, db, table)
 				parsed, err := parser.Parse([]byte(tc.ops))
 				require.NoError(t, err)
-				res, err := patch.BuildPatchSQL(parsed, d, items)
+				res, err := patchtest.Render(parsed, d, nil, items)
 				require.NoError(t, err)
 				assert.Len(t, res.Args, tc.wantArgs, "SET %s", res.SetClause)
 				update(t, res)
@@ -383,8 +384,8 @@ func buildPatchSQLFoldsOrderedOps(t *testing.T, engine kit.Engine) {
 			parsed, err := parser.Parse([]byte(`[{"op":"replace","path":"/updated_at","value":"2001-01-01T00:00:00Z"},{"op":"replace","path":"/name","value":"n"}]`))
 			require.NoError(t, err)
 			fixed := time.Date(2026, 9, 29, 12, 0, 0, 0, time.UTC)
-			res, err := patch.BuildPatchSQL(parsed, d, items,
-				patch.WithAutoTimestamp("updated_at"), patch.WithTimeFunc(func() time.Time { return fixed }))
+			res, err := patchtest.Render(parsed, d,
+				[]patch.ComposeOption{patch.WithAutoTimestamp("updated_at"), patch.WithTimeFunc(func() time.Time { return fixed })}, items)
 			require.NoError(t, err)
 			assert.Equal(t, 1, strings.Count(res.SetClause, `"updated_at" =`), res.SetClause)
 			// PostgreSQL rejects a repeated column assignment outright.
@@ -395,7 +396,7 @@ func buildPatchSQLFoldsOrderedOps(t *testing.T, engine kit.Engine) {
 			resetFoldTable(t, db, table)
 			parsed, err := parser.Parse([]byte(`[{"op":"replace","path":"/updated_at","value":"2001-01-01T00:00:00Z"},{"op":"replace","path":"/name","value":"n"}]`))
 			require.NoError(t, err)
-			res, err := patch.BuildPatchSQL(parsed, d, items, patch.WithAutoTimestampSQL("updated_at", "CURRENT_TIMESTAMP"))
+			res, err := patchtest.Render(parsed, d, []patch.ComposeOption{patch.WithAutoTimestampSQL("updated_at", "CURRENT_TIMESTAMP")}, items)
 			require.NoError(t, err)
 			assert.Contains(t, res.SetClause, `"updated_at" = CURRENT_TIMESTAMP`)
 			assert.Equal(t, 1, strings.Count(res.SetClause, `"updated_at" =`), res.SetClause)
@@ -407,7 +408,7 @@ func buildPatchSQLFoldsOrderedOps(t *testing.T, engine kit.Engine) {
 			resetFoldTable(t, db, table)
 			parsed, err := parser.Parse([]byte(`[{"op":"replace","path":"/version","value":99},{"op":"replace","path":"/name","value":"n"}]`))
 			require.NoError(t, err)
-			res, err := patch.BuildPatchSQL(parsed, d, items, patch.WithAutoTimestampSQL("updated_at", "CURRENT_TIMESTAMP"), patch.WithIncrement("version"))
+			res, err := patchtest.Render(parsed, d, []patch.ComposeOption{patch.WithAutoTimestampSQL("updated_at", "CURRENT_TIMESTAMP"), patch.WithIncrement("version")}, items)
 			require.NoError(t, err)
 			assert.Equal(t, 1, strings.Count(res.SetClause, `"version" =`), res.SetClause)
 			assert.Len(t, res.Args, 1, "only the name is bound")
@@ -422,9 +423,8 @@ func buildPatchSQLFoldsOrderedOps(t *testing.T, engine kit.Engine) {
 		t.Run("a patch writing only server columns writes nothing", func(t *testing.T) {
 			parsed, err := parser.Parse([]byte(`[{"op":"replace","path":"/version","value":99},{"op":"replace","path":"/updated_at","value":"2001-01-01T00:00:00Z"}]`))
 			require.NoError(t, err)
-			res, err := patch.BuildPatchSQL(parsed, d, items, patch.WithAutoTimestamp("updated_at"), patch.WithIncrement("version"))
+			res, err := patchtest.Render(parsed, d, []patch.ComposeOption{patch.WithAutoTimestamp("updated_at"), patch.WithIncrement("version")}, items)
 			require.NoError(t, err)
-			assert.True(t, res.Empty)
 			assert.Empty(t, res.SetClause)
 		})
 	})
@@ -496,8 +496,8 @@ func onDocTables(t *testing.T, engine kit.Engine, fn func(t *testing.T, db *sql.
 }
 
 // docsTable names the docs table a document case's patch writes.
-func docsTable() patch.PatchSQLOption {
-	option := patch.WithTable("docs")
+func docsTable() patchsql.Option {
+	option := patchsql.WithTable("docs")
 	return option
 }
 
@@ -626,7 +626,7 @@ func memberCases() []memberCase {
 // equivalent merge patch where there is one. A dialect that refuses a
 // member name holding a double quote or a backslash refuses the case
 // naming one, and its merge patch writes what json-patch does.
-func buildPatchSQLMembers(t *testing.T, engine kit.Engine) {
+func renderPatchMembers(t *testing.T, engine kit.Engine) {
 	onDocTables(t, engine, func(t *testing.T, db *sql.DB, d kit.SQLDialect, table docTable) {
 		parser := patch.NewParser(memberSchema(table.storage), nil)
 		for _, tc := range memberCases() {
@@ -640,7 +640,7 @@ func buildPatchSQLMembers(t *testing.T, engine kit.Engine) {
 					resetDoc(t, db, table, tc.start)
 					merge, err := patch.ParseMergePatch([]byte(tc.merge), patchtest.MergeSchema(table.storage), nil)
 					require.NoError(t, err)
-					mergeRes, err := patch.BuildPatchSQL(merge, d, docsTable())
+					mergeRes, err := patchtest.Render(merge, d, nil, docsTable())
 					require.NoError(t, err)
 					_, err = db.ExecContext(t.Context(), "UPDATE docs SET "+mergeRes.SetClause+" WHERE id = "+d.Placeholder(mergeRes.ParamCount+1), append(mergeRes.Args, 1)...)
 					require.NoError(t, err)
@@ -650,7 +650,7 @@ func buildPatchSQLMembers(t *testing.T, engine kit.Engine) {
 
 				parsed, err := parser.Parse([]byte(tc.ops))
 				require.NoError(t, err)
-				res, err := patch.BuildPatchSQL(parsed, d, docsTable())
+				update, err := patch.ComposePatch(parsed)
 				if tc.want == "" && err != nil {
 					pe, ok := errors.AsType[*quarryerr.Error](err)
 					require.True(t, ok, "%v is no Error", err)
@@ -660,6 +660,8 @@ func buildPatchSQLMembers(t *testing.T, engine kit.Engine) {
 					require.Error(t, referenceErr, "json-patch fails it too")
 					return
 				}
+				require.NoError(t, err)
+				res, err := patchsql.Render(update, d, docsTable())
 				require.NoError(t, err)
 
 				where := "id = " + d.Placeholder(res.ParamCount+1)
@@ -682,12 +684,13 @@ func buildPatchSQLMembers(t *testing.T, engine kit.Engine) {
 						bind := d.Placeholder(len(args))
 						return bind
 					}
-					_, firstUnmet, err := patch.RenderPreconditions(d, res.Preconditions, bind)
+					needs := update.Preconditions()
+					_, firstUnmet, err := patchsql.RenderPreconditions(d, needs, bind)
 					require.NoError(t, err)
 					var unmet int
 					require.NoError(t, db.QueryRowContext(ctx, "SELECT "+firstUnmet+" FROM docs WHERE id = 1", args...).Scan(&unmet))
-					require.Less(t, unmet, len(res.Preconditions))
-					assert.Equal(t, tc.unmet, res.Preconditions[unmet].Op, "the first operation the stored row fails")
+					require.Less(t, unmet, len(needs))
+					assert.Equal(t, tc.unmet, needs[unmet].Op, "the first operation the stored row fails")
 					return
 				}
 				assert.Equal(t, int64(1), written)
@@ -783,14 +786,14 @@ func wideMergeCase(t *testing.T) mergeCase {
 // RFC 7396 merges compile to SQL on every dialect: executed, asserting the
 // stored document, cross-checked against the document path's
 // jsonmerge.Apply.
-func buildPatchSQLMerge(t *testing.T, engine kit.Engine) {
+func renderPatchMerge(t *testing.T, engine kit.Engine) {
 	onDocTables(t, engine, func(t *testing.T, db *sql.DB, d kit.SQLDialect, table docTable) {
 		for _, tc := range mergeCases(t) {
 			t.Run(tc.name, func(t *testing.T) {
 				resetDoc(t, db, table, tc.start)
 				parsed, err := patch.ParseMergePatch([]byte(tc.body), patchtest.MergeSchema(table.storage), nil)
 				require.NoError(t, err)
-				res, err := patch.BuildPatchSQL(parsed, d, docsTable())
+				res, err := patchtest.Render(parsed, d, nil, docsTable())
 				require.NoError(t, err)
 				stmt := fmt.Sprintf("UPDATE docs SET %s WHERE id = %s", res.SetClause, d.Placeholder(res.ParamCount+1))
 				_, err = db.ExecContext(t.Context(), stmt, append(res.Args, 1)...)
@@ -822,7 +825,7 @@ func decodeDoc(t *testing.T, s string) any {
 // backslash writes it on SQLite as json-patch does. The path quotes the
 // label with its escapes, which every SQLite quarrysql.New opens a provider
 // on reads as the member (dialect.SQLiteMinVersion).
-func buildPatchSQLSQLiteWritesAQuoteOrBackslashInAMember(t *testing.T, engine kit.Engine) {
+func renderPatchSQLiteWritesAQuoteOrBackslashInAMember(t *testing.T, engine kit.Engine) {
 	b := kit.SQLBackendOf(engine)
 	db, d := b.DB(t), b.Dialect
 	ctx := t.Context()
@@ -850,7 +853,7 @@ func buildPatchSQLSQLiteWritesAQuoteOrBackslashInAMember(t *testing.T, engine ki
 				require.NoError(t, err)
 				parsed, err := parser.Parse(body)
 				require.NoError(t, err)
-				res, err := patch.BuildPatchSQL(parsed, d)
+				res, err := patchtest.Render(parsed, d, nil)
 				require.NoError(t, err)
 
 				_, err = db.ExecContext(ctx, `DELETE FROM docs`)
@@ -914,7 +917,7 @@ func arrayAppendKeepsElementTypes(t *testing.T, engine kit.Engine) {
 			schema.MaxOperations = 5
 			parsed, err := patch.NewParser(schema, nil).Parse(fmt.Appendf(nil, `[{"op":"array_append","path":"/vals","value":%s}]`, tc.element))
 			require.NoError(t, err)
-			res, err := patch.BuildPatchSQL(parsed, d)
+			res, err := patchtest.Render(parsed, d, nil)
 			require.NoError(t, err)
 			_, err = db.ExecContext(ctx, fmt.Sprintf("UPDATE items SET %s WHERE id = %s", res.SetClause, d.Placeholder(res.ParamCount+1)), append(res.Args, 1)...)
 			require.NoError(t, err)
@@ -1072,7 +1075,7 @@ func patchNullableWrapperColumns(t *testing.T, engine kit.Engine) {
 				}
 				require.NoError(t, err)
 
-				built, err := patch.BuildPatchSQL(parsed, d, patch.WithTable("ranked_visits"))
+				built, err := patchtest.Render(parsed, d, nil, patchsql.WithTable("ranked_visits"))
 				require.NoError(t, err)
 				stmt := "UPDATE ranked_visits SET " + built.SetClause + " WHERE id = 1"
 				_, err = db.ExecContext(ctx, stmt, built.Args...)
@@ -1124,7 +1127,7 @@ type labelDocs struct {
 // and "<", ">" and "&", which encoding/json writes as \u003c, \u003e and
 // \u0026. On PostgreSQL the label also holds a double quote and a
 // backslash, which an escape string literal doubles; SQLite writes those
-// too (BuildPatchSQL_SQLiteWritesAQuoteOrBackslashInAMember).
+// too (RenderPatch_SQLiteWritesAQuoteOrBackslashInAMember).
 func pathLabelsReachTheMemberEncodingJSONNames(t *testing.T, engine kit.Engine) {
 	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
 		docs := labelDocs{db: b.DB(t), d: b.Dialect, label: `it's a.b[0]$<&>`, storage: core.SQLJSON, path: filter.StorageText}
@@ -1167,7 +1170,7 @@ func (l labelDocs) patch(t *testing.T, id int, op, value string) {
 	body += `}]`
 	parsed, err := patch.NewParser(memberSchema(l.storage), nil).Parse([]byte(body))
 	require.NoError(t, err)
-	set, err := patch.BuildPatchSQL(parsed, l.d)
+	set, err := patchtest.Render(parsed, l.d, nil)
 	require.NoError(t, err)
 	update := "UPDATE docs SET " + set.SetClause + " WHERE id = " + strconv.Itoa(id)
 	if set.Precondition != "" {

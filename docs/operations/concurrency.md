@@ -80,6 +80,6 @@ The batch is bounded by the resource's `quarry.WriteLimits`, overridden limit by
 
 A batch takes the column patches the ordinary SQL compiler takes. It refuses
 relation mutations and primary-key/tenant-column assignments. Typed JSON, arrays, nulls, change predicates, timestamps and increments
-use the same canonical patch expression builder. `patch.PatchSQLResult.Assignments`
+use the same canonical patch expression builder. `patchsql.Result.Assignments`
 exposes those structured column expressions alongside its rendered SET
 fragment; consumers never split SQL strings to recover them.

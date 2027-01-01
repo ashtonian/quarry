@@ -20,6 +20,7 @@ import (
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/patch/patchsql"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -81,8 +82,8 @@ func relationWritesATenantHeldInTheOwnersKey(t *testing.T, engine kit.Engine) {
 		// Rendered for owners of two tenants, the labels are the bound
 		// tenant's owner's alone.
 		op := patch.RelationPatchOp{Field: "labels", Schema: sites.Table().FilterSchema().Fields["labels"].Relation, Verb: patch.RelationVerbAdd, Values: []any{"both"}}
-		stmts, err := patch.RenderRelationOp(op, b.Typed(t, db).Dialect, []core.Key{{"t1", "s"}, {"t2", "s"}},
-			patch.RenderRelationOpOptions{TenantValue: "t1", Owner: patch.RelationOwner{Tenant: "tenant_id"}})
+		stmts, err := patchsql.RenderRelationOp(op, b.Typed(t, db).Dialect, []core.Key{{"t1", "s"}, {"t2", "s"}},
+			patchsql.RelationOptions{TenantValue: "t1", Owner: patchsql.RelationOwner{Tenant: "tenant_id"}})
 		require.NoError(t, err)
 		require.Len(t, stmts, 1)
 		_, err = db.ExecContext(t.Context(), stmts[0].SQL, stmts[0].Args...)

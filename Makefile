@@ -124,7 +124,7 @@ LINT_TAGS := unit,integration
 TOOL_PROGRAMS := $(wildcard tools/*.go)
 RELEASE_CHECKS := quarry-release-check quarry-client-release-check quarryclient-release-check
 
-.PHONY: ci lint lint-workflows fix vulncheck test test-ci release-check go-ci-actions-pin release-tools release-config-checkrelease-pr-check release-merge test-quarry-unit test-quarry-race test-quarry-race-all test-quarry-integration test-quarry-cockroach test-quarry-cross-server quarry-postgres-up quarry-postgres-down quarry-cockroach-up quarry-cockroach-down test-quarry-client quarry-release-check quarry-client-release-check quarryclient-release-check test-quarry-sdk quarry-sdk-release-check quarry-sdk-registry-check quarry-example-check quarry-server-example-check quarry-sqlc-example-check quarry-sqlc-generate quarry-sqlc-generate-check quarry-openapi-client-check quarry-catalog-check docs-check api-check compile-memory
+.PHONY: ci lint lint-workflows fix vulncheck test test-ci release-check go-ci-actions-pin release-tools release-config-check release-pr-check release-merge test-quarry-unit test-quarry-race test-quarry-race-all test-quarry-integration test-quarry-cockroach test-quarry-cross-server quarry-postgres-up quarry-postgres-down quarry-cockroach-up quarry-cockroach-report quarry-cockroach-down test-quarry-client quarry-release-check quarry-client-release-check quarryclient-release-check test-quarry-sdk quarry-sdk-release-check quarry-sdk-registry-check quarry-example-check quarry-server-example-check quarry-sqlc-example-check quarry-sqlc-generate quarry-sqlc-generate-check quarry-openapi-client-check quarry-catalog-check docs-check api-check compile-memory
 
 ## test: every module from the working tree (go.work), race detector on, and
 ## the TypeScript SDK. The unit targets take UNIT_TEST_COUNT; -count=1 where a
@@ -234,6 +234,11 @@ quarry-cockroach-up:
 	@bash tools/db-up.sh --engine cockroachdb --name '$(QUARRY_CRDB_NAME)' --image '$(QUARRY_CRDB_IMAGE)' \
 		--port '$(QUARRY_CRDB_PORT)' --user quarry --memory '$(QUARRY_CRDB_MEMORY)' --ready-seconds '$(QUARRY_CRDB_READY_SECONDS)' --gc-ttl-seconds '$(QUARRY_CRDB_GC_TTL_SECONDS)'
 	@echo "export QUARRY_COCKROACH_DSN='$(QUARRY_CRDB_DSN)'"
+
+## quarry-cockroach-report: print how the CockroachDB integration server ended,
+## or that it runs, and the end of its logs (tools/db-report.sh).
+quarry-cockroach-report:
+	@bash tools/db-report.sh '$(QUARRY_CRDB_NAME)'
 
 ## quarry-cockroach-down: stop and remove the CockroachDB integration server.
 quarry-cockroach-down:

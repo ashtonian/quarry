@@ -435,6 +435,9 @@ jobs:
         run: |
           eval "$(make -s quarry-cockroach-up)"
           make test-quarry-cockroach
+      - name: Report how CockroachDB ended
+        if: failure()
+        run: make quarry-cockroach-report
       - name: Stop CockroachDB
         if: always()
         run: make quarry-cockroach-down
@@ -477,6 +480,9 @@ jobs:
       - name: Stop PostgreSQL
         if: always()
         run: make quarry-postgres-down
+      - name: Report how CockroachDB ended
+        if: failure()
+        run: make quarry-cockroach-report
       - name: Stop CockroachDB
         if: always()
         run: make quarry-cockroach-down
@@ -569,6 +575,9 @@ jobs:
         with:
           name: quarry-benchmarks-${{ github.sha }}
           path: quarry-benchmarks
+      - name: Report how CockroachDB ended
+        if: failure()
+        run: make quarry-cockroach-report
       - name: Stop CockroachDB
         if: always()
         run: make quarry-cockroach-down

@@ -433,7 +433,8 @@ class Scope(unittest.TestCase):
         cockroach = job("quarry-cockroach")
         self.assertIn("QUARRY_REQUIRE_COCKROACH: '1'", cockroach)
         self.assertIn('eval "$(make -s quarry-cockroach-up)"\n          make test-quarry-cockroach\n', cockroach)
-        self.assertEqual(re.findall(r"run: make (\S+)", cockroach), ["quarry-cockroach-down"])
+        # The report comes first: stopping the server removes its logs.
+        self.assertEqual(re.findall(r"run: make (\S+)", cockroach), ["quarry-cockroach-report", "quarry-cockroach-down"])
         self.assertIn("if: always()\n        run: make quarry-cockroach-down", cockroach)
         # The server CI runs is the one the Makefile pins by digest.
         image = MAKEFILE.split("\nQUARRY_CRDB_IMAGE ?= ", 1)[1].split("\n", 1)[0]

@@ -291,7 +291,7 @@ func (ch *columnChange) apply(r *storedRow) (any, error) {
 		text, documentTextErr := documentText(doc)
 		return text, documentTextErr
 	}
-	if ch.stored == nil {
+	if ch.value == nil {
 		return nil, nil
 	}
 	v, err := ch.stored()

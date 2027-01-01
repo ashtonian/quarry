@@ -198,14 +198,21 @@ type wholeWrites map[string]bool
 // whole: a replace, an add, a remove, a move or a copy of the column
 // itself.
 func (w wholeWrites) note(op *PatchOperation) {
-	tokens, err := core.ParsePointer(op.Path)
-	if err != nil || len(tokens) != 1 {
+	if !namesField(op.Path) {
 		return
 	}
 	switch op.Op {
 	case PatchOpReplace, PatchOpAdd, PatchOpRemove, PatchOpMove, PatchOpCopy:
-		w[core.FormatPointer(tokens[0])] = true
+		w[op.Path] = true
 	}
+}
+
+// namesField reports whether path, the pointer of an operation the parse
+// resolved (Parser.resolvePath), names a field rather than a member below one:
+// whether it holds one token.
+func namesField(path string) bool {
+	field := strings.LastIndexByte(path, '/') == 0
+	return field
 }
 
 // belowText refuses an operation that reaches below the column path's
@@ -213,12 +220,12 @@ func (w wholeWrites) note(op *PatchOperation) {
 // the text its type writes (writesItself) and no earlier operation of the
 // patch writes it whole.
 func (w wholeWrites) belowText(schema *PatchSchema, path string) error {
+	if namesField(path) {
+		return nil
+	}
 	tokens, err := core.ParsePointer(path)
 	if err != nil {
 		return err
-	}
-	if len(tokens) < 2 {
-		return nil
 	}
 	columnPath := core.FormatPointer(tokens[0])
 	if w[columnPath] {

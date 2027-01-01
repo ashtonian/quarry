@@ -193,18 +193,18 @@ type columnChange struct {
 	// document.
 	t core.TypeInfo
 	// value is what changeSet writes, nil for NULL, and base the operation
-	// that wrote it; stored is its storage form, computed once.
-	value  any
-	base   *PatchOperation
-	stored func() (any, error)
-	// merge is changeMerge's object, and mergeDocument its decoded JSON
-	// document, computed once. whole is, for a merge into a typed document,
+	// that wrote it; storing is its storage form (stored).
+	value   any
+	base    *PatchOperation
+	storing onceValue
+	// merge is changeMerge's object, and merging its decoded JSON document
+	// (mergeDocument). whole is, for a merge into a typed document,
 	// the changeSet of the merged object written whole, which the merge
 	// writes where the column holds no object to merge into
 	// (PatchOperation.mergedWhole).
-	merge         map[string]any
-	mergeDocument func() (any, error)
-	whole         *columnChange
+	merge   map[string]any
+	merging onceValue
+	whole   *columnChange
 	// wholes are the merge's objects below the field it writes whole, each
 	// the JSON text to write by its pointer below the field: those the
 	// stored document may not hold (PatchOperation.absent), but for one that
@@ -222,6 +222,32 @@ type columnChange struct {
 	// (PatchOperation.emptiable): the update drops each one it leaves empty,
 	// after the merge or the last member write.
 	drops [][]string
+}
+
+// onceValue is a value a change computes when it is first asked for, and once:
+// the applications of one composed patch may run together.
+type onceValue struct {
+	once  sync.Once
+	value any
+	err   error
+}
+
+// stored is the storage form of the value changeSet writes.
+func (ch *columnChange) stored() (any, error) {
+	storing := &ch.storing
+	storing.once.Do(func() {
+		storing.value, storing.err = corevalue.StorageValue(ch.t, ch.value)
+	})
+	return storing.value, storing.err
+}
+
+// mergeDocument is changeMerge's object as the JSON document it decodes to.
+func (ch *columnChange) mergeDocument() (any, error) {
+	merging := &ch.merging
+	merging.once.Do(func() {
+		merging.value, merging.err = documentOf(ch.merge)
+	})
+	return merging.value, merging.err
 }
 
 // memberEdit is one add, replace or remove of a member of a stored
@@ -252,8 +278,8 @@ func compose(p *ParsedPatch, cfg *patchSQLConfig) (*ComposedPatch, error) {
 	}
 	c := &ComposedPatch{sets: slices.Clone(cfg.sets)}
 	var (
-		columns   []string // first-touched order
-		columnOps = map[string][]*PatchOperation{}
+		columns   = make([]string, 0, len(p.operations)) // first-touched order
+		columnOps = make(map[string][]*PatchOperation, len(p.operations))
 	)
 	for _, op := range p.operations {
 		if op.Schema != nil && op.Schema.Relation != nil {
@@ -290,6 +316,7 @@ func compose(p *ParsedPatch, cfg *patchSQLConfig) (*ComposedPatch, error) {
 		columnOps[col] = append(columnOps[col], op)
 	}
 	f := &folder{operations: p.operations, catalog: cfg.catalog}
+	c.columns = make([]*columnChange, 0, len(columns))
 	for _, col := range columns {
 		ch, err := f.column(col, columnOps[col])
 		if err != nil {
@@ -394,10 +421,6 @@ func (f *folder) column(col string, ops []*PatchOperation) (*columnChange, error
 			return nil, err
 		}
 		merged := &columnChange{column: col, kind: changeMerge, ops: ops, t: t, merge: obj, drops: ops[0].emptiable}
-		merged.mergeDocument = sync.OnceValues(func() (any, error) {
-			v, err := documentOf(obj)
-			return v, err
-		})
 		wholes, err := absentWholes(ops[0])
 		if err != nil {
 			return nil, err
@@ -571,10 +594,6 @@ func (f *folder) setChange(col string, ops []*PatchOperation, base *PatchOperati
 		}
 	}
 	ch.value, ch.base = value, base
-	ch.stored = sync.OnceValues(func() (any, error) {
-		storageValue, err := corevalue.StorageValue(ch.t, value)
-		return storageValue, err
-	})
 	return ch, nil
 }
 

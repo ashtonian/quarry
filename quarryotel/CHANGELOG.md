@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.43.0](https://github.com/ashtonian/quarry/compare/quarryotel/v0.42.0...quarryotel/v0.43.0) (2026-12-31)
+## [0.43.0](https://github.com/ashtonian/quarry/releases/tag/quarryotel/v0.43.0) (2026-12-31)
 
 
 ### Features

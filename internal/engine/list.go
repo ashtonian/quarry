@@ -675,6 +675,20 @@ func (r *Core) offsetValue(q url.Values) (int, error) {
 	return n, nil
 }
 
+// parseFieldFilters is the filter params' field filters make, nil without
+// any.
+func (r *Core) parseFieldFilters(params url.Values, limits *core.ParserConfig, now time.Time) (*filter.FilterAST, error) {
+	if len(params) == 0 {
+		return nil, nil
+	}
+	qp, err := filter.NewQueryParamParser(r.FilterSchema, filter.QueryParamFieldsOnly(), filter.QueryParamConfig(limits))
+	if err != nil {
+		return nil, err
+	}
+	ast, err := qp.At(now).Parse(params)
+	return ast, err
+}
+
 // parseListFilter is in's filters ANDed, those it parses bounded by limits
 // as one filter and strictly read: a field filter naming no field is E2071.
 // A ParsedFilter was bounded when it was parsed, by the limits its caller
@@ -683,6 +697,10 @@ func (r *Core) parseListFilter(in ListInput, limits *core.ParserConfig, now time
 	if in.ParsedFilter != nil && !in.ParsedFilter.ParsedFor(r.FilterSchema) {
 		err := fmt.Errorf("quarry: %s: list filter: %w", r.Table, ErrForeign)
 		return nil, err
+	}
+	filtered := in.Filter != "" || len(in.FilterMap) > 0 || len(in.FieldFilters) > 0
+	if !filtered && in.ParsedFilter == nil {
+		return nil, nil
 	}
 	fp := filter.NewFilterParser(r.FilterSchema, limits).At(now)
 	jsonAST, err := fp.Parse(in.Filter)
@@ -693,11 +711,7 @@ func (r *Core) parseListFilter(in ListInput, limits *core.ParserConfig, now time
 	if err != nil {
 		return nil, err
 	}
-	qp, err := filter.NewQueryParamParser(r.FilterSchema, filter.QueryParamFieldsOnly(), filter.QueryParamConfig(limits))
-	if err != nil {
-		return nil, err
-	}
-	flatAST, err := qp.At(now).Parse(in.FieldFilters)
+	flatAST, err := r.parseFieldFilters(in.FieldFilters, limits, now)
 	if err != nil {
 		return nil, err
 	}

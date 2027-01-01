@@ -32,7 +32,9 @@ const (
 	// CockroachDB refuse such a value, and quarry one they would store as a
 	// value no answer carries: a timestamp they would round past the year
 	// 9999, a time of day to 24:00:00, and a number CockroachDB would store
-	// in a REAL column as an infinity or zero. SQLite stores it.
+	// in a REAL column as an infinity or zero. SQLite stores it. It is
+	// also a value past a size limit of PostgreSQL's own, such as an index
+	// entry's, whatever length its column declares.
 	ConstraintRange
 )
 
@@ -108,8 +110,10 @@ type ConstraintError struct {
 	// an update. A ConstraintRange violation names the member whose value its
 	// column cannot hold, or a relation's whose keys the pair table cannot;
 	// where the values written do not tell, as when a generated column
-	// overflows, it names every member that may have given it. They are none
-	// for a check.
+	// overflows, it names every member that may have given it. For a value
+	// past a size limit of PostgreSQL's own, those are the members whose value
+	// is long enough to pass one alone, or every member that gave text, an
+	// array or a document where none is. They are none for a check.
 	Members []string
 	// Index is the row of the write's batch that violated it, from zero; -1
 	// where it is not known. A database names no row of a statement that

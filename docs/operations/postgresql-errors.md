@@ -64,6 +64,10 @@ Errors and symptoms of the PostgreSQL provider, each with its cause and what to 
   - `22001` a string longer than its column's length, `22026` a bit string of another length, and `22003` a number outside its column's range (`quarryerr.ConstraintRange`). PostgreSQL names no column or row for these: `Columns`, `Members` and `Index` are the value quarry finds its column cannot hold ([a value its column cannot hold](../guides/creates.md#a-value-its-column-cannot-hold)).
     - Members named: the request's, answered 422 E2138. Compare the column's type with what clients send, and declare the field's `maxlen`.
     - No member: the server's, answered 500. Check the value the server fills `Columns` with. With no column either, look for a version or counter at the end of its type (`smallint`, `integer`) and widen it.
+  - `54000` a value too long for an index entry, a row or a text search vector, by the routine PostgreSQL names as its source (`quarryerr.ConstraintRange`). `Members` are told by their length ([a value past a size limit](../guides/creates.md#a-value-past-a-size-limit)).
+    - Answered 422 E2138: declare the field's `maxlen`, or index a prefix or a hash of the column (`left(body, 500)`, `md5(body)`) where no query needs the whole value.
+    - From a search, which is a read and no violation: a stored text is past the vector's limit and no index refused it ([search](../reference/postgresql.md#search)).
+    - From any other source, such as transaction IDs running out, it is the server's failure and no `ConstraintError`.
   - A `DEFERRABLE` constraint PostgreSQL checks at the `COMMIT` is classified there as at a statement, under the commit's `*quarryerr.StatementError`: a stored key is `quarry.ErrConflict` and 409 E2093 either way.
     - The error names the resource whose write it was, and the row for a create of one.
     - A transaction the caller holds may have written several resources. Its `Commit` names the table and the constraint as PostgreSQL does.

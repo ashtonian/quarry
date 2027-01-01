@@ -72,6 +72,94 @@ func blameRange(err *quarryerr.ConstraintError, rows []Row) {
 	err.Index = soleIndex(rows)
 }
 
+const (
+	// leastLimit is the least size, in bytes, PostgreSQL refuses a value for
+	// whatever its column declares: an entry of a B-tree index is at most 2704
+	// bytes, 12 of them its headers. Every other limit is larger.
+	leastLimit = 2693
+	// storedGrowth bounds how many times its JSON text's size an array or a
+	// document takes stored, where each short element has a header.
+	storedGrowth = 8
+)
+
+// blameLength completes err, the violation of a size limit of the database's by
+// a statement that wrote rows. The database says at most which index it was, so
+// err names the members that gave a value long enough to pass one alone, and the
+// column and the row where that is one. Where none is, several values passed it
+// together, and err names every member that gave text, an array or a document.
+func blameLength(err *quarryerr.ConstraintError, rows []Row) {
+	var long, unbounded []string
+	var columns []string
+	var holding []Row
+	serverLong := false
+	for _, row := range rows {
+		holds := false
+		for _, v := range row.Values {
+			if !v.unbounded() {
+				continue
+			}
+			passes := v.mayPass(leastLimit)
+			switch {
+			case passes && v.Member == "":
+				serverLong = true
+			case passes:
+				long, columns = appendNew(long, v.Member), appendNew(columns, v.Column)
+				holds = true
+			case v.Member != "":
+				unbounded = appendNew(unbounded, v.Member)
+			}
+		}
+		if holds {
+			holding = append(holding, row)
+		}
+	}
+	switch {
+	case len(long) > 0:
+		err.Members, err.Index = long, soleIndex(holding)
+		if len(columns) == 1 {
+			err.Columns = columns
+		}
+	case !serverLong:
+		err.Members, err.Index = unbounded, soleIndex(rows)
+	}
+}
+
+// unbounded reports whether v's size is its own rather than its column type's,
+// or the column's type is not known.
+func (v Value) unbounded() bool {
+	if v.composite() {
+		return true
+	}
+	switch v.Declared.Base {
+	case "", "text", "citext", "character varying", "character", "bytea", "numeric", "bit", "bit varying":
+		return true
+	}
+	return false
+}
+
+// composite reports whether v's column holds an array or a document.
+func (v Value) composite() bool {
+	base := v.Declared.Base
+	composite := strings.HasSuffix(base, "[]") || base == "json" || base == "jsonb"
+	return composite
+}
+
+// mayPass reports whether v may take size bytes or more stored. One that is
+// only part of what its column holds, a document's member or a value the
+// database computes, may.
+func (v Value) mayPass(size int) bool {
+	if v.Part || v.Evaluated {
+		return true
+	}
+	text, _ := storedText(v.Stored)
+	stored := len(text)
+	if v.composite() {
+		stored *= storedGrowth
+	}
+	passes := stored >= size
+	return passes
+}
+
 // soleIndex is the batch position every one of rows is of, -1 where they are
 // of several.
 func soleIndex(rows []Row) int {

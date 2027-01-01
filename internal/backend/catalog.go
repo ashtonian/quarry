@@ -146,9 +146,13 @@ type UniqueIndex struct {
 	// every row.
 	LiveOn string
 	// Nullable are the ones of Columns that may hold NULL, in index order:
-	// two rows holding NULL in one may hold the same values in the others.
+	// two rows holding NULL in one may hold the same values in the others,
+	// unless NullsConflict.
 	// A read may leave it empty for a partial index, which proves no key.
 	Nullable []string
+	// NullsConflict reports an index that holds two NULLs equal, as it does
+	// any other value (PostgreSQL's NULLS NOT DISTINCT).
+	NullsConflict bool
 	// Finer are the ones of Columns the index may hold apart two values in
 	// that the column itself holds equal: it compares them by a collation of
 	// its own ("abc" and "ABC" under a BINARY index of a NOCASE column). One

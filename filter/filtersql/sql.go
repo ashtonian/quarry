@@ -661,7 +661,12 @@ func (s RelationScope) KeyText(rel *core.RelationSchema, key core.Key) (string, 
 		err := fmt.Errorf("filter: relation %s: key of %d values for %d target columns", rel.JoinTable, len(key), len(rel.TargetColumns))
 		return "", err
 	}
-	shown := shownKey(rel, s.tenancy())
+	tenancy := s.tenancy()
+	if tenancy.showsWholeKey(rel) {
+		text, err := corevalue.KeyTextOf(rel.TargetTypes, key)
+		return text, err
+	}
+	shown := rel.NamedKey()
 	named := make(core.Key, len(shown))
 	types := make([]core.TypeInfo, len(shown))
 	for i, at := range shown {
@@ -806,7 +811,7 @@ func (sc relationScope) bindsTenant() bool {
 // (core.RelationSchema.NamedKey) where sc binds one tenant, and the whole
 // key where the rows read may be of several, whose named keys may repeat.
 func shownKey(rel *core.RelationSchema, sc relationScope) []int {
-	if sc.bindsTenant() && !sc.unscoped {
+	if !sc.showsWholeKey(rel) {
 		named := rel.NamedKey()
 		return named
 	}
@@ -814,6 +819,12 @@ func shownKey(rel *core.RelationSchema, sc relationScope) []int {
 	for i := range whole {
 		whole[i] = i
 	}
+	return whole
+}
+
+// showsWholeKey reports whether shownKey is every target column of rel.
+func (sc relationScope) showsWholeKey(rel *core.RelationSchema) bool {
+	whole := rel.TargetKeyTenant == "" || sc.unscoped || !sc.bindsTenant()
 	return whole
 }
 

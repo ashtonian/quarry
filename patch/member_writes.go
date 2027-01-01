@@ -78,7 +78,8 @@ func (op *PatchOperation) WritesTo(path string) []MemberWrite {
 // memberWrite is what w, one of op's writes, writes to member, a pointer's
 // tokens; false when it leaves the member as it is.
 func (op *PatchOperation) memberWrite(w write, member []string) (MemberWrite, bool) {
-	at := pointerTokens(w.path)
+	path := w.pointer()
+	at := pointerTokens(path)
 	if len(at) < len(member) {
 		if !slices.Equal(at, member[:len(at)]) {
 			return MemberWrite{}, false
@@ -94,7 +95,7 @@ func (op *PatchOperation) memberWrite(w write, member []string) (MemberWrite, bo
 		appended := MemberWrite{Path: op.arrayPath(), Kind: WriteAddElements, Value: []any{copiedValue(op.element)}}
 		return appended, true
 	}
-	found := MemberWrite{Path: w.path}
+	found := MemberWrite{Path: path}
 	switch w.kind {
 	case writeClear:
 		found.Kind = WriteRemove
@@ -131,9 +132,9 @@ func (op *PatchOperation) writeAbove(w write, member, below []string) (MemberWri
 		return MemberWrite{}, false
 	case writeMerge:
 		for _, named := range w.members() {
-			found, ok := op.memberWrite(named, member)
-			if ok {
-				return found, true
+			if named.token() == below[0] {
+				found, ok := op.memberWrite(named, member)
+				return found, ok
 			}
 		}
 		return MemberWrite{}, false

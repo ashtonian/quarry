@@ -327,3 +327,33 @@ func TestForbids_IsAWholeWriteRefused(t *testing.T) {
 		})
 	}
 }
+
+// A member may be named as a wildcard is. A constraint or a path schema whose
+// pattern spells that name is no key of its own: the most specific pattern
+// judges it, as it does any other name.
+func TestPolicy_AMemberNamedAsAWildcardIsJudgedAsAnyOther(t *testing.T) {
+	policy := mustPolicy(t,
+		patch.ConstrainValues("/doc/*", patch.ValueConstraint{DeniedValues: []any{"no"}}),
+		patch.ConstrainValues("/doc/**", patch.ValueConstraint{DeniedValues: []any{"never"}}))
+	for _, name := range []string{"a", "*", "**"} {
+		bodies := map[string]bool{
+			`{"doc":{"` + name + `":"no"}}`:                                  true,
+			`[{"op":"replace","path":"/doc","value":{"` + name + `":"no"}}]`: false,
+			`[{"op":"replace","path":"/doc/` + name + `","value":"no"}]`:     false,
+		}
+		for body, merge := range bodies {
+			err := patch.ApplyPolicy(parseWrites(t, merge, body), policy)
+			requireCode(t, err, quarryerr.CodePatchPolicyValue.String())
+		}
+	}
+
+	schema := newSchema("items", 20, map[string]*patch.PathSchema{
+		"/doc":    {AllowedOps: []patch.PatchOp{patch.PatchOpReplace}, DataType: core.FieldTypeJSON, SQLColumn: "doc"},
+		"/doc/*":  {AllowedOps: []patch.PatchOp{patch.PatchOpAdd}, DataType: core.FieldTypeAny},
+		"/doc/**": {AllowedOps: []patch.PatchOp{patch.PatchOpReplace}, DataType: core.FieldTypeAny},
+	})
+	for _, name := range []string{"a", "*", "**"} {
+		_, err := patch.NewParser(schema, nil).Parse([]byte(`[{"op":"replace","path":"/doc/` + name + `","value":"x"}]`))
+		requireCode(t, err, quarryerr.CodeOpNotAllowed.String())
+	}
+}

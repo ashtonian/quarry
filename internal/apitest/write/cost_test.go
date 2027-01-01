@@ -13,6 +13,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/internal/alloctest"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
+	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -123,6 +124,45 @@ func TestWrites_CostGrowsWithTheBody(t *testing.T) {
 				// Each of at most ten refusals names its member twice.
 				assert.Less(t, len(err.Error()), 25*len(name))
 			})
+		}
+	}
+}
+
+// Judging a value by a policy costs its length too, a body the policy takes
+// included: a constraint on another field, one that reaches every member,
+// and one that names a member each object may lack.
+func TestWrites_CostUnderAPolicyGrowsWithTheBody(t *testing.T) {
+	table := quarry.MustNew[costDoc](fixture.OnPostgres, "docs").Table()
+	long := `{"` + strings.Repeat("k", 30_000) + `":`
+	denied := patch.ValueConstraint{DeniedValues: []any{"no"}}
+	policies := []struct {
+		name   string
+		policy patch.PolicyOption
+	}{
+		{"another field", patch.ConstrainValues("/id", denied)},
+		{"every member", patch.ConstrainValues("/meta/*/**", denied)},
+		{"a member each object may lack", patch.ConstrainValues("/meta/**/owner/id", denied)},
+		{"a forbidden member", patch.ForbidPaths("/marks/*/secret")},
+	}
+	values := []struct{ name, value string }{
+		{"a list under a long name", long + listOf("1", 15_000) + "}"},
+		{"objects under a long name", long + listOf(`{"a":1}`, 3_500) + "}"},
+		{"a list under nested names", `{"a":[` + nestedIn(4, `{"`+strings.Repeat("k", 7_500)+`":`, listOf("1", 15_000), "}") + `]}`},
+	}
+	for _, tt := range policies {
+		policy, err := patch.NewPatchPolicyConstraints(tt.policy)
+		require.NoError(t, err)
+		for _, v := range values {
+			for _, way := range costWays {
+				t.Run(tt.name+"/"+v.name+"/"+way.name, func(t *testing.T) {
+					var err error
+					allocated := alloctest.Bytes(func() {
+						err = way.parse(table, "meta", v.value, quarry.WithPatchConstraints(policy))
+					})
+					require.NoError(t, err)
+					assert.Less(t, allocated, uint64(maxBytesPerByte*len(v.value)))
+				})
+			}
 		}
 	}
 }

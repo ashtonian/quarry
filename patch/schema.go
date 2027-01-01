@@ -7,6 +7,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -79,9 +80,9 @@ type PatchSchema struct {
 }
 
 // pathSet is one immutable version of a schema's paths: an exact key is
-// looked up in byKey, and a wildcard key is tried in patterns, most specific
-// first, so resolution is deterministic and a matched pattern always has its
-// path schema.
+// looked up in byKey, and the keys that hold a wildcard or stand below a
+// field are patterns, tried most specific first, so resolution is
+// deterministic and a matched pattern always has its path schema.
 type pathSet struct {
 	byKey    map[string]*PathSchema
 	patterns []pathPattern
@@ -263,9 +264,10 @@ func (s *PatchSchema) pathSet() *pathSet {
 // the most specific pattern that matches it.
 func (set *pathSet) resolve(path string) (*PathSchema, bool) {
 	ps, ok := set.byKey[path]
-	if ok {
+	if ok && !strings.Contains(path, wildcardOne) {
 		return ps, true
 	}
+	// A member may be named as a wildcard is, which is no key of its own.
 	tokens := pointerTokens(path)
 	for _, pattern := range set.patterns {
 		if pattern.matches(tokens) {
@@ -289,7 +291,7 @@ func (set *pathSet) add(key string, ps *PathSchema) error {
 	// The schema is safe for concurrent use only while nothing outside it
 	// can change what it parses with.
 	set.byKey[key] = ps.clone()
-	if pattern.isWildcard() {
+	if pattern.isWildcard() || len(pattern.tokens) > 1 {
 		set.patterns = append(set.patterns, pattern)
 	}
 	return nil

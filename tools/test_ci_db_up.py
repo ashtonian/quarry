@@ -102,8 +102,10 @@ class DBUp(unittest.TestCase):
         self.assertIn("exec c0ffee pg_isready -q -t 1 -h 127.0.0.1 -U quarry -d quarry", calls)
         _, calls = self.run_script(engine="cockroachdb", extra=("--memory", "2g"))
         self.assertTrue(calls[0].endswith(" --memory 2g -e COCKROACH_SKIP_ENABLING_DIAGNOSTIC_REPORTING=true"
+                                          " --log-driver json-file --log-opt max-size=64m --log-opt max-file=2"
+                                          " --entrypoint /cockroach/cockroach"
                                           " -p 127.0.0.1:55499:26257 db:1 start-single-node --insecure --locality=region=local"
-                                          " --cache=.25 --max-sql-memory=.25"), calls[0])
+                                          " --store=type=mem,size=.4 --cache=128MiB --max-sql-memory=.25"), calls[0])
         self.assertIn("exec c0ffee cockroach sql --insecure --host=127.0.0.1:26257 -e CREATE DATABASE IF NOT EXISTS quarry",
                       calls)
         self.assertIn("exec c0ffee cockroach sql --insecure --host=127.0.0.1:26257 -e ALTER RANGE default CONFIGURE ZONE USING gc.ttlseconds = 600",

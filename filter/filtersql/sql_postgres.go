@@ -1028,9 +1028,9 @@ func pgDocument(d dialect.Dialect, field *filter.FieldSchema) string {
 
 // elementRows reads a JSON array as jsonb_array_elements, an array path's
 // member when it is one, and an array column with unnest.
-func (d postgresDialect) elementRows(f *filter.FieldSchema, alias string) string {
-	elementRows := pgElementRows(d, f, alias)
-	return elementRows
+func (d postgresDialect) elementRows(f *filter.FieldSchema, alias string) (from, isElement string) {
+	from = pgElementRows(d, f, alias)
+	return from, ""
 }
 
 func pgElementRows(d postgresFamily, f *filter.FieldSchema, alias string) string {

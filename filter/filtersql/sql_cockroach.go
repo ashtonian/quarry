@@ -990,9 +990,9 @@ func (d cockroachDialect) codePointPair(column filter.ColumnRef, expr, operand s
 }
 
 // elementRows is postgresDialect.elementRows: CockroachDB reads the same SQL.
-func (d cockroachDialect) elementRows(f *filter.FieldSchema, alias string) string {
-	elementRows := pgElementRows(d, f, alias)
-	return elementRows
+func (d cockroachDialect) elementRows(f *filter.FieldSchema, alias string) (from, isElement string) {
+	from = pgElementRows(d, f, alias)
+	return from, ""
 }
 
 // objectElement is postgresDialect.objectElement: CockroachDB reads the same

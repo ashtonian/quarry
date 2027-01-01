@@ -150,11 +150,14 @@ type Dialect interface {
 	// for it.
 	boundKey(key string, bind func(any) string) string
 
-	// elementRows is a FROM item yielding a row aliased alias per element
-	// of the array f holds — a JSON array document, an array path member or
-	// an array column — and none when f holds no array. `$some` / `$none`,
-	// an array path's NULL tests and `$contains`, and list facets read it.
-	elementRows(f *filter.FieldSchema, alias string) string
+	// elementRows is a FROM item and the condition under which a row of it,
+	// aliased alias, is an element of the array f holds — a JSON array
+	// document, an array path member or an array column — so that together
+	// they yield none when f holds no array. The condition is empty where
+	// the item yields elements alone, and comes first in the WHERE: the rest
+	// reads an element. `$some` / `$none`, an array path's NULL tests and
+	// `$contains`, and list facets read it.
+	elementRows(f *filter.FieldSchema, alias string) (from, isElement string)
 	// drivingJoin joins rows already bounded, on its left, to an indexed
 	// table, so the statement reads no more of the table than those rows
 	// name: the planner's own choice where it costs the join by statistics,

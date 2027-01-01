@@ -92,7 +92,10 @@ func addressedWithin(v any, depth int) (addressed any, changed, ok bool) {
 			}
 			held[i] = element
 		}
-		return held, changed, true
+		if !changed {
+			return v, false, true
+		}
+		return held, true, true
 	}
 	rv := reflect.ValueOf(v)
 	kind := rv.Kind()

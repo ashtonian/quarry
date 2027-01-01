@@ -123,11 +123,20 @@ func (c *schemaCloner) schema(s *ResourceSchema) *ResourceSchema {
 	*out = *s
 	c.schemas[s] = out
 	out.PrimaryKey = slices.Clone(s.PrimaryKey)
+	out.Unique = cloneUnique(s.Unique)
 	out.Fields = c.fieldMap(s.Fields)
 	out.SystemFields = c.fieldMap(s.SystemFields)
 	out.PolicyFields = c.fieldMap(s.PolicyFields)
 	out.policyRefused = maps.Clone(s.policyRefused)
 	out.Computed = slices.Clone(s.Computed)
+	return out
+}
+
+func cloneUnique(unique []UniqueColumns) []UniqueColumns {
+	out := slices.Clone(unique)
+	for i, u := range out {
+		out[i].Columns = slices.Clone(u.Columns)
+	}
 	return out
 }
 

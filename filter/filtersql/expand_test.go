@@ -127,7 +127,7 @@ func TestBuildExpandQuery(t *testing.T) {
 		stock := []filtersql.ExpandColumn{{Name: "qty", Term: `"stock"."qty"`}}
 		q, err := filtersql.BuildExpandQuery(field, filtersql.SQLite(), []core.Key{{"d1"}}, stock, unscoped)
 		require.NoError(t, err)
-		others := `SELECT 1 FROM "device_stock" spelling__ WHERE "spelling__"."device_id" = %[1]s AND `
+		others := `SELECT 1 FROM "device_stock" spelling__ WHERE likelihood("spelling__"."device_id" = %[1]s, 0.000001) AND `
 		spelling := `AND ((CAST("j"."warehouse_id" AS TEXT) COLLATE BINARY = CAST("target__"."warehouse" AS TEXT) COLLATE BINARY AND ` +
 			`CAST("j"."sku" AS TEXT) COLLATE BINARY = CAST("target__"."code" AS TEXT) COLLATE BINARY) OR (` +
 			`NOT EXISTS (` + others + `"spelling__"."warehouse_id" COLLATE BINARY = "target__"."warehouse" COLLATE BINARY AND ` +
@@ -140,7 +140,7 @@ func TestBuildExpandQuery(t *testing.T) {
 		// joins the row.
 		first := `SELECT DISTINCT "j"."warehouse_id" COLLATE BINARY AS quarry__target, "j"."sku" COLLATE BINARY AS quarry__target_1 FROM "device_stock" j ` +
 			`JOIN "stock" target__ ON "target__"."warehouse" = "j"."warehouse_id" AND "target__"."code" = "j"."sku" ` +
-			`WHERE "j"."device_id" = %[1]s ` + spelling + `ORDER BY "j"."warehouse_id" COLLATE BINARY, "j"."sku" COLLATE BINARY `
+			`WHERE likelihood("j"."device_id" = %[1]s, 0.000001) ` + spelling + `ORDER BY "j"."warehouse_id" COLLATE BINARY, "j"."sku" COLLATE BINARY `
 		assert.Equal(t, `WITH quarry__owners AS MATERIALIZED (SELECT +"keys__"."value" AS quarry__owner, `+
 			`EXISTS (SELECT 1 FROM (`+fmt.Sprintf(first, `+"keys__"."value"`)+`LIMIT 1 OFFSET 100)) AS quarry__more FROM json_each(?1) AS "keys__") `+
 			`SELECT CAST(listed__.quarry__owner AS TEXT), json_array(CAST("stock"."warehouse" COLLATE BINARY AS TEXT), CAST("stock"."code" COLLATE BINARY AS TEXT)), listed__.quarry__more, "stock"."qty" `+
@@ -249,9 +249,9 @@ func TestBuildIncludeQuery_TargetTable(t *testing.T) {
 
 	q, err = filtersql.BuildIncludeQuery(field, filtersql.SQLite(), []core.Key{{"d1"}}, unscoped, capped)
 	require.NoError(t, err)
-	others := `SELECT 1 FROM "device_zones" spelling__ WHERE "spelling__"."device_id" = %[1]s AND `
+	others := `SELECT 1 FROM "device_zones" spelling__ WHERE likelihood("spelling__"."device_id" = %[1]s, 0.000001) AND `
 	first := `SELECT DISTINCT "j"."zone_id" COLLATE BINARY AS quarry__target FROM "device_zones" j JOIN "zones" target__ ON "target__"."id" = "j"."zone_id" ` +
-		`WHERE "j"."device_id" = %[1]s AND (CAST("j"."zone_id" AS TEXT) COLLATE BINARY = CAST("target__"."id" AS TEXT) COLLATE BINARY OR (` +
+		`WHERE likelihood("j"."device_id" = %[1]s, 0.000001) AND (CAST("j"."zone_id" AS TEXT) COLLATE BINARY = CAST("target__"."id" AS TEXT) COLLATE BINARY OR (` +
 		`NOT EXISTS (` + others + `"spelling__"."zone_id" COLLATE BINARY = "target__"."id" COLLATE BINARY AND CAST("spelling__"."zone_id" AS TEXT) COLLATE BINARY = CAST("target__"."id" AS TEXT) COLLATE BINARY) AND ` +
 		`NOT EXISTS (` + others + `"spelling__"."zone_id" COLLATE BINARY < "j"."zone_id" COLLATE BINARY AND "target__"."id" = "spelling__"."zone_id"))) ` +
 		`ORDER BY "j"."zone_id" COLLATE BINARY `

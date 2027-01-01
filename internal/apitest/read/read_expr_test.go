@@ -88,7 +88,7 @@ func TestReadExpr_SchemasCompileAgainstEachDialectsExpression(t *testing.T) {
 			require.NoError(t, err)
 			update, err := quarryplan.Update(accounts.Table(), computedPatch(t, accounts, `{"name":"x"}`), quarry.ByFilter(p), quarry.Scope{Tenant: "t1"})
 			require.NoError(t, err)
-			assert.Contains(t, fixture.OwnerOf(t, update, quarry.Key{int64(1)}).SQL, "WHERE ("+email+" = ")
+			assert.Contains(t, fixture.OwnerOf(t, update, quarry.Key{int64(1)}).SQL, "("+email+" = ")
 
 			assert.Equal(t, `"accounts"."member_count"`, filtersql.FieldExpr(filtersql.Postgres(filtersql.PostgresConfig{}), accounts.Table().FilterSchema().Fields["member_count"]), "the schema names the column")
 			assert.Empty(t, accounts.Table().SortSchema().Fields["email"].Expr, "the schema names the column")

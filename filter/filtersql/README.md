@@ -151,6 +151,8 @@ See [trust boundaries](../../docs/operations/trust-boundaries.md).
 | `include_cockroach.go` | CockroachDB includes and expansions: a correlated capped array of native SQL tuples per owner, materialized once and unpacked with ordinality; one array per owner-key column and shared scope parameters, with statement text independent of owner count |
 | `key_set.go` | A key constraint's SQL: a row-value `IN` over a set bound as one parameter, through `Dialect.KeyIn` |
 | `key_compare.go` | One comparison rule for keys of every scalar type |
+| `key_read.go` | A WHERE that lists its rows by the key or by a unique constraint's columns (`filter.UniqueColumns`), told apart from any other so SQLite looks each one up (`buildWhere`) |
+| `plan_hints.go` | What a statement tells SQLite's planner about its conditions (`PlanHints`, `PairHints`, `RowsByKeys`); nothing on PostgreSQL and CockroachDB |
 | `related_policy.go` | Related tables' policies (`RelationScope.Related`) compiled at one instant per statement |
 | `geo_sql.go` | A polygon's WKT |
 | `rows.go` | `Rows` |

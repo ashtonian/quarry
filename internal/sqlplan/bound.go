@@ -24,17 +24,18 @@ var ErrNoLockedKeys = errors.New("no locked keys")
 // or written by another transaction, would be reached by the later ones,
 // which would lock it after rows of higher keys and outside the key order
 // that keeps two writes from deadlocking. A statement Keyed to those rows
-// reaches no other: its SQL is head, the condition that the row of the
-// write's table holds one of their keys, then tail. head ends in conditions
-// of its own, which the key condition is ANDed with (keyedTo), or leaves
-// them all to it (lockedRows). Its own parameters number first and the keys'
-// after them, which every dialect's numbered placeholders bind wherever the
-// condition stands.
+// reaches no other: its SQL is head, the conditions of its own, the
+// condition that the row of the write's table holds one of their keys, then
+// tail. It has conditions of its own beside the keys (keyedTo) or leaves
+// them all to the keys (lockedRows). Its own parameters number first and the
+// keys' after them, which every dialect's numbered placeholders bind
+// wherever the condition stands.
 type Bound struct {
 	// table is the write's table, which For's refusals name.
-	table      string
-	head, tail string
-	args       []any
+	table string
+	// where are the statement's conditions of its own, "" for none.
+	head, where, tail string
+	args              []any
 	// keyed is the write's table, whose key columns the condition
 	// compares, and the dialect it compiles for; nil for a statement of a
 	// write without a first locking statement, which binds no keys.
@@ -58,10 +59,12 @@ func unbound(table, head, tail string, args []any) Bound {
 	return b
 }
 
-// keyedTo is the statement head followed by tail binding args, bound to
-// the locked keys of res's rows when locks holds, compiled for d.
-func keyedTo(d filtersql.Dialect, res *backend.Resource, locks bool, head, tail string, args []any) Bound {
+// keyedTo is the statement head, where and tail binding args, bound to the
+// locked keys of res's rows when locks holds, compiled for d. The keys find
+// the rows then, and where is held of them (filtersql.PlanHints.Residual).
+func keyedTo(d filtersql.Dialect, res *backend.Resource, locks bool, head, where, tail string, args []any) Bound {
 	b := unbound(res.Table, head, tail, args)
+	b.where = where
 	if locks {
 		b.keyed = &keyedOn{d: d, res: res}
 	}
@@ -90,7 +93,7 @@ func (b Bound) Keyed() bool {
 // SQL is the statement's text as compiled, without the key condition of
 // a Keyed statement: what a description or a test reads of it.
 func (b Bound) SQL() string {
-	text := b.head + b.tail
+	text := b.head + b.where + b.tail
 	return text
 }
 
@@ -111,7 +114,7 @@ func (b Bound) For(locked []core.Key) (Statement, error) {
 			err := fmt.Errorf("quarry: %s: %d locked keys given to a statement that binds none", b.table, len(locked))
 			return Statement{}, err
 		}
-		stmt := Statement{SQL: b.head + b.tail, Args: b.args}
+		stmt := Statement{SQL: b.SQL(), Args: b.args}
 		return stmt, nil
 	}
 	if len(locked) == 0 {
@@ -119,11 +122,12 @@ func (b Bound) For(locked []core.Key) (Statement, error) {
 		return Statement{}, err
 	}
 	on := b.keyed
-	joined := " AND "
+	var held string
 	base := &filter.PolicyConstraints{}
 	if on.decided {
-		joined = ""
 		base = filter.BuildBaseConstraints(on.res.Tenant, on.tenant, "", false)
+	} else {
+		held = on.d.PlanHints().Over(on.res.KeyTypes).Residual(b.where) + " AND "
 	}
 	where, keyArgs, err := keysWhere(on.d, on.res, base, locked, len(b.args))
 	if err != nil {
@@ -133,7 +137,7 @@ func (b Bound) For(locked []core.Key) (Statement, error) {
 	args := make([]any, 0, len(b.args)+len(keyArgs))
 	args = append(args, b.args...)
 	args = append(args, keyArgs...)
-	stmt := Statement{SQL: b.head + joined + where + b.tail, Args: args}
+	stmt := Statement{SQL: b.head + held + where + b.tail, Args: args}
 	return stmt, nil
 }
 

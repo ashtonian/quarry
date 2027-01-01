@@ -190,6 +190,13 @@ No index serves a geo filter, a search or an `$ilike` filter on SQLite; each rea
 - The `CASE` calls no function. Recreate the index when the tag's labels change, since the `CASE` changes with them.
 - A text that is no label orders as NULL: `CHECK (level IN ('low', 'medium', 'high'))` keeps it out of the column.
 
+A read or a write that lists its rows by key looks each one up, whatever other indexes the table has and whether or not `ANALYZE` has run ([plan](../../internal/corpus/plans/key_lists.go)):
+
+- That covers `GetMany`, a write by keys, an `OnConflict` create's read of the rows it met, and a filter with `$in` on the key, or on the column a `quarry.Unique` or `quarry.LiveUnique` holds beside the tenant's.
+- An owner's related rows and pairs are found by the relation's index the same way, so index a pair table's owner columns even where another index leads with the tenant.
+- SQLite does not see how long a bound list is and, until `ANALYZE` has run, takes any index that is not unique for ten rows a value, a whole tenant's included. quarry's statements say which condition finds the rows: `likelihood("docs"."id" IN (…), 0.000001)` is the one to search by, `likely("docs"."tenant_id" = ?2)` one that most rows meet, and `+(…)` one checked of the rows found. None of them changes what the statement selects. A resource or a relation keyed by a decimal, which SQLite compares by `parse_decimal_key`, takes no hint.
+- Every other filter is left to SQLite's planner. Run `ANALYZE` after a bulk load, so that it can tell a selective index from one on a status.
+
 ## Stored results
 
 What `parse_canonical` returns for a document or an array is the text quarry stores, so a change in it is a breaking change, after which [stored rows are rewritten](#rewriting-documents-and-arrays). No index needs it: index the column, whose text is that form.

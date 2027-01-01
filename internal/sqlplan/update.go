@@ -233,17 +233,14 @@ func CompileUpdate(untyped filtersql.Dialect, req backend.UpdateRequest) (*Updat
 			}
 			plan.preconditions = set.Preconditions
 		}
-		owner := func(tail string) string {
-			sql := "UPDATE " + table + " SET " + set.SetClause + " WHERE " + guarded + tail
-			return sql
-		}
+		updating := "UPDATE " + table + " SET " + set.SetClause + " WHERE "
 		returning := " RETURNING " + columns
 		ownerArgs := set.Args
 		ownerArgs = append(ownerArgs, args...)
 		if first {
-			plan.Owner = keyedTo(d, res, first, owner(""), returning, ownerArgs)
+			plan.Owner = keyedTo(d, res, first, updating, guarded, returning, ownerArgs)
 		} else {
-			plan.Owner = unbound(res.Table, owner(returning), "", ownerArgs)
+			plan.Owner = unbound(res.Table, updating+guarded, returning, ownerArgs)
 		}
 		plan.Writes, plan.Assigns = true, true
 	case len(set.RelationOps) > 0:
@@ -308,7 +305,7 @@ func conflictStatement(d filtersql.Dialect, req backend.UpdateRequest, pre []pat
 	if err != nil {
 		return nil, err
 	}
-	conflict := new(keyedTo(d, req.Resource, first, "SELECT "+firstUnmet+" FROM "+d.QuoteIdent(req.Resource.Table)+" WHERE "+where+" AND NOT "+all, " LIMIT 1", args))
+	conflict := new(keyedTo(d, req.Resource, first, "SELECT "+firstUnmet+" FROM "+d.QuoteIdent(req.Resource.Table)+" WHERE ", where+" AND NOT "+all, " LIMIT 1", args))
 	return conflict, nil
 }
 

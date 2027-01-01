@@ -494,13 +494,13 @@ func Example_relations() {
 	// Output:
 	// {"collections":"0190f3c2-0000-7000-8000-000000000001"}
 	// postgres WHERE EXISTS (SELECT 1 FROM "product_collections" WHERE "product_collections"."product_id" = "products"."id" AND "product_collections"."collection_id" = $1) ORDER BY "products"."created_at" DESC, "products"."id" DESC [0190f3c2-0000-7000-8000-000000000001]
-	// sqlite   WHERE EXISTS (SELECT 1 FROM "product_collections" WHERE "product_collections"."product_id" = "products"."id" AND "product_collections"."collection_id" = ?1) ORDER BY "products"."created_at" DESC, "products"."id" DESC [0190f3c2-0000-7000-8000-000000000001]
+	// sqlite   WHERE EXISTS (SELECT 1 FROM "product_collections" WHERE likelihood("product_collections"."product_id" = "products"."id", 0.000001) AND "product_collections"."collection_id" = ?1) ORDER BY "products"."created_at" DESC, "products"."id" DESC [0190f3c2-0000-7000-8000-000000000001]
 	// {"collections":{"$nin":["0190f3c2-0000-7000-8000-000000000001"]}}
 	// postgres WHERE NOT EXISTS (SELECT 1 FROM "product_collections" WHERE "product_collections"."product_id" = "products"."id" AND "product_collections"."collection_id" = ANY($1)) ORDER BY "products"."created_at" DESC, "products"."id" DESC [{0190f3c2-0000-7000-8000-000000000001}]
-	// sqlite   WHERE NOT EXISTS (SELECT 1 FROM "product_collections" WHERE "product_collections"."product_id" = "products"."id" AND "product_collections"."collection_id" IN (SELECT +value AS v FROM json_each(?1))) ORDER BY "products"."created_at" DESC, "products"."id" DESC [["0190f3c2-0000-7000-8000-000000000001"]]
+	// sqlite   WHERE NOT EXISTS (SELECT 1 FROM "product_collections" WHERE likelihood("product_collections"."product_id" = "products"."id", 0.000001) AND "product_collections"."collection_id" IN (SELECT +value AS v FROM json_each(?1))) ORDER BY "products"."created_at" DESC, "products"."id" DESC [["0190f3c2-0000-7000-8000-000000000001"]]
 	// {"reviews":{"$null":false}}
 	// postgres WHERE EXISTS (SELECT 1 FROM "reviews" WHERE "reviews"."product_id" = "products"."id" AND "reviews"."id" IS NOT NULL) ORDER BY "products"."created_at" DESC, "products"."id" DESC []
-	// sqlite   WHERE EXISTS (SELECT 1 FROM "reviews" WHERE "reviews"."product_id" = "products"."id" AND "reviews"."id" IS NOT NULL) ORDER BY "products"."created_at" DESC, "products"."id" DESC []
+	// sqlite   WHERE EXISTS (SELECT 1 FROM "reviews" WHERE likelihood("reviews"."product_id" = "products"."id", 0.000001) AND "reviews"."id" IS NOT NULL) ORDER BY "products"."created_at" DESC, "products"."id" DESC []
 	// {"supplier_id":"0190f3c2-0000-7000-8000-0000000000aa"}
 	// postgres WHERE "products"."supplier_id" = $1 ORDER BY "products"."created_at" DESC, "products"."id" DESC [0190f3c2-0000-7000-8000-0000000000aa]
 	// sqlite   WHERE "products"."supplier_id" = ?1 ORDER BY "products"."created_at" DESC, "products"."id" DESC [0190f3c2-0000-7000-8000-0000000000aa]

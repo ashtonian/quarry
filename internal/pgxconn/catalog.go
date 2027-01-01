@@ -128,7 +128,9 @@ LEFT JOIN resolved ON resolved.of_type = cols.of_type`
 // NOT VALID being no promise of the rows stored before it,
 // whether the index is valid, whether it is checked at once
 // (pg_index.indimmediate), and the key columns it compares otherwise than
-// the column does (backend.UniqueIndex.Finer). An index over an expression
+// the column does (backend.UniqueIndex.Finer), and whether it holds two NULLs
+// equal (pg_index.indnullsnotdistinct, false on CockroachDB, which has no such
+// index). An index over an expression
 // holds no constraint a resource declares, and is left out.
 //
 // The two differ in how they find a table or an index and name it
@@ -230,7 +232,8 @@ set_columns (con, ord, col) AS (
 const uniqueIndexes = `
 indexes AS MATERIALIZED (
 	SELECT i.indexrelid, i.indrelid, i.indisprimary, i.indisvalid, i.indimmediate, i.indkey::int2[] AS indkey, i.indnkeyatts,
-		COALESCE(pg_catalog.pg_get_expr(i.indpred, i.indrelid), '') AS predicate
+		COALESCE(pg_catalog.pg_get_expr(i.indpred, i.indrelid), '') AS predicate,
+		COALESCE(i.indnullsnotdistinct, false) AS nulls_conflict
 	FROM pg_catalog.pg_index AS i
 	WHERE i.indrelid IN (SELECT named.rel FROM named) AND i.indisunique AND i.indexprs IS NULL
 ),`
@@ -253,7 +256,8 @@ SELECT named.name, 'u', relations.name, i.indisprimary,
 	'', ARRAY[]::text[], '', i.predicate,
 	ARRAY(SELECT keys.col FROM keys WHERE keys.index = i.indexrelid AND keys.nullable ORDER BY keys.ord),
 	i.indisvalid, i.indimmediate, true, ARRAY[]::text[],
-	ARRAY(SELECT keys.col FROM keys JOIN finer ON finer.index = keys.index AND finer.col = keys.col WHERE keys.index = i.indexrelid ORDER BY keys.ord)
+	ARRAY(SELECT keys.col FROM keys JOIN finer ON finer.index = keys.index AND finer.col = keys.col WHERE keys.index = i.indexrelid ORDER BY keys.ord),
+	i.nulls_conflict
 FROM named
 JOIN indexes AS i ON i.indrelid = named.rel
 JOIN relations ON relations.oid = i.indexrelid
@@ -278,7 +282,7 @@ SELECT named.name, 'f', con.conname::text, false,
 	),
 	con.confdeltype::text, '', ARRAY[]::text[], true, true, con.conenforced,
 	ARRAY(SELECT set_columns.col FROM set_columns WHERE set_columns.con = con.oid ORDER BY set_columns.ord),
-	ARRAY[]::text[]
+	ARRAY[]::text[], false
 FROM named
 JOIN pg_catalog.pg_constraint AS con ON con.conrelid = named.rel AND con.contype = 'f'
 ORDER BY 1, 2, 3`
@@ -349,10 +353,11 @@ func scanConstraints(rows filtersql.Rows, constraints map[string]backend.TableCo
 		var (
 			table, kind, name, referenced, action, predicate string
 			primary, valid, immediate, enforced              bool
+			nullsConflict                                    bool
 			columns, referencedColumns, nullable, setColumns []string
 			finer                                            []string
 		)
-		err := rows.Scan(&table, &kind, &name, &primary, &columns, &referenced, &referencedColumns, &action, &predicate, &nullable, &valid, &immediate, &enforced, &setColumns, &finer)
+		err := rows.Scan(&table, &kind, &name, &primary, &columns, &referenced, &referencedColumns, &action, &predicate, &nullable, &valid, &immediate, &enforced, &setColumns, &finer, &nullsConflict)
 		if err != nil {
 			return err
 		}
@@ -363,7 +368,7 @@ func scanConstraints(rows filtersql.Rows, constraints map[string]backend.TableCo
 			constraints[table] = c
 			continue
 		}
-		index := backend.UniqueIndex{Name: name, Primary: primary, Columns: columns, Nullable: nullable, Finer: finer, Invalid: !valid, Deferrable: !immediate}
+		index := backend.UniqueIndex{Name: name, Primary: primary, Columns: columns, Nullable: nullable, NullsConflict: nullsConflict, Finer: finer, Invalid: !valid, Deferrable: !immediate}
 		if predicate != "" {
 			liveOn, live := backend.LiveColumn(predicate)
 			if !live {

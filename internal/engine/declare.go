@@ -352,6 +352,9 @@ type uniqueConstraint struct {
 	columns []string
 	// live is a constraint among the live rows alone (LiveUnique).
 	live bool
+	// nullsConflict is a constraint two rows holding NULL conflict on, which
+	// the catalog tells and no option declares (Core.uniques).
+	nullsConflict bool
 }
 
 // option is the option that declares u, as an error names it.

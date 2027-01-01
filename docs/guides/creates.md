@@ -138,7 +138,7 @@ A batch is refused whole, before anything is written:
 
 - More rows than `MaxRows` (`WriteLimits`, or the call's `WithLimits`) is E2096, which matches `ErrTooManyRows`. A server that gathers rows parsed apart is held to it here.
 - Relation members that name more junction rows than `MaxPairs`, counted over every row and relation, are E2098, which matches `ErrTooManyRows`: `index` is the row whose members pass it, `details.field` the relation among them that does, `details.count` the pairs the batch names and `details.limit` the bound ([write limits](write-rules.md#write-limits)).
-- Two rows with one key, or with the values of one declared `Unique`, are E2097. Its `Index` is the later row, `details.rows` names both, and a unique value's adds `details.constraint`. NULLs never duplicate, as in the databases. Two spellings of one value, `abc` and `ABC` under a [case-insensitive column](keys.md#how-keys-compare), are the database's to refuse: `ErrConflict`, or E2097 where the create [resolves conflicts](#resolving-conflicts) on it.
+- Two rows with one key, or with the values of one declared `Unique`, are E2097. Its `Index` is the later row, `details.rows` names both, and a unique value's adds `details.constraint`. Two NULLs are one value only where the [constraint holds them equal](write-rules.md#nulls-in-a-unique-constraint). Two spellings of one value, `abc` and `ABC` under a [case-insensitive column](keys.md#how-keys-compare), are the database's to refuse: `ErrConflict`, or E2097 where the create [resolves conflicts](#resolving-conflicts) on it.
 
 A key or a unique value the table already holds is a `*quarryerr.ConstraintError` matching `quarry.ErrConflict`, under the `*quarryerr.StatementError` of the `insert` stage; its `Index` is the batch row and its `Members` the members that gave the held values ([what a conflict returns](write-rules.md#what-a-conflict-returns)).
 
@@ -199,7 +199,7 @@ The read-back is one statement, the keys bound as one parameter as a get's are. 
 `quarry.OnConflict(target, resolution)` makes a create resolve a row that conflicts on `target` rather than fail: an upsert.
 
 - `target` names a declared `Unique` or `LiveUnique` ([unique constraints](write-rules.md#unique-constraints)), or is `quarry.KeyConflict` (`"$key"`) for the key; a `LiveUnique` target conflicts with live rows alone.
-- A row conflicts when a row of the table holds its values of the target's columns, as the database compares them: under a case-insensitive column `abc` conflicts with a row holding `ABC` ([how keys compare](keys.md#how-keys-compare)). A row holding NULL in one of them conflicts with none, as NULLs are distinct.
+- A row conflicts when a row of the table holds its values of the target's columns, as the database compares them: under a case-insensitive column `abc` conflicts with a row holding `ABC` ([how keys compare](keys.md#how-keys-compare)). A row holding NULL in one of them conflicts with none, unless the [constraint holds NULLs equal](write-rules.md#nulls-in-a-unique-constraint).
 - A conflict on any other constraint fails the create as it would without the option.
 
 ### Skip and merge resolutions

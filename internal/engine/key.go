@@ -167,14 +167,14 @@ func (kc keyColumns) normalizedIdentity(normalized Key) (string, error) {
 
 // texts are the canonical texts of key's columns, in their order
 // (corevalue.CanonicalText), which its identity is made of.
-func (kc keyColumns) texts(key Key) ([]string, error) {
+func (kc keyColumns) texts(key Key) ([]columnText, error) {
 	normalized, err := kc.normalize(key)
 	if err != nil {
 		return nil, err
 	}
-	texts := make([]string, len(normalized))
+	texts := make([]columnText, len(normalized))
 	for i, value := range normalized {
-		texts[i], err = corevalue.CanonicalText(kc.types[i], value)
+		texts[i].text, err = corevalue.CanonicalText(kc.types[i], value)
 		if err != nil {
 			err = fmt.Errorf("%w: key column %s: %w", ErrKeyInvalid, kc.names[i], err)
 			return nil, err

@@ -356,6 +356,30 @@ func (u uniqueHeld) arbiters(target []string, liveOn string) []backend.UniqueInd
 	return arbiters
 }
 
+// uniques are the resource's declared unique constraints, each with whether
+// two NULLs conflict on it (uniqueConstraint.nullsConflict), which the index the
+// provider's catalog read found over its columns says. Where no read found the
+// table's they do not, as in every index that is not declared otherwise.
+func (r *Core) uniques() []uniqueConstraint {
+	held, found := r.provider.uniqueHeld(r.Table)
+	conflicting := found && slices.ContainsFunc(held.indexes, nullsConflict)
+	if !conflicting {
+		return r.writes.uniques
+	}
+	uniques := slices.Clone(r.writes.uniques)
+	for i, u := range uniques {
+		liveOn := ""
+		if u.live {
+			liveOn = r.deleted
+		}
+		arbiters := held.arbiters(u.columns, liveOn)
+		uniques[i].nullsConflict = slices.ContainsFunc(arbiters, nullsConflict)
+	}
+	return uniques
+}
+
+func nullsConflict(index backend.UniqueIndex) bool { return index.NullsConflict }
+
 // resourceCheck is one resource's check, shared by every view of it (In,
 // WithPaths): pending until a read of the catalog answers it, then its
 // verdict.

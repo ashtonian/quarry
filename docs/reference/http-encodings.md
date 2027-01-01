@@ -8,7 +8,7 @@ How `quarryhttp` reads a request body and writes an answer in an encoding other 
 
 ## Codecs
 
-JSON is always spoken. `quarryhttp.WithCodec` adds another encoding, whose `quarryhttp.Codec` carries the JSON data model: `Encode` writes what `encoding/json` writes for a value (its members, field masks, `json:"-"` and `MarshalJSON` alike), and `Decode` into a `*json.RawMessage` gives a document's JSON text. `httpx/codec/msgpack`'s `Codec` is one; quarry imports no codec.
+JSON is always spoken. `quarryhttp.WithCodec` adds another encoding, whose `quarryhttp.Codec` carries the JSON data model: `Encode` writes the members `encoding/json` writes for a value (field masks, `json:"-"` and `MarshalJSON` alike), and `Decode` into a `*json.RawMessage` gives a document's JSON text. `httpx/codec/msgpack`'s `Codec` is one, and `httpx/codec/cbor`'s another, which also writes values [in CBOR's own forms](#values-in-an-encodings-own-form). quarry imports no codec.
 
 - **Requests.** A body whose `Content-Type` is a codec's media type is read whole, to one byte past the route's `BodyLimit` (413 E2136 past it, measured on the bytes that arrived), and carried to JSON text, which the route reads as it reads JSON. A body that does not decode is 400 E2137.
   - A codec of type `application/x` also carries the patch media types: `application/merge-patch+x` is read as `application/merge-patch+json`, and `application/json-patch+x` as `application/json-patch+json`.
@@ -18,12 +18,25 @@ JSON is always spoken. `quarryhttp.WithCodec` adds another encoding, whose `quar
 - **Answers.** An answer is written in the encoding the request's `Accept` prefers (RFC 9110 §12.5.1): the most specific matching range sets each encoding's quality. Media parameters must match the response. More matching parameters win at equal type specificity. JSON wins a quality tie. When none match, QUERY pages return 406. Other answers fall back to JSON. QUERY always varies on `Accept`, as does every answer when codecs are enabled.
 - **Answers a codec refuses.** An encoding may hold fewer values than JSON, and an untyped document may hold any of JSON's.
   - `httpx/codec/msgpack` writes an integer within 64 bits exactly and a decimal as the nearest float64, and refuses an integer beyond 64 bits (`123456789012345678901234567890`), one written with a fraction or exponent that no float64 holds (`9007199254740993.0`), and a number beyond float64's range (`1e400`).
+  - `httpx/codec/cbor` writes an integer of any width. Build it with `cbor.WithExactNumbers()`, which refuses a decimal no float64 holds (`0.10000000000000000001`) and a number beyond float64's range. Without the option it rounds the decimal, and the answer is not the row's.
   - A codec whose `Encode` fails is passed over for that answer, which is then in the encoding `Accept` prefers of the others, or in JSON when it accepts none: the same status, `ETag` and `Vary`, with the `Content-Type` of the encoding it is in. So one such row does not fail a page that holds it, and a write that was stored is not answered as a failure.
   - A QUERY whose `Accept` leaves only codecs that refuse the page is 406, as for an `Accept` that names no encoding at all.
   - A client that accepts a codec reads each answer by its `Content-Type`.
   - Each refusal goes to the reporter as `quarryhttp.ErrCodecRefused`, naming the codec and its reason.
   - An answer that JSON does not encode either goes to the error handler.
 - **Holding a codec to the contract.** `exchangetest.Check` replays recorded exchanges through a binding in a codec and compares each answer with the recorded JSON, numbers digit for digit; quarry runs it for every recorded exchange through quarryhttp with a second encoding. A codec that encodes Go values as they are (field names, `json:"-"` fields) fails it.
+
+### Values in an encoding's own form
+
+A codec may write a value in a form its encoding has for it instead of JSON's text, as long as `Decode` gives JSON's form back. `httpx/codec/cbor` writes a `time.Time`, a UUID and a `[]byte` in binary; its README lists [the forms](https://pkg.go.dev/github.com/ashtonian/pkg/httpx/codec/cbor#readme-value-forms) and what else in a value turns them back to text.
+
+- **In a request,** a filter, a patch or a row may hold such a value. The route reads the JSON its codec gives, so the value means what it means in JSON.
+- **In an answer,** the form depends on what the route hands the codec, so a client uses a decoder that reads both:
+  - A list read without a field mask holds the application's own rows, whose values take the encoding's forms.
+  - A list under a field mask (`quarry.Partial`), a single row (`quarry.Row`) and a write's answer (`client.CreateAnswer` and its kin) write themselves as JSON, which the codec converts. There a time and a UUID are text, and bytes are base64.
+- **Times.** CBOR's form is exact to the microsecond, as PostgreSQL's and CockroachDB's columns are. SQLite holds nanoseconds, so a list rounds a finer time, and so does a request that sends one. `cbor.WithTextForms()` writes times and UUIDs as text, every digit kept.
+- **Size.** The binary forms make an unmasked list smaller. Converted JSON gains little, and a masked list can be larger than its JSON once both are compressed, so measure the application's own routes.
+- **Entity-tags.** A [QUERY](http-requests.md#http-query) page's tag hashes the bytes sent. `httpx/codec/cbor` v0.3.1 writes a map's members in a new order each time ([ashtonian/pkg#916](https://github.com/ashtonian/pkg/issues/916)), so a page in CBOR that holds a map of several members (a document column, facets, related keys) has a tag that no later request matches. Such a request is answered with the page again, never with a wrong 304. A row's tag names its state and is the same in every encoding.
 
 ## Another JSON encoder
 

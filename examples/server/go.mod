@@ -6,6 +6,7 @@ require (
 	github.com/alecthomas/kong v1.17.0
 	github.com/ashtonian/pkg/config v0.19.0
 	github.com/ashtonian/pkg/config/kongprovider v0.10.0
+	github.com/ashtonian/pkg/httpx/codec/cbor v0.3.1
 	github.com/ashtonian/pkg/httpx/codec/msgpack v0.5.1
 	github.com/ashtonian/quarry v0.43.0 // x-release-please-version
 	github.com/ashtonian/quarry/client v0.43.0 // x-release-please-version
@@ -26,7 +27,7 @@ require (
 require (
 	github.com/apapsch/go-jsonmerge/v2 v2.0.0 // indirect
 	github.com/ashtonian/pkg/gowalker v0.11.1 // indirect
-	github.com/ashtonian/pkg/httpx v0.11.0 // indirect
+	github.com/ashtonian/pkg/httpx v0.17.0 // indirect
 	github.com/ashtonian/quarry/internal/pgxconn v0.43.0 // indirect; x-release-please-version
 	github.com/bahlo/generic-list-go v0.2.0 // indirect
 	github.com/basgys/goxml2json v1.1.1-0.20231018121955-e66ee54ceaad // indirect
@@ -36,6 +37,7 @@ require (
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/evanphx/json-patch/v5 v5.9.11 // indirect
 	github.com/fsnotify/fsnotify v1.10.1 // indirect
+	github.com/fxamacker/cbor/v2 v2.10.0 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.16 // indirect
 	github.com/getkin/kin-openapi v0.153.0 // indirect
 	github.com/go-openapi/jsonpointer v1.0.4 // indirect
@@ -68,6 +70,7 @@ require (
 	github.com/theory/jsonpath v0.12.3 // indirect
 	github.com/vmihailenco/msgpack/v5 v5.4.1 // indirect
 	github.com/vmihailenco/tagparser/v2 v2.0.0 // indirect
+	github.com/x448/float16 v0.8.4 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	go.yaml.in/yaml/v4 v4.0.0 // indirect
 	golang.org/x/crypto v0.61.0 // indirect

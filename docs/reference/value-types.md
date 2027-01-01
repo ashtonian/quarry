@@ -1,6 +1,6 @@
 # Value types
 
-The row types quarry ships for values Go's standard types do not carry exactly: civil dates, timestamps, bytes, times, intervals, network values, database enums and decimals. Each section says how the type reads, compares and stores.
+The row types quarry ships for values Go's standard types do not carry exactly: civil dates, timestamps, bytes, times, intervals, network values, database enums and decimals. Each section says how the type reads, compares and stores. The wire forms here are JSON's. An encoding a binding adds may write a timestamp, a UUID or bytes in [a form of its own](http-encodings.md#values-in-an-encodings-own-form).
 
 ## Civil dates
 

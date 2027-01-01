@@ -581,14 +581,21 @@ func TestServer_RequestBodies(t *testing.T) {
 	})
 }
 
-// sendMessagePack sends body, already encoded, as contentType (none when
-// empty) with srv's bearer token, accepting MessagePack, and returns the
-// answer's status, header and body.
+// sendMessagePack is sendEncoded accepting MessagePack.
 func sendMessagePack(t *testing.T, srv *apiServer, method, path, contentType string, body []byte) (int, http.Header, []byte) {
+	t.Helper()
+	status, header, data := sendEncoded(t, srv, "application/msgpack", method, path, contentType, body)
+	return status, header, data
+}
+
+// sendEncoded sends body, already encoded, as contentType (none when empty)
+// with srv's bearer token, accepting accept, and returns the answer's
+// status, header and body.
+func sendEncoded(t *testing.T, srv *apiServer, accept, method, path, contentType string, body []byte) (int, http.Header, []byte) {
 	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), method, srv.URL+path, bytes.NewReader(body))
 	require.NoError(t, err)
-	req.Header.Set("Accept", "application/msgpack")
+	req.Header.Set("Accept", accept)
 	req.Header.Set("Authorization", "Bearer "+srv.token)
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
@@ -636,7 +643,7 @@ func TestServer_SpeaksMessagePack(t *testing.T) {
 
 		status, header, data = sendMessagePack(t, srv, "QUERY", "/api/products", "application/msgpack", list)
 		require.Equal(t, http.StatusOK, status, string(data))
-		assert.Equal(t, "application/json, application/msgpack", header.Get("Accept-Query"))
+		assert.Equal(t, "application/json, application/cbor, application/msgpack", header.Get("Accept-Query"))
 		var queried page
 		require.NoError(t, msgpack.Codec.Decode(data, &queried))
 		assert.Equal(t, p, queried)

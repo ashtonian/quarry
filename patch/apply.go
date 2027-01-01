@@ -115,7 +115,8 @@ func newApplier(gen *core.SchemaGenerator, cfg *core.ParserConfig, typ reflect.T
 
 // patchFields maps each top-level patch field name to T's field, by the
 // same walk the schemas came from. A hidden server field is addressed by its
-// column, unless a visible field has that name.
+// column and a hidden relation by its relation name, unless a visible field
+// has that name.
 func patchFields(gen *core.SchemaGenerator, walk *core.StructFields) map[string]*core.Field {
 	m := make(map[string]*core.Field, walk.Len())
 	for f := range walk.Fields() {
@@ -127,8 +128,11 @@ func patchFields(gen *core.SchemaGenerator, walk *core.StructFields) map[string]
 		if !f.Hidden() {
 			continue
 		}
-		name, ok := serverFieldName(gen, f)
-		if ok {
+		name, _ := serverFieldName(gen, f)
+		if name == "" {
+			name = f.RelationName()
+		}
+		if name != "" {
 			_, taken := m[name]
 			if !taken {
 				m[name] = f
@@ -183,12 +187,9 @@ func quotedForms(fields map[string]*core.Field) map[*core.Field]reflect.Type {
 
 // document is target as the operations read it: each top-level field one
 // of them names, under its patch name, as encoding/json writes its value in
-// a T, numbers exact. A field behind a nil embedded pointer is not there.
-// encoding/json writes a field through its address only where it reaches T
-// through a pointer, which decides whether a MarshalJSON with a pointer
-// receiver runs, so target is read as it was given.
+// a *T, numbers exact. A field behind a nil embedded pointer is not there.
 func (a *applier) document(target reflect.Value, ops []*PatchOperation) (map[string]any, error) {
-	root := reflect.ValueOf(target.Interface())
+	root := target
 	for root.Kind() == reflect.Pointer {
 		if root.IsNil() {
 			err := errors.New("patch: cannot apply a patch to a nil pointer")
@@ -238,20 +239,12 @@ func (a *applier) fieldDocument(f *core.Field, value reflect.Value) (any, error)
 	}
 	form, ok := a.quoted[f]
 	if !ok {
-		encoded := value.Interface()
-		if value.CanAddr() {
-			encoded = value.Addr().Interface()
-		}
-		doc, err := valueDocument(encoded)
+		doc, err := valueDocument(value.Interface())
 		return doc, err
 	}
 	holder := reflect.New(form)
 	holder.Elem().Field(0).Set(value)
-	encoded := holder.Elem().Interface()
-	if value.CanAddr() {
-		encoded = holder.Interface()
-	}
-	doc, err := valueDocument(encoded)
+	doc, err := valueDocument(holder.Interface())
 	if err != nil {
 		return nil, err
 	}
@@ -265,7 +258,8 @@ func (a *applier) fieldDocument(f *core.Field, value reflect.Value) (any, error)
 }
 
 // valueDocument is v, a value of the row a patch applies to, as
-// encoding/json writes it, decoded with numbers exact.
+// encoding/json writes it through a pointer (encodeStored), decoded with
+// numbers exact.
 func valueDocument(v any) (any, error) {
 	data, err := encodeStored(v)
 	if err != nil {
@@ -335,7 +329,7 @@ func unsetField(pointer string, cause error) error {
 	failures := boundFailures(invalidValue(cause))
 	refusals := make([]error, len(failures))
 	for i, failure := range failures {
-		refusals[i] = valueFailure(failure, pointer, position{})
+		refusals[i] = valueFailure(failure, failure.at(pointer), position{})
 	}
 	refusal := errors.Join(refusals...)
 	return refusal
@@ -557,6 +551,13 @@ func (a *applier) applyDirect(parsed *ParsedPatch, target reflect.Value) error {
 		if err != nil {
 			return err
 		}
+		if op.changesMembership() {
+			err = a.changeMembership(fv, a.fields[fieldName], op)
+			if err != nil {
+				return err
+			}
+			continue
+		}
 		value, cleared := wholeValue(op)
 		if op.Schema.SQLType.IsJSON() {
 			err = assignStoredJSON(fv, value)
@@ -676,6 +677,9 @@ func assignValue(dst reflect.Value, v any) error {
 	if vOK {
 		tu, ok := reflect.TypeAssert[encoding.TextUnmarshaler](dst.Addr())
 		if ok {
+			// The type may decode into memory its value holds, which is the
+			// caller's.
+			dst.SetZero()
 			err := tu.UnmarshalText([]byte(text))
 			return err
 		}
@@ -779,13 +783,16 @@ func dropEmptiedAt(doc map[string]any, path string, emptiable [][]string) error 
 // applyDocument applies a patch through the target's document form: read
 // the fields the operations name as JSON (document), apply each run of
 // RFC 6902 operations with json-patch and each RFC 7396 merge object with
-// jsonmerge, then decode the changed fields. Every other field keeps its
-// value, neither encoded nor decoded.
+// jsonmerge, then decode the changed fields. A change of a relation's
+// membership is made on its field, whose document is read again for the
+// operations after it. Every other field keeps its value, neither encoded
+// nor decoded.
 func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error {
 	doc, err := a.document(target, parsed.operations)
 	if err != nil {
 		return err
 	}
+	out := newWorkingCopy(target)
 
 	ops := parsed.operations
 	run := &jsonPatchRun{operations: ops, copyBudget: a.copyBudget}
@@ -796,6 +803,12 @@ func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error
 			return err
 		}
 		switch {
+		case op.changesMembership():
+			err = a.applyMembership(out, doc, op)
+			if err != nil {
+				return err
+			}
+			i++
 		case op.Merge:
 			// RFC 7396: nested keys merge, nested nulls delete, siblings
 			// survive. Merge operations are top-level.
@@ -885,7 +898,7 @@ func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error
 				wire    []map[string]any
 				indexes []int
 			)
-			for j < len(ops) && !ops[j].Merge && ops[j].Op != PatchOpTest && !ops[j].appends() && ops[j].Op != PatchOpCopy && ops[j].Op != PatchOpMove {
+			for j < len(ops) && appliesAsGiven(ops[j]) {
 				if j > i && respellsIndex(ops[j]) {
 					// Judged against the document this run leaves.
 					break
@@ -922,7 +935,7 @@ func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error
 	storage := make(map[string]core.SQLType)
 	var names []string
 	for _, op := range parsed.operations {
-		if op.Op == PatchOpTest {
+		if op.Op == PatchOpTest || op.changesMembership() {
 			continue
 		}
 		paths := []string{op.Path}
@@ -956,7 +969,6 @@ func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error
 	}
 	// Decode only changed fields: an unrelated custom decoder must neither
 	// transform untouched state nor reject an otherwise valid update.
-	out := newWorkingCopy(target)
 	for _, name := range names {
 		pointer := core.FormatPointer(name)
 		dst, err := a.writable(out, name, pointer)
@@ -983,6 +995,45 @@ func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error
 		}
 	}
 	return nil
+}
+
+// applyMembership makes op, a change of a relation's membership, on its
+// field of out, and reads the field's document into doc again.
+func (a *applier) applyMembership(out *workingCopy, doc map[string]any, op *PatchOperation) error {
+	tokens, err := core.ParsePointer(op.Path)
+	if err != nil || len(tokens) != 1 {
+		err = fmt.Errorf("patch: relation path %q is not a top-level field", op.Path)
+		return err
+	}
+	name := tokens[0]
+	dst, err := a.writable(out, name, op.Path)
+	if err != nil {
+		return err
+	}
+	field := a.fields[name]
+	err = a.changeMembership(dst, field, op)
+	if err != nil {
+		return err
+	}
+	doc[name], err = a.fieldDocument(field, dst)
+	if err != nil {
+		err = fmt.Errorf("patch: encoding field %s: %w", name, err)
+		return err
+	}
+	return nil
+}
+
+// appliesAsGiven reports an operation json-patch applies to the document
+// with no step of its own before it, in one run with its neighbours.
+func appliesAsGiven(op *PatchOperation) bool {
+	if op.Merge || op.appends() || op.changesMembership() {
+		return false
+	}
+	switch op.Op {
+	case PatchOpTest, PatchOpCopy, PatchOpMove:
+		return false
+	}
+	return true
 }
 
 // mergeField is value, op's merge object, merged into stored, its field's
@@ -1050,52 +1101,45 @@ func mergeInto(op *PatchOperation, doc, merge any) (any, error) {
 
 // checkTransfer refuses value, a copy's or move's source resolved from the
 // document as op applies (after the operations before it), where op's
-// destination does not take it.
+// destination does not take it, as an add of value there is refused.
 func (c valueChecker) checkTransfer(op *PatchOperation, value any, index int) error {
-	failure := c.transferFailure(op, value)
-	if failure == nil {
+	failures := c.transferFailures(op, value)
+	if len(failures) == 0 {
 		return nil
 	}
-	err := quarryerr.NewError(failure.code, fmt.Sprintf("invalid transfer to path %q at index %d: %v", op.Path, index, failure.cause),
-		quarryerr.WithPath(op.Path), quarryerr.WithIndex(index), quarryerr.WithCause(failure.cause))
+	err := operationFailures(failures, PatchOpAdd, op.Path, position{index: index, indexed: true})
 	return err
 }
 
-// transferFailure is why op's destination does not take value, or nil: an
-// add of value there is held to the same nullability, type, document depth,
-// validators and member constraints.
-func (c valueChecker) transferFailure(op *PatchOperation, value any) *stepFailure {
+// transferFailures are why op's destination does not take value, or none:
+// an add of value there is held to the same nullability, type, document
+// depth, validators and member constraints. A value the type of a
+// document's member does not take is refused where the patched document
+// decodes (unsetField), with every other the patch leaves.
+func (c valueChecker) transferFailures(op *PatchOperation, value any) []stepFailure {
 	tokens, err := core.ParsePointer(op.Path)
 	if err != nil {
-		refused := transferRefused(err)
-		return refused
+		failures := invalidValue(err)
+		return failures
 	}
 	value, err = transferred(op.Schema, value, len(tokens))
 	if err != nil {
-		refused := transferRefused(err)
-		return refused
+		failures := invalidValue(err)
+		return failures
 	}
 	tooDeep := c.documentDepth(op.Schema, PatchOpAdd, value, len(tokens))
 	if tooDeep != nil {
-		return tooDeep
+		failures := []stepFailure{*tooDeep}
+		return failures
 	}
-	for _, validate := range op.Schema.Validators {
-		err = validate(value)
-		if err != nil {
-			refused := transferRefused(err)
-			return refused
-		}
+	failures := validate(op.Schema, value)
+	switch {
+	case len(tokens) == 1:
+		failures = append(failures, memberViolations(op.Schema, value)...)
+	case op.destination != nil:
+		failures = append(failures, op.destination.transferFailures(value)...)
 	}
-	if len(tokens) > 1 {
-		return nil
-	}
-	violations := memberViolations(op.Schema, value)
-	if len(violations) > 0 {
-		err = fmt.Errorf("member %s: %w", violations[0].below.pointer(), violations[0].cause)
-		refused := transferRefused(err)
-		return refused
-	}
-	return nil
+	return failures
 }
 
 // transferred is value as an add of it at a path of tokens tokens reads it,
@@ -1114,12 +1158,6 @@ func transferred(schema *PathSchema, value any, tokens int) (any, error) {
 		return nil, first
 	}
 	return value, nil
-}
-
-// transferRefused is the failure of a value its destination refuses for cause.
-func transferRefused(cause error) *stepFailure {
-	failure := &stepFailure{code: quarryerr.CodePatchValueInvalid, cause: cause}
-	return failure
 }
 
 // testValue evaluates a test operation against doc.

@@ -14,6 +14,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/canonical"
+	"github.com/ashtonian/quarry/internal/coretext"
 	"github.com/ashtonian/quarry/internal/jsonmerge"
 )
 
@@ -305,7 +306,7 @@ func (m *pgMerge) level(target string, patch map[string]any, at []string) (strin
 		expr.WriteString("::text[]")
 	}
 	if len(members) > 0 {
-		doc, err := json.Marshal(members)
+		doc, err := coretext.Marshal(members)
 		if err != nil {
 			err = fmt.Errorf("merge members: %w", err)
 			return "", err

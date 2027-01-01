@@ -93,9 +93,9 @@ func (r *Core) refusedRow(ctx context.Context, composed composedCreate, target c
 type givenValues struct {
 	target conflictTarget
 	// texts are each row's canonical texts of them, by position, nil for a
-	// row that conflicts with none: one that holds NULL in one of them, or
-	// whose value the database makes.
-	texts [][]string
+	// row that conflicts with none (uniqueTexts), or whose value the database
+	// makes.
+	texts [][]columnText
 	// values are those rows' values, as the database holds them.
 	values []Key
 }
@@ -103,7 +103,7 @@ type givenValues struct {
 // givenValues are the values composed's rows give target's columns.
 func (r *Core) givenValues(composed composedCreate, target conflictTarget) (givenValues, error) {
 	req := composed.req
-	given := givenValues{target: target, texts: make([][]string, len(req.Rows))}
+	given := givenValues{target: target, texts: make([][]columnText, len(req.Rows))}
 	for i, row := range req.Rows {
 		var values Key
 		var err error
@@ -145,12 +145,12 @@ func (r *Core) holders(ctx context.Context, given ...givenValues) ([]reflect.Val
 			continue
 		}
 		most += len(g.values)
-		holding := &filter.PolicyConstraints{Constraints: []*filter.PolicyConstraint{{Fields: g.target.columns, Operator: filter.OpIn, Value: g.values}}}
+		holding := &filter.PolicyConstraints{And: []*filter.PolicyConstraints{holdingAny(g.target.columns, g.values)}}
 		for _, column := range g.target.columns {
 			needed[column] = true
 		}
 		if g.target.live() {
-			holding.And = []*filter.PolicyConstraints{filter.BuildBaseConstraints("", nil, r.deleted, false)}
+			holding.And = append(holding.And, filter.BuildBaseConstraints("", nil, r.deleted, false))
 			needed[r.deleted] = true
 		}
 		policy.Or = append(policy.Or, holding)
@@ -174,7 +174,7 @@ func (r *Core) holders(ctx context.Context, given ...givenValues) ([]reflect.Val
 // takenAsCompared is taken, two texts equal where the database holds them
 // equal, which compare asks it.
 func (r *Core) takenAsCompared(given givenValues, stored []reflect.Value, skipped map[int]bool, compare backend.CompareTexts) (map[int]bool, error) {
-	var texts [][]string
+	var texts [][]columnText
 	for _, row := range given.texts {
 		if row != nil {
 			texts = append(texts, row)
@@ -224,9 +224,10 @@ func (r *Core) taken(given givenValues, stored []reflect.Value, skipped map[int]
 
 // heldTexts are the canonical texts of target's columns that stored hold: of
 // each row the constraint is over, which a soft-deleted one is not where it
-// holds among the live rows alone, and which holds no NULL in them.
-func (r *Core) heldTexts(target conflictTarget, stored []reflect.Value) ([][]string, error) {
-	var held [][]string
+// holds among the live rows alone, and which conflicts with some row
+// (uniqueTexts).
+func (r *Core) heldTexts(target conflictTarget, stored []reflect.Value) ([][]columnText, error) {
+	var held [][]columnText
 	for _, row := range stored {
 		if target.live() {
 			deleted, err := r.softDeleted(row)

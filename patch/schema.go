@@ -467,8 +467,12 @@ type PatchOperation struct {
 	// schema's own, shared with every parse of the path, so it is read,
 	// never changed. PatchSchema.Path returns a copy to change.
 	Schema *PathSchema
-	// fromSchema is a move's or copy's source path schema.
-	fromSchema *PathSchema
+	// fromSchema is a move's or copy's source path schema, and destination
+	// the member of a typed document it writes, which holds the value it
+	// reads as the patch applies (typedMember.transferFailures); nil where
+	// it writes a field, or no member of a type (typedMemberAt).
+	fromSchema  *PathSchema
+	destination *typedMember
 	// array is, for an add at the end of a native array field ("/tags/-"),
 	// the field's path schema, and element the value normalized as the
 	// field's element, as an array_append's value is: the add is an append

@@ -469,7 +469,7 @@ func unknownKeyReason(t reflect.Type, name string) string {
 var errNoJSONForm = errors.New("the value has no JSON form")
 
 // encodeJSON is v, an application's value or a document made of one, as
-// encoding/json writes it. Text that is not valid UTF-8 is refused where it
+// encoding/json writes it through a pointer. Text that is not valid UTF-8 is refused where it
 // stands (coretext.EncodeJSON), since encoding/json would write another in its
 // place. Where there is no JSON of v, the error names no Go type
 // (encodeRefusal).
@@ -487,11 +487,11 @@ func encodeJSON(v any) ([]byte, error) {
 	return nil, err
 }
 
-// encodeStored is v, a value a row holds, as encoding/json writes it. A stored
-// text is not checked: SQLite keeps one that is not valid UTF-8, and the row
+// encodeStored is v, a value a row holds, as encoding/json writes it through a
+// pointer. A stored text is not checked: SQLite keeps one that is not valid UTF-8, and the row
 // that holds it can still be patched.
 func encodeStored(v any) ([]byte, error) {
-	data, err := json.Marshal(v)
+	data, err := coretext.Marshal(v)
 	if err != nil {
 		err = encodeRefusal(err)
 		return nil, err

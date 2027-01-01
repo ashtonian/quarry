@@ -170,6 +170,20 @@ type Dialect interface {
 	// zero, for a number a real column cannot hold, where another refuses it
 	// or has no such column.
 	StoresOverflow() bool
+	// RoundTimestamp is at as a timestamp column that declares no precision
+	// holds it, in the year 10000 where it rounds there: a year the database
+	// holds and no answer can write.
+	RoundTimestamp(at time.Time) time.Time
+}
+
+// HeldTimestamp is at as the timestamp column declared says holds it: to d's
+// precision, or the column's own where it declares a coarser one.
+func HeldTimestamp(d Dialect, declared core.CatalogColumn, at time.Time) time.Time {
+	held := d.RoundTimestamp(at)
+	if declared.Resolution > time.Microsecond {
+		held = held.Round(declared.Resolution)
+	}
+	return held
 }
 
 // Of is d with its write SQL, which every dialect a filtersql constructor

@@ -68,9 +68,48 @@ Every struct tag quarry reads and the rules of each, how fields are walked throu
   - `scalar:<type>` marks a struct the database holds as that scalar — `string`, `int`, `float`, `decimal`, `bool`, `timestamp` or `uuid` — which filters and sorts as one (no paths).
   - A struct sort key (a `driver.Valuer` or `encoding.TextMarshaler`) must declare it, or generation fails naming the field and this tag. Undeclared, the database would order the column by its own rules, PostgreSQL a text column by its collation, while a cursor compares the value by code point.
 
+## Where each tag is read
+
+A field is one of five things to quarry, and each tag is read on some of them:
+
+- **Field:** a row's field with a name requests use, a [relation](../guides/pair-tables.md) hidden by `json:"-"` included, since a relation names itself.
+- **Hidden:** any other field of a row that `json:"-"` hides.
+- **Member:** a member of a stored document, at any depth.
+- **Embedded:** an embedded struct whose fields are promoted. It reads no tag: tag the fields.
+- **Unexported:** a field reflection cannot read. It reads no tag.
+
+| Tag | Field | Hidden | Member |
+|-----|-------|--------|--------|
+| `quarry:"filter"`, `"sort"`, `"facet"`, `"group"`, `"aggregate"` | yes | no | yes |
+| `quarry:"server"` | yes | yes | no |
+| `quarry:"patch"`, `"create"`, `"search"` | yes | no | no |
+| `quarry:"include"` | relations | no | no |
+| `enum`, `minlen`, `maxlen`, `min`, `max`, `minitems`, `maxitems`, `numeric` | yes | yes | yes |
+| `storage`, `geo`, `geo_srid`, `geo_lat`, `geo_lon` | yes | yes | no |
+| `patch_ops` | all but relations | yes | no |
+| `filter_ops`, `facet`, `aggregate`, `indexed`, `label`, `required` | yes | no | yes |
+| `default`, `default_on` | no | no | yes |
+| `paths`, `elements`, `sort_default`, `description` | yes | no | no |
+| `relation`, `relation_name` | relations | no | no |
+
+Schema generation refuses a tag anywhere else, naming the field, the tag and where it is read, since a tag passed over is a rule nobody keeps: `quarry:"server"` on an embedded struct or a document's member would leave what it marks open to clients. To keep a client from a document's member, forbid its path with `patch.ForbidPaths`.
+
+It refuses these too, which would do nothing where they are read:
+
+- `filter_ops` and `elements` on a field without `quarry:"filter"`, and `patch_ops` on one no write may name.
+- `geo_srid`, `geo_lat` and `geo_lon` without `geo`.
+- `filter_ops` or `patch_ops` that name no operation (`","`), and a `storage` or `geo` value that names none.
+
+It leaves alone:
+
+- `quarry:"-"` on a hidden or unexported field, where what it says is so.
+- A field another shadows, whose tags the outer field replaces.
+- The members of a document field tagged `quarry:"-"`, whose type may be another resource's row.
+- A key named with `core.WithForeignTagKeys`, as another library's.
+
 ## Misspelled and removed keys
 
-Schema generation refuses a key on a walked field, hidden fields included, that quarry does not read but that misspells one of the keys above:
+Schema generation refuses a key on a row's field or a document's member, hidden and embedded ones included, that quarry does not read but that misspells one of the keys above:
 
 - One equal to it ignoring case, `-` and `_` (`filterOps`, `minItems`).
 - One inserted, deleted, replaced or swapped character from it (`filter_op`, `ptach_ops`).
@@ -141,6 +180,11 @@ A document type holding, at any depth (through pointers, slices, arrays and map 
 - The error names the column or field, the document type, the member's field and the embedded type.
 - A type with its own JSON methods, or one that decodes itself from a JSON string through `UnmarshalText`, is not looked into.
 - The column of an `sql.Scanner`, which decodes the driver's value itself, is refused only when `quarryplan.ScanJSON` names it (`quarryplan.RowScanner`).
+
+A type that writes itself through a `MarshalJSON`, `MarshalJSONTo` or `MarshalText` declared on its pointer, such as `big.Int`, is stored and answered as the method writes it, whether the field holds `T` or `*T`, and so is such a value in a `map[string]any` you give a write. encoding/json cannot call the method for a value any other map holds, and writes the type's fields instead:
+
+- A field a patch path writes whose type holds one there, at any depth (`map[string]T`), is refused when the resource is built. Hold `*T`, or declare the method on `T`.
+- In a map of another type inside a Go value you give, hold `*T`.
 
 ## Data types from Go types
 
@@ -322,7 +366,8 @@ The constraint tags (`enum`, `minlen`, `maxlen`, `min`, `max`, `numeric`, `minit
 
 - A whole write, `ServerCreate`, `ServerReplace` and `ServerMergePatchMap` of a Go value included.
 - A merge patch's members.
-- A JSON Patch value below the document, whose element of a list is held to the list's `enum` and bounds.
+- A JSON Patch value below the document. An element of a list, written at its index or appended, is held to the list's `enum` and bounds, a list field's own included.
+- The value a JSON Patch `copy` or `move` writes, judged as the patch applies, once its source is read.
 
 More on the constraint tags:
 

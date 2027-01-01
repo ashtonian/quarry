@@ -132,6 +132,7 @@ See [policy](../docs/guides/policies.md#patch-policies) and [trust boundaries](.
 | `document.go` | The two forms an operation's value is held in, and their ownership |
 | `merge.go` | `ParseMergePatch` — RFC 7396 |
 | `apply.go` | `Applier`: a parsed patch applied to a Go value; `ErrUnparsed` |
+| `membership.go` | the keys a patch adds to a relation, takes from it or sets, applied to the Go field that holds them |
 | `apply_composed.go` | `RowApplier`, `NewRowApplier`, `RowReads` — a composed update applied to a row of T: each written column folded in its own field, member operations held to the row with their preconditions' errors, the stamps and counters the store computes left as the row has them |
 | `findings.go` | `ParseOption`, `WithFindings`, `Finding` and `ErrUnjudged`: the broken constraints and document members a parse keeps, and the refusal of a patch that has them |
 | `apply_jsonpatch.go` | RFC 6902 runs through json-patch with one copy budget, and its empty-key escape |

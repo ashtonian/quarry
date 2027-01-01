@@ -138,7 +138,7 @@ A batch is refused whole, before anything is written:
 
 - More rows than `MaxRows` (`WriteLimits`, or the call's `WithLimits`) is E2096, which matches `ErrTooManyRows`. A server that gathers rows parsed apart is held to it here.
 - Relation members that name more junction rows than `MaxPairs`, counted over every row and relation, are E2098, which matches `ErrTooManyRows`: `index` is the row whose members pass it, `details.field` the relation among them that does, `details.count` the pairs the batch names and `details.limit` the bound ([write limits](write-rules.md#write-limits)).
-- Two rows with one key, or with the values of one declared `Unique`, are E2097. Its `Index` is the later row, `details.rows` names both, and a unique value's adds `details.constraint`. NULLs never duplicate, as in the databases. Two spellings of one value, `abc` and `ABC` under a [case-insensitive column](keys.md#how-keys-compare), are the database's to refuse: `ErrConflict`, or E2097 where the create [resolves conflicts](#resolving-conflicts) on it.
+- Two rows with one key, or with the values of one declared `Unique`, are E2097. Its `Index` is the later row, `details.rows` names both, and a unique value's adds `details.constraint`. Two NULLs are one value only where the [constraint holds them equal](write-rules.md#nulls-in-a-unique-constraint). Two spellings of one value, `abc` and `ABC` under a [case-insensitive column](keys.md#how-keys-compare), are the database's to refuse: `ErrConflict`, or E2097 where the create [resolves conflicts](#resolving-conflicts) on it.
 
 A key or a unique value the table already holds is a `*quarryerr.ConstraintError` matching `quarry.ErrConflict`, under the `*quarryerr.StatementError` of the `insert` stage; its `Index` is the batch row and its `Members` the members that gave the held values ([what a conflict returns](write-rules.md#what-a-conflict-returns)).
 
@@ -156,13 +156,28 @@ To refuse the body before any statement runs, declare the member `required:"crea
 
 ## A value its column cannot hold
 
-PostgreSQL and CockroachDB refuse a string longer than its column's length (`varchar(n)`) and a number outside its column's range (`int4`, `numeric(p,s)`, `real`). SQLite holds a column to neither, and stores the value. This is of values written: [comparing with such a number](../reference/providers.md#a-number-past-a-narrower-column) is no error.
+PostgreSQL and CockroachDB refuse a string longer than its column's length (`varchar(n)`) and a number outside its column's range (`int4`, `numeric(p,s)`, `real`), and quarry refuses on them a time their column would round out of range. SQLite holds a column to none of these, and stores the value. This is of values written: [comparing with such a number](../reference/providers.md#a-number-past-a-narrower-column) is no error.
 
-- The write fails with a `*quarryerr.ConstraintError` of kind `quarryerr.ConstraintRange`, under the `*quarryerr.StatementError` of the stage that wrote the value, and nothing of the write is kept. A number past a `REAL` on CockroachDB, which would store an infinity or zero, is refused before any statement, so no `StatementError` is above it ([CockroachDB's differences](../reference/cockroachdb.md#differences-from-postgresql)).
+- The write fails with a `*quarryerr.ConstraintError` of kind `quarryerr.ConstraintRange`, under the `*quarryerr.StatementError` of the stage that wrote the value, and nothing of the write is kept. A value the database would store as another, which no answer could carry, is refused before any statement, so no `StatementError` is above it:
+  - A timestamp its column would round past the year 9999, on PostgreSQL and CockroachDB: `9999-12-31T23:59:59.9999995Z` in a `TIMESTAMPTZ`, `…59.9995Z` in a `TIMESTAMPTZ(3)`.
+  - A time of day its column would round to `24:00:00`, on both: `23:59:59.5` in a `TIME(0)`.
+  - A number past a `REAL` on CockroachDB, which would store an infinity or zero ([CockroachDB's differences](../reference/cockroachdb.md#differences-from-postgresql)).
 - The databases report neither the column nor the row. quarry finds them by holding each value the statement wrote to what the catalog declares of its column: `Columns` holds the column, `Members` the JSON name of the member whose value it is, a relation's for a key its pair table cannot hold, and `Index` the row of the create or the batch update.
 - `exchange.Coded` answers it E2138 (`quarryerr.CodeValueOutOfRange`), 422, naming the member in `details.field`, `details.members` and `path`. The database's message is the error's cause and no part of the answer.
 - Where every value fits its own column, a value derived from them does not, such as a generated column's. `Members` then holds every member the body gave, the answer has no `path`, and `details.members` lists them.
 - `Members` is empty for a value the server filled: a default, a `server` field, a stamp, or a version or counter past its column's range. That is the server's failure, so it is not coded.
+
+### A value past a size limit
+
+PostgreSQL also limits the size of an index entry, a row and a text search vector, whatever length the column declares: a B-tree index takes values of about 2,700 bytes after compression, and the index of a [`SearchLanguage` search](../reference/postgresql.md#search) a text of about 110,000 distinct words. It refuses a write past one with SQLSTATE `54000`, which is the same `ConstraintRange` error and E2138.
+
+- `Members` holds the member whose value is long enough to pass a limit alone, and `Columns` and `Index` its column and row. Where several are, `Members` holds each.
+- Where none is, as when an update's text passes the limit together with a stored one, `Members` holds every member that gave text, an array or a document.
+- `54000` for anything but a value's size, such as transaction IDs running out, is the server's failure: a `*quarryerr.StatementError` alone.
+
+CockroachDB has no such limit. Its `54000` is a limit its operator sets (`transaction_rows_written_err`, `sql.guardrails.max_row_size_err`), and stays a `*quarryerr.StatementError`.
+
+### Refuse it before the write
 
 To refuse the string before any statement runs, declare the length on the field (`maxlen:"100"`). The [catalog check](../operations/catalog-check.md#lengths-above-the-columns) holds it to the column's.
 
@@ -199,7 +214,7 @@ The read-back is one statement, the keys bound as one parameter as a get's are. 
 `quarry.OnConflict(target, resolution)` makes a create resolve a row that conflicts on `target` rather than fail: an upsert.
 
 - `target` names a declared `Unique` or `LiveUnique` ([unique constraints](write-rules.md#unique-constraints)), or is `quarry.KeyConflict` (`"$key"`) for the key; a `LiveUnique` target conflicts with live rows alone.
-- A row conflicts when a row of the table holds its values of the target's columns, as the database compares them: under a case-insensitive column `abc` conflicts with a row holding `ABC` ([how keys compare](keys.md#how-keys-compare)). A row holding NULL in one of them conflicts with none, as NULLs are distinct.
+- A row conflicts when a row of the table holds its values of the target's columns, as the database compares them: under a case-insensitive column `abc` conflicts with a row holding `ABC` ([how keys compare](keys.md#how-keys-compare)). A row holding NULL in one of them conflicts with none, unless the [constraint holds NULLs equal](write-rules.md#nulls-in-a-unique-constraint).
 - A conflict on any other constraint fails the create as it would without the option.
 
 ### Skip and merge resolutions

@@ -650,10 +650,11 @@ func (r *Core) duplicateKey(earlier, later int, generated []bool) error {
 
 // checkBatchUniques refuses two rows holding the values of one declared
 // unique constraint (Unique) with E2097, each value compared in its
-// canonical stored form (corevalue.StoredScalarOf); a row holding NULL in one
-// of its columns holds none, as NULLs are distinct.
+// canonical stored form (corevalue.StoredScalarOf). A row holding NULL in one
+// of its columns holds none, unless NULLs conflict on the constraint
+// (uniques).
 func (r *Core) checkBatchUniques(rows []map[string]any) error {
-	for _, u := range r.writes.uniques {
+	for _, u := range r.uniques() {
 		first := make(map[string]int, len(rows))
 		for i, row := range rows {
 			id, held, err := r.uniqueIdentity(u, columnValues(row, u.columns))
@@ -685,9 +686,10 @@ func columnValues(row map[string]any, columns []string) []any {
 }
 
 // uniqueTexts are the canonical texts of values, a row's of u's columns, in
-// their order; false when one is NULL.
-func (r *Core) uniqueTexts(u uniqueConstraint, values []any) ([]string, bool, error) {
-	texts := make([]string, len(u.columns))
+// their order; false when one is NULL and NULLs do not conflict on u, so the row
+// conflicts with none.
+func (r *Core) uniqueTexts(u uniqueConstraint, values []any) ([]columnText, bool, error) {
+	texts := make([]columnText, len(u.columns))
 	for i, column := range u.columns {
 		info := r.columnTypeInfo(column)
 		scalar, present, err := corevalue.StoredScalarOf(info, values[i])
@@ -695,10 +697,14 @@ func (r *Core) uniqueTexts(u uniqueConstraint, values []any) ([]string, bool, er
 			err = fmt.Errorf("unique constraint %s: column %s: %w", u.name, column, err)
 			return nil, false, err
 		}
-		if !present {
+		if !present && !u.nullsConflict {
 			return nil, false, nil
 		}
-		texts[i], err = scalar.CanonicalText(info)
+		if !present {
+			texts[i].null = true
+			continue
+		}
+		texts[i].text, err = scalar.CanonicalText(info)
 		if err != nil {
 			err = fmt.Errorf("unique constraint %s: column %s: %w", u.name, column, err)
 			return nil, false, err
@@ -708,13 +714,20 @@ func (r *Core) uniqueTexts(u uniqueConstraint, values []any) ([]string, bool, er
 }
 
 // uniqueIdentity is the identity of values, a row's of u's columns: their
-// texts (uniqueTexts), encoded as one JSON array; false when one is NULL.
+// texts (uniqueTexts), encoded as one JSON array, a NULL as null; false when
+// the row conflicts with none.
 func (r *Core) uniqueIdentity(u uniqueConstraint, values []any) (string, bool, error) {
 	texts, held, err := r.uniqueTexts(u, values)
 	if err != nil || !held {
 		return "", false, err
 	}
-	encoded, err := json.Marshal(texts)
+	elements := make([]any, len(texts))
+	for i, held := range texts {
+		if !held.null {
+			elements[i] = held.text
+		}
+	}
+	encoded, err := json.Marshal(elements)
 	if err != nil {
 		return "", false, err
 	}
@@ -742,8 +755,8 @@ func duplicateRows(earlier, later int, constraint string) error {
 // identity composeCreate gave its request otherwise. An insert that skips
 // conflicts (OnConflict) leaves rows out of its parts, so under
 // DatabaseKeys its rows are told by their values of the conflict target
-// (byTarget), or, for a row holding NULL in one of them, which conflicts
-// with none and is never skipped, as the next such row (unheld): a
+// (byTarget), or, for a row that conflicts with none (composedUpsert.identities)
+// and is never skipped, as the next such row (unheld): a
 // database that returns its rows in order returns these in it, and one
 // that does not inserts each row by a statement of its own.
 type createSink struct {
@@ -835,7 +848,7 @@ func (s *createSink) keep(at int, item reflect.Value) error {
 
 // targetPosition is the request item's values of the conflict target
 // name (byTarget), false when none gives their texts, or the next request
-// holding NULL in one of them (unheld).
+// that conflicts with none (unheld).
 func (s *createSink) targetPosition(item reflect.Value) (int, bool, error) {
 	id, err := s.r.targetIdentity(s.target, item)
 	if err != nil {

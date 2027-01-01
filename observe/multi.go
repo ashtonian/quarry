@@ -9,8 +9,8 @@ type multi []Observer
 // order: its start, each with the context the one before returned, so the stage
 // runs under what all of them added, and its end, each with that context. A nil
 // one is left out, and none leaves a nil Observer, which a provider reports
-// nothing to. One that panics keeps the ones after it from being told, as it
-// panics the request (Observer).
+// nothing to. One that panics, or returns a nil context, keeps the ones after
+// it from being told, as it panics the request (Observer).
 //
 //	quarrypgx.Observer(observe.Multi(quarryotel.New(tracing), quarryslog.New(logger)))
 //
@@ -36,7 +36,7 @@ func Multi(observers ...Observer) Observer {
 
 func (m multi) StageStart(ctx context.Context, s Stage) context.Context {
 	for _, o := range m {
-		ctx = o.StageStart(ctx, s)
+		ctx = StartStage(ctx, o, s)
 	}
 	return ctx
 }

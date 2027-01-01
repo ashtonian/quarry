@@ -32,15 +32,50 @@ import (
 // observerPanicked is what a panickingObserver panics with.
 const observerPanicked = "panickingObserver: an observer that panics"
 
+// observerMistake is how a panickingObserver breaks observe.Observer's
+// contract at a stage.
+type observerMistake int
+
+const (
+	// panicsAtStart panics with observerPanicked as the stage starts, before
+	// it is recorded.
+	panicsAtStart observerMistake = iota
+	// panicsAtEnd panics with it as the stage ends, once its end is recorded.
+	panicsAtEnd
+	// returnsNilContext returns a nil context for the stage, which is not
+	// recorded.
+	returnsNilContext
+)
+
+func (m observerMistake) String() string {
+	switch m {
+	case panicsAtStart:
+		return "starts"
+	case panicsAtEnd:
+		return "ends"
+	default:
+		return "starts under a nil context"
+	}
+}
+
+// requirePanic holds recovered, what the request panicked with, to the
+// mistake: the observer's own value, or the message that names the observer.
+func (m observerMistake) requirePanic(t *testing.T, recovered any) {
+	t.Helper()
+	if m != returnsNilContext {
+		require.Equal(t, observerPanicked, recovered, "the observer's panic goes on to the caller")
+		return
+	}
+	require.Contains(t, recovered, "*provider.panickingObserver.StageStart returned a nil context for stage")
+}
+
 // panickingObserver records stages as kit.StageRecorder does and, once armed,
-// panics with observerPanicked at the at'th stage reported from then: as
-// it starts, before it is recorded, or, ending, as it ends, once its end
-// is recorded. It panics once; the stages a request runs as the panic
-// unwinds are recorded as any other.
+// makes its mistake at the at'th stage reported from then. It makes it once;
+// the stages a request runs as the panic unwinds are recorded as any other.
 type panickingObserver struct {
 	kit.StageRecorder
-	at     int
-	ending bool
+	at      int
+	mistake observerMistake
 	// mu guards armed, started and fired.
 	mu      sync.Mutex
 	armed   bool
@@ -57,19 +92,19 @@ func (p *panickingObserver) arm(t *testing.T) {
 	p.armed = true
 }
 
-// hasFired reports whether the observer has panicked.
+// hasFired reports whether the observer has made its mistake.
 func (p *panickingObserver) hasFired() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.fired
 }
 
-// fires reports whether the observer panics now, at the stage at index i
-// as it starts or ends; it panics once.
-func (p *panickingObserver) fires(i int, ending bool) bool {
+// fires reports whether the observer makes mistake now, at the stage at
+// index i; it makes its own once.
+func (p *panickingObserver) fires(i int, mistake observerMistake) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if !p.armed || ending != p.ending || i != p.at {
+	if !p.armed || mistake != p.mistake || i != p.at {
 		return false
 	}
 	p.armed, p.fired = false, true
@@ -83,8 +118,11 @@ func (p *panickingObserver) StageStart(ctx context.Context, s observe.Stage) con
 		p.started++
 	}
 	p.mu.Unlock()
-	if p.fires(i, false) {
+	if p.fires(i, panicsAtStart) {
 		panic(observerPanicked)
+	}
+	if p.fires(i, returnsNilContext) {
+		return nil
 	}
 	stageStart := p.StageRecorder.StageStart(ctx, s)
 	return stageStart
@@ -93,7 +131,7 @@ func (p *panickingObserver) StageStart(ctx context.Context, s observe.Stage) con
 func (p *panickingObserver) StageEnd(ctx context.Context, s observe.Stage, end observe.StageEnd) {
 	p.StageRecorder.StageEnd(ctx, s, end)
 	i, ok := ctx.Value(kit.RecordedKey{}).(int)
-	if ok && p.fires(i, true) {
+	if ok && p.fires(i, panicsAtEnd) {
 		panic(observerPanicked)
 	}
 }
@@ -666,7 +704,7 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 		})
 	}
 
-	t.Run("an observer that panics leaves nothing held, so the next request proceeds", func(t *testing.T) {
+	t.Run("an observer that panics, or returns a nil context, leaves nothing held, so the next request proceeds", func(t *testing.T) {
 		requests := []struct {
 			name string
 			run  func(t *testing.T, r *quarry.Resource[quarrytest.ExecItem])
@@ -704,14 +742,10 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 			counter.Take(t)
 			req.run(t, counted)
 			stages := len(counter.Take(t))
-			for _, ending := range []bool{false, true} {
-				phase := "starts"
-				if ending {
-					phase = "ends"
-				}
+			for _, mistake := range []observerMistake{panicsAtStart, panicsAtEnd, returnsNilContext} {
 				for at := range stages {
-					t.Run(fmt.Sprintf("%s, as stage %d %s", req.name, at, phase), func(t *testing.T) {
-						obs := &panickingObserver{at: at, ending: ending}
+					t.Run(fmt.Sprintf("%s, as stage %d %s", req.name, at, mistake), func(t *testing.T) {
+						obs := &panickingObserver{at: at, mistake: mistake}
 						r, _ := kit.OpenExec(t, b.With(kit.Observing(obs), kit.OneConnection()))
 						obs.arm(t)
 						recovered := func() (v any) {
@@ -720,7 +754,7 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 							return nil
 						}()
 						require.True(t, obs.hasFired(), "the observer panics at stage %d of the request's %d", at, stages)
-						require.Equal(t, observerPanicked, recovered, "the observer's panic goes on to the caller")
+						mistake.requirePanic(t, recovered)
 						obs.Take(t)
 						// Bounded: a connection the request kept would hold
 						// the pool's only one, a write it left open the
@@ -754,14 +788,10 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 		write(t, counted, tx)
 		stages := counter.Take(t)
 		require.NoError(t, tx.Rollback(t.Context()))
-		for _, ending := range []bool{false, true} {
-			phase := "starts"
-			if ending {
-				phase = "ends"
-			}
+		for _, mistake := range []observerMistake{panicsAtStart, panicsAtEnd, returnsNilContext} {
 			for at, stage := range stages {
-				t.Run(fmt.Sprintf("as stage %d (%s) %s", at, stage.Name, phase), func(t *testing.T) {
-					obs := &panickingObserver{at: at, ending: ending}
+				t.Run(fmt.Sprintf("as stage %d (%s) %s", at, stage.Name, mistake), func(t *testing.T) {
+					obs := &panickingObserver{at: at, mistake: mistake}
 					r, _ := kit.OpenExec(t, b.With(kit.Observing(obs), kit.OneConnection()))
 					before, err := r.Get(t.Context(), nil, quarry.Key{"e1"}, kit.ExecScope())
 					require.NoError(t, err)
@@ -774,11 +804,11 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 						write(t, r, tx)
 						return nil
 					}()
-					require.Equal(t, observerPanicked, recovered, "the observer's panic goes on to the caller")
+					mistake.requirePanic(t, recovered)
 					require.NoError(t, tx.Commit(t.Context()), "the transaction stays usable")
 					after, err := r.Get(t.Context(), nil, quarry.Key{"e1"}, kit.ExecScope())
 					require.NoError(t, err)
-					released := stage.Name == observe.StageReleaseSavepoint && ending
+					released := stage.Name == observe.StageReleaseSavepoint && mistake == panicsAtEnd
 					if released {
 						assert.Equal(t, "renamed", after.Item.Name, "the savepoint was released: the write is the transaction's")
 						return

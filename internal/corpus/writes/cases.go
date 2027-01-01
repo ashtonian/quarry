@@ -91,6 +91,7 @@ func Cases() []kit.Case {
 		{Name: "Create_OnConflictMerges", Covers: []kit.Capability{kit.Upserts, kit.Stamps, kit.SkipUnchanged, kit.ReplaceHolds}, Run: createOnConflictMerges},
 		{Name: "Create_OnConflictHidesNoRow", Covers: []kit.Capability{kit.Upserts, kit.SoftDeletes, kit.Restores, kit.CreatePolicies}, Run: createOnConflictHidesNoRow},
 		{Name: "Create_OnConflictRefusesBeforeAnyStatement", Covers: []kit.Capability{kit.Upserts, kit.GeneratedKeys, kit.CreateBatches}, Run: createOnConflictRefusesBeforeAnyStatement},
+		{Name: "Create_OnConflictOnNullsThatConflict", Only: []kit.Kind{kit.Postgres}, Covers: []kit.Capability{kit.Upserts, kit.UniqueConstraints, kit.LiveUniqueConstraints}, Run: createOnConflictOnNullsThatConflict},
 		{Name: "Create_OnConflictResolvesRaces", Covers: []kit.Capability{kit.Upserts}, Run: createOnConflictResolvesRaces},
 		{Name: "Create_OnConflictInsertsInTheTargetsOrder", Only: []kit.Kind{kit.Postgres}, Covers: []kit.Capability{kit.Upserts}, Run: createOnConflictInsertsInTheTargetsOrder},
 		{Name: "Create_OnConflictComparesAsTheTargetDoes", Covers: []kit.Capability{kit.Upserts, kit.UniqueConstraints, kit.LiveUniqueConstraints, kit.ReplaceHolds}, Run: createOnConflictComparesAsTheTargetDoes},

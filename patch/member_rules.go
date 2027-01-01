@@ -586,6 +586,43 @@ func (m *typedMember) violations(value any) ([]stepFailure, error) {
 	return failures, nil
 }
 
+// transferFailures are the members value, which a copy or a move writes as
+// m, leaves without a value they need, and the constraints it breaks, as an
+// add of it is refused for them (valueChecker.writtenMember). One m's type
+// leaves out is not refused, as an add of it is: the document is encoded
+// again once the patch applies. Nor is one the type does not take, which
+// the document's decode refuses then.
+func (m *typedMember) transferFailures(value any) []stepFailure {
+	parentKind := m.parent.Kind()
+	if parentKind == reflect.Array {
+		failures := invalidValue(m.resized())
+		return failures
+	}
+	written, present, members, err := m.write(value)
+	_, unfit := unfitOf(err)
+	if unfit {
+		return nil
+	}
+	if err != nil {
+		failures := invalidValue(err)
+		return failures
+	}
+	var failures []stepFailure
+	for _, member := range members {
+		failures = append(failures, invalidValue(member)...)
+	}
+	if !present {
+		return failures
+	}
+	violations, err := m.violations(written)
+	if err != nil {
+		failures = append(failures, invalidValue(err)...)
+		return failures
+	}
+	failures = append(failures, ofOtherMembers(violations, members)...)
+	return failures
+}
+
 // checkedDocument is value, what a write sets a typed document to, as a
 // decoded JSON document: as it is where it is one, decoded where it is a
 // json.RawMessage, and encoded where it is a Go value, such as a database

@@ -12,7 +12,6 @@ import (
 	"slices"
 
 	"github.com/ashtonian/pkg/gowalker"
-
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/coretext"
@@ -78,7 +77,7 @@ func writtenMembers(write string, members map[string]any, parsed ...*patch.Parse
 			written[name[0]] = value
 		}
 	}
-	data, err := json.Marshal(written)
+	data, err := coretext.Marshal(written)
 	if err != nil {
 		err = fmt.Errorf("quarry: encoding %s members: %w", write, err)
 		return nil, err

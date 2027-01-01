@@ -105,7 +105,7 @@ func (p *pairedOwners) mark(owners []core.Key, marked []bool, compare func(table
 // texts. A stray that is no owner's is an error.
 func (p *pairedOwners) markCompared(owners, strays []Key, marked []bool, compare func(table string) backend.CompareTexts) error {
 	kc := p.r.keyColumns()
-	texts := make([][]string, 0, len(owners)+len(strays))
+	texts := make([][]columnText, 0, len(owners)+len(strays))
 	for _, key := range slices.Concat(owners, strays) {
 		keyTexts, err := kc.texts(key)
 		if err != nil {

@@ -16,6 +16,7 @@ import (
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/canonical"
+	"github.com/ashtonian/quarry/internal/coretext"
 	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/internal/filterkit"
@@ -383,7 +384,7 @@ func (d cockroachDialect) containmentMaxValues() int {
 // selectivity, which for a common set reads every match of every tenant.
 func (d cockroachDialect) memberIn(p *filter.JSONPath, members []any, bind func(any) string) (string, error) {
 	values, err := typedSlice(members, func(v any) (string, error) {
-		b, err := json.Marshal(v)
+		b, err := coretext.Marshal(v)
 		if err != nil {
 			err = fmt.Errorf("marshal member value: %w", err)
 			return "", err
@@ -1320,7 +1321,7 @@ func (d cockroachDialect) keyIn(table string, read func(column string) string, c
 // holds it: CockroachDB rounds the nanoseconds it reads to the microsecond,
 // half up (time.Round), where PostgreSQL rounds half to even. Any other
 // value is held as it is.
-func (cockroachDialect) StoredKeyValue(t core.TypeInfo, v any) (any, error) {
+func (d cockroachDialect) StoredKeyValue(t core.TypeInfo, v any) (any, error) {
 	if t.Type != core.FieldTypeTimestamp {
 		return v, nil
 	}
@@ -1335,8 +1336,14 @@ func (cockroachDialect) StoredKeyValue(t core.TypeInfo, v any) (any, error) {
 		err = fmt.Errorf("timestamp %q is not canonical text", text)
 		return nil, err
 	}
-	storedKeyValue := corevalue.FormatTimestamp(at.Round(time.Microsecond))
+	storedKeyValue := corevalue.FormatTimestamp(d.RoundTimestamp(at))
 	return storedKeyValue, nil
+}
+
+// RoundTimestamp is at to the microsecond, half up, as StoredKeyValue has it.
+func (cockroachDialect) RoundTimestamp(at time.Time) time.Time {
+	held := at.Round(time.Microsecond)
+	return held
 }
 
 // readsAsNull is postgresDialect.readsAsNull: CockroachDB reads the same SQL.

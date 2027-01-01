@@ -102,7 +102,8 @@ func (r *Core) conflictTarget(name string) (conflictTarget, error) {
 		key := conflictTarget{name: name, columns: r.PK}
 		return key, nil
 	}
-	at := slices.IndexFunc(r.writes.uniques, func(u uniqueConstraint) bool {
+	uniques := r.uniques()
+	at := slices.IndexFunc(uniques, func(u uniqueConstraint) bool {
 		named := u.name == name
 		return named
 	})
@@ -110,7 +111,7 @@ func (r *Core) conflictTarget(name string) (conflictTarget, error) {
 		err := fmt.Errorf("quarry: %s: OnConflict %q: %w", r.Table, name, ErrConflictTarget)
 		return conflictTarget{}, err
 	}
-	u := r.writes.uniques[at]
+	u := uniques[at]
 	target := conflictTarget{name: name, columns: u.columns, unique: &u}
 	return target, nil
 }
@@ -216,10 +217,11 @@ type composedUpsert struct {
 	target     conflictTarget
 	resolution ConflictResolution
 	// identities are each row's identity on the target (targetIdentity),
-	// "" for a row holding NULL in one of its columns, or one whose key the
-	// KeyGenerator made on a target holding the key (generatedKeys), which
-	// conflicts with none; values are each row's values of its columns as
-	// the database holds them, nil for such a row.
+	// "" for a row that conflicts with none: one holding NULL in one of its
+	// columns, unless NULLs conflict on the target
+	// (uniqueConstraint.nullsConflict), or one whose key the KeyGenerator made
+	// on a target holding the key (generatedKeys). values are each row's
+	// values of its columns as the database holds them, nil for such a row.
 	identities []string
 	values     []Key
 	// generatedKeys marks the rows whose key the KeyGenerator made when the
@@ -335,8 +337,8 @@ func (r *Core) targetHoldsKey(t conflictTarget) bool {
 }
 
 // targetValues are the identity and the values of the columns of u, a conflict
-// target, in row, a create row's composed columns: "" and nil when it holds
-// NULL in one of them.
+// target, in row, a create row's composed columns: "" and nil when it
+// conflicts with none (uniqueTexts).
 func (r *Core) targetValues(u uniqueConstraint, row map[string]any) (string, Key, error) {
 	values := columnValues(row, u.columns)
 	id, held, err := r.uniqueIdentity(u, values)
@@ -348,7 +350,7 @@ func (r *Core) targetValues(u uniqueConstraint, row map[string]any) (string, Key
 
 // targetTexts are the canonical texts of values, a create row's of target's
 // columns (composedUpsert.values), in their order.
-func (r *Core) targetTexts(target conflictTarget, values Key) ([]string, error) {
+func (r *Core) targetTexts(target conflictTarget, values Key) ([]columnText, error) {
 	if target.unique == nil {
 		texts, err := r.keyColumns().texts(values)
 		return texts, err
@@ -463,7 +465,7 @@ type upsertRun struct {
 	// texts are each row's texts of the target's columns, nil for a row that
 	// conflicts with none, and compared how the database compares them
 	// (compareTargets). texts is nil for a target that compares byte for byte.
-	texts    [][]string
+	texts    [][]columnText
 	compared *comparedTexts
 	// found are the existing rows of the rows that conflicted, by position.
 	found     map[int]reflect.Value
@@ -563,7 +565,7 @@ func (u *upsertRun) compareTargets(compare backend.CompareTexts) error {
 	if !loose {
 		return nil
 	}
-	u.texts = make([][]string, len(upsert.values))
+	u.texts = make([][]columnText, len(upsert.values))
 	var held []int
 	for at, values := range upsert.values {
 		if values == nil {
@@ -994,14 +996,60 @@ func (r *Core) composeConflictRead(s Scope, upsert *composedUpsert, values []Key
 		deleted = ""
 	}
 	policy := filter.ComposeConstraints(filter.RepositoryScope{TenantColumn: r.tenant, TenantID: scope.tenant, DeleteColumn: deleted}, nil, scope.policy)
-	target := &filter.PolicyConstraint{Fields: upsert.target.columns, Operator: filter.OpIn, Value: values}
-	policy.And = append(policy.And, &filter.PolicyConstraints{Constraints: []*filter.PolicyConstraint{target}})
+	policy.And = append(policy.And, holdingAny(upsert.target.columns, values))
 	read, err := r.composeRead(policy, len(values), scope.now, scope.relations())
 	if err != nil {
 		return backend.ListRequest{}, err
 	}
 	read.Lock, read.Op = true, OperationGet
 	return read, nil
+}
+
+// holdingAny admits the rows that hold one of values, each a row's values of
+// columns. SQL's IN matches no NULL, so the values holding NULL in the same
+// columns are a group of their own, which asks those columns to be NULL.
+func holdingAny(columns []string, values []Key) *filter.PolicyConstraints {
+	type group struct {
+		nulls, present []string
+		values         []Key
+	}
+	var groups []*group
+	byNulls := map[string]*group{}
+	for _, held := range values {
+		var nulls, present []string
+		var rest Key
+		for i, column := range columns {
+			if held[i] == nil {
+				nulls = append(nulls, column)
+				continue
+			}
+			present, rest = append(present, column), append(rest, held[i])
+		}
+		id := strings.Join(nulls, ",")
+		g, seen := byNulls[id]
+		if !seen {
+			g = &group{nulls: nulls, present: present}
+			byNulls[id] = g
+			groups = append(groups, g)
+		}
+		g.values = append(g.values, rest)
+	}
+	holders := make([]*filter.PolicyConstraints, len(groups))
+	for i, g := range groups {
+		holders[i] = &filter.PolicyConstraints{}
+		if len(g.present) > 0 {
+			holders[i].Constraints = append(holders[i].Constraints, &filter.PolicyConstraint{Fields: g.present, Operator: filter.OpIn, Value: g.values})
+		}
+		for _, column := range g.nulls {
+			holders[i].Constraints = append(holders[i].Constraints, &filter.PolicyConstraint{Field: column, Operator: filter.OpNull})
+		}
+	}
+	if len(holders) == 1 {
+		only := holders[0]
+		return only
+	}
+	holding := &filter.PolicyConstraints{Or: holders}
+	return holding
 }
 
 // composeRead composes the read of the rows policy admits at now, its
@@ -1028,8 +1076,8 @@ func (r *Core) composeRead(policy *filter.PolicyConstraints, rows int, now time.
 
 // targetIdentity is row's identity on target, as targetValues gives a
 // create row's: its key's for KeyConflict, otherwise its values of the
-// unique constraint's columns as the database holds them, "" when one is
-// NULL.
+// unique constraint's columns as the database holds them, "" when it
+// conflicts with none.
 func (r *Core) targetIdentity(target conflictTarget, row reflect.Value) (string, error) {
 	if target.unique == nil {
 		id, err := r.rowKey(row)
@@ -1045,7 +1093,7 @@ func (r *Core) targetIdentity(target conflictTarget, row reflect.Value) (string,
 
 // storedTargetTexts are row's canonical texts of target's columns, as
 // targetTexts gives a create row's.
-func (r *Core) storedTargetTexts(target conflictTarget, row reflect.Value) ([]string, error) {
+func (r *Core) storedTargetTexts(target conflictTarget, row reflect.Value) ([]columnText, error) {
 	if target.unique == nil {
 		key, err := r.storedKey(row)
 		if err != nil {

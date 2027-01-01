@@ -120,40 +120,43 @@ func TestError_NamesTheValueItsColumnCannotHold(t *testing.T) {
 	}
 }
 
-// Only a number past a real's range is an overflow: another value its column
-// cannot hold is the database's to refuse.
-func TestOverflow(t *testing.T) {
-	ratio := core.CatalogColumn{Base: "real"}
-	price := core.CatalogColumn{Base: "double precision"}
-	short := core.CatalogColumn{Base: "character varying", Length: 2}
-	given := Value{Column: "ratio", Declared: ratio, Stored: 1e300, Member: "share"}
-	listed := Value{Column: "ratios", Declared: core.CatalogColumn{Base: "real[]"}, Stored: `[1.5,1e-300]`, Member: "shares"}
-	filled := Value{Column: "scale", Declared: ratio, Stored: -1e300}
-	fits := Value{Column: "ratio", Declared: ratio, Stored: 0.1, Member: "share"}
-	double := Value{Column: "price", Declared: price, Stored: 1e300, Member: "price"}
-	tooLong := Value{Column: "name", Declared: short, Stored: "abc", Member: "title"}
+// A limit of the database's own refuses a value for its size, and the values
+// long enough to pass one alone tell whose it was.
+func TestError_BlamesAValueByItsLength(t *testing.T) {
+	long := strings.Repeat("x", leastLimit)
+	half := long[:leastLimit/2]
+	value := func(column, member, base string, stored any) Value {
+		v := Value{Column: column, Member: member, Declared: core.CatalogColumn{Base: base}, Stored: stored}
+		return v
+	}
+	short := Row{Table: "items", Index: 0, Values: []Value{value("id", "id", "text", "a"), value("body", "body", "text", "b"), value("rank", "rank", "integer", int64(1))}}
+	type blamed struct {
+		Members, Columns []string
+		Index            int
+	}
 	for _, tt := range []struct {
-		name    string
-		rows    []Row
-		column  string
-		members []string
-		index   int
+		name string
+		rows []Row
+		want blamed
 	}{
-		{"none", []Row{{Index: 0, Values: []Value{fits, double}}}, "", nil, 0},
-		{"another column's violation", []Row{{Index: 0, Values: []Value{tooLong}}}, "", nil, 0},
-		{"a body's", []Row{{Index: 0, Values: []Value{fits, tooLong}}, {Index: 1, Values: []Value{given}}}, "ratio", []string{"share"}, 1},
-		{"an element", []Row{{Index: -1, Values: []Value{listed}}}, "ratios", []string{"shares"}, -1},
-		{"the server's", []Row{{Index: 0, Values: []Value{fits, filled}}}, "scale", nil, 0},
-		{"a body's before the server's", []Row{{Index: 0, Values: []Value{filled}}, {Index: 1, Values: []Value{given}}}, "ratio", []string{"share"}, 1},
+		{"the long one of a batch", []Row{short, {Table: "items", Index: 1, Values: []Value{value("id", "id", "text", "c"), value("body", "body", "text", long)}}},
+			blamed{Members: []string{"body"}, Columns: []string{"body"}, Index: 1}},
+		{"either of two long ones", []Row{{Table: "items", Values: []Value{value("title", "title", "text", long), value("body", "body", "jsonb", long)}}},
+			blamed{Members: []string{"title", "body"}}},
+		{"several that pass it together", []Row{{Table: "items", Values: []Value{value("title", "title", "text", half), value("body", "body", "text", half), value("rank", "rank", "integer", int64(1))}}},
+			blamed{Members: []string{"title", "body"}}},
+		{"a list its elements' headers make long", []Row{{Table: "items", Values: []Value{value("title", "title", "text", half), value("tags", "tags", "text[]", half)}}},
+			blamed{Members: []string{"tags"}, Columns: []string{"tags"}}},
+		{"a part of a document", []Row{{Table: "items", Index: -1, Values: []Value{{Column: "doc", Member: "doc", Declared: core.CatalogColumn{Base: "jsonb"}, Stored: "a", Part: true}, value("title", "title", "text", "b")}}},
+			blamed{Members: []string{"doc"}, Columns: []string{"doc"}, Index: -1}},
+		{"one the server filled", []Row{{Table: "items", Values: []Value{value("title", "title", "text", "b"), value("token", "", "text", long)}}},
+			blamed{Index: -1}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			got := Overflow(&backend.Resource{Table: "items"}, Written{Index: -1, Rows: tt.rows})
-			if tt.column == "" {
-				assert.Nil(t, got)
-				return
-			}
-			want := &quarryerr.ConstraintError{Table: "items", Kind: quarryerr.ConstraintRange, Columns: []string{tt.column}, Members: tt.members, Index: tt.index, Err: errOverflow}
-			assert.Equal(t, want, got)
+			v := backend.Violation{Kind: quarryerr.ConstraintRange, TooLong: true}
+			err := Error(&backend.Resource{Table: "items"}, v, Written{Index: -1, Rows: tt.rows})
+			got := blamed{Members: err.Members, Columns: err.Columns, Index: err.Index}
+			assert.Equal(t, tt.want, got)
 		})
 	}
 }

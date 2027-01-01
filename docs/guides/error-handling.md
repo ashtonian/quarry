@@ -8,7 +8,7 @@ Every route answers an error quarry codes (`exchange.Coded`) with its problem: i
 - A unique value or key held already (E2093), naming the members whose values are held and the row of a batch ([what a conflict returns](write-rules.md#what-a-conflict-returns)).
 - A reference or check constraint (E2099, E2100).
 - A member left without a value where its column takes no NULL (E2124).
-- A value its column cannot hold: a string past its length, or a number outside its range (E2138).
+- A value its column cannot hold: a string past its length, a number outside its range, a time it would round out of range, or a value too long for an index (E2138).
 - A request that reaches too many rows (E2098).
 
 Any other error the route returns unanswered, for the binding to answer (`quarryhttp`'s `Fail`): the application's error handler (`quarryhttp.WithErrorHandler`) first, for the errors that are its own, such as its scope function's, and then the binding, as the failure it is ([failures](#failures)).

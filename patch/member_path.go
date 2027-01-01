@@ -7,8 +7,6 @@ import (
 	"strings"
 
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter/filtersql"
-	"github.com/ashtonian/quarry/internal/sqlwrite"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -20,7 +18,7 @@ import (
 // constraint it breaks, or a member the patch's policy refuses), an object
 // to merge into, where it would otherwise write that object whole: the
 // document itself, or an object below it that the document may not hold,
-// such as a pointer's target or a map's entry. BuildPatchSQL settles what
+// such as a pointer's target or a map's entry. ComposePatch settles what
 // the patch's earlier operations decide and leaves the rest to the stored
 // row.
 type Precondition struct {
@@ -41,70 +39,15 @@ type Precondition struct {
 	refusal *quarryerr.Error
 }
 
-// holder is the pointer's tokens of the object p needs where the member
-// itself need not exist: the member's parent, or for a merge's, the object
-// it merges into, Member itself.
-func (p Precondition) holder() []string {
+// Holder is the pointer's tokens of the object p needs where the member
+// itself need not exist (Exists): the member's parent, or for a merge's, the
+// object it merges into, Member itself.
+func (p Precondition) Holder() []string {
 	if p.refusal != nil || len(p.Member) == 0 {
 		return p.Member
 	}
 	holder := p.Member[:len(p.Member)-1]
 	return holder
-}
-
-// RenderPreconditions renders pre for d. all is true of a row exactly when
-// every precondition holds of its stored documents; firstUnmet is the
-// position in pre of the first that does not, or NULL when all hold: one
-// operation can have more than one, a merge's each naming an object it
-// merges into, and the precondition's Err is the one to report. Both use
-// the same placeholders, which bind binds and returns. A precondition that
-// a member exists naming no member is an error: BuildPatchSQL makes none.
-func RenderPreconditions(dialect filtersql.Dialect, pre []Precondition, bind func(any) string) (all, firstUnmet string, err error) {
-	if len(pre) == 0 {
-		return "", "", nil
-	}
-	d, err := sqlwrite.Of(dialect)
-	if err != nil {
-		return "", "", err
-	}
-	conds := make([]string, len(pre))
-	var unmet strings.Builder
-	unmet.WriteString("CASE")
-	for i, p := range pre {
-		if p.Exists && len(p.Member) == 0 {
-			err = fmt.Errorf("patch: precondition of operation %d (%s) names no member of column %s", p.Op, p.Path, p.Column)
-			return "", "", err
-		}
-		cond, err := p.condition(d, bind)
-		if err != nil {
-			err = dialectError("precondition", p.Path, err)
-			return "", "", err
-		}
-		conds[i] = cond
-		fmt.Fprintf(&unmet, " WHEN NOT %s THEN %d", cond, i)
-	}
-	unmet.WriteString(" END")
-	all = "(" + strings.Join(conds, " AND ") + ")"
-	firstUnmet = unmet.String()
-	return all, firstUnmet, nil
-}
-
-// condition is p as a condition on the stored row that is never NULL. A
-// member is read by object keys only: PostgreSQL's #> would index an array
-// with a token that reads as an integer, which documentPaths refuses where
-// an array can stand, and SQLite's quoted labels never index one.
-func (p Precondition) condition(d sqlwrite.Dialect, bind func(any) string) (string, error) {
-	doc, err := d.MemberDocument(d.QuoteIdent(p.Column))
-	if err != nil {
-		return "", err
-	}
-	if p.Exists {
-		var condition string
-		condition, err = d.HasMember(doc, p.Member, bind)
-		return condition, err
-	}
-	condition, err := d.IsObject(doc, p.holder(), bind)
-	return condition, err
 }
 
 // memberTokens are the tokens of op's path below the field its column
@@ -353,4 +296,42 @@ func documentMember(v any, tokens []string) (any, bool) {
 		}
 	}
 	return v, true
+}
+
+func columnName(op *PatchOperation) (string, error) {
+	schema := op.columnSchema()
+	if schema != nil && schema.SQLColumn != "" {
+		return schema.SQLColumn, nil
+	}
+	// The request's path text is never a SQL identifier.
+	err := fmt.Errorf("path %s: %w", op.Path, ErrSQLColumnMissing)
+	return "", err
+}
+
+// checkSQLCompilable rejects operations a column SET clause cannot express.
+func checkSQLCompilable(op *PatchOperation) error {
+	switch op.Op {
+	case PatchOpTest:
+		// A caller sending [test, replace] means the replace to be
+		// conditional, and the compiled UPDATE cannot make it so: dropping
+		// the test would leave that intent unenforced, so it is refused.
+		err := quarryerr.NewError(quarryerr.CodeTestOpSQL, fmt.Sprintf("test op for %s cannot be compiled to SQL; conditional update is not supported — verify with a read or use ApplyValidatedPatch", op.Path),
+			quarryerr.WithPath(op.Path))
+		return err
+	case PatchOpMove, PatchOpCopy:
+		err := quarryerr.NewError(quarryerr.CodeOpNotSQLCompilable, fmt.Sprintf("%s op for %s cannot be compiled to SQL — apply via ApplyValidatedPatch", op.Op, op.Path),
+			quarryerr.WithPath(op.Path))
+		return err
+	case PatchOpReplace, PatchOpAdd, PatchOpRemove, PatchOpArrayAppend:
+	default:
+		err := quarryerr.NewError(quarryerr.CodeOpNotSQLCompilable, fmt.Sprintf("op %q for %s cannot be compiled to SQL", op.Op, op.Path),
+			quarryerr.WithPath(op.Path))
+		return err
+	}
+	matched := op.Op == PatchOpArrayAppend && strings.Contains(strings.TrimPrefix(op.Path, "/"), "/")
+	if matched {
+		err := notCompilable(op, fmt.Sprintf("array_append on %s, below a field, compiles to SQL only for a native array column", op.Path))
+		return err
+	}
+	return nil
 }

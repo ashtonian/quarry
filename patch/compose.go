@@ -3,7 +3,6 @@ package patch
 import (
 	"cmp"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -14,6 +13,7 @@ import (
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/jsonmerge"
+	"github.com/ashtonian/quarry/internal/patchplan"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -21,18 +21,18 @@ import (
 // row, decided once for every store that applies it: the columns it
 // assigns and what each becomes, the server's stamps and counters, the RFC
 // 6902 preconditions the stored row decides, and the relation operations.
-// BuildPatchSQL renders one for a SQL dialect (SQL), and a store that holds
-// rows itself applies one to a row's stored values (Apply), so both make
-// the same decisions and refuse the same patches. It is immutable and safe
-// for concurrent use.
+// patchsql.Render renders one for a SQL dialect, and a store that holds rows
+// itself applies one to a row's stored values (Apply), so both make the same
+// decisions and refuse the same patches. It is immutable and safe for
+// concurrent use.
 type ComposedPatch struct {
 	// columns are the patch's columns, in first-touched order.
 	columns []*columnChange
 	// sets are the columns the update writes as its own change, in the
 	// order they were named (WithSetTimestamp, WithSetNull).
-	sets []setOption
+	sets []patchplan.Set
 	// stamps are the stamped columns, in the order they were named.
-	stamps []stampedColumn
+	stamps []patchplan.Stamp
 	// increments are the counted columns, in the order they were named.
 	increments    []string
 	preconditions []Precondition
@@ -42,42 +42,58 @@ type ComposedPatch struct {
 	touch bool
 }
 
-// stampedColumn is a column an update stamps: at, or the later of at and
-// the stored stamp plus step when step is positive
-// (WithMonotonicTimestamp), or the SQL expression sql when it is set.
-type stampedColumn struct {
-	column string
-	at     time.Time
-	step   time.Duration
-	sql    string
-}
-
 // ComposePatch composes p for any store, with the options that decide what
 // the update writes beyond the patch: WithSetTimestamp, WithSetNull,
 // WithAutoTimestamp, WithAutoTimestampAt, WithMonotonicTimestamp,
 // WithAutoTimestampSQL, WithIncrement, WithCatalogColumns and
 // WithTimeFunc, and with WithFindingsJudged, which admits a patch with
-// findings. The rendering
-// options, WithStartParam, WithTable and WithChangePredicate, are SQL's:
-// pass them to ComposedPatch.SQL. It refuses what BuildPatchSQL refuses,
-// with the same errors: test (E2068), move and copy, an array element
-// other than an add at a native array's end, a member whose name reads as
-// an array index where the document's type does not make its parent an
-// object, array_append below a field or on a document (E2070), a member
-// operation the patch's own operations make fail (E2077), a relation verb
-// a relation does not take, a patch no parser produced (ErrUnparsed), and
-// one with findings nothing judged (ErrUnjudged).
-func ComposePatch(p *ParsedPatch, opts ...PatchSQLOption) (*ComposedPatch, error) {
-	cfg := newPatchSQLConfig(opts)
-	if cfg.startParam != 0 || cfg.table != "" || cfg.changePredicate {
-		err := errors.New("patch: ComposePatch takes no rendering option; pass WithStartParam, WithTable and WithChangePredicate to ComposedPatch.SQL")
-		return nil, err
-	}
-	composePatch, err := compose(p, cfg)
-	return composePatch, err
+// findings.
+//
+// Scalar-column operations fold, in order, into one change per column:
+// replace and add set the column to the value, remove sets it to NULL,
+// array_append and an add at a native array's end ("/tags/-") append, and
+// an RFC 7396 merge merges into whatever the column holds at that point in
+// the sequence. Operations before a column's final replace, add or remove
+// are overwritten. Columns appear in first-touched order. An add, replace or
+// remove below a JSON document field changes the stored document, sibling
+// members kept, with the RFC 6902 preconditions the patch's earlier
+// operations do not settle in Preconditions. Operations on a relation
+// (PathSchema.Relation) split off into RelationOps, for the store to apply to
+// the pairs of the rows it wrote, in the same transaction.
+//
+// What no store writes is refused, never skipped, so a patch is refused alike
+// whatever applies it: test (E2068), move and copy, an array element other
+// than an add at a native array's end, a member whose name reads as an array
+// index where the document's type does not make its parent an object,
+// array_append below a field or on a document (E2070), a member operation
+// the patch's own operations make fail, a relation operation's target key
+// above int64 (E2077), a relation verb a relation does not take, a patch no
+// parser produced (ErrUnparsed), and one with findings nothing judged
+// (ErrUnjudged). Apply a patch refused as E2068 or E2070 through the typed
+// document instead (ApplyValidatedPatch).
+func ComposePatch(p *ParsedPatch, opts ...ComposeOption) (*ComposedPatch, error) {
+	cfg := newComposeConfig(opts)
+	composed, err := compose(p, cfg)
+	return composed, err
 }
 
-// Columns are the columns the update assigns, in the order BuildPatchSQL's
+// Plan is the update as data, for the package that renders it
+// (patchsql.Render): what it writes of each column, none where the update
+// does not write the row. It is quarry's own: its type is internal, and it
+// shares the composition's memory, so nothing may write to it.
+func (c *ComposedPatch) Plan() patchplan.Update {
+	if !c.writes() {
+		return patchplan.Update{}
+	}
+	columns := make([]*patchplan.Column, len(c.columns))
+	for i, ch := range c.columns {
+		columns[i] = &ch.Column
+	}
+	plan := patchplan.Update{Columns: columns, Sets: c.sets, Stamps: c.stamps, Increments: c.increments}
+	return plan
+}
+
+// Columns are the columns the update assigns, in the order patchsql.Render's
 // SET clause assigns them: the patch's, first-touched, then the sets, the
 // stamps and the increments. None when the update does not write the row:
 // an empty patch, or one of relation operations or stamped and counted
@@ -89,13 +105,13 @@ func (c *ComposedPatch) Columns() []string {
 	}
 	out := make([]string, 0, len(c.columns)+len(c.sets)+len(c.stamps)+len(c.increments))
 	for _, ch := range c.columns {
-		out = append(out, ch.column)
+		out = append(out, ch.Name)
 	}
 	for _, set := range c.sets {
-		out = append(out, set.column)
+		out = append(out, set.Column)
 	}
 	for _, stamp := range c.stamps {
-		out = append(out, stamp.column)
+		out = append(out, stamp.Column)
 	}
 	out = append(out, c.increments...)
 	return out
@@ -122,7 +138,7 @@ func (c *ComposedPatch) writes() bool {
 
 // written are the stamps and the counters the update writes: none unless
 // it writes the row (writes).
-func (c *ComposedPatch) written() ([]stampedColumn, []string) {
+func (c *ComposedPatch) written() ([]patchplan.Stamp, []string) {
 	if !c.writes() {
 		return nil, nil
 	}
@@ -158,88 +174,51 @@ func (c *ComposedPatch) RelationOps() []RelationPatchOp {
 	return relationOps
 }
 
-// empty reports an update that writes nothing: it assigns no column and
-// changes no relation.
-func (c *ComposedPatch) empty() bool {
-	empty := !c.Assigns() && len(c.relations) == 0
-	return empty
-}
-
-// changeKind is how a column's operations fold.
-type changeKind uint8
-
-const (
-	// changeSet writes the column whole: a value, or NULL.
-	changeSet changeKind = iota
-	// changeMerge merges an RFC 7396 object into the stored document.
-	changeMerge
-	// changeAppend appends elements to the stored array.
-	changeAppend
-	// changeMembers adds, replaces and removes members of the stored
-	// document.
-	changeMembers
-)
-
-// columnChange is what one column's operations fold to.
+// columnChange is what one column's operations fold to: what a store that
+// renders it reads (patchplan.Column), and what Apply reads beside it.
 type columnChange struct {
-	column string
-	kind   changeKind
-	// ops are the column's operations in patch order; the first names the
-	// field a failure to render reports (fieldPath).
-	ops []*PatchOperation
-	// t is the column's type, as its path and the catalog declare it
-	// (folder.columnType): a column written whole is bound and compared as
-	// it (sqlwrite.Dialect.ChangedCondition), and members are compared as a
-	// document.
-	t core.TypeInfo
-	// value is what changeSet writes, nil for NULL, and base the operation
-	// that wrote it; storage is its storage form once stored has computed it.
-	value   any
-	base    *PatchOperation
-	storing sync.Once
-	storage struct {
-		value any
-		err   error
-	}
-	// merge is changeMerge's object, and mergeDocument its decoded JSON
-	// document, computed once. whole is, for a merge into a typed document,
-	// the changeSet of the merged object written whole, which the merge
-	// writes where the column holds no object to merge into
-	// (PatchOperation.mergedWhole).
-	merge         map[string]any
-	mergeDocument func() (any, error)
-	whole         *columnChange
-	// wholes are the merge's objects below the field it writes whole, each
-	// the JSON text to write by its pointer below the field: those the
-	// stored document may not hold (PatchOperation.absent), but for one that
-	// write refuses, which a precondition holds the row to, and those that
-	// replace what it holds (PatchOperation.replaced).
-	wholes jsonmerge.Wholes
-	// appends are changeAppend's operations, each appending its element
-	// (PatchOperation.appended).
-	appends []*PatchOperation
-	// edits are changeMembers' member writes, in patch order.
-	edits []memberEdit
-	// drops are the maps and lists, each by its members' names below the
-	// field, that a merge or the member writes may leave empty and the
-	// document's type leaves out when they are empty
-	// (PatchOperation.emptiable): the update drops each one it leaves empty,
-	// after the merge or the last member write.
-	drops [][]string
+	patchplan.Column
+
+	// op is the first of the column's operations (Column.First), which holds
+	// what a merge writes of its objects (mergeInto).
+	op *PatchOperation
+	// merging computes mergeDocument once, in merged or mergeErr: the
+	// applications of one composed patch may run together.
+	merging  sync.Once
+	merged   any
+	mergeErr error
+	// whole is the change Column.Whole is of.
+	whole *columnChange
+	// needs are the preconditions Column.Edits' operations have of the
+	// document they apply to, by position.
+	needs []Precondition
 }
 
-// memberEdit is one add, replace or remove of a member of a stored
-// document: value is the JSON text an add or a replace sets it to, and
-// need the precondition the operation has of the document it applies to.
-type memberEdit struct {
-	op     *PatchOperation
-	member []string
-	value  json.RawMessage
-	need   Precondition
+// mergeDocument is Merge as the JSON document it decodes to, computed when it
+// is first asked for.
+func (ch *columnChange) mergeDocument() (any, error) {
+	ch.merging.Do(func() {
+		ch.merged, ch.mergeErr = documentOf(ch.Merge)
+	})
+	return ch.merged, ch.mergeErr
+}
+
+// named is op as an error names it.
+func named(op *PatchOperation) patchplan.Operation {
+	operation := patchplan.Operation{Op: string(op.Op), Path: op.Path}
+	return operation
+}
+
+// namesMember reports whether op writes or reads below its field, where it has
+// memberTokens.
+func namesMember(op *PatchOperation) bool {
+	tokens := memberTokens(op)
+	below := len(tokens) > 0
+	return below
 }
 
 // compose is ComposePatch under cfg.
-func compose(p *ParsedPatch, cfg *patchSQLConfig) (*ComposedPatch, error) {
+func compose(p *ParsedPatch, cfg *composeConfig) (*ComposedPatch, error) {
 	server, err := serverColumns(cfg)
 	if err != nil {
 		return nil, err
@@ -272,8 +251,7 @@ func compose(p *ParsedPatch, cfg *patchSQLConfig) (*ComposedPatch, error) {
 		if err != nil {
 			return nil, err
 		}
-		tokens := memberTokens(op)
-		if len(tokens) > 0 {
+		if namesMember(op) {
 			err := checkMemberPath(p.schema, op)
 			if err != nil {
 				return nil, err
@@ -289,9 +267,9 @@ func compose(p *ParsedPatch, cfg *patchSQLConfig) (*ComposedPatch, error) {
 		}
 		ops, seen := columnOps[col]
 		if !seen {
-			// Most columns take one operation: its list is the patch's own,
-			// with no room, so another is appended to a copy.
 			columns = append(columns, col)
+			// Most columns have one operation: a slice of the patch's own,
+			// at its capacity, so that a second one is appended to a copy.
 			columnOps[col] = p.operations[i : i+1 : i+1]
 			continue
 		}
@@ -322,7 +300,7 @@ func compose(p *ParsedPatch, cfg *patchSQLConfig) (*ComposedPatch, error) {
 
 // composeStamps are cfg's stamps as an update writes them: a fixed one at
 // its time, and every clocked one at one instant, the clock read once.
-func composeStamps(cfg *patchSQLConfig) []stampedColumn {
+func composeStamps(cfg *composeConfig) []patchplan.Stamp {
 	if len(cfg.stamps) == 0 {
 		return nil
 	}
@@ -334,14 +312,14 @@ func composeStamps(cfg *patchSQLConfig) []stampedColumn {
 	if clocked {
 		now = cfg.now()
 	}
-	stamps := make([]stampedColumn, len(cfg.stamps))
+	stamps := make([]patchplan.Stamp, len(cfg.stamps))
 	for i, s := range cfg.stamps {
-		stamped := stampedColumn{column: s.column, sql: s.sql, step: s.step}
+		stamped := patchplan.Stamp{Column: s.column, SQL: s.sql, Step: s.step}
 		switch {
 		case s.fixed:
-			stamped.at = s.at
+			stamped.At = s.at
 		case s.sql == "":
-			stamped.at = now
+			stamped.At = now
 		}
 		stamps[i] = stamped
 	}
@@ -398,14 +376,13 @@ func (f *folder) column(col string, ops []*PatchOperation) (*columnChange, error
 		obj, ok := ops[0].Value.(map[string]any)
 		if !ok {
 			err := fmt.Errorf("merge value is %s, not an object", corebase.JSONKind(ops[0].Value))
-			err = dialectError(string(ops[0].Op), ops[0].Path, err)
+			err = fmt.Errorf("%s for %s: %w", ops[0].Op, ops[0].Path, err)
 			return nil, err
 		}
-		merged := &columnChange{column: col, kind: changeMerge, ops: ops, t: t, merge: obj, drops: ops[0].emptiable}
-		merged.mergeDocument = sync.OnceValues(func() (any, error) {
-			v, err := documentOf(obj)
-			return v, err
-		})
+		merged := &columnChange{
+			Column: patchplan.Column{Name: col, Kind: patchplan.KindMerge, First: named(ops[0]), Type: t, Merge: obj, Drops: ops[0].emptiable},
+			op:     ops[0],
+		}
 		wholes, err := absentWholes(ops[0])
 		if err != nil {
 			return nil, err
@@ -414,13 +391,13 @@ func (f *folder) column(col string, ops []*PatchOperation) (*columnChange, error
 		if err != nil {
 			return nil, err
 		}
-		merged.wholes = jsonmerge.Wholes{Absent: wholes, Replaced: replaced}
+		merged.Wholes = jsonmerge.Wholes{Absent: wholes, Replaced: replaced}
 		if ops[0].mergedWhole != nil {
 			whole, err := f.setChange(col, ops, ops[0], ops[0].mergedWhole)
 			if err != nil {
 				return nil, err
 			}
-			merged.whole = whole
+			merged.whole, merged.Whole = whole, &whole.Column
 		}
 		if ops[0].wholeRefusal != nil {
 			// Where the column holds no document the merge would write its
@@ -439,10 +416,7 @@ func (f *folder) column(col string, ops []*PatchOperation) (*columnChange, error
 		}
 		return merged, nil
 	}
-	if slices.ContainsFunc(ops, func(op *PatchOperation) bool {
-		ok := len(memberTokens(op)) > 0
-		return ok
-	}) {
+	if slices.ContainsFunc(ops, namesMember) {
 		column, err := f.document(col, ops)
 		return column, err
 	}
@@ -468,7 +442,14 @@ func (f *folder) column(col string, ops []*PatchOperation) (*columnChange, error
 		if err != nil {
 			return nil, err
 		}
-		appended := &columnChange{column: col, kind: changeAppend, ops: ops, t: t, appends: later}
+		appends := make([]patchplan.Append, len(later))
+		for i, op := range later {
+			appends[i] = patchplan.Append{Operation: named(op), Element: op.appended()}
+		}
+		appended := &columnChange{
+			Column: patchplan.Column{Name: col, Kind: patchplan.KindAppend, First: named(ops[0]), Type: t, Appends: appends},
+			op:     ops[0],
+		}
 		return appended, nil
 	}
 	base := ops[start]
@@ -486,7 +467,7 @@ func (f *folder) column(col string, ops []*PatchOperation) (*columnChange, error
 		// An element no store holds names the operation appending it.
 		err := corevalue.StoredInteger(op.appended())
 		if err != nil {
-			err = storageError(op.Path, err)
+			err = patchplan.StorageError(op.Path, err)
 			return nil, err
 		}
 		elems = append(elems, op.appended())
@@ -566,11 +547,14 @@ func appendToWrittenText(t core.TypeInfo, op *PatchOperation) error {
 // and a list's elements, so a column whose type writes itself takes the
 // value as that type here, once it is whole.
 func (f *folder) setChange(col string, ops []*PatchOperation, base *PatchOperation, value any) (*columnChange, error) {
-	ch := &columnChange{column: col, kind: changeSet, ops: ops, t: f.columnType(col, base.Schema)}
+	ch := &columnChange{
+		Column: patchplan.Column{Name: col, Kind: patchplan.KindSet, First: named(ops[0]), Type: f.columnType(col, base.Schema)},
+		op:     ops[0],
+	}
 	if value == nil {
 		return ch, nil
 	}
-	if ch.t.WritesItself() {
+	if ch.Type.WritesItself() {
 		var err error
 		value, err = writingItself(columnType(base.Schema.GoType), value)
 		if err != nil {
@@ -578,21 +562,8 @@ func (f *folder) setChange(col string, ops []*PatchOperation, base *PatchOperati
 			return nil, refused
 		}
 	}
-	ch.value, ch.base = value, base
+	ch.Value, ch.Base = value, named(base)
 	return ch, nil
-}
-
-// stored is the storage form of the value ch, a changeSet, writes, computed
-// once: an update's statement, its change predicate and its application to a
-// row each read it, from any goroutine. nil for NULL.
-func (ch *columnChange) stored() (any, error) {
-	if ch.base == nil {
-		return nil, nil
-	}
-	ch.storing.Do(func() {
-		ch.storage.value, ch.storage.err = corevalue.StorageValue(ch.t, ch.value)
-	})
-	return ch.storage.value, ch.storage.err
 }
 
 // pathType is the column type a path schema declares: its field type and
@@ -631,13 +602,16 @@ type documentFold struct {
 	// in place of base's value.
 	folded bool
 
-	edits []memberEdit
+	// edits are the member writes over the stored document, and needs each
+	// one's precondition, by position.
+	edits []patchplan.Edit
+	needs []Precondition
 	facts map[string]memberFact
 	// overwritten marks an operation a later whole-field write replaces:
 	// RFC 6902 still requires its precondition, but it writes nothing.
 	overwritten bool
 	// drops are what the member operations since the last whole-field write
-	// may leave empty (columnChange.drops), each once, and dropping holds
+	// may leave empty (patchplan.Column.Drops), each once, and dropping holds
 	// each one's pointer.
 	drops    [][]string
 	dropping map[string]bool
@@ -659,8 +633,7 @@ func (f *folder) document(col string, ops []*PatchOperation) (*columnChange, err
 	d := &documentFold{f: f, col: col, facts: map[string]memberFact{}, dropping: map[string]bool{}}
 	whole := -1
 	for i, op := range ops {
-		tokens := memberTokens(op)
-		if len(tokens) == 0 {
+		if !namesMember(op) {
 			whole = i
 		}
 	}
@@ -672,7 +645,11 @@ func (f *folder) document(col string, ops []*PatchOperation) (*columnChange, err
 		}
 	}
 	if !d.known {
-		members := &columnChange{column: col, kind: changeMembers, ops: ops, edits: d.edits, drops: d.drops}
+		members := &columnChange{
+			Column: patchplan.Column{Name: col, Kind: patchplan.KindMembers, First: named(ops[0]), Edits: d.edits, Drops: d.drops},
+			op:     ops[0],
+			needs:  d.needs,
+		}
 		return members, nil
 	}
 	if d.folded {
@@ -737,7 +714,7 @@ func (d *documentFold) apply(op *PatchOperation) error {
 	if !d.overwritten {
 		err := d.edit(op, member, value)
 		if err != nil {
-			err = dialectError(string(op.Op), op.Path, err)
+			err = fmt.Errorf("%s for %s: %w", op.Op, op.Path, err)
 			return err
 		}
 	}
@@ -846,14 +823,15 @@ func (d *documentFold) record(op PatchOp, member []string, value any) {
 // whether or not it exists, which the preconditions make an add's or a
 // replace's.
 func (d *documentFold) edit(op *PatchOperation, member []string, value any) error {
-	e := memberEdit{op: op, member: member, need: d.need(op, member)}
-	if op.Op != PatchOpRemove {
+	e := patchplan.Edit{Operation: named(op), Member: member, Remove: op.Op == PatchOpRemove}
+	if !e.Remove {
 		text, err := encodeJSON(value)
 		if err != nil {
 			return err
 		}
-		e.value = text
+		e.Value = text
 	}
 	d.edits = append(d.edits, e)
+	d.needs = append(d.needs, d.need(op, member))
 	return nil
 }

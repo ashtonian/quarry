@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 
@@ -11,6 +10,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/patch"
 )
@@ -260,7 +260,7 @@ func (r *Core) checkIncludeKeys(relations []string) error {
 // each at its cap or the include's own, whichever is larger; a relation
 // list expands keeps the expansion's keys.
 func (r *Core) includeKeys(list *backend.ListRequest, keys map[string]int) error {
-	for _, name := range slices.Sorted(maps.Keys(keys)) {
+	for _, name := range corebase.SortedKeys(keys) {
 		limit := keys[name]
 		err := r.checkIncludeKeys([]string{name})
 		if err != nil {
@@ -556,17 +556,13 @@ func (r *Core) lockedKeys(rows backend.Rows) ([]core.Key, error) {
 	return keys, err
 }
 
-// normalizedKeys are the rows' keys, in the rows' order, normalized
-// (ownerKeys) as statements over the rows bind them; a row without a key
-// is refused (storedKey).
-func (r *Core) normalizedKeys(items RowSlice) ([]core.Key, error) {
-	keys := make([]Key, items.Len())
-	for i := range items.Len() {
-		k, err := r.storedKey(items.at(i))
-		if err != nil {
-			return nil, err
-		}
-		keys[i] = k
+// normalizedKeys are the keys of the rows of each of results, in order,
+// normalized (ownerKeys) as statements over the rows bind them; a row
+// without a key is refused (storedKey).
+func (r *Core) normalizedKeys(results ...RowSlice) ([]core.Key, error) {
+	keys, err := r.storedKeys(results...)
+	if err != nil {
+		return nil, err
 	}
 	normalized, err := r.ownerKeys(keys)
 	return normalized, err
@@ -574,13 +570,12 @@ func (r *Core) normalizedKeys(items RowSlice) ([]core.Key, error) {
 
 // keys are the rows' keys (Key), in the rows' order.
 func (r *Core) keys(items RowSlice) ([]Key, error) {
-	keys := make([]Key, items.Len())
-	for i := range items.Len() {
-		k, err := r.KeyOf(items.at(i))
+	keys := corebase.Slices[Key](items.Len(), len(r.PK))
+	for i, key := range keys {
+		_, err := r.keyInto(key, items.at(i))
 		if err != nil {
 			return nil, err
 		}
-		keys[i] = k
 	}
 	return keys, nil
 }

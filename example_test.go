@@ -12,6 +12,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/patch/patchsql"
 	"github.com/ashtonian/quarry/quarryplan"
 )
 
@@ -46,11 +47,15 @@ func Example() {
 	fmt.Println(list.Args, list.FetchLimit)
 
 	// An update: a JSON Merge Patch compiles to one SET clause.
-	update, err := tp.Table().ParseMergePatch([]byte(`{"status":"offline"}`))
+	merge, err := tp.Table().ParseMergePatch([]byte(`{"status":"offline"}`))
 	if err != nil {
 		panic(err)
 	}
-	set, err := patch.BuildPatchSQL(update, filtersql.Postgres(filtersql.PostgresConfig{}))
+	update, err := patch.ComposePatch(merge)
+	if err != nil {
+		panic(err)
+	}
+	set, err := patchsql.Render(update, filtersql.Postgres(filtersql.PostgresConfig{}))
 	if err != nil {
 		panic(err)
 	}

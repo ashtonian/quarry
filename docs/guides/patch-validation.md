@@ -270,7 +270,7 @@ What is no finding:
 
 A patch with findings is written by an update with a `Judge` and by nothing else.
 
-- An update without one, `ApplyValidatedPatch`, `patch.Applier.Apply`, `patch.ComposePatch`, `patch.BuildPatchSQL` and the builds return `quarry.ErrUnjudged` (`patch.ErrUnjudged`) and write nothing: the handler forgot the option, so answer it as the server's own failure.
+- An update without one, `ApplyValidatedPatch`, `patch.Applier.Apply`, `patch.ComposePatch` and the builds return `quarry.ErrUnjudged` (`patch.ErrUnjudged`) and write nothing: the handler forgot the option, so answer it as the server's own failure.
 - An application that writes the patch to a store of its own judges it itself, refuses one with a `Null` or a `Member` finding, which no judgment can accept, and composes it with `patch.WithFindingsJudged()` ([composed updates](../reference/patch-sql.md#composed-updates)).
 - The option changes a patch's parse alone; a create's and a replace's body are refused as ever.
 

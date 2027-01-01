@@ -11,6 +11,7 @@ import (
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/patch/patchsql"
 )
 
 // Batch is a composed update batch compiled for a dialect: the statements that
@@ -274,7 +275,7 @@ func (c *batchCompiler) exceeds() error {
 }
 
 // writes are the statements that write the rows, which the reads have locked:
-// one for the rows that assign the same columns (patch.BuildRowsSQL), and one
+// one for the rows that assign the same columns (patchsql.RenderRows), and one
 // for each row that shares its form with none, that the database cannot write
 // so, or that a policy of its own holds.
 func (c *batchCompiler) writes() ([]Owner, error) {
@@ -287,7 +288,7 @@ func (c *batchCompiler) writes() ([]Owner, error) {
 		if together[i] || !c.updates[i].Assigns() {
 			continue
 		}
-		set, err := c.updates[i].SQL(c.d, options...)
+		set, err := patchsql.Render(c.updates[i], c.d, options...)
 		if err != nil {
 			return nil, err
 		}
@@ -344,7 +345,7 @@ func (c *batchCompiler) sets() (owners []Owner, together []bool, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	var rows []patch.KeyedPatch
+	var rows []patchsql.KeyedPatch
 	var at []int
 	for i, row := range c.req.Rows {
 		if row.Where != nil {
@@ -354,10 +355,10 @@ func (c *batchCompiler) sets() (owners []Owner, together []bool, err error) {
 		if err != nil {
 			return nil, nil, err
 		}
-		rows, at = append(rows, patch.KeyedPatch{Key: key, Patch: c.updates[i]}), append(at, i)
+		rows, at = append(rows, patchsql.KeyedPatch{Key: key, Patch: c.updates[i]}), append(at, i)
 	}
-	table := patch.RowsTable{Name: res.Table, Key: res.Key, KeyTypes: res.KeyTypes, Alias: c.alias(), MaxParameters: c.budget - len(scopeArgs)}
-	statements, err := patch.BuildRowsSQL(c.d, table, rows, renderOptions(res, c.req.Options)...)
+	table := patchsql.RowsTable{Name: res.Table, Key: res.Key, KeyTypes: res.KeyTypes, Alias: c.alias(), MaxParameters: c.budget - len(scopeArgs)}
+	statements, err := patchsql.RenderRows(rows, table, c.d, renderOptions(res, c.req.Options)...)
 	if err != nil {
 		return nil, nil, err
 	}

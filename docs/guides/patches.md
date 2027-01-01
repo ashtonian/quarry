@@ -8,15 +8,15 @@ How to patch rows: which operation to use, patches built in code, patches inside
 parsed, err := products.Table().ParsePatch(body)                      // RFC 6902 JSON Patch
 parsed, err := products.Table().ParseMergePatch(body)                 // RFC 7396 JSON Merge Patch
 updated, err := products.ApplyValidatedPatch(parsed, current) // apply to a Go value (patch.Applier)
-set, err := patch.BuildPatchSQL(parsed, filtersql.Postgres(filtersql.PostgresConfig{}))
-update, err := patch.ComposePatch(parsed)                     // the update for any store: SQL, or Apply to stored values
+update, err := patch.ComposePatch(parsed)                     // the update for any store
+set, err := patchsql.Render(update, filtersql.Postgres(filtersql.PostgresConfig{})) // as SQL; update.Apply writes stored values
 res, err := products.Update(ctx, parsed, quarry.ByID(id), scope)  // the scoped UPDATE, run on the provider
 plan, err := quarryplan.Update(products.Table(), parsed, quarry.ByID(id), scope)   // its statements, not run
 ```
 
-A field tagged `quarry:"server"` is a column only the server sets — a credential's fingerprint, a flag the issuer flips. `ParseMergePatch` refuses it, so no request body reaches it; `products.Table().ParseServerMergePatch(body)` admits it alongside the patchable fields, for the server's own writes, and the result applies through `ApplyValidatedPatch` and `BuildPatchSQL` like any patch. A server field the field-name tag hides (`json:"-"`) is addressed by its column.
+A field tagged `quarry:"server"` is a column only the server sets — a credential's fingerprint, a flag the issuer flips. `ParseMergePatch` refuses it, so no request body reaches it; `products.Table().ParseServerMergePatch(body)` admits it alongside the patchable fields, for the server's own writes, and the result applies through `ApplyValidatedPatch` and `ComposePatch` like any patch. A server field the field-name tag hides (`json:"-"`) is addressed by its column.
 
-`BuildPatchSQL` folds each column's ordered operations into one expression:
+`ComposePatch` folds each column's ordered operations into one change, which `patchsql.Render` writes as one expression:
 
 - Merge-patch objects merge into the stored document (nested nulls delete keys, siblings survive).
 - `add`, `replace` and `remove` on a member of a JSON document write that member of the stored document (siblings survive) under RFC 6902's preconditions.
@@ -66,7 +66,7 @@ A server that builds a patch need not encode JSON to parse it back.
 
 A `patch.ParsedPatch` holds what its parser validated and nothing changes it afterwards. `Operations()` and `AffectedPaths()` return copies, so changing one changes nothing the patch writes: to write something else, parse another patch.
 
-Only a parser makes one that writes. `BuildPatchSQL` and `ApplyPolicy` return `patch.ErrUnparsed` for a zero `ParsedPatch`. A resource goes further and takes only the patches its own patch schemas validated (`ParsedPatch.ParsedFor`): `ApplyValidatedPatch`, `quarryplan.Update` and `quarryplan.UpdateBatch` return `quarry.ErrForeign` for a zero one or one parsed by another resource.
+Only a parser makes one that writes. `ComposePatch` and `ApplyPolicy` return `patch.ErrUnparsed` for a zero `ParsedPatch`. A resource goes further and takes only the patches its own patch schemas validated (`ParsedPatch.ParsedFor`): `ApplyValidatedPatch`, `quarryplan.Update` and `quarryplan.UpdateBatch` return `quarry.ErrForeign` for a zero one or one parsed by another resource.
 
 ## JSON documents
 
@@ -81,12 +81,10 @@ A `map[string]any` or `json.RawMessage` field is a JSON document (`jsonb` on Pos
 
 ## Configuration
 
-`PatchSQLOption`s for `BuildPatchSQL`. `ComposePatch` takes the ones that decide what the update writes (`WithAutoTimestamp`, `WithAutoTimestampAt`, `WithMonotonicTimestamp`, `WithAutoTimestampSQL`, `WithIncrement`, `WithSetTimestamp`, `WithSetNull`, `WithFindingsJudged`, `WithTimeFunc`, `WithCatalogColumns`) and `ComposedPatch.SQL` the ones that decide how its SQL reads (`WithStartParam`, `WithTable`, `WithChangePredicate`); each refuses the other's ([composed updates](../reference/patch-sql.md#composed-updates)):
+An update is composed, then rendered, and each step has its own options ([composed updates](../reference/patch-sql.md#composed-updates)). `ComposePatch` takes `patch.ComposeOption`s, which decide what the update writes:
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `WithStartParam(n)` | int | `0` | Placeholder offset: the first is `n+1`, as with `filtersql.WithStartParam` |
-| `WithTable(table)` | string | none | The table the SET clause writes: each value written whole binds through the dialect's `AssignedParam(table, column, param)`. `quarryplan.Update` and `Resource.Update` pass the resource's table |
 | `WithCatalogColumns(columns)` | `map[string]core.CatalogColumn` | none | The written table's columns as the catalog declares them, by name: a list type that writes itself (`driver.Valuer`) binds its elements to a column the catalog has as a native array, and what it writes to any other. A resource passes what its catalog check read |
 | `WithAutoTimestamp(col)` | string | none | Also set `col` to the current time (once, even if the patch sets it) |
 | `WithAutoTimestampSQL(col, expr)` | string, string | none | `WithAutoTimestamp` with `col` set to the SQL expression `expr` (the database's clock, `NOW()`) instead of a bound time — for a repository whose other writes stamp the database's clock |
@@ -95,9 +93,16 @@ A `map[string]any` or `json.RawMessage` field is a JSON document (`jsonb` on Pos
 | `WithIncrement(col)` | string | none | Also set `col` to `col + 1` (once, even if the patch sets it); repeat for each counter. `col` must be an identifier and differ from the timestamp column |
 | `WithSetTimestamp(col, at)` | string, `time.Time` | none | Also set `col` to `at` as a change the update makes itself. A soft delete writes its deleted column so. Each column is named once among the sets, stamps and counters |
 | `WithSetNull(col)` | string | none | `WithSetTimestamp` with `col` set to NULL: a restore clears its deleted column so |
-| `WithFindingsJudged()` | — | off: `ErrUnjudged` | Compose a patch with [findings](patch-validation.md#keeping-broken-constraints), which the caller has judged against the row it leaves, refusing a `Null` and a `Member` itself; `ComposePatch` and `BuildPatchSQL` alone |
+| `WithFindingsJudged()` | — | off: `ErrUnjudged` | Compose a patch with [findings](patch-validation.md#keeping-broken-constraints), which the caller has judged against the row it leaves, refusing a `Null` and a `Member` itself |
 | `WithTimeFunc(fn)` | `func() time.Time` | `time.Now().UTC` | Clock for `WithAutoTimestamp` |
-| `WithChangePredicate()` | — | off | Also render `PatchSQLResult.ChangePredicate`: true for a row the patch's columns change, over the SET clause's own placeholders and without the timestamp or increments; [Skipping unchanged rows](updates.md#skipping-unchanged-rows) defines its comparisons, each the dialect's `ChangedCondition`, or `ChangedDocumentCondition` for a document whose members the patch writes |
+
+`patchsql.Render` takes `patchsql.Option`s, which decide how its SQL reads:
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `WithStartParam(n)` | int | `0` | Placeholder offset: the first is `n+1`, as with `filtersql.WithStartParam` |
+| `WithTable(table)` | string | none | The table the SET clause writes: each value written whole binds through the dialect's `AssignedParam(table, column, param)`. `quarryplan.Update` and `Resource.Update` pass the resource's table |
+| `WithChangePredicate()` | — | off | Also render `Result.ChangePredicate`: true for a row the patch's columns change, over the SET clause's own placeholders and without the timestamp or increments; [Skipping unchanged rows](updates.md#skipping-unchanged-rows) defines its comparisons, each the dialect's `ChangedCondition`, or `ChangedDocumentCondition` for a document whose members the patch writes |
 
 More on four of those options:
 

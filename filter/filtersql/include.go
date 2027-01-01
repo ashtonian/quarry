@@ -1302,8 +1302,9 @@ func (q IncludeQuery) Scan(rows Rows) (filter.IncludeRows, error) {
 	out := filter.IncludeRows{IDs: make(map[string][]string)}
 	truncated := make(map[string]bool)
 	read := make(map[string]int)
+	// Every row scans into the same two: a variable a row would allocate both.
+	var ownerPK, targetID any
 	for rows.Next() {
-		var ownerPK, targetID any
 		err := rows.Scan(&ownerPK, &targetID)
 		if err != nil {
 			err = fmt.Errorf("scanning include row: %w", err)

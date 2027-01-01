@@ -25,9 +25,11 @@ import (
 	"github.com/ashtonian/quarry/filter/filtertest"
 	"github.com/ashtonian/quarry/internal/corpus/kit"
 	"github.com/ashtonian/quarry/internal/dbtest"
+	"github.com/ashtonian/quarry/internal/patchtest"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/patch/patchsql"
 	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
 	"github.com/ashtonian/quarry/rowtype"
@@ -195,7 +197,7 @@ func float32FilterAndPatchSQLiteParity(t *testing.T, engine kit.Engine) {
 	require.NoError(t, err)
 	got, err := p.ApplyValidatedPatch(change, row{ID: 1})
 	require.NoError(t, err)
-	update, err := patch.BuildPatchSQL(change, filtersql.SQLite())
+	update, err := patchtest.Render(change, filtersql.SQLite(), nil)
 	require.NoError(t, err)
 	_, err = db.ExecContext(t.Context(), "UPDATE ratios SET "+update.SetClause+" WHERE id = 1", update.Args...)
 	require.NoError(t, err)
@@ -771,7 +773,7 @@ func typedDocumentSQLiteParity(t *testing.T, engine kit.Engine) {
 				parsed, err = p.Table().ParsePatch([]byte(tc.body))
 			}
 			require.NoError(t, err)
-			set, err := patch.BuildPatchSQL(parsed, filtersql.SQLite())
+			set, err := patchtest.Render(parsed, filtersql.SQLite(), nil)
 			require.NoError(t, err)
 			_, err = db.ExecContext(ctx, "UPDATE docs SET "+set.SetClause, set.Args...)
 			require.NoError(t, err)
@@ -827,7 +829,7 @@ func runExactIntegers(t *testing.T, b kit.SQLBackend) {
 		parsed, err := r.Table().ParseMergePatch([]byte(`{"big": 9007199254740993}`))
 		require.NoError(t, err)
 		typed := kit.PatchDialectOn(t, b, db)
-		res, err := patch.BuildPatchSQL(parsed, typed, patch.WithTable("numeric_entities"))
+		res, err := patchtest.Render(parsed, typed, nil, patchsql.WithTable("numeric_entities"))
 		require.NoError(t, err)
 		// PostgreSQL and CockroachDB bind the integer's text, SQLite the
 		// integer.

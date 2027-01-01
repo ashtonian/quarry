@@ -12,6 +12,7 @@ import (
 	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/sqlwrite"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/patch/patchsql"
 )
 
 // Insert is a composed insert compiled for a dialect: its rows in chunks,
@@ -195,10 +196,10 @@ func onConflict(d filtersql.Dialect, res *backend.Resource, columns []string) (s
 // InsertRelations are the statements that write req's pairs for owners,
 // the inserted rows' keys in the request's order (backend.InsertSink.Keys):
 // one per relation whose rows name a target, every row's pairs bound as
-// one set (patch.RenderRelationPairs), so a create's statements for its
+// one set (patchsql.RenderRelationPairs), so a create's statements for its
 // pairs do not grow with its rows. An insert runs them after its rows, in
 // their transaction.
-func InsertRelations(untyped filtersql.Dialect, req backend.InsertRequest, owners []core.Key) ([]patch.RenderedRelationStatement, error) {
+func InsertRelations(untyped filtersql.Dialect, req backend.InsertRequest, owners []core.Key) ([]patchsql.RelationStatement, error) {
 	if len(req.Relations) == 0 {
 		return nil, nil
 	}
@@ -207,7 +208,7 @@ func InsertRelations(untyped filtersql.Dialect, req backend.InsertRequest, owner
 	if err != nil {
 		return nil, err
 	}
-	var out []patch.RenderedRelationStatement
+	var out []patchsql.RelationStatement
 	for _, rel := range req.Relations {
 		var pairs patch.RelationPairs
 		pairs, err = rel.Pairs(owners)
@@ -216,8 +217,8 @@ func InsertRelations(untyped filtersql.Dialect, req backend.InsertRequest, owner
 			return nil, err
 		}
 		opts := relationOptions(d, res, req.RelationScope, rel.Field, rel.Schema)
-		var st patch.RenderedRelationStatement
-		st, err = patch.RenderRelationPairs(pairs, d, opts)
+		var st patchsql.RelationStatement
+		st, err = patchsql.RenderRelationPairs(pairs, d, opts)
 		if err != nil {
 			err = fmt.Errorf("quarry: %s: %w", res.Table, err)
 			return nil, err

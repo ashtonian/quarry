@@ -1,4 +1,4 @@
-//go:build unit || integration
+//go:build unit || integration || concurrency
 
 package patchtest
 
@@ -12,7 +12,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/patch/patchsql"
 )
 
 // schema builds a test schema, which must be valid, holding at most
@@ -24,6 +26,17 @@ func schema(resource string, maxOperations int, paths map[string]*patch.PathSche
 	}
 	s.MaxOperations = maxOperations
 	return s
+}
+
+// Render is p composed under compose and rendered for dialect under opts: the
+// two steps of an update in SQL as one, for a test of the SQL they end in.
+func Render(p *patch.ParsedPatch, dialect filtersql.Dialect, compose []patch.ComposeOption, opts ...patchsql.Option) (*patchsql.Result, error) {
+	composed, err := patch.ComposePatch(p, compose...)
+	if err != nil {
+		return nil, err
+	}
+	rendered, err := patchsql.Render(composed, dialect, opts...)
+	return rendered, err
 }
 
 // ChangeSchema models a row of every kind of column a change predicate

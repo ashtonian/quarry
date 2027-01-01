@@ -10,6 +10,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -87,7 +88,7 @@ func checkSubjectOf(desc *backend.Resource) checkSubject {
 		}
 	}
 	relations := maps.Collect(desc.Relations())
-	for _, name := range slices.Sorted(maps.Keys(relations)) {
+	for _, name := range corebase.SortedKeys(relations) {
 		rel := relations[name]
 		s.addRelation(name, rel)
 		if rel.Kind == core.HasMany {
@@ -186,7 +187,7 @@ func (s checkSubject) judge(resource string, read backend.CatalogRead) (*checkVe
 			}
 		}
 	}
-	for _, field := range slices.Sorted(maps.Keys(s.children)) {
+	for _, field := range corebase.SortedKeys(s.children) {
 		refusal := onDeleteRefusal(resource, s.table, s.tenant, field, s.children[field], read)
 		if refusal != nil {
 			refusals = append(refusals, refusal)

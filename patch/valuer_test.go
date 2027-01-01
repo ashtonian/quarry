@@ -59,7 +59,7 @@ func TestPatch_ADatabaseValueColumnBindsTheValue(t *testing.T) {
 	assert.Equal(t, amount{text: "200"}, parsed.Operations()[0].Value)
 
 	for _, dialect := range []filtersql.Dialect{filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.SQLite()} {
-		built, err := patch.BuildPatchSQL(parsed, dialect)
+		built, err := patchtest.Render(parsed, dialect, nil)
 		require.NoError(t, err)
 		require.Len(t, built.Args, 1, dialect.Name())
 		v, err := driver.DefaultParameterConverter.ConvertValue(built.Args[0])
@@ -103,7 +103,7 @@ func TestPatch_AnSQLNullColumnClearsToNull(t *testing.T) {
 	require.NoError(t, err)
 	for body, parsed := range map[string]*patch.ParsedPatch{"merge null": merge, "remove": remove} {
 		for _, dialect := range []filtersql.Dialect{filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.SQLite()} {
-			built, err := patch.BuildPatchSQL(parsed, dialect)
+			built, err := patchtest.Render(parsed, dialect, nil)
 			require.NoError(t, err, body)
 			assert.Equal(t, `"score" = NULL`, built.SetClause, "%s %s", dialect.Name(), body)
 			assert.Empty(t, built.Args, "%s %s", dialect.Name(), body)
@@ -356,7 +356,7 @@ func TestPatch_AColumnTakesWhatItsTypeWrites(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, []any{tt.stored}, write.Values)
 			for _, dialect := range []filtersql.Dialect{filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.SQLite()} {
-				built, err := patch.BuildPatchSQL(parsed, dialect)
+				built, err := patchtest.Render(parsed, dialect, nil)
 				require.NoError(t, err)
 				if tt.stored == nil {
 					assert.Empty(t, built.Args, dialect.Name())
@@ -387,10 +387,10 @@ func TestPatch_ANativeArrayTakesTheElements(t *testing.T) {
 	for _, tt := range []struct {
 		name   string
 		schema *patch.PatchSchema
-		opts   []patch.PatchSQLOption
+		opts   []patch.ComposeOption
 	}{
 		{"declared", declared, nil},
-		{"in the catalog", undeclared, []patch.PatchSQLOption{catalog}},
+		{"in the catalog", undeclared, []patch.ComposeOption{catalog}},
 	} {
 		for body, want := range map[string]struct {
 			bound, stored string
@@ -401,7 +401,7 @@ func TestPatch_ANativeArrayTakesTheElements(t *testing.T) {
 			t.Run(tt.name+", "+body, func(t *testing.T) {
 				parsed, err := patch.ParseMergePatch([]byte(body), tt.schema, nil)
 				require.NoError(t, err)
-				built, err := patch.BuildPatchSQL(parsed, filtersql.Postgres(filtersql.PostgresConfig{}), tt.opts...)
+				built, err := patchtest.Render(parsed, filtersql.Postgres(filtersql.PostgresConfig{}), tt.opts)
 				require.NoError(t, err)
 				assert.Equal(t, []any{want.bound}, built.Args)
 				update, err := patch.ComposePatch(parsed, tt.opts...)
@@ -412,12 +412,6 @@ func TestPatch_ANativeArrayTakesTheElements(t *testing.T) {
 			})
 		}
 	}
-	parsed, err := patch.ParseMergePatch([]byte(`{"words":["a"]}`), undeclared, nil)
-	require.NoError(t, err)
-	update, err := patch.ComposePatch(parsed)
-	require.NoError(t, err)
-	_, err = update.SQL(filtersql.Postgres(filtersql.PostgresConfig{}), catalog)
-	assert.ErrorContains(t, err, "takes no composition option")
 }
 
 // Elements the list's type cannot hold have no text for it to write: the

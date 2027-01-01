@@ -18,23 +18,23 @@ import (
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
-func TestBuildPatchSQL_RefusesServerColumns(t *testing.T) {
+func TestComposePatch_RefusesServerColumns(t *testing.T) {
 	parsed, err := patch.NewParser(patchtest.FoldSchema(), nil).Parse([]byte(`[{"op":"replace","path":"/name","value":"n"}]`))
 	require.NoError(t, err)
-	for name, opts := range map[string][]patch.PatchSQLOption{
+	for name, opts := range map[string][]patch.ComposeOption{
 		"a counter that is not an identifier": {patch.WithIncrement("version; DROP TABLE items")},
 		"a counter named twice":               {patch.WithIncrement("version"), patch.WithIncrement("version")},
 		"a counter that is the timestamp":     {patch.WithAutoTimestamp("updated_at"), patch.WithIncrement("updated_at")},
 	} {
 		t.Run(name, func(t *testing.T) {
-			res, err := patch.BuildPatchSQL(parsed, filtersql.SQLite(), opts...)
+			res, err := patch.ComposePatch(parsed, opts...)
 			require.Error(t, err)
 			assert.Nil(t, res)
 		})
 	}
 }
 
-func TestBuildPatchSQL_RejectsUncompilableOps(t *testing.T) {
+func TestComposePatch_RejectsUncompilableOps(t *testing.T) {
 	parser := patch.NewParser(patchtest.FoldSchema(), nil)
 	cases := map[string]struct {
 		ops  string
@@ -58,7 +58,7 @@ func TestBuildPatchSQL_RejectsUncompilableOps(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			parsed, err := parser.Parse([]byte(tc.ops))
 			require.NoError(t, err)
-			res, err := patch.BuildPatchSQL(parsed, filtersql.SQLite())
+			res, err := patch.ComposePatch(parsed)
 			require.Error(t, err)
 			assert.Nil(t, res, "a rejected op must not yield a result a caller could treat as an empty patch")
 			var pe *quarryerr.Error
@@ -92,7 +92,7 @@ func endSchema(t *testing.T) *patch.PatchSchema {
 // An add at the end of a native array ("/tags/-") is the array_append of
 // its element: the same statement on each dialect, and the same write over
 // a stored row, alone, folded onto a whole-array write, and beside appends.
-func TestBuildPatchSQL_AnAddAtAnArraysEndAppends(t *testing.T) {
+func TestComposePatch_AnAddAtAnArraysEndAppends(t *testing.T) {
 	parser := patch.NewParser(endSchema(t), nil)
 	stored := map[string]any{"tags": `["zero"]`, "stamps": `["2026-01-01T00:00:00Z"]`, "counts": nil, "name": "orig"}
 	row := func(column string) (any, bool) {
@@ -122,9 +122,9 @@ func TestBuildPatchSQL_AnAddAtAnArraysEndAppends(t *testing.T) {
 			appended, err := parser.Parse([]byte(tc.appended))
 			require.NoError(t, err)
 			for _, d := range []filtersql.Dialect{filtersql.SQLite(), filtersql.Postgres(filtersql.PostgresConfig{})} {
-				want, err := patch.BuildPatchSQL(appended, d)
+				want, err := patchtest.Render(appended, d, nil)
 				require.NoError(t, err)
-				got, err := patch.BuildPatchSQL(end, d)
+				got, err := patchtest.Render(end, d, nil)
 				require.NoError(t, err)
 				assert.Equal(t, want, got, "%T", d)
 			}
@@ -171,7 +171,7 @@ func TestParse_AnAddAtAnArraysEndIsHeldToTheArraysElement(t *testing.T) {
 			require.NoError(t, err, "a uint64 holds the value")
 			refusals := map[string]error{}
 			for _, d := range []filtersql.Dialect{filtersql.SQLite(), filtersql.Postgres(filtersql.PostgresConfig{})} {
-				_, refusals[fmt.Sprintf("%T", d)] = patch.BuildPatchSQL(parsed, d)
+				_, refusals[fmt.Sprintf("%T", d)] = patchtest.Render(parsed, d, nil)
 			}
 			update, err := patch.ComposePatch(parsed)
 			if err == nil {

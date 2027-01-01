@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"maps"
 	"reflect"
-	"slices"
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/reqbody"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -89,7 +89,7 @@ func parseMergeMap(raw map[string]any, schema *PatchSchema, config *core.ParserC
 	// Sorted walk: map order would make the operation list — and so the SQL
 	// SET clause and apply order — vary run to run.
 	var failures operationErrors
-	for i, key := range slices.Sorted(maps.Keys(raw)) {
+	for i, key := range corebase.SortedKeys(raw) {
 		operation, findings, memberErr := validateMergeMember(schema, checker, key, raw[key], cfg, i)
 		if memberErr != nil {
 			failures.refuse(memberErr)

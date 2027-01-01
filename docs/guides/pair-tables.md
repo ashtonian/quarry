@@ -6,7 +6,7 @@ A relation field is virtual (`db:"-"`): it is not a column but a way to filter r
 
 | Shape | How to declare it | Filter | Include | Patch |
 |---|---|---|---|---|
-| Many-to-many (products ↔ collections) | `relation:"product_collections,product_id,collection_id"` — the junction | yes | yes | yes: membership rows, rendered by `patch.RenderRelationOp` for your transaction |
+| Many-to-many (products ↔ collections) | `relation:"product_collections,product_id,collection_id"` — the junction | yes | yes | yes: membership rows, rendered by `patchsql.RenderRelationOp` for your transaction |
 | One-to-many (a product's reviews) | `relation:"reviews,product_id,id"` — the child table in the junction's place, its key as the target | by child ID, or child existence | yes: the children's IDs | **never** tag `patch`: membership patches would insert or delete child rows |
 | Belongs-to (a product's supplier) | the foreign-key column itself, `SupplierID uuid.UUID db:"supplier_id" quarry:"filter"` | by the parent's ID | — | the column, like any other |
 
@@ -28,11 +28,11 @@ The four filters select the products in a collection, the products not in it, th
 
 A tag relation compares related IDs only; filter by a related row's attributes through a declared relation. It costs 8 when the field is tagged `indexed:"true"` and 80 when not, against a default `MaxCost` of 50 (`core.WithMaxCost`); tag it indexed when the pair table is indexed on the owner column, as it should be. Only SQL evaluates it: `filtermem.Evaluate` refuses a relation predicate (`filter.ErrRelationUnresolvable`).
 
-A junction with a tenant column (`relation:"…,id,tenant_id"`) binds the caller's tenant in every statement and refuses to build without one (`filtersql.RelationScope.Tenant`, `RenderRelationOpOptions.TenantValue`). For rows of several tenants, it compares it with the owner row's tenant column instead (`RelationScope.RowTenant`, as a [governed list](relations.md#governed-lists) does). `RelationScope.Unscoped` is the explicit opt-out for platform tooling.
+A junction with a tenant column (`relation:"…,id,tenant_id"`) binds the caller's tenant in every statement and refuses to build without one (`filtersql.RelationScope.Tenant`, `RelationOptions.TenantValue`). For rows of several tenants, it compares it with the owner row's tenant column instead (`RelationScope.RowTenant`, as a [governed list](relations.md#governed-lists) does). `RelationScope.Unscoped` is the explicit opt-out for platform tooling.
 
 The tenant column may be one of the owner columns, as of an owner keyed within its tenant: `relation:"site_labels,tenant_id+site_id,label,tenant_id+id,tenant_id"`. It is then written once.
 
-`Define` refuses a patchable relation whose tenant column holds another part of the owner's key than its tenant column, or is the target column, since a pair would have two values for it. `patch.RenderRelationOp` refuses one unless `RenderRelationOpOptions.Owner` names the owner's tenant column.
+`Define` refuses a patchable relation whose tenant column holds another part of the owner's key than its tenant column, or is the target column, since a pair would have two values for it. `patchsql.RenderRelationOp` refuses one unless `RelationOptions.Owner` names the owner's tenant column.
 
 ## Declare a pair table
 
@@ -94,7 +94,7 @@ Includes return IDs, not nested child objects. The default cap is 100 distinct t
 
 ## Update membership
 
-`patch.BuildPatchSQL` separates junction operations into `RelationOps`. For each operation, `patch.RenderRelationOp` produces statements for the selected owner keys (`[]core.Key`, a value per owner key column), owners and values each bound as one parameter. Owner keys of several columns bind as one row-value set (`(a, b) IN (…)`).
+`patch.ComposePatch` separates junction operations into `ComposedPatch.RelationOps()`. For each operation, `patchsql.RenderRelationOp` produces statements for the selected owner keys (`[]core.Key`, a value per owner key column), owners and values each bound as one parameter. Owner keys of several columns bind as one row-value set (`(a, b) IN (…)`).
 
 Without a target table there are no target rows to select, so PostgreSQL's insert reads the owners and values back as rows of their key columns alone (`unnest`):
 
@@ -106,9 +106,9 @@ Run owner authorization/selection and every resulting statement in one transacti
 
 Every statement reads each table under an alias of its own (`DELETE FROM "<pair table>" AS "pairs__"`, the owner rows as `owner__`, the target rows as `target__`). So no table's name is a name the statement refers to, and a table may be named as any of those aliases.
 
-A create pairs each new row with targets of its own, which an operation's one set of values cannot say. `patch.RenderRelationPairs` writes a `patch.RelationPairs`, every owner with each of its targets, in one `INSERT … ON CONFLICT DO NOTHING` whose pairs bind as one set, under the same options and visibility as an add ([creates](creates.md)).
+A create pairs each new row with targets of its own, which an operation's one set of values cannot say. `patchsql.RenderRelationPairs` writes a `patch.RelationPairs`, every owner with each of its targets, in one `INSERT … ON CONFLICT DO NOTHING` whose pairs bind as one set, under the same options and visibility as an add ([creates](creates.md)).
 
-Bind the trusted tenant with `patch.RenderRelationOpOptions.TenantValue`. An operation's values name a target by its key without the tenant column where the relation says which column that is (`core.RelationSchema.TargetKeyTenant`, which a model sets; [keys that hold the tenant](relations.md#keys-that-hold-the-tenant)). The statement completes each with `TenantValue`, and fails without one, `Unscoped` or not.
+Bind the trusted tenant with `patchsql.RelationOptions.TenantValue`. An operation's values name a target by its key without the tenant column where the relation says which column that is (`core.RelationSchema.TargetKeyTenant`, which a model sets; [keys that hold the tenant](relations.md#keys-that-hold-the-tenant)). The statement completes each with `TenantValue`, and fails without one, `Unscoped` or not.
 
 Serialize conflicting replacements of the same owner (for example by locking the owner row in PostgreSQL) so concurrent replacements do not combine memberships. The package renders SQL; it does not open a transaction or acquire locks.
 

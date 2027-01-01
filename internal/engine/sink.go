@@ -255,15 +255,26 @@ func (s *updateSink) LockedKeys() ([]core.Key, error) {
 }
 
 func (s *updateSink) Changed(rows backend.Rows) error {
-	items, err := s.r.scanRowsOver(rows, nil, s.keys)
+	items, err := s.r.scanRowsOver(rows, nil, s.most())
 	s.changed, s.ownerRead = items, true
 	return err
 }
 
 func (s *updateSink) Unchanged(rows backend.Rows) error {
-	items, err := s.r.scanRowsOver(rows, nil, s.keys)
+	items, err := s.r.scanRowsOver(rows, nil, s.most())
 	s.unchanged, s.ownerRead = items, true
 	return err
+}
+
+// most is the most rows an owner statement returns: one for each of the
+// target's keys, or each row Lock locked; 0 for a filter's target nothing
+// locked, whose SkipUnchanged update may write few of the rows it read.
+func (s *updateSink) most() int {
+	if s.keys > 0 {
+		return s.keys
+	}
+	n := len(s.locked)
+	return n
 }
 
 // Split adds to the unchanged rows the targets whose keys no changed row
@@ -283,7 +294,7 @@ func (s *updateSink) Split() error {
 }
 
 func (s *updateSink) Keys() (changed, unchanged []core.Key, err error) {
-	owners, err := s.r.normalizedKeys(concatRows(s.changed, s.unchanged))
+	owners, err := s.r.normalizedKeys(s.changed, s.unchanged)
 	if err != nil || len(owners) == 0 {
 		return nil, nil, err
 	}
@@ -319,7 +330,7 @@ func (s *updateSink) reachedKeys() ([]Key, error) {
 	if !s.ownerRead {
 		return s.locked, nil
 	}
-	keys, err := s.r.storedKeys(concatRows(s.changed, s.unchanged))
+	keys, err := s.r.storedKeys(s.changed, s.unchanged)
 	return keys, err
 }
 
@@ -390,6 +401,9 @@ func (s *updateSink) Moved(compare func(table string) backend.CompareTexts) (mov
 		}
 		left = append(left, owner)
 	}
+	if len(moved) > 0 {
+		s.changed.reserve(s.unchanged.V.Type(), len(moved))
+	}
 	at := 0
 	err = s.unchanged.retain(func(row reflect.Value) (bool, error) {
 		stays := !paired[at]
@@ -405,7 +419,7 @@ func (s *updateSink) Moved(compare func(table string) backend.CompareTexts) (mov
 // Touched replaces the changed rows of the keys of the rows it scans with
 // them: the rows as the update's touch of them left them.
 func (s *updateSink) Touched(rows backend.Rows) error {
-	items, err := s.r.scanRowsOver(rows, nil, s.keys)
+	items, err := s.r.scanRowsOver(rows, nil, s.changed.Len())
 	if err != nil {
 		return err
 	}
@@ -487,6 +501,11 @@ type batchSink struct {
 func (s *batchSink) Targets(keys []core.Key, rows backend.Rows) error {
 	// A part reads at most its keys' rows.
 	items, err := s.r.scanRowsOver(rows, nil, len(keys))
+	held := s.targets.Len()
+	if held == 0 {
+		s.targets = items
+		return err
+	}
 	s.targets.pushAll(items)
 	// The parts read the same columns of one table.
 	s.targets.rules = items.rules

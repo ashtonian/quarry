@@ -1,10 +1,10 @@
 # How a patch compiles to SQL
 
-How a validated patch becomes SQL: what each operation compiles to, how members of a JSON document are addressed and guarded, how values bind, relation operations, and applying the same update to a row in memory. For whoever calls `patch.BuildPatchSQL` or reads an update's statement.
+How a validated patch becomes SQL: what each operation compiles to, how members of a JSON document are addressed and guarded, how values bind, relation operations, and applying the same update to a row in memory. For whoever calls `patchsql.Render` or reads an update's statement.
 
 ## What each operation compiles to
 
-`BuildPatchSQL(parsed, dialect, opts...)` folds each column's ordered operations into one expression, so repeated operations on a column compose instead of overwriting each other:
+`patch.ComposePatch(parsed, opts...)` folds each column's ordered operations into one change, and `patchsql.Render(update, dialect, opts...)` writes each as one expression, so repeated operations on a column compose instead of overwriting each other:
 
 | Operations on a column | SQL |
 |---|---|
@@ -33,7 +33,7 @@ More on three of those rows:
 
 ## Document members
 
-An operation below a JSON document field (`/attrs/color` under a `/attrs/*` or `/attrs/**` pattern) compiles against the stored document, so the members it does not name survive. RFC 6902 makes a `replace` or `remove` of a missing member, and an `add` whose parent is not an object, fail the whole patch; `jsonb_set` and `json_set` set a member whether it exists or not, so `BuildPatchSQL` states each operation's requirement as a `patch.Precondition`:
+An operation below a JSON document field (`/attrs/color` under a `/attrs/*` or `/attrs/**` pattern) compiles against the stored document, so the members it does not name survive. RFC 6902 makes a `replace` or `remove` of a missing member, and an `add` whose parent is not an object, fail the whole patch; `jsonb_set` and `json_set` set a member whether it exists or not, so the composed update states each operation's requirement as a `patch.Precondition`:
 
 | Operation | Requires of the document as the earlier operations leave it |
 |---|---|
@@ -44,19 +44,19 @@ An operation below a JSON document field (`/attrs/color` under a `/attrs/*` or `
 
 ### When preconditions are checked
 
-What the patch's own earlier operations decide is settled at compile time: a `remove` of a member the patch added holds, a second `remove` of one member fails, and after a whole-field `replace` the rest apply to its value in Go. One settled as failing is E2077 from `BuildPatchSQL`, with the operation's `Index`, as `ApplyValidatedPatch` reports it.
+What the patch's own earlier operations decide is settled when it is composed: a `remove` of a member the patch added holds, a second `remove` of one member fails, and after a whole-field `replace` the rest apply to its value in Go. One settled as failing is E2077 from `ComposePatch`, with the operation's `Index`, as `ApplyValidatedPatch` reports it.
 
 The rest depend on the stored row:
 
-- `PatchSQLResult.Precondition` is their conjunction over the stored columns, sharing the SET clause's placeholders and counted in `ParamCount`, and the `UPDATE` must AND it into its WHERE.
-- `PatchSQLResult.Preconditions` lists them.
-- `patch.RenderPreconditions` renders the conjunction and a `CASE` naming the first of them a row fails, by its position in `Preconditions`, for a statement of its own. One merge can have several, and that precondition's `Op` is the operation and its `Err` the failure.
+- `ComposedPatch.Preconditions()` lists them.
+- `patchsql.Result.Precondition` is their conjunction over the stored columns, sharing the SET clause's placeholders and counted in `ParamCount`, and the `UPDATE` must AND it into its WHERE.
+- `patchsql.RenderPreconditions` renders the conjunction and a `CASE` naming the first of them a row fails, by its position in that list, for a statement of its own. One merge can have several, and that precondition's `Op` is the operation and its `Err` the failure.
 
 The single statement enforces the preconditions as a WHERE guard: a row that fails one is not written. A row that is not written cannot say why, so:
 
 - `quarryplan.Update` adds `quarryplan.UpdatePlan.Conflict`, a read of the rows `Current` locked that returns the position of the first failing precondition, which `quarryplan.UpdatePlan.ConflictError` turns into that precondition's `Err`.
 - `Update` runs it with `Owner`, after `Current`, and returns that error, E2077 or the policy's E2084 or E2085, with the operation's `Index` and `Path`, keeping nothing ([Update rows](../guides/updates.md)).
-- A caller running `BuildPatchSQL` itself treats a target row its guarded `UPDATE` did not return as that failure.
+- A caller running the `UPDATE` itself treats a target row its guarded `UPDATE` did not return as that failure.
 
 ### Which members can be addressed
 
@@ -133,22 +133,22 @@ A path that is neither a relation nor has a `SQLColumn` fails with `patch.ErrSQL
 
 ## Relation operations and the UPDATE
 
-Relation paths go to `PatchSQLResult.RelationOps`. `RenderRelationOp(op, dialect, ownerPKs, opts)` renders their junction statements for the caller's transaction:
+Relation paths go to `ComposedPatch.RelationOps()`. `patchsql.RenderRelationOp(op, dialect, ownerPKs, opts)` renders their junction statements for the caller's transaction:
 
-- It fails closed on a tenant-scoped junction without `RenderRelationOpOptions.TenantValue` (or explicit `Unscoped`).
+- It fails closed on a tenant-scoped junction without `RelationOptions.TenantValue` (or explicit `Unscoped`).
 - The owners and the values each bind as one array parameter — `col = ANY($n)` / `col <> ALL($n)` on PostgreSQL, `col IN (SELECT value FROM json_each(?n))` on SQLite — so a statement's parameter count does not depend on how many there are ([pair tables](../guides/pair-tables.md#update-membership)).
 - Without a target table, the insert reads the owners and the values as the rows the dialect renders for them.
 - It refuses an operation it cannot render: an `add` or `remove` with no values, a null key, or keys of two types.
 
-`PatchSQLResult.Assignments` exposes each folded `ColumnAssignment{Column, Expression}` before rendering the comma-separated `SetClause`. Both forms share `Args` and placeholder numbering. `quarryplan.UpdateBatch` composes these expressions for distinct per-key column patches; its [transaction and exact-preimage contract](../operations/concurrency.md#varied-native-update-batches) applies to every chunk. A row patch with a document-member precondition the stored row decides is E2070 there: update that row with `quarryplan.Update`, whose `Conflict` reports the operation it fails.
+`patchsql.Result.Assignments` exposes each folded `ColumnAssignment{Column, Expression}` before rendering the comma-separated `SetClause`. Both forms share `Args` and placeholder numbering. `quarryplan.UpdateBatch` composes these expressions for distinct per-key column patches; its [transaction and exact-preimage contract](../operations/concurrency.md#varied-native-update-batches) applies to every chunk. A row patch with a document-member precondition the stored row decides is E2070 there: update that row with `quarryplan.Update`, whose `Conflict` reports the operation it fails.
 
-`patch.BuildRowsSQL` renders the updates of several rows together. The rows whose patches assign the same columns in the same way share one `RowsSQL`, which reads each row's key and values from a `FROM` item (`From`) and binds at most `RowsTable.MaxParameters`. The statement starts with `With`, the clause that holds the rows on SQLite, and `Args` are its first parameters. A row it returns in no statement, one no other shares a form with or one the database cannot write so, is the caller's to write with its own `BuildPatchSQL`.
+`patchsql.RenderRows(rows, table, dialect, opts...)` renders the updates of several rows together. The rows whose patches assign the same columns in the same way share one `RowsStatement`, which reads each row's key and values from a `FROM` item (`From`) and binds at most `RowsTable.MaxParameters`. The statement starts with `With`, the clause that holds the rows on SQLite, and `Args` are its first parameters. A row it returns in no statement, one no other shares a form with or one the database cannot write so, is the caller's to write with its own `patchsql.Render`.
 
 A SET clause is not a complete UPDATE. `quarryplan.Update` builds the complete statement ([Update rows](../guides/updates.md)); without a resource, add a trusted table/column projection, scoped WHERE, and correctly offset placeholders, and reject or deliberately handle an empty patch before executing SQL. The [example server](../../examples/server/server.go) runs every update through `Resource.Update`. With `WithChangePredicate()`, `ChangePredicate` ANDed into that WHERE writes only the rows the patch changes; it uses the SET clause's placeholders, so the WHERE's own still start after `ParamCount`.
 
 ## Composed updates
 
-`BuildPatchSQL` is two steps, and a store that is not a SQL database takes the first.
+An update is composed once for every store. `patchsql.Render` writes it as SQL, and a store that is not a SQL database applies it.
 
 `patch.ComposePatch(parsed, opts...)` decides what the update writes:
 
@@ -159,9 +159,9 @@ A SET clause is not a complete UPDATE. `quarryplan.Update` builds the complete s
 - The [document-member preconditions](#document-members) the stored row decides.
 - The relation operations.
 
-It refuses every patch `BuildPatchSQL` refuses, with the same error.
+It refuses what no store writes, so a patch is refused with one error whatever applies it. What one database alone cannot write, test or compare, `patchsql.Render` refuses for its dialect.
 
-`ComposedPatch.SQL(dialect, opts...)` renders it for a dialect; `BuildPatchSQL(p, d, opts...)` is exactly the two. Each step takes its own options ([configuration](../guides/patches.md#configuration)) and refuses the other's.
+Each step takes its own options ([configuration](../guides/patches.md#configuration)).
 
 ### Applying to a stored row
 
@@ -170,7 +170,7 @@ It refuses every patch `BuildPatchSQL` refuses, with the same error.
 ```go
 update, err := patch.ComposePatch(parsed, patch.WithAutoTimestamp("updated_at"), patch.WithIncrement("version"))
 if err != nil {
-	return err // what BuildPatchSQL returns for the patch
+	return err // the patch is one no store writes
 }
 write, err := update.Apply(func(column string) (any, bool) {
 	v, ok := stored[column]

@@ -6,8 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -115,58 +117,6 @@ func TestParser_AffectedPaths(t *testing.T) {
 	}
 }
 
-// --- BuildPatchSQL Tests ---
-
-// parseSQLPatch parses body against a schema whose /name can be replaced and
-// removed.
-func parseSQLPatch(t *testing.T, body string) *patch.ParsedPatch {
-	t.Helper()
-	schema := newSchema("devices", 0, map[string]*patch.PathSchema{
-		"/name": {AllowedOps: []patch.PatchOp{patch.PatchOpReplace, patch.PatchOpRemove}, DataType: core.FieldTypeString, SQLColumn: "name"},
-	})
-	parsed, err := patch.NewParser(schema, nil).Parse([]byte(body))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return parsed
-}
-
-func TestBuildPatchSQL_Replace(t *testing.T) {
-	parsed := parseSQLPatch(t, `[{"op":"replace","path":"/name","value":"new"}]`)
-	result, err := patch.BuildPatchSQL(parsed, filtersql.Postgres(filtersql.PostgresConfig{}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if result.Empty {
-		t.Error("expected non-empty")
-	}
-	if !strings.Contains(result.SetClause, `"name" = $1`) {
-		t.Errorf("expected name = $1, got %q", result.SetClause)
-	}
-}
-
-func TestBuildPatchSQL_Remove(t *testing.T) {
-	parsed := parseSQLPatch(t, `[{"op":"remove","path":"/name"}]`)
-	result, err := patch.BuildPatchSQL(parsed, filtersql.Postgres(filtersql.PostgresConfig{}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(result.SetClause, `"name" = NULL`) {
-		t.Errorf("expected NULL, got %q", result.SetClause)
-	}
-}
-
-func TestBuildPatchSQL_SQLite(t *testing.T) {
-	parsed := parseSQLPatch(t, `[{"op":"replace","path":"/name","value":"new"}]`)
-	result, err := patch.BuildPatchSQL(parsed, filtersql.SQLite())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(result.SetClause, `"name" = ?1`) {
-		t.Errorf("expected ?1, got %q", result.SetClause)
-	}
-}
-
 // --- MergePatch Tests ---
 
 func TestParseMergePatch_Replace(t *testing.T) {
@@ -229,8 +179,19 @@ func TestParseMergePatch_MaxOperations(t *testing.T) {
 
 // --- Policy Tests ---
 
+// parseNamePatch parses body against a schema whose /name can be replaced.
+func parseNamePatch(t *testing.T, body string) *patch.ParsedPatch {
+	t.Helper()
+	schema := newSchema("devices", 0, map[string]*patch.PathSchema{
+		"/name": {AllowedOps: []patch.PatchOp{patch.PatchOpReplace}, DataType: core.FieldTypeString, SQLColumn: "name"},
+	})
+	parsed, err := patch.NewParser(schema, nil).Parse([]byte(body))
+	require.NoError(t, err)
+	return parsed
+}
+
 func TestApplyPatchPolicy_ForbiddenPath(t *testing.T) {
-	parsed := parseSQLPatch(t, `[{"op":"replace","path":"/name","value":"x"}]`)
+	parsed := parseNamePatch(t, `[{"op":"replace","path":"/name","value":"x"}]`)
 	pc := mustPolicy(t, patch.ForbidPaths("/name"))
 	err := patch.ApplyPolicy(parsed, pc)
 	if err == nil {
@@ -240,12 +201,12 @@ func TestApplyPatchPolicy_ForbiddenPath(t *testing.T) {
 
 func TestApplyPatchPolicy_AllowedValues(t *testing.T) {
 	pc := mustPolicy(t, patch.ConstrainValues("/name", patch.ValueConstraint{AllowedValues: []any{"active", "inactive"}}))
-	err := patch.ApplyPolicy(parseSQLPatch(t, `[{"op":"replace","path":"/name","value":"active"}]`), pc)
+	err := patch.ApplyPolicy(parseNamePatch(t, `[{"op":"replace","path":"/name","value":"active"}]`), pc)
 	if err != nil {
 		t.Fatalf("expected allowed: %v", err)
 	}
 
-	err = patch.ApplyPolicy(parseSQLPatch(t, `[{"op":"replace","path":"/name","value":"forbidden"}]`), pc)
+	err = patch.ApplyPolicy(parseNamePatch(t, `[{"op":"replace","path":"/name","value":"forbidden"}]`), pc)
 	if err == nil {
 		t.Fatal("expected error for disallowed value")
 	}
@@ -276,4 +237,9 @@ func TestGeneratePatchSchema(t *testing.T) {
 	if ok {
 		t.Error("/id should not be patchable (no quarry:patch tag)")
 	}
+}
+
+func TestValidOps_IncludesArrayAppend(t *testing.T) {
+	assert.True(t, patch.IsValidOp(patch.PatchOpArrayAppend))
+	assert.Contains(t, patch.Ops(), patch.PatchOpArrayAppend)
 }

@@ -15,6 +15,8 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
+	"github.com/ashtonian/quarry/internal/patchtest"
+	"github.com/ashtonian/quarry/patch/patchsql"
 )
 
 type benchWidget struct {
@@ -220,7 +222,7 @@ func BenchmarkApplyPatch_JSONPath(b *testing.B) {
 	}
 }
 
-func BenchmarkBuildPatchSQL_WithStartParam(b *testing.B) {
+func BenchmarkRenderPatch_WithStartParam(b *testing.B) {
 	schema := fixture.NewSchema("devices", 0, map[string]*patch.PathSchema{
 		"/name":   {AllowedOps: []patch.PatchOp{patch.PatchOpReplace}, DataType: core.FieldTypeString, SQLColumn: "name"},
 		"/status": {AllowedOps: []patch.PatchOp{patch.PatchOpReplace}, DataType: core.FieldTypeString, SQLColumn: "status"},
@@ -230,12 +232,12 @@ func BenchmarkBuildPatchSQL_WithStartParam(b *testing.B) {
 		b.Fatal(err)
 	}
 	postgres := filtersql.Postgres(filtersql.PostgresConfig{})
-	res, err := patch.BuildPatchSQL(parsed, postgres, patch.WithStartParam(4))
+	res, err := patchtest.Render(parsed, postgres, nil, patchsql.WithStartParam(4))
 	if err != nil || res.SetClause != `"name" = $5, "status" = $6` || res.ParamCount != 2 {
 		b.Fatalf("build: %+v, %v", res, err)
 	}
 	for b.Loop() {
-		_, err := patch.BuildPatchSQL(parsed, postgres, patch.WithStartParam(4))
+		_, err := patchtest.Render(parsed, postgres, nil, patchsql.WithStartParam(4))
 		if err != nil {
 			b.Fatal(err)
 		}

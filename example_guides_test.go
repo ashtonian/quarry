@@ -21,6 +21,7 @@ import (
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/patch/patchsql"
 	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
 )
@@ -551,9 +552,13 @@ func Example_patches() {
 	if err != nil {
 		panic(err)
 	}
+	update, err := patch.ComposePatch(merge)
+	if err != nil {
+		panic(err)
+	}
 	fmt.Println(mergeBody)
 	for _, d := range []filtersql.Dialect{filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.SQLite()} {
-		set, buildErr := patch.BuildPatchSQL(merge, d)
+		set, buildErr := patchsql.Render(update, d)
 		if buildErr != nil {
 			panic(buildErr)
 		}
@@ -564,7 +569,11 @@ func Example_patches() {
 	if err != nil {
 		panic(err)
 	}
-	set, err := patch.BuildPatchSQL(ops, filtersql.Postgres(filtersql.PostgresConfig{}))
+	update, err = patch.ComposePatch(ops)
+	if err != nil {
+		panic(err)
+	}
+	set, err := patchsql.Render(update, filtersql.Postgres(filtersql.PostgresConfig{}))
 	if err != nil {
 		panic(err)
 	}

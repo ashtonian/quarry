@@ -1,6 +1,6 @@
 //go:build unit
 
-package patch_test
+package patchsql_test
 
 import (
 	"regexp"
@@ -12,10 +12,11 @@ import (
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/patchtest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/patch/patchsql"
 )
 
-func TestBuildPatchSQL_ChangePredicateSQL(t *testing.T) {
-	stamps := []patch.PatchSQLOption{patch.WithAutoTimestampSQL("updated_at", "NOW()"), patch.WithIncrement("version"), patch.WithChangePredicate()}
+func TestRender_ChangePredicate(t *testing.T) {
+	stamps := []patch.ComposeOption{patch.WithAutoTimestampSQL("updated_at", "NOW()"), patch.WithIncrement("version")}
 	for _, tc := range []struct {
 		name     string
 		dialect  filtersql.Dialect
@@ -60,7 +61,7 @@ func TestBuildPatchSQL_ChangePredicateSQL(t *testing.T) {
 				`("tags" COLLATE BINARY IS NOT ?2 AND parse_canonical("tags", 'array:string') IS NOT parse_canonical(?2, 'array:string')))`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			res, err := patch.BuildPatchSQL(patchtest.ChangePatch(t, tc.patch), tc.dialect, stamps...)
+			res, err := patchtest.Render(patchtest.ChangePatch(t, tc.patch), tc.dialect, stamps, patchsql.WithChangePredicate())
 			require.NoError(t, err)
 			assert.Equal(t, tc.set, res.SetClause)
 			assert.Equal(t, tc.cmp, res.ChangePredicate)
@@ -72,13 +73,13 @@ var placeholderRe = regexp.MustCompile(`[$?][0-9]+`)
 
 // The predicate reuses the SET clause's placeholders, offset or not, and
 // binds no argument of its own.
-func TestBuildPatchSQL_ChangePredicateReusesPlaceholders(t *testing.T) {
+func TestRender_ChangePredicateReusesPlaceholders(t *testing.T) {
 	p := patchtest.ChangePatch(t, `{"name":"n","rank":2,"doc":{"a":{"b":1},"c":null},"tags":["x"]}`)
 	for _, d := range []filtersql.Dialect{filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.SQLite()} {
 		for _, start := range []int{0, 4} {
-			plain, err := patch.BuildPatchSQL(p, d, patch.WithStartParam(start))
+			plain, err := patchtest.Render(p, d, nil, patchsql.WithStartParam(start))
 			require.NoError(t, err)
-			res, err := patch.BuildPatchSQL(p, d, patch.WithStartParam(start), patch.WithChangePredicate())
+			res, err := patchtest.Render(p, d, nil, patchsql.WithStartParam(start), patchsql.WithChangePredicate())
 			require.NoError(t, err)
 			assert.Equal(t, plain.SetClause, res.SetClause)
 			assert.Equal(t, plain.Args, res.Args)
@@ -97,15 +98,15 @@ func TestBuildPatchSQL_ChangePredicateReusesPlaceholders(t *testing.T) {
 	}
 }
 
-func TestBuildPatchSQL_ChangePredicateIsOptIn(t *testing.T) {
+func TestRender_ChangePredicateIsOptIn(t *testing.T) {
 	p := patchtest.ChangePatch(t, `{"name":"n"}`)
-	res, err := patch.BuildPatchSQL(p, filtersql.Postgres(filtersql.PostgresConfig{}))
+	res, err := patchtest.Render(p, filtersql.Postgres(filtersql.PostgresConfig{}), nil)
 	require.NoError(t, err)
 	assert.Empty(t, res.ChangePredicate)
 
 	server := patchtest.ChangePatch(t, `{"version":3}`)
-	res, err = patch.BuildPatchSQL(server, filtersql.Postgres(filtersql.PostgresConfig{}), patch.WithIncrement("version"), patch.WithChangePredicate())
+	res, err = patchtest.Render(server, filtersql.Postgres(filtersql.PostgresConfig{}), []patch.ComposeOption{patch.WithIncrement("version")}, patchsql.WithChangePredicate())
 	require.NoError(t, err)
-	assert.True(t, res.Empty)
+	assert.Empty(t, res.SetClause)
 	assert.Empty(t, res.ChangePredicate, "a patch of server columns alone assigns nothing to compare")
 }

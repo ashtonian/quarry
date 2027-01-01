@@ -11,6 +11,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/sqlplan"
 	"github.com/ashtonian/quarry/patch"
 )
@@ -437,7 +438,14 @@ func (r *Core) unchangedRows(changed, current RowSlice) (RowSlice, error) {
 // as NULL (corevalue.StoredValue: a nil pointer, a Valuer of nil): a row
 // without a key, which no statement can reach by its key.
 func (r *Core) storedKey(row reflect.Value) (Key, error) {
-	k, err := r.KeyOf(row)
+	key := make(Key, len(r.PK))
+	stored, err := r.storedKeyInto(key, row)
+	return stored, err
+}
+
+// storedKeyInto is storedKey, the key written to key, as keyInto writes it.
+func (r *Core) storedKeyInto(key Key, row reflect.Value) (Key, error) {
+	k, err := r.keyInto(key, row)
 	if err != nil {
 		return nil, err
 	}
@@ -456,15 +464,19 @@ func (r *Core) storedKey(row reflect.Value) (Key, error) {
 	return k, nil
 }
 
-// storedKeys are the rows' keys (storedKey), in the rows' order.
-func (r *Core) storedKeys(rows RowSlice) ([]Key, error) {
-	keys := make([]Key, rows.Len())
-	for i := range keys {
-		key, err := r.storedKey(rows.at(i))
-		if err != nil {
-			return nil, err
+// storedKeys are the keys of the rows of each of results (storedKey), in
+// order.
+func (r *Core) storedKeys(results ...RowSlice) ([]Key, error) {
+	keys := corebase.Slices[Key](rowsIn(results...), len(r.PK))
+	at := 0
+	for _, rows := range results {
+		for i := range rows.Len() {
+			_, err := r.storedKeyInto(keys[at], rows.at(i))
+			if err != nil {
+				return nil, err
+			}
+			at++
 		}
-		keys[i] = key
 	}
 	return keys, nil
 }
@@ -473,11 +485,12 @@ func (r *Core) storedKeys(rows RowSlice) ([]Key, error) {
 // apart that hold equal keys, through pointers or not, share one; a row
 // without a key is refused (storedKey).
 func (r *Core) rowKey(row reflect.Value) (string, error) {
-	k, err := r.storedKey(row)
+	key := make(Key, len(r.PK))
+	_, err := r.storedKeyInto(key, row)
 	if err != nil {
 		return "", err
 	}
-	id, err := r.keyColumns().identity(k)
+	id, err := r.keyColumns().identity(key)
 	if err != nil {
 		err = fmt.Errorf("quarry: %s: row key: %w", r.Table, err)
 		return "", err

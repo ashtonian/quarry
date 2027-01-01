@@ -193,7 +193,8 @@ The [documentation index](docs/README.md) lists every page. Start points:
 | [`filter/filtersql`](filter/filtersql/README.md) | The SQL builders |
 | [`filter/filtermem`](filter/filtermem/README.md) | The reference evaluator for rows held in memory |
 | [`filter/filtertest`](filter/filtertest/README.md) | The conformance fixture every filter backend runs |
-| [`patch`](patch/README.md) | Patch validation, SET clauses, relation statements, patch policy |
+| [`patch`](patch/README.md) | The patch grammar: validation, patch policy, and the update a patch makes of a row |
+| [`patch/patchsql`](patch/patchsql/README.md) | The SQL of a patch's update: SET clauses and relation statements |
 | [`quarrygen`](quarrygen/README.md) | Generates typed query handles from served schema documents |
 | [`client`](client/README.md) | Go request builders and answer types, standard library only. A module of its own |
 | [`client/quarryclient`](client/quarryclient/README.md) | The Go client that sends those requests. A module of its own |

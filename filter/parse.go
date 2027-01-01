@@ -2,12 +2,11 @@ package filter
 
 import (
 	"fmt"
-	"maps"
-	"slices"
 	"strings"
 	"time"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -185,7 +184,7 @@ func (p *FilterParser) parseNode(raw map[string]any, depth int) (*FilterNode, er
 
 	// Sorted walk: one filter always renders the same SQL text, which
 	// statement caches and pg_stat_statements key on.
-	for _, key := range slices.Sorted(maps.Keys(raw)) {
+	for _, key := range corebase.SortedKeys(raw) {
 		value := raw[key]
 		op, ok := parseOperator(key)
 		if ok && isLogical(op) {
@@ -301,7 +300,7 @@ func (p *FilterParser) parseFieldCondition(fieldName string, value any, depth in
 func (p *FilterParser) parseOperatorObject(field *FieldSchema, obj map[string]any, depth int) (*FilterNode, error) {
 	var children []*FilterNode
 
-	for _, key := range slices.Sorted(maps.Keys(obj)) { // deterministic SQL text
+	for _, key := range corebase.SortedKeys(obj) { // deterministic SQL text
 		val := obj[key]
 		if key == "" || key[0] != '$' {
 			err := quarryerr.NewError(quarryerr.CodeInvalidOperator, fmt.Sprintf("unexpected key '%s' in operator object (keys must start with $)", key),

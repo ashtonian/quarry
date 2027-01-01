@@ -14,6 +14,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter/filtersql"
+	"github.com/ashtonian/quarry/internal/patchtest"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -158,19 +159,19 @@ func TestMaxDocumentDepth_Configured(t *testing.T) {
 // A parser built directly may be configured past what SQLite reads, which
 // quarry.New refuses (core.ParserConfig.Validate); the SQL a SQLite update
 // binds is held to SQLite's depth then, refused before any statement runs.
-func TestBuildPatchSQL_SQLiteRefusesADocumentItCannotRead(t *testing.T) {
+func TestRenderPatch_SQLiteRefusesADocumentItCannotRead(t *testing.T) {
 	cfg := &core.ParserConfig{MaxDocumentDepth: 2000}
 	parsed, err := patch.NewParser(depthSchema(t), cfg).Parse([]byte(`[{"op":"replace","path":"/doc","value":` + nested(1001) + `}]`))
 	require.NoError(t, err)
 
-	_, err = patch.BuildPatchSQL(parsed, filtersql.SQLite())
+	_, err = patchtest.Render(parsed, filtersql.SQLite(), nil)
 	pe, isCodedError := errors.AsType[*quarryerr.Error](err)
 	require.True(t, isCodedError, "%v", err)
 	assert.Equal(t, quarryerr.CodeDepthExceeded.String(), pe.Code, pe.Message)
 	assert.Equal(t, "/doc", pe.Path)
 	require.ErrorIs(t, err, corevalue.ErrDocumentBeyondStorage)
 
-	_, err = patch.BuildPatchSQL(parsed, filtersql.Postgres(filtersql.PostgresConfig{}))
+	_, err = patchtest.Render(parsed, filtersql.Postgres(filtersql.PostgresConfig{}), nil)
 	require.NoError(t, err, "PostgreSQL's jsonb reads it")
 }
 

@@ -193,8 +193,8 @@ Where the providers differ in what a request returns — text order, timestamps,
 Every dialect-specific choice is a method of the dialect, never a test of which dialect it is:
 
 - `filtersql.Dialect`'s for filters, lists, facets and includes, and `StoresAsText` for what a row scan decodes.
-- The SQL a write renders is a method of each dialect that `patch.BuildPatchSQL`, the relation renderers and the providers' inserts reach through the `filtersql.Dialect` they are given. That is an internal contract (`internal/sqlwrite`) rather than a part of `filtersql.Dialect`, and a dialect that does not implement it renders no write.
-- A type that embeds one of the three has `filtersql.Dialect`'s methods alone, so `patch.BuildPatchSQL` and the relation renderers refuse it.
+- The SQL a write renders is a method of each dialect that `patchsql.Render`, the relation renderers and the providers' inserts reach through the `filtersql.Dialect` they are given. That is an internal contract (`internal/sqlwrite`) rather than a part of `filtersql.Dialect`, and a dialect that does not implement it renders no write.
+- A type that embeds one of the three has `filtersql.Dialect`'s methods alone, so `patchsql.Render` and the relation renderers refuse it.
 
 A new SQL provider is:
 

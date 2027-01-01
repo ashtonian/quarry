@@ -12,6 +12,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter/filtersql"
+	"github.com/ashtonian/quarry/internal/patchtest"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -44,7 +45,7 @@ func TestEveryCodeIsProvoked(t *testing.T) {
 	compile := func(body string) error {
 		parsed, err := patch.NewParser(catalogSchema(), nil).Parse([]byte(body))
 		require.NoError(t, err, body)
-		_, err = patch.BuildPatchSQL(parsed, filtersql.SQLite())
+		_, err = patchtest.Render(parsed, filtersql.SQLite(), nil)
 		return err
 	}
 	policy := func(body string, opt patch.PolicyOption) error {

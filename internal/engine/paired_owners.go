@@ -34,6 +34,7 @@ func (p *pairedOwners) scan(rows backend.Rows) (int64, error) {
 		kc   = p.r.keyColumns()
 	)
 	row := newRowSlice(p.r.rowsType, 1, 1).at(0)
+	key := make(Key, len(p.r.PK))
 	for rows.Next() {
 		if scan == nil {
 			rules, err := p.r.rulesFor(p.r.PK, rows.Documents(p.r.textDocuments))
@@ -48,7 +49,7 @@ func (p *pairedOwners) scan(rows backend.Rows) (int64, error) {
 			return n, err
 		}
 		n++
-		key, err := p.r.storedKey(row)
+		_, err = p.r.storedKeyInto(key, row)
 		if err != nil {
 			return n, err
 		}
@@ -61,7 +62,8 @@ func (p *pairedOwners) scan(rows backend.Rows) (int64, error) {
 			continue
 		}
 		p.seen[id] = true
-		p.keys = append(p.keys, key)
+		owner := slices.Clone(key)
+		p.keys = append(p.keys, owner)
 	}
 	err := rows.Err()
 	return n, err

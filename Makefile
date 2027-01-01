@@ -215,9 +215,8 @@ quarry-postgres-down:
 	if docker network inspect $(QUARRY_PG_NAME)-net >/dev/null 2>&1; then docker network rm $(QUARRY_PG_NAME)-net; fi
 
 # The CockroachDB integration server: one insecure node, pinned by digest (an
-# index of amd64 and arm64 images), its memory bounded, a quarter of it the
-# node's cache and a quarter its SQL memory, and its diagnostics reporting off
-# (tools/db-up.sh).
+# index of amd64 and arm64 images), its data in memory, its memory bounded and
+# its diagnostics reporting off (tools/db-up.sh).
 QUARRY_CRDB_IMAGE ?= cockroachdb/cockroach:v26.4.3@sha256:e65ed42aecf4ff3090301a06c3bfcc1e7a079bc97878cefb844b7b811f40c764
 QUARRY_CRDB_NAME ?= quarry-cockroach
 QUARRY_CRDB_PORT ?= 56257
@@ -236,7 +235,7 @@ quarry-cockroach-up:
 	@echo "export QUARRY_COCKROACH_DSN='$(QUARRY_CRDB_DSN)'"
 
 ## quarry-cockroach-report: print how the CockroachDB integration server ended,
-## or that it runs, and the end of its logs (tools/db-report.sh).
+## or that it runs, and the end of its log (tools/db-report.sh).
 quarry-cockroach-report:
 	@bash tools/db-report.sh '$(QUARRY_CRDB_NAME)'
 

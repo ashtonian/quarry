@@ -37,7 +37,7 @@ func checkParsed(parsed *ParsedPatch) error {
 }
 
 // Applier applies parsed patches to Go values of T: the counterpart of
-// BuildPatchSQL for a value held in memory. Top-level replace, add and
+// ComposePatch for a value held in memory. Top-level replace, add and
 // remove set struct fields directly; every other operation applies through
 // T's JSON document, RFC 6902 operations with github.com/evanphx/json-patch
 // and merge objects with RFC 7396. It is safe for concurrent use.

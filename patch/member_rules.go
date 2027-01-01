@@ -13,6 +13,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/exactjson"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -468,7 +469,7 @@ func (rules *documentRules) violations(value any, at *valuePath, failures *[]ste
 		if !ok {
 			return
 		}
-		for _, key := range slices.Sorted(maps.Keys(obj)) {
+		for _, key := range corebase.SortedKeys(obj) {
 			rules.elem.violations(obj[key], at.member(key), failures)
 		}
 	default:

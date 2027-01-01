@@ -4,9 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"iter"
-	"maps"
 	"reflect"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -369,7 +367,7 @@ func (c *jsonCompiler) equal(t jsonTarget, v any) string {
 	switch x := v.(type) {
 	case map[string]any:
 		terms := []string{"(SELECT count(*) FROM json_each(" + t.doc + ")) = " + strconv.Itoa(len(x))}
-		for _, k := range slices.Sorted(maps.Keys(x)) {
+		for _, k := range corebase.SortedKeys(x) {
 			a := c.alias()
 			terms = append(terms, "EXISTS (SELECT 1 FROM "+c.each(t, a)+" WHERE "+a+".key = "+c.bind(k)+" AND "+c.equal(rowTarget(a), x[k])+")")
 		}
@@ -394,7 +392,7 @@ func (c *jsonCompiler) contains(t jsonTarget, v any, top bool) string {
 	switch x := v.(type) {
 	case map[string]any:
 		var terms []string
-		for _, k := range slices.Sorted(maps.Keys(x)) {
+		for _, k := range corebase.SortedKeys(x) {
 			a := c.alias()
 			terms = append(terms, "EXISTS (SELECT 1 FROM "+c.each(t, a)+" WHERE "+a+".key = "+c.bind(k)+" AND "+c.contains(rowTarget(a), x[k], false)+")")
 		}
@@ -711,7 +709,7 @@ func (sqliteDialect) nanOrdered(_ *filter.FieldSchema, _ string, _ bool, compari
 }
 
 // sortClasses is nil: SQLite's lists read no segments.
-func (sqliteDialect) sortClasses(filter.CursorKey, string) []keyClass { return nil }
+func (sqliteDialect) sortClasses(filter.CursorKey) []keyClass { return nil }
 
 // numberKey reads a number member's JSON literal as written through
 // parse_decimal, which json_extract would round to a double, and a REAL

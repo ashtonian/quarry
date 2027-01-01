@@ -11,6 +11,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/internal/routebench"
 	"github.com/ashtonian/quarry/quarrypgx"
 	"github.com/ashtonian/quarry/quarrypgx/internal/pgtest"
 )
@@ -66,6 +67,24 @@ func BenchmarkStages(b *testing.B) {
 			b.Fatal("no stage was observed")
 		}
 	})
+}
+
+// BenchmarkRoutes serves a resource's routes over the PostgreSQL test server,
+// each from the HTTP request to its answer (routebench.Run).
+func BenchmarkRoutes(b *testing.B) {
+	pool := pgtest.PostgresPool(b)
+	ctx := pgtest.Context(b)
+	for _, statement := range routebench.Table("JSONB", "TIMESTAMPTZ") {
+		_, err := pool.Exec(ctx, statement)
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+	p, err := quarrypgx.New(ctx, pool)
+	if err != nil {
+		b.Fatal(err)
+	}
+	routebench.Run(b, p)
 }
 
 // BenchmarkTypedWrites creates and updates batches of rows of int8, float8,

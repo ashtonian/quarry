@@ -5,11 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"net"
 	"net/netip"
 	"reflect"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -300,7 +298,7 @@ func (f *misfitFinder) lengths(rules *documentRules, v any, depth int, at *value
 			}
 		}
 	case object && rules.kind == reflect.Map:
-		for _, name := range slices.Sorted(maps.Keys(obj)) {
+		for _, name := range corebase.SortedKeys(obj) {
 			f.lengths(rules.elem, obj[name], depth+1, at.member(name))
 		}
 	case list && (rules.kind == reflect.Slice || rules.kind == reflect.Array):
@@ -395,7 +393,7 @@ func sentTwiceReason(sent []sentMember, i int) string {
 // entries judges obj as a map of type t: each member's name as a key, then
 // its value.
 func (f *misfitFinder) entries(t reflect.Type, rules *documentRules, obj map[string]any, depth int, at *valuePath) {
-	for _, name := range slices.Sorted(maps.Keys(obj)) {
+	for _, name := range corebase.SortedKeys(obj) {
 		below := at.member(name)
 		_, _, err := jsonkeys.CanonicalMapKey(t.Key(), name)
 		if err != nil {

@@ -14,6 +14,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/observe"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -171,7 +172,7 @@ func (c *catalog) awaitTables(ctx context.Context, subject string, tables []stri
 	}
 	err := c.wait(ctx, claim)
 	if err != nil {
-		missing := slices.Sorted(maps.Keys(flights))
+		missing := corebase.SortedKeys(flights)
 		failed := fmt.Errorf("quarry: %s: awaiting the catalog of tables %s: %w", subject, strings.Join(missing, ", "), err)
 		return failed
 	}
@@ -230,7 +231,7 @@ func (c *catalog) answerTables(subject string, flights map[string]*catalogFlight
 	columns := *c.columns.Load()
 	var errs []error
 	failed := map[*catalogFlight]bool{}
-	for _, table := range slices.Sorted(maps.Keys(flights)) {
+	for _, table := range corebase.SortedKeys(flights) {
 		f := flights[table]
 		if f.err != nil {
 			if !failed[f] {

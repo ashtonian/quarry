@@ -17,8 +17,10 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/filter/filtersql"
+	"github.com/ashtonian/quarry/internal/patchtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/patch/patchsql"
 	"github.com/ashtonian/quarry/quarrycrdb"
 	"github.com/ashtonian/quarry/quarrycrdb/internal/crdbtest"
 	"github.com/ashtonian/quarry/quarryplan"
@@ -251,11 +253,11 @@ func TestCockroachDialect_RendersWhatNeedsAColumnsTypeOnlyByACatalog(t *testing.
 		built, err := filtersql.NewSQLBuilder(filters, d).Build(ast)
 		return built, err
 	}
-	set := func(t *testing.T, d filtersql.Dialect, body string) (*patch.PatchSQLResult, error) {
+	set := func(t *testing.T, d filtersql.Dialect, body string) (*patchsql.Result, error) {
 		t.Helper()
 		parsed, err := patch.NewParser(patches, nil).Parse([]byte(body))
 		require.NoError(t, err)
-		built, err := patch.BuildPatchSQL(parsed, d, patch.WithTable("people"))
+		built, err := patchtest.Render(parsed, d, nil, patchsql.WithTable("people"))
 		return built, err
 	}
 	selected := func(t *testing.T, res *filter.SQLResult) int {
@@ -264,7 +266,7 @@ func TestCockroachDialect_RendersWhatNeedsAColumnsTypeOnlyByACatalog(t *testing.
 		rows := countRows(t, pool, stmt)
 		return rows
 	}
-	written := func(t *testing.T, res *patch.PatchSQLResult) int64 {
+	written := func(t *testing.T, res *patchsql.Result) int64 {
 		t.Helper()
 		tag, err := pool.Exec(crdbtest.Context(t), "UPDATE people SET "+res.SetClause+" WHERE id = 'a'", res.Args...)
 		require.NoError(t, err)

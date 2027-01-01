@@ -172,7 +172,7 @@ func (d cockroachDialect) catalogColumn(table, column string) (core.CatalogColum
 
 // uncheckedTables is core.ErrCatalogUnchecked naming tables, those the
 // dialect's catalog lacks, each once and in order; "" is the table a
-// statement left unnamed (patch.WithTable).
+// statement left unnamed (patchsql.WithTable).
 func uncheckedTables(tables []string) error {
 	slices.Sort(tables)
 	tables = slices.Compact(tables)
@@ -527,17 +527,18 @@ func (cockroachDialect) nanOrdered(field *filter.FieldSchema, expr string, above
 // key's values from its NULLs, which an index orders first ascending and
 // no index takes NULLS LAST for. A key of any other type, NOT NULL, is one
 // class.
-func (cockroachDialect) sortClasses(k filter.CursorKey, expr string) []keyClass {
+func (d cockroachDialect) sortClasses(k filter.CursorKey) []keyClass {
+	number := k.DataType == core.FieldTypeFloat || k.DataType == core.FieldTypeDecimal
+	if !number && !k.Nullable {
+		return nil
+	}
+	expr := keySQL(k, d)
 	var classes []keyClass
-	switch k.DataType {
-	case core.FieldTypeFloat, core.FieldTypeDecimal:
+	if number {
 		classes = append(classes,
 			keyClass{kind: classValues, where: crdbNumbers(expr, k.DataType)},
 			keyClass{kind: classNaN, where: expr + " = " + crdbNaN(k.DataType)})
-	default:
-		if !k.Nullable {
-			return nil
-		}
+	} else {
 		classes = append(classes, keyClass{kind: classValues, where: expr + " IS NOT NULL"})
 	}
 	if k.Nullable {

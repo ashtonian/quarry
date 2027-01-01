@@ -12,6 +12,7 @@ import (
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/sqlplan"
 )
 
@@ -94,7 +95,7 @@ func (a *Resource) ParseGetInput(in GetInput) (*GetRequest, error) {
 func (a *Resource) ParseGet(q url.Values) (*GetRequest, error) {
 	r := a.Core
 	var in GetInput
-	for _, name := range slices.Sorted(maps.Keys(q)) {
+	for _, name := range corebase.SortedKeys(q) {
 		values := q[name]
 		if len(values) == 0 || slices.Contains(r.accepted, name) {
 			continue
@@ -305,11 +306,17 @@ type keyedPage struct {
 // two spellings of its key ("abc" and "ABC" under NOCASE). Rows of one
 // statement that share a key all stay, for unrepeated to refuse.
 func (r *Core) joinPages(pages []RowsPage) (keyedPage, error) {
-	joined := keyedPage{RowsPage: pages[0]}
-	if len(pages) > 1 {
-		joined.RowsPage = RowsPage{Page: joinRelated(pages)}
+	rows := 0
+	for _, page := range pages {
+		rows += page.Rows.Len()
 	}
-	readBy := make(map[string]int)
+	joined := keyedPage{RowsPage: pages[0], keys: make([]Key, 0, rows), ids: make([]string, 0, rows)}
+	several := len(pages) > 1
+	var readBy map[string]int // the statement that read each row first
+	if several {
+		joined.RowsPage = RowsPage{Page: joinRelated(pages)}
+		readBy = make(map[string]int, rows)
+	}
 	for statement, page := range pages {
 		keys, err := r.storedKeys(page.Rows)
 		if err != nil {
@@ -321,16 +328,16 @@ func (r *Core) joinPages(pages []RowsPage) (keyedPage, error) {
 				err = fmt.Errorf("quarry: %s: row key: %w", r.Table, err)
 				return keyedPage{}, err
 			}
-			first, again := readBy[id]
-			if again && first != statement {
-				continue
-			}
-			readBy[id] = statement
-			joined.keys = append(joined.keys, key)
-			joined.ids = append(joined.ids, id)
-			if len(pages) > 1 {
+			if several {
+				first, again := readBy[id]
+				if again && first != statement {
+					continue
+				}
+				readBy[id] = statement
 				joined.Rows.push(page.Rows.at(at))
 			}
+			joined.keys = append(joined.keys, key)
+			joined.ids = append(joined.ids, id)
 		}
 	}
 	return joined, nil
@@ -456,7 +463,7 @@ func (g GetRead) relatedTo(got *GotRow) {
 		}
 		got.Relations[name] = keys
 	}
-	for _, name := range slices.Sorted(maps.Keys(g.Page.Truncated)) {
+	for _, name := range corebase.SortedKeys(g.Page.Truncated) {
 		owners := g.Page.Truncated[name]
 		path := isPath(name)
 		if path {

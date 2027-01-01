@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -16,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/filter/filtersql"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/jsonmask"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -692,7 +692,7 @@ func requestedRow(row quarry.Row[any], gr *quarry.GetRequest) quarry.Row[any] {
 	expanded := gr.Expand()
 	// A path is read only when asked for: a tagger reads relations alone.
 	shown := quarry.Row[any]{Item: row.Item, PathRelations: row.PathRelations, PathTruncated: row.PathTruncated, Expanded: row.Expanded}
-	for _, name := range slices.Sorted(maps.Keys(row.Relations)) {
+	for _, name := range corebase.SortedKeys(row.Relations) {
 		keys := row.Relations[name]
 		asked := slices.Contains(included, name) || slices.Contains(expanded, name)
 		if !asked {
@@ -783,7 +783,7 @@ const (
 // require one (requiredAny). Any other parameter, value or combination is
 // E2067, before anything runs.
 func (r *routes) createOptions(req Request) ([]quarry.CreateOption, error) {
-	for _, name := range slices.Sorted(maps.Keys(req.Query)) {
+	for _, name := range corebase.SortedKeys(req.Query) {
 		if name != ParamOnConflict && name != ParamResolution {
 			err := quarryerr.NewError(quarryerr.CodeInvalidListParam, fmt.Sprintf("%s %s reads no %q parameter, only %s and %s", req.Method, collectionTarget, name, ParamOnConflict, ParamResolution),
 				quarryerr.WithParameter(name))
@@ -1172,7 +1172,7 @@ type batchKeys struct {
 // ignored it would widen), names no id, or a request with If-Match tags:
 // a batch has no one row's state to compare.
 func (r *routes) batch(req Request) (batchKeys, error) {
-	for _, name := range slices.Sorted(maps.Keys(req.Query)) {
+	for _, name := range corebase.SortedKeys(req.Query) {
 		if name != ParamIDs {
 			err := quarryerr.NewError(quarryerr.CodeInvalidListParam, fmt.Sprintf("%s %s reads no %q parameter, only %s", req.Method, collectionTarget, name, ParamIDs),
 				quarryerr.WithParameter(name))
@@ -1241,7 +1241,7 @@ func noParameters(req Request, target string) error {
 	if len(req.Query) == 0 {
 		return nil
 	}
-	names := slices.Sorted(maps.Keys(req.Query))
+	names := corebase.SortedKeys(req.Query)
 	err := quarryerr.NewError(quarryerr.CodeInvalidListParam, fmt.Sprintf("%s %s reads no %q parameter", req.Method, target, names[0]),
 		quarryerr.WithParameter(names[0]))
 	return err

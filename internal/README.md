@@ -12,7 +12,7 @@ The root package forwards to `engine` everything that does not depend on a row t
 | `backend/` | The contract between the engine (`internal/engine`) and the SQL executor the providers share (`internal/sqlexec`), which imports `filter`, `patch`, `core`, `quarryerr` and `observe` alone |
 | [`violation/`](#violation) | What a constraint a database refused a write for is named by: the declaration, the members of the body and the row, told by what the statement wrote |
 | `sqlplan/` | Composed requests compiled to SQL for a dialect, each statement in this one place. The root package's SQL builders and the SQL executor both call it |
-| `sqlwrite/` | The SQL a write renders whose form differs between databases, the contract `patch` and `internal/sqlplan` consume and the `filter` dialects implement beside their read-side SQL |
+| `sqlwrite/` | The SQL a write renders whose form differs between databases, the contract `patch/patchsql` and `internal/sqlplan` consume and the `filter` dialects implement beside their read-side SQL |
 | `sqlexec/` | The executor the providers share (`quarrysql`, `quarrypgx`, `quarrycrdb`): each request compiled through `internal/sqlplan` and its statements sent in their order and round trips, their rows handed to the request's sink |
 | [`pgxconn/`](pgxconn/README.md) | A module of its own: the pgx transport `quarrypgx` and `quarrycrdb` share |
 | `modeltest/device/`, `modeltest/tag/` | Two definitions in two packages, neither importing the other, that a model in `internal/apitest/model`'s tests relates both ways (`TestModel_RelatesDefinitionsOfPackagesThatImportNeither`) |
@@ -20,7 +20,10 @@ The root package forwards to `engine` everything that does not depend on a row t
 | `corpus/` | The database-backed corpus every provider is held to — `corpus.Run(t, engine)`, which `quarrysql`'s, `quarrypgx`'s and `quarrycrdb`'s `TestCorpus` run on SQLite, PostgreSQL and CockroachDB, each case on a fresh database and asserting the rows read and stored |
 | `observertest/` | A module of its own, never published: the observers (`quarryslog`, `quarryprom`, `quarryotel`) held to what SQLite and PostgreSQL report of the corpus' observed cases, through the providers' public API |
 | `quarrytest/` | The fixtures `internal/apitest`'s tests and the corpus share (model types, the resources built on them, the calls that run them), and `AssertRequestTerms`, which holds a refusal's message to the request's terms: no Go type and no struct tag |
-| `patchtest/` | The patch schemas and row types patch's tests and the corpus share |
+| `routebench/` | The benchmark of a resource's HTTP routes on a provider, from each request to its answer, which the provider modules run on their databases |
+| `pairkeys/` | The keys a membership change names, read as the keys a relation's pair table holds: the rule `patch` applies to a row in memory and `patch/patchsql` binds |
+| `patchplan/` | A composed patch as data, with no SQL: what `patch` decides and applies, and `patch/patchsql` renders |
+| `patchtest/` | The patch schemas and row types patch's tests and the corpus share, and `Render`, a patch composed and rendered in one call |
 | `stencilprobe/` | Quarry's generic API used for a row type as an application uses it (`Use`), from a package that binds one row type (`one`) and one that binds two (`two`) |
 | `alloctest/` | The bytes a call allocates (`Bytes`), which a test holds to a budget |
 | `apitest/declare/`, `apitest/resource/`, `apitest/model/`, `apitest/read/`, `apitest/write/`, `apitest/wire/`, `apitest/build/`, `apitest/fixture/` | The root package's black-box tests, by topic, each package holding only `_test.go` files that import `quarry` as an application does. `fixture` holds the row types, resources, providers and assertions more than one topic shares |

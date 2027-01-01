@@ -82,7 +82,7 @@ The first line is PostgreSQL's `WHERE` with its arguments, and the second counts
 
 The SQL a write renders, a patch's, a membership change's and an insert's, is a method of each dialect too.
 
-- It is an internal contract (`internal/sqlwrite`) that `patch.BuildPatchSQL` and the relation renderers reach through the `Dialect` they are given, refusing a dialect that does not implement it. So a new SQL provider is one type implementing `Dialect` and that contract.
+- It is an internal contract (`internal/sqlwrite`) that [`patchsql`](../../patch/patchsql/README.md)'s renderers reach through the `Dialect` they are given, refusing a dialect that does not implement it. So a new SQL provider is one type implementing `Dialect` and that contract.
 - The dialects' exported write methods (`AssignedParam`, `ChangedCondition`, `InsertRows` and the rest) are that contract's provider plumbing, exported because Go needs exported names to satisfy an interface declared in another package. They stay outside `Dialect`'s contract and carry no compatibility promise.
 - A type that embeds a dialect has `Dialect`'s methods alone, so a write refuses it.
 

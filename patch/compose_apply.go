@@ -11,6 +11,7 @@ import (
 	"github.com/ashtonian/quarry/internal/canonical"
 	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/exactjson"
+	"github.com/ashtonian/quarry/internal/patchplan"
 )
 
 // StoredRow reads one row's stored values: column's value in the form a
@@ -33,7 +34,7 @@ type RowWrite struct {
 }
 
 // Apply is the update applied to row, the stored values of one target: the
-// values it writes, as the SQL BuildPatchSQL renders writes them, and
+// values it writes, as the SQL patchsql.Render renders writes them, and
 // whether the patch changes the row. An update that assigns no column
 // writes nothing.
 //
@@ -91,7 +92,7 @@ func (c *ComposedPatch) Apply(row StoredRow) (RowWrite, error) {
 	stamps, increments := c.written()
 	write := RowWrite{Values: make([]any, 0, len(c.columns)+len(c.sets)+len(stamps)+len(increments))}
 	for _, ch := range c.columns {
-		before, err := r.value(ch.column)
+		before, err := r.value(ch.Name)
 		if err != nil {
 			return RowWrite{}, err
 		}
@@ -99,23 +100,23 @@ func (c *ComposedPatch) Apply(row StoredRow) (RowWrite, error) {
 		if err != nil {
 			return RowWrite{}, err
 		}
-		same, err := storedEqual(ch.compareType(), before, after)
+		same, err := storedEqual(ch.Compared(), before, after)
 		if err != nil {
-			err = fmt.Errorf("patch: comparing column %s: %w", ch.column, err)
+			err = fmt.Errorf("patch: comparing column %s: %w", ch.Name, err)
 			return RowWrite{}, err
 		}
 		write.Changed = write.Changed || !same
 		write.Values = append(write.Values, after)
 	}
 	for _, set := range c.sets {
-		before, err := r.value(set.column)
+		before, err := r.value(set.Column)
 		if err != nil {
 			return RowWrite{}, err
 		}
-		after := set.stored()
+		after := set.Stored()
 		same, err := storedEqual(core.TypeInfo{Type: core.FieldTypeTimestamp}, before, after)
 		if err != nil {
-			err = fmt.Errorf("patch: comparing column %s: %w", set.column, err)
+			err = fmt.Errorf("patch: comparing column %s: %w", set.Column, err)
 			return RowWrite{}, err
 		}
 		write.Changed = write.Changed || !same
@@ -146,7 +147,7 @@ func (p Precondition) holds(doc any) bool {
 		_, found := documentMember(doc, p.Member)
 		return found
 	}
-	parent, found := documentMember(doc, p.holder())
+	parent, found := documentMember(doc, p.Holder())
 	if !found {
 		return false
 	}
@@ -193,22 +194,22 @@ func (r *storedRow) document(column string) (any, error) {
 // canonical text, or for a monotonic stamp (WithMonotonicTimestamp) the
 // later of it and the stored stamp plus its step (corevalue.StampAfter), as
 // sqlwrite.Dialect.MonotonicStamp renders it.
-func (r *storedRow) stamp(s stampedColumn) (string, error) {
-	if s.sql != "" {
-		err := fmt.Errorf("patch: column %s is stamped by the SQL expression %s, which only a database evaluates", s.column, s.sql)
+func (r *storedRow) stamp(s patchplan.Stamp) (string, error) {
+	if s.SQL != "" {
+		err := fmt.Errorf("patch: column %s is stamped by the SQL expression %s, which only a database evaluates", s.Column, s.SQL)
 		return "", err
 	}
-	if s.step == 0 {
-		stamp := corevalue.FormatTimestamp(s.at)
+	if s.Step == 0 {
+		stamp := corevalue.FormatTimestamp(s.At)
 		return stamp, nil
 	}
-	stored, err := r.value(s.column)
+	stored, err := r.value(s.Column)
 	if err != nil {
 		return "", err
 	}
-	stamp, err := corevalue.StampAfter(s.at, stored, s.step)
+	stamp, err := corevalue.StampAfter(s.At, stored, s.Step)
 	if err != nil {
-		err = fmt.Errorf("patch: column %s: %w", s.column, err)
+		err = fmt.Errorf("patch: column %s: %w", s.Column, err)
 		return "", err
 	}
 	return stamp, nil
@@ -236,9 +237,9 @@ func (r *storedRow) increment(column string) (any, error) {
 
 // apply is the value ch writes over the row's stored one.
 func (ch *columnChange) apply(r *storedRow) (any, error) {
-	switch ch.kind {
-	case changeMerge:
-		doc, err := r.document(ch.column)
+	switch ch.Kind {
+	case patchplan.KindMerge:
+		doc, err := r.document(ch.Name)
 		if err != nil {
 			return nil, err
 		}
@@ -249,56 +250,63 @@ func (ch *columnChange) apply(r *storedRow) (any, error) {
 		}
 		patch, err := ch.mergeDocument()
 		if err != nil {
-			err = fmt.Errorf("%s for %s: %w", ch.ops[0].Op, ch.ops[0].Path, err)
+			err = fmt.Errorf("%s for %s: %w", ch.First.Op, ch.First.Path, err)
 			return nil, err
 		}
 		// The merge rebuilds every object on the way to a member it may
 		// empty, so dropping one changes neither the row nor the patch.
-		merged, err := mergeInto(ch.ops[0], doc, patch)
+		merged, err := mergeInto(ch.op, doc, patch)
 		if err != nil {
 			return nil, err
 		}
-		dropEmptied(merged, ch.drops)
+		dropEmptied(merged, ch.Drops)
 		text, err := documentText(merged)
 		return text, err
-	case changeAppend:
+	case patchplan.KindAppend:
 		appendTo, err := ch.appendTo(r)
 		return appendTo, err
-	case changeMembers:
-		doc, err := r.document(ch.column)
+	case patchplan.KindMembers:
+		doc, err := r.document(ch.Name)
 		if err != nil {
 			return nil, err
 		}
-		for _, e := range ch.edits {
+		for i, e := range ch.Edits {
 			var value any
-			if e.op.Op != PatchOpRemove {
+			if !e.Remove {
 				// Decoded for each row: a later edit writes into the value
 				// an earlier one set.
-				value, err = exactjson.Document(e.value)
+				value, err = exactjson.Document(e.Value)
 				if err != nil {
-					err = fmt.Errorf("%s for %s: %w", e.op.Op, e.op.Path, err)
+					err = fmt.Errorf("%s for %s: %w", e.Op, e.Path, err)
 					return nil, err
 				}
 			}
 			var applied bool
-			doc, applied = applyMember(doc, e.op.Op, e.member, value)
+			doc, applied = applyMember(doc, PatchOp(e.Op), e.Member, value)
 			if !applied {
-				needErr := e.need.Err()
+				needErr := ch.needs[i].Err()
 				return nil, needErr
 			}
 		}
-		dropEmptied(doc, ch.drops)
+		dropEmptied(doc, ch.Drops)
 		text, documentTextErr := documentText(doc)
 		return text, documentTextErr
 	}
-	value, err := ch.storedValue()
-	return value, err
+	if ch.Value == nil {
+		return nil, nil
+	}
+	v, err := ch.Stored()
+	if err != nil {
+		err = patchplan.StorageError(ch.Base.Path, err)
+		return nil, err
+	}
+	return v, nil
 }
 
 // appendTo is the stored array with ch's elements appended, a NULL array
 // as an empty one.
 func (ch *columnChange) appendTo(r *storedRow) (any, error) {
-	doc, err := r.document(ch.column)
+	doc, err := r.document(ch.Name)
 	if err != nil {
 		return nil, err
 	}
@@ -306,39 +314,27 @@ func (ch *columnChange) appendTo(r *storedRow) (any, error) {
 	if doc != nil {
 		arr, ok := doc.([]any)
 		if !ok {
-			err = fmt.Errorf("patch: column %s holds %s, not an array, to append to", ch.column, corebase.JSONKind(doc))
+			err = fmt.Errorf("patch: column %s holds %s, not an array, to append to", ch.Name, corebase.JSONKind(doc))
 			return nil, err
 		}
 		elems = arr
 	}
-	for _, op := range ch.appends {
+	for _, added := range ch.Appends {
 		// An element no store holds names the operation appending it, as
 		// the statement's append of it does.
-		err := corevalue.StoredInteger(op.appended())
+		err := corevalue.StoredInteger(added.Element)
 		if err != nil {
-			err = storageError(op.Path, err)
+			err = patchplan.StorageError(added.Path, err)
 			return nil, err
 		}
-		elems = append(elems, op.appended())
+		elems = append(elems, added.Element)
 	}
-	v, err := corevalue.StorageValue(ch.t, elems)
+	v, err := corevalue.StorageValue(ch.Type, elems)
 	if err != nil {
-		err = storageError(ch.ops[0].Path, err)
+		err = patchplan.StorageError(ch.First.Path, err)
 		return nil, err
 	}
 	return v, nil
-}
-
-// compareType is the type ch's column is compared, and stored, as: a
-// merged or member-written one as a document, and one written whole or
-// appended to as its path declares.
-func (ch *columnChange) compareType() core.TypeInfo {
-	switch ch.kind {
-	case changeMerge, changeMembers:
-		document := core.TypeInfo{Type: core.FieldTypeJSON}
-		return document
-	}
-	return ch.t
 }
 
 // storedEqual reports whether a and b, two stored values of a column of

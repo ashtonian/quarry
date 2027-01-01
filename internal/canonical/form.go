@@ -156,6 +156,27 @@ func (s *formScan) number() bool {
 	if integer && digits != "" && digits[0] != '0' && len(digits) <= maxPaddedZeros {
 		return true
 	}
+	if plainDecimal(digits) {
+		return true
+	}
 	ok := json.Valid([]byte(literal)) && string(numberForm(json.Number(literal))) == literal
 	return ok
+}
+
+// plainDecimal reports whether digits, a number's text after its sign, is a
+// decimal with a point that numberForm writes as it is: no zero it would drop
+// before or after the others, nor more after the point than it writes.
+func plainDecimal(digits string) bool {
+	const decimal = "0123456789"
+	whole, fraction, _ := strings.Cut(digits, ".")
+	other := strings.Trim(whole, decimal) + strings.Trim(fraction, decimal)
+	if whole == "" || other != "" {
+		return false
+	}
+	if whole[0] == '0' && len(whole) > 1 || fraction == "" || fraction[len(fraction)-1] == '0' {
+		return false
+	}
+	leading := len(fraction) - len(strings.TrimLeft(fraction, "0"))
+	plain := whole != "0" || leading <= maxLeadingZeros
+	return plain
 }

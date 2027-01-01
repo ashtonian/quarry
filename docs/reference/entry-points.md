@@ -57,7 +57,7 @@ Each table names the entry points for a need and the guide that covers it. The [
 | Validate the rows an update would leave, under their locks and before anything is written, and report every constraint a patch breaks and every member it would leave a typed document without | `Judge` (`JudgedRow`), `WithPatchFindings`, `ParsedPatch.Findings` | [Judging rows](../guides/updates.md#judging-rows), [keeping broken constraints](../guides/patch-validation.md#keeping-broken-constraints) |
 | Write a row only while it holds the version, or the values, the caller read | `ExpectVersion`, `Expect` (`Expectation`) | [Expected values](../guides/write-concurrency.md#expected-values) |
 | Apply distinct column patches with per-key revision/policy fences in one transaction | `UpdateBatch` (`UpdateResult.Indexes`), `RowUpdate`, `WriteLimits`, `WithLimits` | [Varied update batches](../operations/concurrency.md#varied-native-update-batches) |
-| Merge fields or replace a JSON document | `ParseMergePatch`, `ParsePatch`, `patch.BuildPatchSQL` | [Patches](../guides/patches.md) |
+| Merge fields or replace a JSON document | `ParseMergePatch`, `ParsePatch`, `patch.ComposePatch`, `patchsql.Render` | [Patches](../guides/patches.md) |
 | Build a patch in code instead of a JSON body | `MergePatchMap`, `ServerMergePatchMap`, `ServerPatchMap`, `ValidateOperations`, `ValidateServerOperations` | [Patches](../guides/patches.md) |
 | Apply a patch to an existing Go value | `ApplyValidatedPatch`, `ApplyPatch` | [Typed documents](../guides/typed-documents.md) |
 | Apply a patch to rows a store holds itself, deciding and refusing what the SQL update does | `patch.ComposePatch`, `ComposedPatch.Apply`, `corevalue.StorageValue` | [Composed updates](patch-sql.md#composed-updates) |

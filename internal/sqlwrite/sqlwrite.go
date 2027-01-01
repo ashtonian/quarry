@@ -1,12 +1,12 @@
 // Package sqlwrite is the SQL quarry's writes render whose form differs
 // between databases: a patch's SET clause, its change predicate and its
 // preconditions, the rows a membership insert pairs, and the rows an
-// insert writes. patch and the root's statement plans consume it; the
+// insert writes. patch/patchsql and the statement plans consume it; the
 // quarry/filter dialects implement it beside their read-side SQL
 // (filtersql.Dialect). It is internal so that write SQL is no part of
-// filtersql.Dialect's or patch's exported contract: an application composes
-// writes through patch.BuildPatchSQL and the relation renderers, which
-// take a filtersql.Dialect.
+// filtersql.Dialect's or patchsql's exported contract: an application renders
+// writes through patchsql.Render and the relation renderers, which take a
+// filtersql.Dialect.
 package sqlwrite
 
 import (
@@ -43,22 +43,22 @@ import (
 //
 // A method refuses what its database cannot write or test with a
 // *quarryerr.Error whose Code is quarryerr.CodeOpNotSQLCompilable and whose
-// Message says why: patch.BuildPatchSQL reports it as the operation's E2070,
-// naming its path, so the patch can be applied with
-// patch.ApplyValidatedPatch instead. Any other error is a failure to render
+// Message says why: patchsql.Render reports it as the operation's E2070,
+// naming its path, so the patch can be applied to the typed row with
+// patch.Applier instead. Any other error is a failure to render
 // the statement.
 type Dialect interface {
 	filtersql.Dialect
 
 	// AssignedParam is param, the placeholder of a value written whole to
-	// column of table (patch.WithTable; "" when unnamed), as the database
+	// column of table (patchsql.WithTable; "" when unnamed), as the database
 	// must be told it is typed to take it: the dialect a catalog types
 	// casts what its database types otherwise (filtersql.Dialect.WithCatalog),
 	// and refuses a table its catalog lacks, "" included, with an error
 	// wrapping core.ErrCatalogUnchecked; any other dialect returns param.
 	AssignedParam(table, column, param string) (string, error)
 
-	// AssignedValue is value, written whole to column of table (patch.WithTable;
+	// AssignedValue is value, written whole to column of table (patchsql.WithTable;
 	// "" when unnamed), as AssignedParam's parameter binds it: MarshalValue's,
 	// but the text a type that writes itself gives as bytes is a string where
 	// the dialect's catalog declares the column json, jsonb or one of text,
@@ -67,7 +67,7 @@ type Dialect interface {
 	AssignedValue(table, column string, value any, t core.TypeInfo) (any, error)
 
 	// AssignedDocument is what the SET clause assigns column of table
-	// (patch.WithTable; "" when unnamed), written in place: doc is the
+	// (patchsql.WithTable; "" when unnamed), written in place: doc is the
 	// finished document or array, of type t, that MergePatch, ArrayAppend or
 	// the member methods built. A database that holds a document as text
 	// stores the one text of its value, the form MarshalValue writes; one
@@ -102,7 +102,7 @@ type Dialect interface {
 	// to the native array expression array, a NULL array as an empty one,
 	// so the first append to a fresh column yields a one-element array.
 	// array is column of table, or appends to it already rendered
-	// (patch.WithTable; table "" when unnamed), so a dialect typed by its
+	// (patchsql.WithTable; table "" when unnamed), so a dialect typed by its
 	// database's catalog appends as the column's type takes it, and
 	// refuses a table its catalog lacks as AssignedParam does.
 	ArrayAppend(table, column, array string, element any, t core.TypeInfo, bind func(any) string) (string, error)

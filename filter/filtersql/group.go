@@ -4,13 +4,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/decimals"
 )
 
@@ -53,7 +53,7 @@ type aggregateColumns struct {
 // built, so a provider's refusal comes before any request.
 func CheckGroups(schema *filter.ResourceSchema, d Dialect) error {
 	var errs []error
-	for _, name := range slices.Sorted(maps.Keys(schema.Fields)) {
+	for _, name := range corebase.SortedKeys(schema.Fields) {
 		f := schema.Fields[name]
 		if f.Groupable || f.Aggregates != nil {
 			errs = append(errs, checkDialectGroup(d, name, f))

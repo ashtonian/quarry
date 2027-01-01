@@ -5,7 +5,9 @@ import (
 	"iter"
 	"maps"
 	"reflect"
+	"regexp"
 	"slices"
+	"unicode/utf8"
 
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/exactjson"
@@ -77,6 +79,84 @@ func copyDocument(v any, depth int) (any, bool) {
 	}
 	return nil, false
 }
+
+// asWritten is a copy of v where decoding v into a t and encoding that again
+// would leave v as it is: v is a decoded JSON document, and t a map with string
+// keys, a list, text, a boolean or an interface, all the way down. It is false
+// for any other value, which only its encoding can tell, and for one the
+// encoding refuses: text that is not valid UTF-8, a json.Number that is none,
+// and a document nested past maxDocumentDepth, the levels above v counted as
+// depth.
+func asWritten(t reflect.Type, v any, depth int) (any, bool) {
+	untyped := t.Kind() == reflect.Interface && t.NumMethod() == 0
+	switch held := v.(type) {
+	case nil:
+		return nil, untyped
+	case bool:
+		ok := untyped || t == reflect.TypeFor[bool]()
+		return v, ok
+	case string:
+		ok := (untyped || t == reflect.TypeFor[string]()) && utf8.ValidString(held)
+		return v, ok
+	case json.Number:
+		ok := untyped && jsonNumber.MatchString(string(held))
+		return v, ok
+	case map[string]any:
+		member, holds := contentType(t, reflect.Map)
+		if !holds || held == nil || depth == maxDocumentDepth {
+			return nil, false
+		}
+		out := make(map[string]any, len(held))
+		for name, value := range held {
+			written, ok := asWritten(member, value, depth+1)
+			if !ok || !utf8.ValidString(name) {
+				return nil, false
+			}
+			out[name] = written
+		}
+		return out, true
+	case []any:
+		element, holds := contentType(t, reflect.Slice)
+		if !holds || held == nil || depth == maxDocumentDepth {
+			return nil, false
+		}
+		out := make([]any, len(held))
+		for i, value := range held {
+			written, ok := asWritten(element, value, depth+1)
+			if !ok {
+				return nil, false
+			}
+			out[i] = written
+		}
+		return out, true
+	}
+	return nil, false
+}
+
+// contentType is the type of what a value of type t, a map with string keys or
+// a list as container says, holds: t itself for an interface, which holds
+// either. It is false for another type, and for a named one, which may write
+// itself.
+func contentType(t reflect.Type, container reflect.Kind) (reflect.Type, bool) {
+	kind := t.Kind()
+	if kind == reflect.Interface {
+		open := t.NumMethod() == 0
+		return t, open
+	}
+	name := t.Name()
+	if kind != container || name != "" {
+		return nil, false
+	}
+	content := t.Elem()
+	if container != reflect.Map {
+		return content, true
+	}
+	byText := t.Key() == reflect.TypeFor[string]()
+	return content, byText
+}
+
+// jsonNumber matches a number as JSON writes one (RFC 8259, section 6).
+var jsonNumber = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$`)
 
 // copiedValue is a copy of v, an operation's value in either form, that shares
 // no map, slice or pointer with it, down to a value of a type with unexported
@@ -165,23 +245,26 @@ func opaque(t reflect.Type) bool {
 // most limit arrays and objects deep. Any other Go value counts as none: its
 // type says what it writes, which documentWithin measures.
 func nestsWithin(value any, limit int) bool {
-	var members iter.Seq[any]
-	switch v := value.(type) {
-	case map[string]any:
-		members = maps.Values(v)
-	case []any:
-		members = slices.Values(v)
-	default:
-		within := limit >= 0
-		return within
-	}
-	if limit < 1 {
+	if limit < 0 {
 		return false
 	}
-	for member := range members {
-		if !nestsWithin(member, limit-1) {
-			return false
+	switch v := value.(type) {
+	case map[string]any:
+		for _, member := range v {
+			if !nestsWithin(member, limit-1) {
+				return false
+			}
 		}
+		within := limit > 0
+		return within
+	case []any:
+		for _, member := range v {
+			if !nestsWithin(member, limit-1) {
+				return false
+			}
+		}
+		within := limit > 0
+		return within
 	}
 	return true
 }

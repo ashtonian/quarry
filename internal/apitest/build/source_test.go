@@ -143,6 +143,18 @@ func TestLayout_FilterBackendsStandOnTheGrammar(t *testing.T) {
 	assert.NotContains(t, listed[mem].Deps, sql, "filter/filtermem reaches filter/filtersql; the evaluator renders no SQL")
 }
 
+// The patch grammar reaches no SQL, its own renderer's or the filter
+// builders': a program that parses patches, or applies them to rows it holds,
+// links none, and patch/patchsql stands on the grammar.
+func TestLayout_PatchRendersNoSQL(t *testing.T) {
+	const grammar = modulePath + "/patch"
+	listed := fixture.PackageImports(t, grammar)
+
+	for _, sql := range []string{grammar + "/patchsql", modulePath + "/filter/filtersql", modulePath + "/internal/sqlwrite", modulePath + "/internal/dialect"} {
+		assert.NotContains(t, listed[grammar].Deps, sql, "patch reaches %s; the grammar renders no SQL", sql)
+	}
+}
+
 // The type model's packages import downward only. rowtype, the types a row
 // field is declared with, and internal/coretext reach no package of quarry,
 // and internal/corebase reaches rowtype alone. quarryerr, the errors a

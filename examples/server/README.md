@@ -350,16 +350,17 @@ Every route but `GET /readyz` and `GET /openapi.json` takes `Authorization: Bear
 
 `quarryhttp.Binding.Mount` mounts `exchange.Routes` at `/api/products`. The server enables OPTIONS discovery with `quarryhttp.WithQueryDiscovery()`. It mounts `exchange.SchemaRoutes` at `/api`.
 
-The binding speaks JSON and MessagePack (`quarryhttp.WithCodec(msgpack.Codec)`, httpx's codec, which carries the JSON data model):
+The binding speaks JSON, CBOR and MessagePack (`quarryhttp.WithCodec` with httpx's two codecs, which carry the JSON data model):
 
-- An answer is MessagePack where `Accept` prefers `application/msgpack` (`Vary: Accept`), but JSON, by its `Content-Type`, where it holds a number MessagePack does not (an integer beyond 64 bits in `labels`; [encodings](../../docs/reference/http-encodings.md)).
-- A body may be sent as `application/msgpack`, `application/merge-patch+msgpack` or `application/json-patch+msgpack`, read as the JSON it carries. One the codec does not decode is 400 `E2137`.
+- An answer is CBOR or MessagePack where `Accept` prefers `application/cbor` or `application/msgpack` (`Vary: Accept`), but JSON, by its `Content-Type`, where it holds a number the encoding does not (in `labels`, an integer beyond 64 bits for MessagePack, or a decimal no float64 holds for CBOR; [encodings](../../docs/reference/http-encodings.md)).
+- A list without a `fields` mask has its `created_at` and `deleted_at` in CBOR's binary form. Every other answer has them as text ([why](../../docs/reference/http-encodings.md#values-in-an-encodings-own-form)).
+- A body may be sent as `application/cbor`, `application/merge-patch+cbor` or `application/json-patch+cbor`, and as their `msgpack` counterparts, read as the JSON it carries. One the codec does not decode is 400 `E2137`.
 
 | Route | SDK call | Served by |
 |---|---|---|
 | `GET /api/products` | `list` | `Table.ParseList`, then `Resource.List` under the principal's tenant: the page, with the count and facets when asked; under a `fields` mask `Resource.ListPartial` selects only the masked columns and the page's own, and each product carries the masked members ([field mask](../../docs/guides/response-fields.md#field-mask)) |
 | `QUERY /api/products` | `list` with the `QUERY` method | `Table.ParseListRequest` with the GET scope and cursors. Send `If-None-Match` with the page ETag to revalidate |
-| `OPTIONS /api/products` | none | 204 with `Allow` and `Accept-Query` for JSON and MessagePack |
+| `OPTIONS /api/products` | none | 204 with `Allow` and `Accept-Query` for JSON, CBOR and MessagePack |
 | `POST /api/products/query` | `list` with the `POST` method | Same document and page as QUERY |
 | `GET /api/products?page_size=0&facets=…` | `facets` | The list for no rows: a page with `"items": []` and the facets of the whole match (the total too with `include_total`); `cursor`, `sort`, `fields` or another page parameter beside it is 422 `E2067`, and so is `page_size=0` without facets or the total |
 | `GET /api/products/{id}` | `get` | A path parameter per key column; `Table.ParseKey` reads the key, then `Resource.Get` under the principal's tenant: the product, its `ETag` its version, 304 for an `If-None-Match` that names it, or 404 `E2101` for a key that names no live product of the tenant |
@@ -522,7 +523,7 @@ What each log entry means and what to check is in [troubleshooting](../../docs/o
 
 | File | Responsibility |
 |---|---|
-| `go.mod` | The example's own module: Kong, the released config modules, `httpx/codec/msgpack`, pgx and the Prometheus Go client, quarry, its provider modules, its Prometheus observer and its Go client modules replaced by this working tree; oapi-codegen as a tool and its runtime, and libopenapi-validator and goccy/go-json for the tests |
+| `go.mod` | The example's own module: Kong, the released config modules, `httpx/codec/cbor` and `httpx/codec/msgpack`, pgx and the Prometheus Go client, quarry, its provider modules, its Prometheus observer and its Go client modules replaced by this working tree; oapi-codegen as a tool and its runtime, and libopenapi-validator and goccy/go-json for the tests |
 | `main.go` | The command line (`serve`, the default, and `token`), configuration and its reloads, the live log level, the HTTP lifecycle of the API and metrics endpoints (`serve`), and the database (`openDB`) |
 | `cmd/generate/main.go` | The application-owned generator: writes the query catalogs under `internal/catalog` (or `-dir`) from the model the server binds (`quarrygen.WriteModel`), each relation's handle among them, and removes one whose resource has left it. With `-check` it writes nothing and fails on any stale, missing or orphaned catalog, as `make quarry-catalog-check` runs it |
 | `internal/catalogmodel/definition.go` | The resources, declared once with no database (`Define`, returning `Definitions`): `Product` and `Supplier`, both tenant-scoped, and the model relating products to their `supplier`; the server binds them and the generator reads them |
@@ -541,6 +542,7 @@ What each log entry means and what to check is in [troubleshooting](../../docs/o
 | `server_test.go` | The request timeout on every request's context, the request log, listening and shutdown |
 | `tokens_fixture_test.go` | The test signing key, clock and tokens both lanes share |
 | `server_integration_test.go` | Requests against the HTTP server, one per row of the Routes table, on each database, in JSON and MessagePack |
+| `cbor_integration_test.go` | The routes in CBOR on each database, the recorded exchanges replayed in it, and a UUID, a time and bytes in its binary forms |
 | `writes_integration_test.go` | The writes of one product and of a batch on each database: the `ETag` of a live product and the untagged deletion, `If-None-Match` and a stale `If-Match`, `Location`, the creation and deletion times on the clock, the restore, a batch all or none, and the tenant, role and member refusals |
 | `auth_integration_test.go` | Authentication on every route, tenant isolation, the roles' write policies and the principal on the request log, on each database |
 | `cors_integration_test.go` | A CORS middleware in front of the server: the preflight of a `QUERY` from an allowed page and from another, and the `QUERY` itself |
@@ -573,7 +575,7 @@ More on five of those files:
 The example is a module of its own. It imports:
 
 - Quarry, its provider modules `quarrysql`, `quarrypgx` and `quarrycrdb`, and its Prometheus observer `quarryprom`, each replaced by the working tree it sits in.
-- The released `httpx/codec/msgpack`, the MessagePack codec its binding speaks.
+- The released `httpx/codec/cbor` and `httpx/codec/msgpack`, the codecs its binding speaks.
 - The Go client module `quarry/client`, replaced the same way.
 - In its tests, the Go resource client module `quarry/client/quarryclient`, replaced the same way (with the released `httpx` it requires).
 - The released `pkg/config` and Kong provider, and Kong.

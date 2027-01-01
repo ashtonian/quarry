@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -16,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/internal/violation"
 	"github.com/ashtonian/quarry/patch"
@@ -393,7 +393,7 @@ func (r *Core) composeMerge(row *CreateRequest, target conflictTarget, resolutio
 	}
 	var writes []patch.RawPatchOp
 	var held []HeldMember
-	for _, name := range slices.Sorted(maps.Keys(row.members)) {
+	for _, name := range corebase.SortedKeys(row.members) {
 		if resolution.limited && !slices.Contains(resolution.members, name) {
 			continue
 		}
@@ -793,7 +793,7 @@ func (u *upsertRun) conflict(at int) error {
 // other in Existing.
 func (u *upsertRun) merge(ctx context.Context, exec sqlexec.Executor) error {
 	upsert := u.composed.upsert
-	positions := slices.Sorted(maps.Keys(u.found))
+	positions := corebase.SortedKeys(u.found)
 	for _, at := range positions {
 		err := u.r.judgeRow(upsert.merges[at].held, u.found[at])
 		if err != nil {

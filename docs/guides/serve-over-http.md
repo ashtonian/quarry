@@ -148,12 +148,14 @@ A route returns each unanswered, and the binding answers the request for it ([fa
 
 ## Another encoding
 
-JSON is always spoken. `quarryhttp.WithCodec(codec)` adds an encoding whose codec carries the JSON data model: `Encode` writes what `encoding/json` writes for a value, field masks and `json:"-"` included, and decoding into a `*json.RawMessage` gives the document's JSON text.
+JSON is always spoken. `quarryhttp.WithCodec(codec)` adds an encoding whose codec carries the JSON data model: `Encode` writes the members `encoding/json` writes for a value, field masks and `json:"-"` included, and decoding into a `*json.RawMessage` gives the document's JSON text.
 
 - A request body in the codec's media type is carried to JSON text before the route reads it, `application/merge-patch+<subtype>` and `application/json-patch+<subtype>` with it.
 - An answer is written in the encoding the request's `Accept` prefers of those that carry it, JSON winning a tie, with `Vary: Accept`, so a client reads an answer by its `Content-Type` ([encodings](../reference/http-encodings.md)).
 
-`httpx/codec/msgpack` is one such codec, which the [example server](../../examples/server/README.md) speaks. `exchangetest.Check` in the codec holds it to the contract: a codec that reflects over Go structs, or carries a number through `float64`, fails it.
+- A codec may write times, UUIDs and bytes in its encoding's binary form, which makes an unmasked list smaller ([where the forms apply](../reference/http-encodings.md#values-in-an-encodings-own-form)).
+
+`httpx/codec/msgpack` and `httpx/codec/cbor` are such codecs, and the [example server](../../examples/server/README.md) speaks both. Build the CBOR one with `cbor.WithExactNumbers()`, so that a number it would round is answered in JSON. `exchangetest.Check` in the codec holds it to the contract: a codec that reflects over Go structs, or carries a number through `float64`, fails it.
 
 ## Entity-tags
 

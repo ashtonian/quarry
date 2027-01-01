@@ -9,7 +9,7 @@ Running it is in [the example's README](../../examples/server/README.md#quick-st
 ```mermaid
 flowchart LR
     client["HTTP client"] -->|"Send a list, schema, read or write request with a bearer token"| server["examples/server [Service]<br/>Resource API on a quarry provider"]
-    server -->|"Return JSON or MessagePack, or a native error envelope"| client
+    server -->|"Return JSON, CBOR or MessagePack, or a native error envelope"| client
     server -->|"Parameterized SQL"| db[("SQLite (embedded), PostgreSQL or CockroachDB")]
     scraper["Prometheus"] -->|"Scrape GET /metrics on the metrics address"| server
 ```
@@ -24,7 +24,7 @@ flowchart LR
 
 ### Exit points
 
-Parameterized SQL goes to SQLite, PostgreSQL or CockroachDB; JSON pages, schema documents, facets and native error envelopes go to the HTTP client, in MessagePack where its `Accept` prefers it; the stages, verdicts and pool statistics go to a Prometheus scrape of `GET /metrics`.
+Parameterized SQL goes to SQLite, PostgreSQL or CockroachDB; JSON pages, schema documents, facets and native error envelopes go to the HTTP client, in CBOR or MessagePack where its `Accept` prefers one; the stages, verdicts and pool statistics go to a Prometheus scrape of `GET /metrics`.
 
 ## Request flow
 
@@ -34,19 +34,19 @@ sequenceDiagram
     participant H as examples/server
     participant R as quarry.Resource
     participant DB as SQLite, PostgreSQL or CockroachDB
-    C->>H: GET /api/products?…, QUERY /api/products or POST /api/products/query with JSON or MessagePack, and a bearer token
+    C->>H: GET /api/products?…, QUERY /api/products or POST /api/products/query with JSON, CBOR or MessagePack, and a bearer token
     H->>H: authenticate: the token's principal (tenant, user, role), or 401 E2139
     H->>R: exchange's list route: ParseList or ParseListRequest
     H->>R: List(ctx, request, Scope{Tenant})
     R->>DB: page, count and facet statements under the tenant floor, then include statements
     DB-->>R: Rows, scanned through the resource's row contract
     R-->>H: Page
-    H-->>C: JSON or MessagePack page
+    H-->>C: JSON, CBOR or MessagePack page
 ```
 
 ### Request inputs and failures
 
-- **What a request supplies:** An HTTP list request supplies its parameters in a GET's query string or an `application/json` or `application/msgpack` body on QUERY or POST; the scope comes from the verified token alone.
+- **What a request supplies:** An HTTP list request supplies its parameters in a GET's query string or an `application/json`, `application/cbor` or `application/msgpack` body on QUERY or POST; the scope comes from the verified token alone.
 - **What it answers:** Database rows become a typed page and cursor metadata.
 - **What fails:** A request whose token is missing, invalid or expired is 401 `E2139` before anything is parsed. Query validation returns the native Parse error. Sending list parameters in the query string of a body request gives E2067. An unsupported content type gives 415 E2123. A body over the resource's list body limit (80 KiB at the default limits) is 413 E2136, read no further. Database execution and page construction errors reach the HTTP error boundary.
 - **What it runs on:**
@@ -121,4 +121,4 @@ The generated client uses POST for body lists. The 3.1 QUERY extension becomes a
   - `TestOpenAPI_ValidationRefusesWhatTheDocumentDoesNot` shows the check is not vacuous: the same exchanges fail against a document that types an answer's member otherwise, or leaves out a parameter the server reads.
 - **quarry's recorded wire exchanges validate.** Every exchange of quarry's SDK wire fixture (`testdata/sdk_wire.json`), the one its SDKs are held to, validates against the document of the routes it was recorded through (`testdata/sdk_wire_openapi.json`), and a tampered copy of each does not.
 
-The document describes the JSON encoding alone: a MessagePack request or answer (`Accept: application/msgpack`) is the same data model in another encoding, which neither the document nor the validator covers.
+The document describes the JSON encoding alone: a CBOR or MessagePack request or answer (`Accept: application/cbor`, `application/msgpack`) is the same data model in another encoding, which neither the document nor the validator covers.

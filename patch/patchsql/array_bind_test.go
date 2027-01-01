@@ -1,6 +1,6 @@
 //go:build unit
 
-package patch_test
+package patchsql_test
 
 import (
 	"testing"
@@ -12,6 +12,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter/filtersql"
+	"github.com/ashtonian/quarry/internal/patchtest"
 	"github.com/ashtonian/quarry/patch"
 )
 
@@ -32,7 +33,7 @@ type arrayRow struct {
 // written as PostgreSQL writes the array: an element that is empty, spells
 // NULL or holds a delimiter, a brace, a quote, a backslash or a space
 // quoted, the rest bare.
-func TestBuildPatchSQL_ArraysBindAsText(t *testing.T) {
+func TestRender_ArraysBindAsText(t *testing.T) {
 	schema, err := patch.GeneratePatchSchema[arrayRow](core.NewSchemaGenerator())
 	require.NoError(t, err)
 	parsed, err := patch.ParseMergePatch([]byte(`{
@@ -40,7 +41,7 @@ func TestBuildPatchSQL_ArraysBindAsText(t *testing.T) {
 		"counts":[1,2],"big":[9007199254740993],"ratios":[1.5],"flags":[true],
 		"times":["2026-10-14T01:00:00Z"],"names":["a","NULL","null","b,{c}","two words","say \"hi\"","back\\slash",""]}`), schema, nil)
 	require.NoError(t, err)
-	set, err := patch.BuildPatchSQL(parsed, filtersql.Postgres(filtersql.PostgresConfig{}))
+	set, err := patchtest.Render(parsed, filtersql.Postgres(filtersql.PostgresConfig{}), nil)
 	require.NoError(t, err)
 
 	want := map[string]any{

@@ -3,7 +3,6 @@ package filtersql
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
 	"slices"
 	"strconv"
 	"time"
@@ -11,6 +10,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/canonical"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/coretext"
 	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/jsonmerge"
@@ -169,7 +169,7 @@ func (m sqliteMerge) level(target string, patch map[string]any, at []string) (st
 // their pointers below at. patch is not changed.
 func (m sqliteMerge) split(patch map[string]any, at, below []string) mergeSplit {
 	split := mergeSplit{plain: make(map[string]any, len(patch))}
-	for _, k := range slices.Sorted(maps.Keys(patch)) {
+	for _, k := range corebase.SortedKeys(patch) {
 		nested, object := patch[k].(map[string]any)
 		if !object {
 			split.plain[k] = patch[k]

@@ -85,9 +85,10 @@ make quarry-cockroach-down
 
 - **`quarry-cockroach-up`** starts a single insecure CockroachDB node in Docker, waits until it serves SQL, creates the `quarry` database, and exports `QUARRY_COCKROACH_DSN` pointing at it.
 - **`test-quarry-cockroach`** runs the CockroachDB provider's integration tests and the corpus on CockroachDB. Each case gets a fresh schema, as on PostgreSQL.
-- **`quarry-cockroach-report`** prints whether the node runs or how it ended, with its exit status and whether the kernel killed it for memory, and the end of each of its logs. CI runs it when a job that uses the node fails. When tests fail with `unexpected EOF` or `connection reset by peer`, run it before `quarry-cockroach-down`, which removes the logs.
+- **`quarry-cockroach-report`** prints whether the node runs or how it ended, with its exit status, whether the kernel killed it for memory, the fatal error its log names and the end of that log. CI runs it when a job that uses the node fails. When tests fail with `unexpected EOF` or `connection reset by peer`, run it before `quarry-cockroach-down`, which removes the log.
 - **An unrequested CockroachDB case skips**, unless `QUARRY_REQUIRE_COCKROACH=1`.
-- **Memory.** The container's memory is bounded, a quarter of it the node's cache and a quarter its SQL memory, so it fits a host whose Docker VM others share.
+- **Nothing on disk.** The node's data is in memory and its log is the container's output (`docker logs`), capped at two files of 64 MB. CockroachDB ends itself when a write to its store or to a log file hangs for 20 seconds (`disk stall detected`), so on disk it would not outlive a stall of the host's. Its data is gone once it stops.
+- **Memory.** The container's memory is bounded, at most 40% of it the node's data and a quarter its SQL memory, so it fits a host whose Docker VM others share. The whole suite takes about 2.5 GiB.
 - **No diagnostics.** The node starts with `COCKROACH_SKIP_ENABLING_DIAGNOSTIC_REPORTING=true`, so it sends no usage reports or update checks, and makes no cloud metadata requests (to `169.254.169.254`, `instance-data.ec2.internal` and `metadata.google.internal`) to fill them in. Without it, a host whose network blocks link-local metadata logs a dropped connection for each such request as the node starts. Its `diagnostics.reporting.enabled` setting reads `false`.
 
 ### CockroachDB variables
@@ -99,14 +100,14 @@ make quarry-cockroach-down
 | `QUARRY_CRDB_IMAGE` | `cockroachdb/cockroach:v26.4.3@sha256:e65e…` | Make variable: the image `quarry-cockroach-up` runs, pinned by the digest of its amd64 and arm64 index |
 | `QUARRY_CRDB_NAME` | `quarry-cockroach` | Make variable: the container's name, which `quarry-cockroach-down` removes |
 | `QUARRY_CRDB_PORT` | `56257` | Make variable: the node's SQL port on 127.0.0.1 |
-| `QUARRY_CRDB_MEMORY` | `4g` | Make variable: the container's memory limit (docker's `--memory`) |
+| `QUARRY_CRDB_MEMORY` | `4g` | Make variable: the container's memory limit (docker's `--memory`), at least `1600m` |
 | `QUARRY_CRDB_READY_SECONDS` | `120` | Make variable: how many seconds from the container's start `quarry-cockroach-up` waits for the node to serve SQL and hold the database |
 | `QUARRY_CRDB_GC_TTL_SECONDS` | `600` | Make variable: retention in seconds (integer, 1–2147483647) for dropped data and descriptors on the node: the default range's, which the test database and the databases the tests create take; applied before the server is reported ready |
 
 ### When the CockroachDB node fails
 
 - **`<name>: stopped while starting: exited (exit code 137)`**: the container ran out of memory; raise `QUARRY_CRDB_MEMORY`.
-- **`conn closed`, then `connection reset by peer` on every later test, partway through the CockroachDB run**: the kernel killed the node at its memory bound. `docker inspect -f '{{.State.OOMKilled}}' quarry-cockroach` says `true` until the node is removed; raise `QUARRY_CRDB_MEMORY`.
+- **`conn closed`, then `connection reset by peer` on every later test, partway through the CockroachDB run**: the node stopped. Run `make quarry-cockroach-report` before removing it. With `oom-killed=true` the kernel killed it at its memory bound: raise `QUARRY_CRDB_MEMORY`. Otherwise the fatal error it prints is the cause.
 - **`<name>: not ready after Ns`**, then the log: the node was still starting, or `CREATE DATABASE` failed; the log says which. Raise `QUARRY_CRDB_READY_SECONDS` on a loaded host.
 - **A name or port already in use** fails as for PostgreSQL above; choose another `QUARRY_CRDB_NAME` or `QUARRY_CRDB_PORT`.
 - **`create schema` or `create database` fails with SQLSTATE `53400`**: the node has reached its cap of about 20,000 descriptors. Dropped schemas and tables hold theirs until garbage collection, and one run of quarrycrdb's tests leaves about 2,400.

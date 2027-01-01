@@ -1080,9 +1080,9 @@ type BatchSink interface {
 // Compose is p composed under o's writes beyond the patch: the sets, the
 // stamps and the increments, in the order they were named
 // (patch.ComposePatch), as internal/sqlplan renders an update
-// (patch.ComposedPatch.SQL).
+// (patchsql.Render).
 func (o UpdateOptions) Compose(p *patch.ParsedPatch) (*patch.ComposedPatch, error) {
-	var opts []patch.PatchSQLOption
+	var opts []patch.ComposeOption
 	for _, set := range o.Sets {
 		if set.Null {
 			opts = append(opts, patch.WithSetNull(set.Column))

@@ -205,6 +205,7 @@ pnpm run check:compat # TypeScript 6 tooling API compatibility (tsc6)
 pnpm run lint         # eslint, typescript-eslint strict type-checked
 pnpm test             # vitest
 pnpm run build        # emits dist/
+pnpm run bench        # time and heap bytes of each operation, in go test -bench's form
 ```
 
 Development requires Node.js 22.13 or later and pnpm 12 at the version `packageManager` pins; CI installs that version. `pnpm-workspace.yaml` sets `pmOnFail: ignore`, so another local pnpm runs as itself instead of switching: pinning would make pnpm write a second YAML document into `pnpm-lock.yaml`, which GitHub's dependency graph, its SBOM export and Dependabot alerts do not read.

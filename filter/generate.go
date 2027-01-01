@@ -5,12 +5,12 @@ import (
 	"database/sql/driver"
 	"encoding"
 	"fmt"
-	"maps"
 	"reflect"
 	"slices"
 	"strings"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/filterbase"
 )
 
@@ -618,7 +618,7 @@ func addDocSortPaths(g *core.SchemaGenerator, fields map[string]*SortFieldSchema
 		return nil, err
 	}
 	if written.Settled() {
-		withheld = withhold(withheld, written, slices.Sorted(maps.Keys(keys)))
+		withheld = withhold(withheld, written, corebase.SortedKeys(keys))
 		return withheld, nil
 	}
 	for n, k := range keys {

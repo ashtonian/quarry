@@ -1,6 +1,6 @@
 // Package patch provides JSON Patch (RFC 6902) and Merge Patch (RFC 7396)
-// parsing with struct-tag-driven schema validation, SQL SET clause generation,
-// and policy enforcement.
+// parsing with struct-tag-driven schema validation, composition into the update
+// a store makes, and policy enforcement.
 //
 // # Struct Tags
 //
@@ -39,29 +39,19 @@
 // writes or applies such a patch is [ErrUnjudged] until it is told the
 // findings were judged ([WithFindingsJudged]).
 //
-// # SQL Generation
+// # Composition
 //
-// [BuildPatchSQL] converts a [ParsedPatch] into a parameterized SQL SET clause,
-// one expression per column; operations SQL cannot express (move, copy,
-// test, nested paths) are rejected, and merge-patch objects merge into the
-// stored document:
+// [ComposePatch] composes a [ParsedPatch] into the update it makes of a row,
+// with the columns the server stamps and counts beside it: one change per
+// column, what the stored row must hold for it to apply, and the relation
+// memberships it changes. What no store writes (move, copy, test, an array's
+// element) is refused, so a patch is refused alike whatever applies it:
 //
-//	result, err := patch.BuildPatchSQL(parsed, filtersql.Postgres(filtersql.PostgresConfig{}),
-//	    patch.WithAutoTimestamp("updated_at"),
-//	)
-//	// result.SetClause = "name = $1, status = $2, updated_at = $3"
-//	// result.Args = ["new-name", "active", corevalue.FormatTimestamp(now)]
+//	update, err := patch.ComposePatch(parsed, patch.WithAutoTimestamp("updated_at"))
 //
-// [WithChangePredicate] also renders [PatchSQLResult.ChangePredicate], true
-// for a row the patch's columns change; ANDed into the UPDATE's WHERE, it
-// writes, stamps and counts only those rows.
-//
-// patch names no database: SQL whose form differs between databases is a
-// method of the quarry/filter dialect it compiles for. A SET clause, its
-// preconditions and membership statements render through an internal
-// write contract each dialect implements beside filtersql.Dialect, which the
-// SQL entry points take; a dialect without it renders no write. A new SQL
-// provider is one type in quarry/filter that implements both.
+// patch renders no SQL and names no database. Package patchsql renders a
+// [ComposedPatch] for a SQL dialect, and [ComposedPatch.Apply] applies one to
+// the stored values of a row a store holds itself.
 //
 // # Policy Enforcement
 //

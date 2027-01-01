@@ -27,7 +27,7 @@ const unknownSQL = "NULL"
 // methods render filters, lists, facets and includes, and say what a row
 // scan decodes (StoresAsText). Each dialect also renders the SQL a write
 // needs, through methods only quarry's own packages consume, which is why
-// patch.BuildPatchSQL and the relation renderers take a Dialect. Those
+// patchsql.Render and the relation renderers take a Dialect. Those
 // write methods are the internal write contract's (internal/sqlwrite),
 // exported because Go needs exported names to satisfy an interface
 // declared in another package: they are outside Dialect's contract and
@@ -267,13 +267,13 @@ type Dialect interface {
 	// (<, <=) otherwise, with a NaN of field's float or decimal column
 	// greater than every bound, as nanLast orders it.
 	nanOrdered(field *filter.FieldSchema, expr string, above bool, comparison string) string
-	// sortClasses splits key k's values, read by expr, into the classes
+	// sortClasses splits key k's values, as keySQL reads them, into the classes
 	// the dialect's indexes order apart from the order the keyset walks:
 	// each class's rows an index orders as the walk does, the classes in
 	// the walk's ascending order (sortSplit). nil where an index orders
 	// all of k's values as the walk does, and on a dialect whose lists
 	// read no segments.
-	sortClasses(k filter.CursorKey, expr string) []keyClass
+	sortClasses(k filter.CursorKey) []keyClass
 
 	// groupedValue renders what a statement groups f's rows by in place of
 	// the key's text (termsKeyExpr): an expression two rows hold equal exactly
@@ -668,7 +668,12 @@ func (s RelationScope) KeyText(rel *core.RelationSchema, key core.Key) (string, 
 		err := fmt.Errorf("filter: relation %s: key of %d values for %d target columns", rel.JoinTable, len(key), len(rel.TargetColumns))
 		return "", err
 	}
-	shown := shownKey(rel, s.tenancy())
+	tenancy := s.tenancy()
+	if tenancy.showsWholeKey(rel) {
+		text, err := corevalue.KeyTextOf(rel.TargetTypes, key)
+		return text, err
+	}
+	shown := rel.NamedKey()
 	named := make(core.Key, len(shown))
 	types := make([]core.TypeInfo, len(shown))
 	for i, at := range shown {
@@ -813,7 +818,7 @@ func (sc relationScope) bindsTenant() bool {
 // (core.RelationSchema.NamedKey) where sc binds one tenant, and the whole
 // key where the rows read may be of several, whose named keys may repeat.
 func shownKey(rel *core.RelationSchema, sc relationScope) []int {
-	if sc.bindsTenant() && !sc.unscoped {
+	if !sc.showsWholeKey(rel) {
 		named := rel.NamedKey()
 		return named
 	}
@@ -821,6 +826,12 @@ func shownKey(rel *core.RelationSchema, sc relationScope) []int {
 	for i := range whole {
 		whole[i] = i
 	}
+	return whole
+}
+
+// showsWholeKey reports whether shownKey is every target column of rel.
+func (sc relationScope) showsWholeKey(rel *core.RelationSchema) bool {
+	whole := rel.TargetKeyTenant == "" || sc.unscoped || !sc.bindsTenant()
 	return whole
 }
 

@@ -260,6 +260,17 @@ type memberEdit struct {
 	need   Precondition
 }
 
+// namesMember reports whether op writes or reads below its field, where it has
+// memberTokens, and splits no path that names a field whole.
+func namesMember(op *PatchOperation) bool {
+	if namesField(op.Path) {
+		return false
+	}
+	tokens := memberTokens(op)
+	below := len(tokens) > 0
+	return below
+}
+
 // compose is ComposePatch under cfg.
 func compose(p *ParsedPatch, cfg *patchSQLConfig) (*ComposedPatch, error) {
 	server, err := serverColumns(cfg)
@@ -294,8 +305,7 @@ func compose(p *ParsedPatch, cfg *patchSQLConfig) (*ComposedPatch, error) {
 		if err != nil {
 			return nil, err
 		}
-		tokens := memberTokens(op)
-		if len(tokens) > 0 {
+		if namesMember(op) {
 			err := checkMemberPath(p.schema, op)
 			if err != nil {
 				return nil, err
@@ -458,10 +468,7 @@ func (f *folder) column(col string, ops []*PatchOperation) (*columnChange, error
 		}
 		return merged, nil
 	}
-	if slices.ContainsFunc(ops, func(op *PatchOperation) bool {
-		ok := len(memberTokens(op)) > 0
-		return ok
-	}) {
+	if slices.ContainsFunc(ops, namesMember) {
 		column, err := f.document(col, ops)
 		return column, err
 	}
@@ -665,8 +672,7 @@ func (f *folder) document(col string, ops []*PatchOperation) (*columnChange, err
 	d := &documentFold{f: f, col: col, facts: map[string]memberFact{}, dropping: map[string]bool{}}
 	whole := -1
 	for i, op := range ops {
-		tokens := memberTokens(op)
-		if len(tokens) == 0 {
+		if !namesMember(op) {
 			whole = i
 		}
 	}

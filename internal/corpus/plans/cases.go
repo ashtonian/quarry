@@ -43,6 +43,7 @@ func Cases() []kit.Case {
 		{Name: "KeysetSeek_SQLiteNetworkKeySearchesItsIndex", Only: []kit.Kind{kit.SQLite}, Run: keysetSeekSQLiteNetworkKeySearchesItsIndex},
 		{Name: "KeysetSeek_SQLiteEnumOrderSearchesItsIndex", Only: []kit.Kind{kit.SQLite}, Run: keysetSeekSQLiteEnumOrderSearchesItsIndex},
 		{Name: "KeysetSeek_SQLiteSearchesTheSortIndex", Only: []kit.Kind{kit.SQLite}, Run: keysetSeekSQLiteSearchesTheSortIndex},
+		{Name: "KeyLists_SQLiteLooksEachKeyUp", Only: []kit.Kind{kit.SQLite}, Run: keyListsSQLiteLooksEachKeyUp},
 		{Name: "SetPlans_SQLiteDecimalKeyIndex", Only: []kit.Kind{kit.SQLite}, Run: setPlansSQLiteDecimalKeyIndex},
 
 		{Name: "Integration_EstimatedTotals", Covers: []kit.Capability{kit.EstimatedTotals}, Run: integrationEstimatedTotals},

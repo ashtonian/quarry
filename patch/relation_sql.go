@@ -513,6 +513,14 @@ func (s *statement) in(table, alias string, columns []string, types []core.TypeI
 	return keyIn, err
 }
 
+// found is in for the keys a statement finds its rows of table by, tenant
+// being the column another of its conditions scopes, "" for none
+// (filtersql.RowsByKeys).
+func (s *statement) found(table, alias string, columns []string, types []core.TypeInfo, keys []core.Key, tenant string) (string, error) {
+	found, err := filtersql.RowsByKeys(s.d, table, alias, columns, types, keys, tenant, s.bind)
+	return found, err
+}
+
 // equatedOperand is what key column c, typed t, compares by where a
 // statement equates it with other: c read as the dialect reads it against
 // other (filtersql.Dialect.EquatedKey), compared as its type compares
@@ -589,7 +597,7 @@ func (r relationRenderer) delete(keep bool) (RenderedRelationStatement, error) {
 		return column
 	}
 	var sb strings.Builder
-	owners, err := s.in(rel.JoinTable, relationPairs, rel.SourceColumns, rel.SourceTypes, r.owners, true)
+	owners, err := s.found(rel.JoinTable, relationPairs, rel.SourceColumns, rel.SourceTypes, r.owners, r.scoped(rel.TenantColumn))
 	if err != nil {
 		return RenderedRelationStatement{}, err
 	}
@@ -599,7 +607,7 @@ func (r relationRenderer) delete(keep bool) (RenderedRelationStatement, error) {
 		if err != nil {
 			return RenderedRelationStatement{}, err
 		}
-		sb.WriteString(" AND " + column(rel.TenantColumn) + " = " + tenant)
+		sb.WriteString(" AND " + filtersql.PairHints(r.d, rel).Scoping(column(rel.TenantColumn)+" = "+tenant))
 	}
 	if rel.TargetTable != "" {
 		joined, err := r.joinedTargets(s, column, keep)
@@ -617,6 +625,15 @@ func (r relationRenderer) delete(keep bool) (RenderedRelationStatement, error) {
 	sb.WriteString(r.returning())
 	renderedRelationStatement := RenderedRelationStatement{SQL: sb.String(), Args: s.args}
 	return renderedRelationStatement, nil
+}
+
+// scoped is tenant, a table's tenant column, when the statement holds it to
+// the scope's tenant, and "" when it does not.
+func (r relationRenderer) scoped(tenant string) string {
+	if !r.hasTenant {
+		return ""
+	}
+	return tenant
 }
 
 // returning is the RETURNING clause that reads the source columns of the pairs
@@ -730,7 +747,7 @@ func (r relationRenderer) insert() (RenderedRelationStatement, error) {
 	var sb strings.Builder
 	sb.WriteString(r.insertHead(pair))
 	sb.WriteString(" FROM " + q(r.opts.Owner.Table) + " " + relationOwner + ", " + q(rel.TargetTable) + " " + relationTarget)
-	owners, err := s.in(r.opts.Owner.Table, relationOwner, r.opts.Owner.Key, rel.SourceTypes, r.owners, true)
+	owners, err := s.found(r.opts.Owner.Table, relationOwner, r.opts.Owner.Key, rel.SourceTypes, r.owners, r.scoped(r.opts.Owner.Tenant))
 	if err != nil {
 		return RenderedRelationStatement{}, err
 	}
@@ -740,9 +757,9 @@ func (r relationRenderer) insert() (RenderedRelationStatement, error) {
 		if err != nil {
 			return RenderedRelationStatement{}, err
 		}
-		sb.WriteString(" AND " + owner(r.opts.Owner.Tenant) + " = " + tenant)
+		sb.WriteString(" AND " + filtersql.PairHints(r.d, rel).Scoping(owner(r.opts.Owner.Tenant)+" = "+tenant))
 	}
-	targets, err := s.in(rel.TargetTable, relationTarget, rel.TargetKeys, rel.TargetTypes, r.values, true)
+	targets, err := s.found(rel.TargetTable, relationTarget, rel.TargetKeys, rel.TargetTypes, r.values, r.scoped(rel.TargetTenant))
 	if err != nil {
 		return RenderedRelationStatement{}, err
 	}
@@ -856,7 +873,7 @@ func (r relationRenderer) insertPairs(pairs []core.Key) (RenderedRelationStateme
 		if err != nil {
 			return RenderedRelationStatement{}, err
 		}
-		conds = append(conds, owner(r.opts.Owner.Tenant)+" = "+tenant)
+		conds = append(conds, filtersql.PairHints(r.d, rel).Scoping(owner(r.opts.Owner.Tenant)+" = "+tenant))
 	}
 	pairTargets := pairedColumns(rel.JoinTable, rel.TargetColumns, rows.Targets)
 	targetJoin, err := equalities(r.d, targetKeys, pairTargets, rel.TargetTypes)

@@ -787,12 +787,13 @@ func rowValue(exprs []string) string {
 // repeated.
 func (p ownerPairs) junctionScope(alias string, scope relationScope, bind func(any) string) (string, error) {
 	rel, d := p.field.Relation, p.dialect
-	clause, err := scope.clause(d, rel.JoinTable, rel.TenantColumn, alias, joinTenantType(p.field), bind)
+	hints := PairHints(d, rel)
+	clause, err := scope.clause(d, hints, rel.JoinTable, rel.TenantColumn, alias, joinTenantType(p.field), bind)
 	if err != nil {
 		return "", err
 	}
 	if rel.DeletedColumn != "" {
-		clause += " AND " + qualified(d, alias, rel.DeletedColumn) + " IS NULL"
+		clause += " AND " + hints.Scoping(qualified(d, alias, rel.DeletedColumn)+" IS NULL")
 	}
 	return clause, nil
 }
@@ -801,9 +802,10 @@ func (p ownerPairs) junctionScope(alias string, scope relationScope, bind func(a
 // column's operand equal to the owner's (ownerRows.operands).
 func (p ownerPairs) correlate(alias string, owners []string) string {
 	sources := p.sources(alias)
+	hints := PairHints(p.dialect, p.field.Relation)
 	terms := make([]string, len(sources))
 	for i, s := range sources {
-		terms[i] = s + " = " + owners[i]
+		terms[i] = hints.PairTerm(p.field.Relation, i, s+" = "+owners[i])
 	}
 	correlate := strings.Join(terms, " AND ")
 	return correlate
@@ -1074,13 +1076,14 @@ func relatedScope(field *filter.FieldSchema, dialect Dialect, scope relationScop
 	rel := field.Relation
 	exprs := targetExprs(field)
 	var b strings.Builder
-	clause, err := scope.clause(dialect, rel.JoinTable, rel.TenantColumn, join, joinTenantType(field), bindTenant)
+	hints := PairHints(dialect, rel)
+	clause, err := scope.clause(dialect, hints, rel.JoinTable, rel.TenantColumn, join, joinTenantType(field), bindTenant)
 	if err != nil {
 		return "", err
 	}
 	b.WriteString(clause)
 	if rel.DeletedColumn != "" {
-		b.WriteString(" AND " + qualified(dialect, join, rel.DeletedColumn) + " IS NULL")
+		b.WriteString(" AND " + hints.Scoping(qualified(dialect, join, rel.DeletedColumn)+" IS NULL"))
 	}
 	visible := join
 	if rel.TargetTable != "" {
@@ -1115,13 +1118,14 @@ func targetExprs(field *filter.FieldSchema) columnExprs {
 func targetScope(field *filter.FieldSchema, dialect Dialect, scope relationScope, bindTenant func(any) string, alias string) (string, error) {
 	rel := field.Relation
 	var b strings.Builder
-	tc, err := scope.clause(dialect, rel.TargetTable, rel.TargetTenant, alias, tenantColumnType(field.Related, rel.TargetTenant), bindTenant)
+	hints := dialect.PlanHints().Over(rel.TargetTypes)
+	tc, err := scope.clause(dialect, hints, rel.TargetTable, rel.TargetTenant, alias, tenantColumnType(field.Related, rel.TargetTenant), bindTenant)
 	if err != nil {
 		return "", err
 	}
 	b.WriteString(tc)
 	if rel.TargetDeleted != "" {
-		b.WriteString(" AND " + qualified(dialect, alias, rel.TargetDeleted) + " IS NULL")
+		b.WriteString(" AND " + hints.Scoping(qualified(dialect, alias, rel.TargetDeleted)+" IS NULL"))
 	}
 	bString := b.String()
 	return bString, nil
@@ -1151,7 +1155,11 @@ func policyScope(field *filter.FieldSchema, exprs columnExprs, dialect Dialect, 
 	if err != nil {
 		return "", err
 	}
-	text := " AND " + cond
+	found := rel.TargetTypes
+	if rel.TargetTable == "" {
+		found = rel.SourceTypes
+	}
+	text := " AND " + dialect.PlanHints().Over(found).Residual(cond)
 	return text, nil
 }
 

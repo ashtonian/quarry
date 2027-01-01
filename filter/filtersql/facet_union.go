@@ -429,7 +429,7 @@ func buildFacetQuery(schema *filter.ResourceSchema, dialect Dialect, filterWhere
 							err = fmt.Errorf("BuildFacetQuery: field %q: %w", m.req.Field, err)
 							return filter.FacetQuery{}, err
 						}
-						in.WriteString(term)
+						in.WriteString(PairHints(dialect, rel).PairTerm(rel, j, term))
 					}
 					joined, err := relatedJoin(dialect, rel, names.junction, names.target)
 					if err != nil {

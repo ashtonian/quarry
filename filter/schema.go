@@ -81,6 +81,14 @@ const (
 
 // --- Filter Schema ---
 
+// UniqueColumns are columns that are together unique among a table's rows,
+// or among its live rows alone: those LiveOn, the deleted column, is NULL
+// of.
+type UniqueColumns struct {
+	Columns []string
+	LiveOn  string
+}
+
 // ResourceSchema defines filterable fields for a resource.
 type ResourceSchema struct {
 	Name string
@@ -89,6 +97,11 @@ type ResourceSchema struct {
 	// sort does not order by. Resource construction declares them; they are
 	// never request input.
 	PrimaryKey []string
+	// Unique are the other columns the resource declares unique, each set
+	// by a constraint of the table (quarry.Unique, quarry.LiveUnique). A
+	// statement that lists values of one finds its rows by them, as it does
+	// by the key.
+	Unique []UniqueColumns
 	// TenantColumn is the column holding the rows' tenant, empty for none.
 	// A request filters on it only where Fields declares it or it is the
 	// whole key; policies, keysets and reads by key resolve it from

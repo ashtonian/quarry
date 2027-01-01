@@ -327,7 +327,8 @@ The constraint tags (`enum`, `minlen`, `maxlen`, `min`, `max`, `numeric`, `minit
 
 - A whole write, `ServerCreate`, `ServerReplace` and `ServerMergePatchMap` of a Go value included.
 - A merge patch's members.
-- A JSON Patch value below the document, whose element of a list is held to the list's `enum` and bounds.
+- A JSON Patch value below the document. An element of a list, written at its index or appended, is held to the list's `enum` and bounds, a list field's own included.
+- The value a JSON Patch `copy` or `move` writes, judged as the patch applies, once its source is read.
 
 More on the constraint tags:
 

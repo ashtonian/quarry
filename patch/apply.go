@@ -329,7 +329,7 @@ func unsetField(pointer string, cause error) error {
 	failures := boundFailures(invalidValue(cause))
 	refusals := make([]error, len(failures))
 	for i, failure := range failures {
-		refusals[i] = valueFailure(failure, pointer, position{})
+		refusals[i] = valueFailure(failure, failure.at(pointer), position{})
 	}
 	refusal := errors.Join(refusals...)
 	return refusal
@@ -1078,52 +1078,45 @@ func mergeInto(op *PatchOperation, doc, merge any) (any, error) {
 
 // checkTransfer refuses value, a copy's or move's source resolved from the
 // document as op applies (after the operations before it), where op's
-// destination does not take it.
+// destination does not take it, as an add of value there is refused.
 func (c valueChecker) checkTransfer(op *PatchOperation, value any, index int) error {
-	failure := c.transferFailure(op, value)
-	if failure == nil {
+	failures := c.transferFailures(op, value)
+	if len(failures) == 0 {
 		return nil
 	}
-	err := quarryerr.NewError(failure.code, fmt.Sprintf("invalid transfer to path %q at index %d: %v", op.Path, index, failure.cause),
-		quarryerr.WithPath(op.Path), quarryerr.WithIndex(index), quarryerr.WithCause(failure.cause))
+	err := operationFailures(failures, PatchOpAdd, op.Path, position{index: index, indexed: true})
 	return err
 }
 
-// transferFailure is why op's destination does not take value, or nil: an
-// add of value there is held to the same nullability, type, document depth,
-// validators and member constraints.
-func (c valueChecker) transferFailure(op *PatchOperation, value any) *stepFailure {
+// transferFailures are why op's destination does not take value, or none:
+// an add of value there is held to the same nullability, type, document
+// depth, validators and member constraints. A value the type of a
+// document's member does not take is refused where the patched document
+// decodes (unsetField), with every other the patch leaves.
+func (c valueChecker) transferFailures(op *PatchOperation, value any) []stepFailure {
 	tokens, err := core.ParsePointer(op.Path)
 	if err != nil {
-		refused := transferRefused(err)
-		return refused
+		failures := invalidValue(err)
+		return failures
 	}
 	value, err = transferred(op.Schema, value, len(tokens))
 	if err != nil {
-		refused := transferRefused(err)
-		return refused
+		failures := invalidValue(err)
+		return failures
 	}
 	tooDeep := c.documentDepth(op.Schema, PatchOpAdd, value, len(tokens))
 	if tooDeep != nil {
-		return tooDeep
+		failures := []stepFailure{*tooDeep}
+		return failures
 	}
-	for _, validate := range op.Schema.Validators {
-		err = validate(value)
-		if err != nil {
-			refused := transferRefused(err)
-			return refused
-		}
+	failures := validate(op.Schema, value)
+	switch {
+	case len(tokens) == 1:
+		failures = append(failures, memberViolations(op.Schema, value)...)
+	case op.destination != nil:
+		failures = append(failures, op.destination.transferFailures(value)...)
 	}
-	if len(tokens) > 1 {
-		return nil
-	}
-	violations := memberViolations(op.Schema, value)
-	if len(violations) > 0 {
-		err = fmt.Errorf("member %s: %w", violations[0].below, violations[0].cause)
-		refused := transferRefused(err)
-		return refused
-	}
-	return nil
+	return failures
 }
 
 // transferred is value as an add of it at a path of tokens tokens reads it,
@@ -1142,12 +1135,6 @@ func transferred(schema *PathSchema, value any, tokens int) (any, error) {
 		return nil, first
 	}
 	return value, nil
-}
-
-// transferRefused is the failure of a value its destination refuses for cause.
-func transferRefused(cause error) *stepFailure {
-	failure := &stepFailure{code: quarryerr.CodePatchValueInvalid, cause: cause}
-	return failure
 }
 
 // testValue evaluates a test operation against doc.

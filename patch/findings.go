@@ -158,9 +158,9 @@ func findingsOf(failures []stepFailure, index int, op PatchOp, path string, at p
 		finding, _ := f.finding()
 		finding.Operation = index
 		finding.Path = path
-		member, isMember := errors.AsType[*memberError](f.cause)
+		_, isMember := errors.AsType[*memberError](f.cause)
 		if isMember {
-			finding.Member = member.pointer(path)
+			finding.Member = f.of(op, path)
 		}
 		finding.Err = operationFailure(f, op, path, at)
 		findings = append(findings, finding)

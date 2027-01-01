@@ -118,7 +118,7 @@ Paths are RFC 6901 JSON Pointers: `/labels/a~1b` addresses the key `a/b`, and `~
 | Enum, bounds and policy | Enforce the `enum`, `minlen` / `maxlen`, `min` / `max` and `numeric` validators (per element on an array path; null passes, as nullability decides it) and caller-supplied path/value policy; a value outside them is E2077 |
 | Element counts | An array a top-level `replace` or `add` sets whole holds the path's `minitems` / `maxitems` (E2077). An element added, appended or removed, and an array moved or copied in, change an array the parser does not see: the store's constraint counts those |
 | Transfer source | A `move` removes its source, so its source is held to what a `remove` of it is held to. Typed source/destination kinds must be compatible, pointers aside. A `move` from a location into one below it is malformed (E2075, [RFC 6902 §4.4](https://www.rfc-editor.org/rfc/rfc6902#section-4.4)); a `copy` into one is not |
-| Runtime transfer destination | Validate the resolved value against destination nullability and validators after preceding operations run |
+| Runtime transfer destination | The value read, after preceding operations run, is held to what an `add` of it there is held to, and refused as one: nullability, validators, and below a field the tags and required members of the document's type |
 | `test` | Exact JSON comparison; `1.0` equals `1`, but missing paths or different document members fail E2077 |
 
 ### Clearing, nullability and value rules
@@ -275,6 +275,8 @@ A patch with findings is written by an update with a `Judge` and by nothing else
 ## Appending to an array
 
 `array_append` is an extension operation: it appends one element to an array, initializing a missing or null array. A Go fixed-size array (`[2]int`) cannot grow, so it is not given `array_append` and declaring it in `patch_ops` fails schema generation. A null appended element is valid only when the element type is nullable: `[]*int` can contain null, `[]int` cannot. Nullable pointer elements are also preserved during whole-array replacement.
+
+An appended element is written as an element of a whole array is: a struct's members take their defaults, and one a patch requires, or one that breaks its tags, is E2077 at the member, `/steps/-/name` for `array_append` at `/steps`.
 
 RFC 6902's own append, an `add` at the end of a native array field (`/tags/-`), is that `array_append`. The schema allows it as it allows any path below a field, by a path for the elements (`/tags/*`, added with `AddPath` or in `quarry.CustomizeSchemas`), whose operations and validators it passes.
 

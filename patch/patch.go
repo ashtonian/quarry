@@ -319,7 +319,7 @@ func (p *Parser) validateOperation(raw RawPatchOp, at position, operation writeO
 		refused := invalidMember(raw.Path, at, err)
 		return nil, nil, refused
 	}
-	checker, memberErr := p.checkerOf(raw.Path, depth)
+	checker, memberErr := p.checkerOf(op, raw.Path, depth)
 	supplied := value
 	value, _, failures := checker.check(pathSchema, op, value, depth, false, operation)
 	if refusesOutright(pathSchema, op, failures) {
@@ -383,6 +383,9 @@ func (p *Parser) validateOperation(raw RawPatchOp, at position, operation writeO
 		fromSchema = from
 	}
 	parsed := &PatchOperation{Op: op, Path: raw.Path, From: raw.From, Value: value, Schema: pathSchema, fromSchema: fromSchema, array: array, element: element, fromEmptiable: fromEmptiable}
+	if fromSchema != nil {
+		parsed.destination = checker.member
+	}
 	if op == PatchOpRemove && checker.member != nil {
 		parsed.emptiable = checker.member.emptiable()
 	}
@@ -401,14 +404,17 @@ func isBelow(path, parent string) bool {
 // that holds a member of a field's typed document to the document's type
 // (typedMemberAt), with the error of a path that type refuses, which is
 // reported after what the checks find, as a value the path's schema
-// refuses would be.
-func (p *Parser) checkerOf(path string, depth int) (valueChecker, error) {
+// refuses would be. An array_append's member is the element it adds.
+func (p *Parser) checkerOf(op PatchOp, path string, depth int) (valueChecker, error) {
 	checker := newValueChecker(p.schema, p.config)
 	if depth <= 1 {
 		return checker, nil
 	}
 	var memberErr error
 	checker.member, memberErr = typedMemberAt(p.schema, path)
+	if op == PatchOpArrayAppend && checker.member != nil {
+		checker.member, memberErr = appendedMember(p.schema, path, checker.member)
+	}
 	return checker, memberErr
 }
 
@@ -447,7 +453,7 @@ func unknownMemberAt(path string, err error) (string, string) {
 // them, and what the remove may leave empty that the type leaves out when
 // it is empty (typedMember.emptiable).
 func (p *Parser) removedSource(raw RawPatchOp, from *PathSchema, fromDepth int, at position, operation writeOperation) ([]Finding, [][]string, error) {
-	checker, memberErr := p.checkerOf(raw.From, fromDepth)
+	checker, memberErr := p.checkerOf(PatchOpMove, raw.From, fromDepth)
 	_, _, failures := checker.check(from, PatchOpRemove, nil, fromDepth, false, operation)
 	failures = movedAway(failures, raw.Path)
 	if p.parse.refuses(from, PatchOpRemove, failures) {
@@ -495,7 +501,7 @@ func operationFailures(failures []stepFailure, op PatchOp, path string, at posit
 }
 
 // operationFailure frames f, a failure of the operation at, an op of path,
-// by the pointer of what it is the failure of (stepFailure.at).
+// by the pointer of what it is the failure of (stepFailure.of).
 func operationFailure(f stepFailure, op PatchOp, path string, at position) *quarryerr.Error {
 	if f.code == quarryerr.CodeOpNotAllowed && f.cause != nil {
 		failure := quarryerr.NewError(f.code, fmt.Sprintf("operation '%s' not allowed on path '%s'%s: %v", op, path, at.phrase(), f.cause),
@@ -507,15 +513,13 @@ func operationFailure(f stepFailure, op PatchOp, path string, at position) *quar
 			at.options(quarryerr.WithPath(path))...)
 		return failure
 	}
-	failure := valueFailure(f, path, at)
+	failure := valueFailure(f, f.of(op, path), at)
 	return failure
 }
 
-// valueFailure frames f, the failure of a value written at path by the
-// operation at, by the pointer of what it is the failure of
-// (stepFailure.at).
-func valueFailure(f stepFailure, path string, at position) *quarryerr.Error {
-	where := f.at(path)
+// valueFailure frames f, the failure of a value the operation at writes, by
+// where, the pointer of what it is the failure of.
+func valueFailure(f stepFailure, where string, at position) *quarryerr.Error {
 	failure := quarryerr.NewError(f.code, fmt.Sprintf("invalid value for path '%s'%s: %v", where, at.phrase(), f.cause),
 		f.options(at.options(quarryerr.WithPath(where))...)...)
 	return failure
@@ -848,21 +852,25 @@ func itemCountFailure(b core.Bounds, n int) error {
 
 // normalizeOpValue is normalizeValue of v, the value of an operation of a
 // write serving operation, once a value an add or a replace writes whole
-// at its field is resolved for operation (resolveDocument), with the
-// members the resolution refuses. A document that leaves a member without
+// at its field, or an array_append adds to it, is resolved for operation
+// (resolveDocument, resolveElement), with the members the resolution
+// refuses. A document that leaves a member without
 // a value it needs may not normalize, a member of a type that writes no
 // zero value failing to encode: its refusal is those members, beside the
 // value as resolved. One that holds a value its type does not take
 // (unfitError) is refused for that too, whatever it leaves out.
 func normalizeOpValue(ps *PathSchema, op PatchOp, v any, depth int, operation writeOperation) (any, []*memberError, error) {
-	whole := depth == 1 && (op == PatchOpReplace || op == PatchOpAdd) && ps.Relation == nil
+	typed := depth == 1 && ps.GoType != nil && ps.Relation == nil
 	var members []*memberError
-	if whole && ps.GoType != nil {
-		resolved, refused, err := resolveDocument(ps.GoType, operation, v)
-		if err != nil {
-			return nil, nil, err
-		}
-		v, members = resolved, refused
+	var err error
+	switch {
+	case typed && (op == PatchOpReplace || op == PatchOpAdd):
+		v, members, err = resolveDocument(ps.GoType, operation, v)
+	case typed && op == PatchOpArrayAppend:
+		v, members, err = resolveElement(ps.GoType, operation, v)
+	}
+	if err != nil {
+		return nil, nil, err
 	}
 	normalized, err := normalizeValue(ps, op, v, depth)
 	_, unfit := unfitOf(err)

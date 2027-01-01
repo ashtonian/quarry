@@ -199,7 +199,7 @@ func appendMember(object []byte, name string, value []byte) ([]byte, error) {
 // only when not empty, as the server writes a get's answer. An Item that
 // is no JSON object fails.
 func (r Row[T]) MarshalJSON() ([]byte, error) {
-	item, err := json.Marshal(r.Item)
+	item, err := json.Marshal(&r.Item)
 	if err != nil {
 		return nil, err
 	}

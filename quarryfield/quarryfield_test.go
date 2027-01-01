@@ -48,23 +48,23 @@ func TestOf_DeclaresTheFieldPointedTo(t *testing.T) {
 		declaration core.FieldDeclaration
 		field       string
 	}{
-		{"a field", Of(&d.Kind, Label("x")), "Kind"},
-		{"a field an embedded struct promotes", Of(&d.ID, Label("x")), "ID"},
-		{"a field an embedded pointer promotes", Of(&d.Note, Label("x")), "Note"},
-		{"a field the json tag hides", Of(&d.Secret, Label("x")), "Secret"},
+		{"a field", Of(&d.Kind, MaxLen(7)), "Kind"},
+		{"a field an embedded struct promotes", Of(&d.ID, MaxLen(7)), "ID"},
+		{"a field an embedded pointer promotes", Of(&d.Note, MaxLen(7)), "Note"},
+		{"a field the json tag hides", Of(&d.Secret, MaxLen(7)), "Secret"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s, err := walk(t, &d, tt.declaration)
 			require.NoError(t, err)
-			var labelled []string
+			var bounded []string
 			for f := range s.Fields() {
-				label := f.Tags().Label
-				if label == "x" {
-					labelled = append(labelled, f.GoName())
+				bounds := f.Bounds()
+				if bounds.MaxLen != nil {
+					bounded = append(bounded, f.GoName())
 				}
 			}
-			assert.Equal(t, []string{tt.field}, labelled)
+			assert.Equal(t, []string{tt.field}, bounded)
 		})
 	}
 }

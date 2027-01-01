@@ -143,6 +143,104 @@ func TestNew_RefusesMisspeltTagKeys(t *testing.T) {
 	require.NoError(t, err)
 }
 
+type taggedBase struct {
+	N string `json:"n" db:"n" quarry:"patch"`
+}
+
+type taggedMember struct {
+	Role string `json:"role" quarry:"server"`
+}
+
+type opsMember struct {
+	Role string `json:"role" patch_ops:"replace"`
+}
+
+// New refuses a tag where quarry would pass over it, naming the field and
+// the tag: a server tag it passed over would leave the field to clients.
+func TestNew_RefusesTagsThatDoNothing(t *testing.T) {
+	type serverEmbedded struct {
+		ID         string `json:"id" db:"id"`
+		taggedBase `quarry:"server"`
+	}
+	type excludedEmbedded struct {
+		ID         string `json:"id" db:"id"`
+		taggedBase `quarry:"-"`
+	}
+	type unknownEmbedded struct {
+		ID         string `json:"id" db:"id"`
+		taggedBase `quarry:"nonsense"`
+	}
+	type serverMember struct {
+		ID   string       `json:"id" db:"id"`
+		Meta taggedMember `json:"meta" db:"meta" quarry:"patch"`
+	}
+	type memberOps struct {
+		ID   string               `json:"id" db:"id"`
+		Meta map[string]opsMember `json:"meta" db:"meta" quarry:"patch"`
+	}
+	type hidden struct {
+		ID     string `json:"id" db:"id"`
+		Secret string `json:"-" db:"secret" quarry:"filter,sort,patch"`
+	}
+	type unexported struct {
+		ID     string `json:"id" db:"id"`
+		secret string `quarry:"filter,sort,patch"`
+	}
+	type noFilterOps struct {
+		ID   string `json:"id" db:"id"`
+		Name string `json:"name" db:"name" quarry:"filter" filter_ops:","`
+	}
+	type noPatchOps struct {
+		ID   string `json:"id" db:"id"`
+		Name string `json:"name" db:"name" quarry:"patch" patch_ops:","`
+	}
+	type unknownStorage struct {
+		ID   string `json:"id" db:"id"`
+		Name string `json:"name" db:"name" quarry:"patch" storage:"enmu"`
+	}
+	type unknownGeo struct {
+		ID string         `json:"id" db:"id"`
+		At map[string]any `json:"at" db:"at" quarry:"patch" geo:"geografy"`
+	}
+	type includedScalar struct {
+		ID   string `json:"id" db:"id"`
+		Name string `json:"name" db:"name" quarry:"filter,include"`
+	}
+	type relationOps struct {
+		ID   string   `json:"id" db:"id"`
+		Tags []string `json:"tags" db:"-" quarry:"patch" patch_ops:"replace" relation:"row_tags,row_id,tag_id"`
+	}
+	_ = unexported{secret: ""}
+	for _, tt := range []struct {
+		build func() error
+		want  []string
+	}{
+		{newOf[serverEmbedded], []string{"field taggedBase of ", `has quarry:"server", which quarry does not read on an embedded struct: tag the fields it promotes`}},
+		{newOf[excludedEmbedded], []string{"field taggedBase of ", `has quarry:"-"`}},
+		{newOf[unknownEmbedded], []string{"field taggedBase of ", `has quarry:"nonsense"`}},
+		{newOf[serverMember], []string{"field Meta: field Role of ", `has quarry:"server", which quarry does not read on a document's member: it reads it on a row's field or a hidden field`, "patch.ForbidPaths"}},
+		{newOf[memberOps], []string{"field Meta: field Role of ", `has tag key "patch_ops"`, "patch.ForbidPaths"}},
+		{newOf[hidden], []string{"field Secret of ", `has quarry:"filter", which quarry does not read on a hidden field`, `quarry:"sort"`, `quarry:"patch"`}},
+		{newOf[unexported], []string{"field secret of ", `has quarry:"filter", which quarry does not read on an unexported field`, `quarry:"sort"`, `quarry:"patch"`}},
+		{newOf[noFilterOps], []string{"field Name: ", `filter_ops:"," names no operation`}},
+		{newOf[noPatchOps], []string{"field Name: ", `patch_ops:"," names no operation`}},
+		{newOf[unknownStorage], []string{"field Name: ", `storage "enmu"`}},
+		{newOf[unknownGeo], []string{"field At: ", "geo", `"geografy"`}},
+		{newOf[includedScalar], []string{"field Name: ", `quarry:"include" reads the keys of a relation`}},
+		{newOf[relationOps], []string{"field Tags: ", "patch_ops on a relation is not read"}},
+	} {
+		err := tt.build()
+		for _, want := range tt.want {
+			require.ErrorContains(t, err, want)
+		}
+	}
+}
+
+func newOf[T any]() error {
+	_, err := quarry.New[T](fixture.OnSQLite, "rows")
+	return err
+}
+
 func TestResource_DeclaresItsIdentity(t *testing.T) {
 	r := fixture.Widgets(t)
 	assert.Equal(t, "widgets", r.Table().Name())

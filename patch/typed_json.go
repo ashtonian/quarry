@@ -695,6 +695,28 @@ func resolveDocument(t reflect.Type, operation writeOperation, v any) (any, []*m
 	return resolved, members, err
 }
 
+// resolveElement is v, the element an array_append adds to a list of type
+// t, resolved for operation as resolveDocument resolves an element of a
+// whole list, but for a null, which normalizeValue refuses where the
+// element type holds none. The members refused come back as memberErrors,
+// by their pointers below the element.
+func resolveElement(t reflect.Type, operation writeOperation, v any) (any, []*memberError, error) {
+	rules, err := rulesOf(t)
+	if err != nil {
+		return nil, nil, err
+	}
+	if rules == nil {
+		return v, nil, nil
+	}
+	r := newDocumentResolver(operation)
+	r.base = []string{"-"}
+	resolved, _, err := r.value(rules.elem, v, 1, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	return resolved, r.failures, nil
+}
+
 // resolveDocumentAt is resolveDocument of v where it sits at at, its
 // pointer's tokens below its field: the members it refuses are named, and
 // pointed to, below the field.
@@ -1101,7 +1123,8 @@ type typedMember struct {
 	holderPath []string
 	declared   bool
 	// rule is field's rule in parent (memberRule), nil in a map or a list,
-	// and holderRule holder's, nil without one.
+	// and holderRule that of the field whose value parent is, holder or the
+	// document's own field, nil without one.
 	rule, holderRule *memberRule
 }
 
@@ -1128,7 +1151,9 @@ func typedMemberAt(schema *PatchSchema, path string) (*typedMember, error) {
 	t := column.GoType
 	var holder *core.Field
 	var holderPath []string
-	var holderRule *memberRule
+	// A list field's validators hold each of its elements, as they hold an
+	// array_append's.
+	holderRule := &memberRule{t: column.GoType, validators: column.Validators}
 	for i, token := range tokens[1:] {
 		for t != nil && t.Kind() == reflect.Pointer {
 			t = t.Elem()
@@ -1177,6 +1202,20 @@ func typedMemberAt(schema *PatchSchema, path string) (*typedMember, error) {
 	return nil, nil
 }
 
+// appendedMember is the element an array_append adds to list, the member
+// path names: nil where list's type is no list with elements of a type,
+// which the value it holds as the patch applies decides.
+func appendedMember(schema *PatchSchema, path string, list *typedMember) (*typedMember, error) {
+	t := derefType(list.t)
+	kind := t.Kind()
+	isList := kind == reflect.Slice || kind == reflect.Array
+	if !isList || !holdsRules(t) {
+		return nil, nil
+	}
+	element, err := typedMemberAt(schema, path+"/-")
+	return element, err
+}
+
 // refusedMapKey is why token is no key of map type t that a path names:
 // encoding/json does not decode it, or writes the key it decodes under
 // another name, so the document would hold two names for one key. It is
@@ -1194,8 +1233,8 @@ func refusedMapKey(t reflect.Type, token string) string {
 	return ""
 }
 
-// written is value, which an add or a replace writes whole as m, as m's
-// type writes it there, the way a whole write of the field writes it
+// written is value, which an add, a replace or an append writes whole as
+// m, as m's type writes it there, the way a whole write of the field writes it
 // (typedMember.write). The memberErrors are of an operation whose document
 // m's type writes by no value: one m's type leaves out once written, an add
 // to a fixed-size array, which changes how many elements it holds, and one
@@ -1204,7 +1243,7 @@ func refusedMapKey(t reflect.Type, token string) string {
 // last, the one written.
 func (m *typedMember) written(op PatchOp, value any) (any, []*memberError, error) {
 	parentKind := m.parent.Kind()
-	if op == PatchOpAdd && parentKind == reflect.Array {
+	if op != PatchOpReplace && parentKind == reflect.Array {
 		resized := []*memberError{m.resized()}
 		return value, resized, nil
 	}
@@ -1645,8 +1684,8 @@ func jsonFieldOmitted(field *core.Field, value reflect.Value) bool {
 }
 
 func missingJSONMember(field *core.Field, value reflect.Value) (any, bool, error) {
-	// The stdlib owns ,string and custom-method/addressability rules. Encoding
-	// this missing zero field cannot replay a supplied custom value's encoding.
+	// The stdlib owns ,string and custom-method rules. Encoding this missing
+	// zero field cannot replay a supplied custom value's encoding.
 	wrapper := reflect.New(memberWrapper(field.Type(), field.Tags().FieldNameOptions)).Elem()
 	wrapper.Field(0).Set(value)
 	raw, err := encodeJSON(wrapper.Interface())

@@ -88,6 +88,21 @@ func (f stepFailure) at(path string) string {
 	return pointer
 }
 
+// of is at for an op on path: a member of the value an array_append adds is
+// one of the element past the list's last, which "-" names.
+func (f stepFailure) of(op PatchOp, path string) string {
+	if op != PatchOpArrayAppend {
+		pointer := f.at(path)
+		return pointer
+	}
+	element := path + "/-"
+	pointer := f.at(element)
+	if pointer == element {
+		return path
+	}
+	return pointer
+}
+
 // options are the options framing f: at, which places the operation, then
 // f's cause and details.
 func (f stepFailure) options(at ...quarryerr.ErrorOption) []quarryerr.ErrorOption {
@@ -98,7 +113,8 @@ func (f stepFailure) options(at ...quarryerr.ErrorOption) []quarryerr.ErrorOptio
 // valueChecker is what checks values against a schema's paths: the
 // schema's relation value limit and the configuration's document depth
 // (core.ParserConfig.MaxDocumentDepth), and, for an operation below a field,
-// the member of the field's typed document it names (typedMemberAt).
+// the member of the field's typed document it names (typedMemberAt), or the
+// element an array_append adds to it.
 type valueChecker struct {
 	maxRelationValues int
 	maxDocumentDepth  int
@@ -305,7 +321,7 @@ func (c valueChecker) checkValue(ps *PathSchema, op PatchOp, value any, depth in
 		value = normalized
 		failures = append(failures, validate(ps, checked)...)
 		if op != PatchOpTest {
-			violations := c.memberViolations(ps, normalized, depth)
+			violations := c.memberViolations(ps, op, normalized, depth)
 			failures = append(failures, ofOtherMembers(violations, members)...)
 		}
 	}
@@ -316,12 +332,12 @@ func (c valueChecker) checkValue(ps *PathSchema, op PatchOp, value any, depth in
 	return value, wholes, failures
 }
 
-// writtenMember is value as an add or a replace of c.member writes it
-// (typedMember.written), with the members that leaves as its document's
+// writtenMember is value as an add, a replace or an append of c.member
+// writes it (typedMember.written), with the members that leaves as its document's
 // type never writes them or without a value they need; value itself for
 // any other operation.
 func (c valueChecker) writtenMember(op PatchOp, value any) (any, []*memberError, error) {
-	writes := op == PatchOpAdd || op == PatchOpReplace
+	writes := op == PatchOpAdd || op == PatchOpReplace || op == PatchOpArrayAppend
 	if c.member == nil || !writes {
 		return value, nil, nil
 	}
@@ -346,10 +362,14 @@ func ofOtherMembers(violations []stepFailure, refused []*memberError) []stepFail
 }
 
 // memberViolations are the member constraints value, the normalized value
-// of an operation at a path depth tokens deep, breaks: of the typed
-// document it writes whole or merges into at its field, or of the member
-// of one it writes (typedMember.violations).
-func (c valueChecker) memberViolations(ps *PathSchema, value any, depth int) []stepFailure {
+// of an op at a path depth tokens deep, breaks: of the typed document it
+// writes whole or merges into at its field, of the element it appends to
+// one, or of the member of one it writes (typedMember.violations).
+func (c valueChecker) memberViolations(ps *PathSchema, op PatchOp, value any, depth int) []stepFailure {
+	if depth == 1 && op == PatchOpArrayAppend {
+		violations := elementViolations(ps, value)
+		return violations
+	}
 	if depth == 1 {
 		violations := memberViolations(ps, value)
 		return violations
@@ -370,7 +390,7 @@ func (c valueChecker) memberViolations(ps *PathSchema, value any, depth int) []s
 // the members the merge writes: each member it holds against its
 // constraint tags, at any depth (documentRules.violations).
 func memberViolations(ps *PathSchema, value any) []stepFailure {
-	if ps.GoType == nil || ps.Relation != nil || value == nil {
+	if ps.GoType == nil || ps.Relation != nil {
 		return nil
 	}
 	rules, err := rulesOf(ps.GoType)
@@ -378,7 +398,32 @@ func memberViolations(ps *PathSchema, value any) []stepFailure {
 		failures := invalidValue(err)
 		return failures
 	}
-	if rules == nil || !rules.constrained {
+	violations := ruleViolations(rules, value)
+	return violations
+}
+
+// elementViolations is memberViolations of value, the element an
+// array_append adds to the list field ps.
+func elementViolations(ps *PathSchema, value any) []stepFailure {
+	if ps.GoType == nil || ps.Relation != nil {
+		return nil
+	}
+	rules, err := rulesOf(ps.GoType)
+	if err != nil {
+		failures := invalidValue(err)
+		return failures
+	}
+	if rules == nil {
+		return nil
+	}
+	violations := ruleViolations(rules.elem, value)
+	return violations
+}
+
+// ruleViolations are the constraints value, a document of the rules' type,
+// breaks (documentRules.violations), by their members' pointers below it.
+func ruleViolations(rules *documentRules, value any) []stepFailure {
+	if value == nil || rules == nil || !rules.constrained {
 		return nil
 	}
 	document, err := checkedDocument(value)

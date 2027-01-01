@@ -364,7 +364,7 @@ func (c Capabilities) Has(capability Capability) bool {
 // tag declares, fails it naming the tag that says the same.
 func parseCapabilities(tag string) (Capabilities, error) {
 	var c Capabilities
-	if tag == "-" {
+	if tag == string(excludedCapability) {
 		capabilities := Capabilities{Excluded: true}
 		return capabilities, nil
 	}
@@ -436,6 +436,10 @@ func (c Capabilities) checkFilterDependents() error {
 	}
 	return nil
 }
+
+// excludedCapability is the quarry tag that grants nothing
+// (Capabilities.Excluded).
+const excludedCapability Capability = "-"
 
 // requiredCapability is the quarry tag value the required tag replaced.
 const requiredCapability Capability = "required"
@@ -509,8 +513,11 @@ var fieldCaches sync.Map //nolint:gochecknoglobals // process-wide cache of immu
 //
 // A walked field's tag key quarry does not read that misspells one it does
 // (gowalker.MisspeltTagKey) is an error naming the field, the key written
-// and the key meant, and one quarry no longer reads is an error naming what
-// replaced it, unless GeneratorOptions.ForeignTagKeys names it.
+// and the key meant, one quarry no longer reads is an error naming what
+// replaced it, and one it does not read where it is, on an embedded struct,
+// an unexported field or a hidden one, is an error naming where it does,
+// unless GeneratorOptions.ForeignTagKeys names it. CheckDocument refuses
+// the same of a stored document's members.
 func (g *SchemaGenerator) StructFields(t reflect.Type) (*StructFields, error) {
 	s, err := g.walk(t)
 	if err != nil {
@@ -518,7 +525,7 @@ func (g *SchemaGenerator) StructFields(t reflect.Type) (*StructFields, error) {
 	}
 	var errs []error
 	for _, m := range s.refusedKeys {
-		if !slices.Contains(g.opts.ForeignTagKeys, m.written) {
+		if !m.foreign(g.opts.ForeignTagKeys) {
 			errs = append(errs, m.err())
 		}
 	}
@@ -666,6 +673,7 @@ func buildStructFields(s *gowalker.Schema, k fieldsKey, code map[int]fieldCode) 
 			return nil, err
 		}
 		if d.State != gowalker.Named && d.State != gowalker.Unnamed {
+			out.refusedKeys = append(out.refusedKeys, unreadTagKeys(d, k)...)
 			continue
 		}
 		// gowalker names it, as encoding/json writes it; a row reads every
@@ -695,7 +703,12 @@ func buildStructFields(s *gowalker.Schema, k fieldsKey, code map[int]fieldCode) 
 			err = fmt.Errorf("field %s: %w", label, err)
 			return nil, err
 		}
+		place := rowField
+		if d.State == gowalker.Unnamed && tags.Relation == "" {
+			place = hiddenField
+		}
 		out.refusedKeys = append(out.refusedKeys, refusedTagKeys(d, k)...)
+		out.refusedKeys = append(out.refusedKeys, misplacedTagKeys(d, label, set, k, place)...)
 		rules, rulesErr := readRowRules(sf.Type, set, tags.Quarry)
 		f := &Field{
 			goName: sf.Name, typ: sf.Type, route: d.Index, tags: tags, enum: enum, dbEnum: dbEnum, bounds: bounds,
@@ -780,7 +793,53 @@ func readTags(tag settings, k fieldsKey) (Tags, error) {
 	for _, s := range textTags(&t) {
 		*s.into = tag.Get(s.key)
 	}
+	err = t.checkRead()
+	if err != nil {
+		return Tags{}, err
+	}
 	return t, nil
+}
+
+// checkRead refuses a tag whose value nothing would read, for want of the
+// capability or the tag it goes with, or that lists nothing: a schema that
+// passed over it would offer what it was written to narrow.
+func (t Tags) checkRead() error {
+	caps := t.Quarry
+	if caps.Include && t.Relation == "" {
+		err := errors.New(`quarry:"include" reads the keys of a relation: the field has no relation tag`)
+		return err
+	}
+	if t.Relation != "" && t.PatchOps != "" {
+		err := errors.New("patch_ops on a relation is not read: a patch replaces, adds to and removes from its keys; narrow those with quarry.CustomizeSchemas")
+		return err
+	}
+	written := caps.Patch || caps.Create || caps.Server
+	for _, dependent := range []struct {
+		key, value string
+		read       bool
+		needs      string
+	}{
+		{"filter_ops", t.FilterOps, caps.Filter, `quarry:"filter"`},
+		{"elements", t.Elements, caps.Filter, `quarry:"filter"`},
+		{"patch_ops", t.PatchOps, written, `quarry:"patch", "create" or "server"`},
+		{"relation_name", t.RelationName, t.Relation != "", "a relation tag"},
+		{"geo_srid", t.GeoSRID, t.Geo != "", "a geo tag"},
+		{"geo_lat", t.GeoLat, t.Geo != "", "a geo tag"},
+		{"geo_lon", t.GeoLon, t.Geo != "", "a geo tag"},
+	} {
+		if dependent.value != "" && !dependent.read {
+			err := fmt.Errorf("the %s tag is read only beside %s, which the field does not have", dependent.key, dependent.needs)
+			return err
+		}
+	}
+	for _, list := range []struct{ key, value string }{{"filter_ops", t.FilterOps}, {"patch_ops", t.PatchOps}} {
+		named := strings.Trim(list.value, ", ")
+		if list.value != "" && named == "" {
+			err := fmt.Errorf("%s:%q names no operation", list.key, list.value)
+			return err
+		}
+	}
+	return nil
 }
 
 // readConstraints reads the enum and bounds settings of a field.

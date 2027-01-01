@@ -137,6 +137,24 @@ func policyFieldSchema(g *core.SchemaGenerator, table string, field *core.Field,
 	return fs, nil
 }
 
+// checkColumnTags refuses a storage or geo tag no column is held by, on a
+// field no request filters by. That the field's type takes another storage
+// is kept for the policy that names it (policyColumn); a value nothing
+// reads is the declaration's mistake, whoever reads the column.
+func checkColumnTags(tags core.Tags) error {
+	if tags.Storage != core.StorageEnum {
+		_, _, err := storageOf(tags.Storage)
+		if err != nil {
+			return err
+		}
+	}
+	if tags.Geo == "" {
+		return nil
+	}
+	_, err := parseGeoTag(&tags)
+	return err
+}
+
 // indexPolicyNames resolves the names policies use besides Fields: the
 // external name of each field without the filter capability, and every
 // field's column. A name is refused when it designates more than one field

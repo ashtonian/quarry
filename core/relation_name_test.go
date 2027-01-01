@@ -20,7 +20,7 @@ func TestField_RelationName(t *testing.T) {
 		TagIDs      []string `json:"-" relation:"row_tags,row_id,tag_id" relation_name:"tag_ids"`
 		OwnerGroups []string `json:"-" relation:"row_groups,row_id,group_id"`
 		Visible     []string `json:"visible" relation:"row_labels,row_id,label_id" relation_name:"ignored"`
-		Name        string   `json:"-" relation_name:"not_a_relation"`
+		Name        string   `json:"-"`
 	}
 	fields, err := core.StructFieldsOf(reflect.TypeFor[row](), "json", "db")
 	require.NoError(t, err)

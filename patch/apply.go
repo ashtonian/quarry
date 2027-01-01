@@ -115,7 +115,8 @@ func newApplier(gen *core.SchemaGenerator, cfg *core.ParserConfig, typ reflect.T
 
 // patchFields maps each top-level patch field name to T's field, by the
 // same walk the schemas came from. A hidden server field is addressed by its
-// column, unless a visible field has that name.
+// column and a hidden relation by its relation name, unless a visible field
+// has that name.
 func patchFields(gen *core.SchemaGenerator, walk *core.StructFields) map[string]*core.Field {
 	m := make(map[string]*core.Field, walk.Len())
 	for f := range walk.Fields() {
@@ -127,8 +128,11 @@ func patchFields(gen *core.SchemaGenerator, walk *core.StructFields) map[string]
 		if !f.Hidden() {
 			continue
 		}
-		name, ok := serverFieldName(gen, f)
-		if ok {
+		name, _ := serverFieldName(gen, f)
+		if name == "" {
+			name = f.RelationName()
+		}
+		if name != "" {
 			_, taken := m[name]
 			if !taken {
 				m[name] = f
@@ -557,6 +561,13 @@ func (a *applier) applyDirect(parsed *ParsedPatch, target reflect.Value) error {
 		if err != nil {
 			return err
 		}
+		if op.changesMembership() {
+			err = a.changeMembership(fv, a.fields[fieldName], op)
+			if err != nil {
+				return err
+			}
+			continue
+		}
 		value, cleared := wholeValue(op)
 		if op.Schema.SQLType.IsJSON() {
 			err = assignStoredJSON(fv, value)
@@ -782,19 +793,28 @@ func dropEmptiedAt(doc map[string]any, path string, emptiable [][]string) error 
 // applyDocument applies a patch through the target's document form: read
 // the fields the operations name as JSON (document), apply each run of
 // RFC 6902 operations with json-patch and each RFC 7396 merge object with
-// jsonmerge, then decode the changed fields. Every other field keeps its
-// value, neither encoded nor decoded.
+// jsonmerge, then decode the changed fields. A change of a relation's
+// membership is made on its field, whose document is read again for the
+// operations after it. Every other field keeps its value, neither encoded
+// nor decoded.
 func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error {
 	doc, err := a.document(target, parsed.operations)
 	if err != nil {
 		return err
 	}
+	out := newWorkingCopy(target)
 
 	ops := parsed.operations
 	run := &jsonPatchRun{operations: ops, copyBudget: a.copyBudget}
 	for i := 0; i < len(ops); {
 		op := ops[i]
 		switch {
+		case op.changesMembership():
+			err = a.applyMembership(out, doc, op)
+			if err != nil {
+				return err
+			}
+			i++
 		case op.Merge:
 			// RFC 7396: nested keys merge, nested nulls delete, siblings
 			// survive. Merge operations are top-level.
@@ -869,7 +889,7 @@ func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error
 				wire    []map[string]any
 				indexes []int
 			)
-			for j < len(ops) && !ops[j].Merge && ops[j].Op != PatchOpTest && !ops[j].appends() && ops[j].Op != PatchOpCopy && ops[j].Op != PatchOpMove {
+			for j < len(ops) && appliesAsGiven(ops[j]) {
 				w, err := wireOp(ops[j])
 				if err != nil {
 					return err
@@ -902,7 +922,7 @@ func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error
 	storage := make(map[string]core.SQLType)
 	var names []string
 	for _, op := range parsed.operations {
-		if op.Op == PatchOpTest {
+		if op.Op == PatchOpTest || op.changesMembership() {
 			continue
 		}
 		paths := []string{op.Path}
@@ -936,7 +956,6 @@ func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error
 	}
 	// Decode only changed fields: an unrelated custom decoder must neither
 	// transform untouched state nor reject an otherwise valid update.
-	out := newWorkingCopy(target)
 	for _, name := range names {
 		pointer := core.FormatPointer(name)
 		dst, err := a.writable(out, name, pointer)
@@ -963,6 +982,45 @@ func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error
 		}
 	}
 	return nil
+}
+
+// applyMembership makes op, a change of a relation's membership, on its
+// field of out, and reads the field's document into doc again.
+func (a *applier) applyMembership(out *workingCopy, doc map[string]any, op *PatchOperation) error {
+	tokens, err := core.ParsePointer(op.Path)
+	if err != nil || len(tokens) != 1 {
+		err = fmt.Errorf("patch: relation path %q is not a top-level field", op.Path)
+		return err
+	}
+	name := tokens[0]
+	dst, err := a.writable(out, name, op.Path)
+	if err != nil {
+		return err
+	}
+	field := a.fields[name]
+	err = a.changeMembership(dst, field, op)
+	if err != nil {
+		return err
+	}
+	doc[name], err = a.fieldDocument(field, dst)
+	if err != nil {
+		err = fmt.Errorf("patch: encoding field %s: %w", name, err)
+		return err
+	}
+	return nil
+}
+
+// appliesAsGiven reports an operation json-patch applies to the document
+// with no step of its own before it, in one run with its neighbours.
+func appliesAsGiven(op *PatchOperation) bool {
+	if op.Merge || op.appends() || op.changesMembership() {
+		return false
+	}
+	switch op.Op {
+	case PatchOpTest, PatchOpCopy, PatchOpMove:
+		return false
+	}
+	return true
 }
 
 // mergeField is value, op's merge object, merged into stored, its field's

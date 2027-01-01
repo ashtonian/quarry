@@ -64,6 +64,7 @@ func Cases() []kit.Case {
 		{Name: "RelationReads_TargetKeySpellings", Run: relationReadsTargetKeySpellings},
 		{Name: "IncludeReads_CitextHasManyOrder", Only: []kit.Kind{kit.Postgres, kit.Cockroach}, Run: includeReadsCitextHasManyOrder},
 		{Name: "RelationWrites_TargetKeySpelling", Run: relationWritesTargetKeySpelling},
+		{Name: "RelationWrites_ApplyInMemory", Covers: []kit.Capability{kit.RelationWrites}, Run: relationWritesApplyInMemory},
 
 		{Name: "RelationWrites_TenantHeldInTheOwnersKey", Covers: []kit.Capability{kit.RelationWrites, kit.CreateRelations}, Run: relationWritesATenantHeldInTheOwnersKey},
 		{Name: "RelationKeys_WithinATenant", Covers: []kit.Capability{kit.RelationFacets, kit.Includes, kit.Expansions, kit.RelationWrites, kit.CreateRelations}, Run: relationKeysWithinATenant},

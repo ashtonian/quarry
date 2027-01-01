@@ -22,6 +22,11 @@ A relation operation's value is a list of target keys, decided when it parses so
 - An `add` or `remove` names at least one key (E2118), and a value that is not a list, or a key of the wrong type, is E2077.
 - Each key takes its target key's wire form: a JSON string for a key tagged `json:",string"` (`patch.RelationPath`'s `wire`).
 
+`ApplyValidatedPatch` changes the field that holds the relation (`Tags []string` tagged `relation:"…"`) as the update changes its pair rows: an `add` joins the keys it names to those the row holds, a `remove` takes them out, a `replace` leaves just those it names, and each key is there once.
+
+- Keys are compared by their canonical values, as Go holds them. A pair table whose key column compares text case-insensitively holds one key where the field holds `"a"` and `"A"`.
+- A relation declared between resources (`quarry.Related`) has no field in the row, so a patch of its membership is refused in memory (E2076) and applies through an update.
+
 The keys of one operation are bounded:
 
 - The parsers keep each key once, in the order first named.

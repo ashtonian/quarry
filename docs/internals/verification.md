@@ -66,6 +66,8 @@ Skipped backend tests are not a backend verification result:
 
 `BENCH_COUNT` and `BENCH_TIME` set `-count` (default 3) and `-benchtime` (default 1s). The integration lane reads the servers `QUARRY_POSTGRES_DSN` and `QUARRY_COCKROACH_DSN` name. With `QUARRY_REQUIRE_PG=1` and `QUARRY_REQUIRE_COCKROACH=1`, as CI sets them, a missing one fails its provider instead of skipping it.
 
+The TypeScript client's calls have a benchmark of their own, `pnpm run bench` in `sdk/ts`: the time and the bytes each call allocates, in `go test`'s format, so `benchstat` reads it. [The SDK guide](../../sdk/ts/README.md#tests) says what it runs.
+
 ## What each source exercises
 
 | Source | What it exercises |

@@ -71,7 +71,7 @@ func TestEncodeJSON_IsEncodingJSONsOtherwise(t *testing.T) {
 		"raw text not JSON": encodedDocument{Raw: json.RawMessage(`{`)},
 	} {
 		t.Run(name, func(t *testing.T) {
-			want, wantErr := json.Marshal(value)
+			want, wantErr := Marshal(value)
 			got, err := EncodeJSON(value)
 			assert.Equal(t, string(want), string(got))
 			if wantErr == nil {

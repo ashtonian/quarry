@@ -45,14 +45,13 @@ func TestRelationPatchNameUsesVisibleTagFirst(t *testing.T) {
 	type row struct {
 		ID     string   `json:"-" db:"id"`
 		TagIDs []string `json:"visible_tags" db:"-" quarry:"patch" relation_name:"tag_ids" relation:"row_tags,row_id,tag_id"`
-		Name   string   `json:"name" quarry:"patch" relation_name:"ignored"`
+		Name   string   `json:"name" quarry:"patch"`
 	}
 	schema, err := patch.GeneratePatchSchema[row](core.NewSchemaGenerator())
 	require.NoError(t, err)
 	require.NotNil(t, pathOf(schema, "/visible_tags"))
 	require.NotNil(t, pathOf(schema, "/name"))
 	require.Nil(t, pathOf(schema, "/tag_ids"))
-	require.Nil(t, pathOf(schema, "/ignored"))
 }
 
 func TestDuplicatePatchNamesFailConstruction(t *testing.T) {

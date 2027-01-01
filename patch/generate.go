@@ -142,6 +142,9 @@ func generatePatchSchema(g *core.SchemaGenerator, t reflect.Type, fields schemaF
 		// Every field's, held or not: a rule tag a schema would leave
 		// unread is refused rather than ignored.
 		err = field.CheckMemberRules()
+		if err == nil {
+			err = g.CheckDocument(field)
+		}
 		if err != nil {
 			err = fmt.Errorf("field %s: %w", field.Label(), err)
 			return nil, err

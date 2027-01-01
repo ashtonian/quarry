@@ -306,11 +306,17 @@ type keyedPage struct {
 // two spellings of its key ("abc" and "ABC" under NOCASE). Rows of one
 // statement that share a key all stay, for unrepeated to refuse.
 func (r *Core) joinPages(pages []RowsPage) (keyedPage, error) {
-	joined := keyedPage{RowsPage: pages[0]}
-	if len(pages) > 1 {
-		joined.RowsPage = RowsPage{Page: joinRelated(pages)}
+	rows := 0
+	for _, page := range pages {
+		rows += page.Rows.Len()
 	}
-	readBy := make(map[string]int)
+	joined := keyedPage{RowsPage: pages[0], keys: make([]Key, 0, rows), ids: make([]string, 0, rows)}
+	several := len(pages) > 1
+	var readBy map[string]int // the statement that read each row first
+	if several {
+		joined.RowsPage = RowsPage{Page: joinRelated(pages)}
+		readBy = make(map[string]int, rows)
+	}
 	for statement, page := range pages {
 		keys, err := r.storedKeys(page.Rows)
 		if err != nil {
@@ -322,16 +328,16 @@ func (r *Core) joinPages(pages []RowsPage) (keyedPage, error) {
 				err = fmt.Errorf("quarry: %s: row key: %w", r.Table, err)
 				return keyedPage{}, err
 			}
-			first, again := readBy[id]
-			if again && first != statement {
-				continue
-			}
-			readBy[id] = statement
-			joined.keys = append(joined.keys, key)
-			joined.ids = append(joined.ids, id)
-			if len(pages) > 1 {
+			if several {
+				first, again := readBy[id]
+				if again && first != statement {
+					continue
+				}
+				readBy[id] = statement
 				joined.Rows.push(page.Rows.at(at))
 			}
+			joined.keys = append(joined.keys, key)
+			joined.ids = append(joined.ids, id)
 		}
 	}
 	return joined, nil

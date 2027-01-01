@@ -322,6 +322,132 @@ func columnRangeOfWhatAMemberLeadsTo(t *testing.T, engine kit.Engine) {
 	})
 }
 
+// measured is a row of cr_measured, whose members hold more than its real
+// columns, and so do the keys of its relation's pair table.
+type measured struct {
+	ID     string    `json:"id"     db:"id"     quarry:"filter,sort"`
+	Ratio  *float64  `json:"ratio"  db:"ratio"  quarry:"patch"`
+	Ratios []float64 `json:"ratios" db:"ratios" quarry:"patch" patch_ops:"replace,remove,array_append"`
+	Marks  []float64 `json:"marks"  db:"-"      quarry:"patch" relation:"cr_row_marks,row_id,mark"`
+}
+
+// calibrated is a row of cr_measured whose ratio the server fills.
+type calibrated struct {
+	ID    string   `json:"id"    db:"id"    quarry:"filter,sort"`
+	Ratio *float64 `json:"ratio" db:"ratio" quarry:"server"`
+}
+
+// columnRangeOfAReal: a number a real column holds only as an infinity or as
+// zero is refused with E2138 naming the member and the row, and nothing is
+// written. PostgreSQL refuses it; CockroachDB would store the infinity or the
+// zero, so quarry refuses it there before any statement. SQLite's REAL is a
+// double.
+func columnRangeOfAReal(t *testing.T, engine kit.Engine) {
+	kit.RunInExecModes(t, engine, func(t *testing.T, b kit.SQLBackend) {
+		p, db := b.Open(t)
+		ctx := t.Context()
+		scope := quarry.Scope{}
+		b.Load(t, db, kit.SQLTable{Name: "cr_measured", Key: []string{"id"}, Columns: []kit.SQLColumn{
+			kit.Column[string]("id").Required(), narrow(kit.Column[*float64]("ratio"), "real"), narrow(kit.Column[[]float64]("ratios"), "real[]"),
+		}}, [][]any{{"r1", 0.5, nil}, {"r2", 0.25, nil}})
+		b.Load(t, db, kit.SQLTable{Name: "cr_row_marks", Key: []string{"row_id", "mark"}, Columns: []kit.SQLColumn{
+			kit.Column[string]("row_id").Required(), narrow(kit.Column[float64]("mark").Required(), "real"),
+		}}, nil)
+		rows := quarry.MustNew[measured](p, "cr_measured", quarry.ClientKeys())
+		require.NoError(t, p.Check(ctx))
+		stored := func(t *testing.T) []measured {
+			t.Helper()
+			page := kit.ListPage(t, rows, kit.ListAll(t, rows), scope)
+			return page.Items
+		}
+
+		for _, tc := range []struct{ name, member, fits, refused, statement string }{
+			{"past the greatest real", "ratio", `3.4028234e38`, `3.5e38`, "owner"},
+			{"below the least real", "ratio", `-3.4028234e38`, `-1e300`, "owner"},
+			{"nearer zero than any real", "ratio", `1e-45`, `1e-300`, "owner"},
+			{"an element", "ratios", `[0,1.5]`, `[1.5,1e300]`, "owner"},
+			{"a relation's key", "marks", `[1.5]`, `[1.5,1e300]`, "relations"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				body := func(value string) string {
+					member := `"` + tc.member + `":` + value
+					return member
+				}
+				patch, err := rows.Table().ParseMergePatch([]byte("{" + body(tc.refused) + "}"))
+				require.NoError(t, err)
+				fitting, err := rows.Table().ParseMergePatch([]byte("{" + body(tc.fits) + "}"))
+				require.NoError(t, err)
+				if !b.PostgresFamily() {
+					_, err = rows.Update(ctx, patch, quarry.ByID("r1"), scope)
+					require.NoError(t, err)
+					return
+				}
+				before := stored(t)
+				column := tc.member
+				if tc.statement == "relations" {
+					column = "mark"
+				}
+				refused := func(t *testing.T, err error, statement string, index int) {
+					t.Helper()
+					want := outOfRange{Table: "cr_measured", Kind: quarryerr.ConstraintRange, Columns: []string{column}, Members: []string{tc.member}, Index: index}
+					if b.Engine == kit.Cockroach {
+						_, sent := errors.AsType[*quarryerr.StatementError](err)
+						assert.False(t, sent, "no statement is sent: %v", err)
+						err = &quarryerr.StatementError{Table: "cr_measured", Statement: statement, Err: err}
+					}
+					assertRefusedValue(t, err, statement, want)
+				}
+				inserting := tc.statement
+				if inserting == "owner" {
+					inserting = "insert"
+				}
+
+				_, err = rows.Create(ctx, kit.Batch(t, rows, `[{"id":"n1",`+body(tc.fits)+`},{"id":"n2"},{"id":"n3",`+body(tc.refused)+`}]`), scope)
+				refused(t, err, inserting, 2)
+				_, err = rows.Update(ctx, patch, quarry.ByID("r1"), scope)
+				refused(t, err, tc.statement, -1)
+				replace, err := rows.Table().ParseReplace([]byte("{" + body(tc.refused) + "}"))
+				require.NoError(t, err)
+				_, err = rows.Replace(ctx, replace, quarry.Key{"r1"}, scope)
+				refused(t, err, tc.statement, -1)
+				if tc.statement == "owner" {
+					_, err = rows.UpdateBatch(ctx, []quarry.RowUpdate{{Key: quarry.Key{"r2"}, Patch: patch}, {Key: quarry.Key{"r1"}, Patch: fitting}}, scope)
+					refused(t, err, tc.statement, 0)
+				}
+				if tc.member == "ratios" {
+					appended, parseErr := rows.Table().ParsePatch([]byte(`[{"op":"array_append","path":"/ratios","value":1e300}]`))
+					require.NoError(t, parseErr)
+					_, err = rows.Update(ctx, appended, quarry.ByID("r1"), scope)
+					refused(t, err, tc.statement, -1)
+				}
+				_, err = rows.Create(ctx, kit.Batch(t, rows, `[{"id":"n1"},{"id":"r1",`+body(tc.refused)+`}]`), scope, quarry.OnConflict(quarry.KeyConflict, quarry.MergeExisting()))
+				ce, ok := errors.AsType[*quarryerr.ConstraintError](err)
+				require.True(t, ok, "%v", err)
+				assert.Equal(t, []string{tc.member}, ce.Members)
+				assert.Equal(t, before, stored(t), "nothing is written")
+
+				_, err = rows.Update(ctx, fitting, quarry.ByID("r1"), scope)
+				require.NoError(t, err, "a value the column holds")
+			})
+		}
+
+		t.Run("the server's", func(t *testing.T) {
+			filled := quarry.MustNew[calibrated](p, "cr_measured", quarry.ClientKeys(), quarry.Default("ratio", 1e300))
+			_, err := filled.Create(ctx, kit.Batch(t, filled, `[{"id":"s1"}]`), scope)
+			if !b.PostgresFamily() {
+				require.NoError(t, err)
+				return
+			}
+			ce, ok := errors.AsType[*quarryerr.ConstraintError](err)
+			require.True(t, ok, "%v", err)
+			assert.Equal(t, []string{"ratio"}, ce.Columns)
+			assert.Empty(t, ce.Members)
+			_, coded := exchange.Coded(err)
+			assert.False(t, coded, "the server's value, so no client's refusal")
+		})
+	})
+}
+
 // longName is a row of a table whose name a request may give ten characters.
 type longName struct {
 	ID   string   `json:"id"   db:"id"   quarry:"filter,sort"`

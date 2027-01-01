@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.43.0](https://github.com/ashtonian/quarry/compare/quarryslog/v0.42.0...quarryslog/v0.43.0) (2026-12-31)
+## [0.43.0](https://github.com/ashtonian/quarry/releases/tag/quarryslog/v0.43.0) (2026-12-31)
 
 
 ### Features

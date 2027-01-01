@@ -166,6 +166,10 @@ type Dialect interface {
 	// the rows in the order InsertRows lists them, which an insert whose
 	// keys the database fills relies on to tell its rows apart.
 	ReturnsInsertOrder() bool
+	// StoresOverflow reports whether the database stores an infinity, or
+	// zero, for a number a real column cannot hold, where another refuses it
+	// or has no such column.
+	StoresOverflow() bool
 }
 
 // Of is d with its write SQL, which every dialect a filtersql constructor

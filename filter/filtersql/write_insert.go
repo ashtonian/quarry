@@ -33,6 +33,9 @@ func (postgresDialect) InsertParams(int, int) int { return 1 }
 // the input array returns its rows in the document's order.
 func (postgresDialect) ReturnsInsertOrder() bool { return true }
 
+// StoresOverflow reports false: PostgreSQL refuses the number (22003).
+func (postgresDialect) StoresOverflow() bool { return false }
+
 // InsertRows is postgresDialect.InsertRows: CockroachDB reads the same
 // SQL.
 func (d cockroachDialect) InsertRows(table string, columns []string, types []core.TypeInfo, exprs []string) (dialect.InsertRows, error) {
@@ -75,6 +78,10 @@ func (postgresDialect) populatedColumns(string) string { return "" }
 // ReturnsInsertOrder reports false: CockroachDB spreads an insert across
 // ranges and promises no order of the rows RETURNING reports.
 func (cockroachDialect) ReturnsInsertOrder() bool { return false }
+
+// StoresOverflow reports true: CockroachDB rounds a number to a FLOAT4 without
+// a check, 1e300 to +Inf and 1e-300 to 0.
+func (cockroachDialect) StoresOverflow() bool { return true }
 
 // pgInsertRows is the SELECT reading one document of any number of rows.
 type pgInsertRows struct {
@@ -562,3 +569,7 @@ func (sqliteDialect) InsertParams(columns, rows int) int {
 // ReturnsInsertOrder reports false: SQLite documents no order of the rows
 // RETURNING reports.
 func (sqliteDialect) ReturnsInsertOrder() bool { return false }
+
+// StoresOverflow reports false: SQLite's REAL is a double, which holds every
+// number a float member does.
+func (sqliteDialect) StoresOverflow() bool { return false }

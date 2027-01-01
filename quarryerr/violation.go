@@ -29,7 +29,8 @@ const (
 	ConstraintNotNull
 	// ConstraintRange is what a column's type holds: a string longer than
 	// the length it declares, or a number outside its range. PostgreSQL and
-	// CockroachDB refuse such a value; SQLite stores it.
+	// CockroachDB refuse such a value, and quarry a number CockroachDB would
+	// store in a REAL column as an infinity or zero; SQLite stores it.
 	ConstraintRange
 )
 
@@ -57,7 +58,9 @@ func (k ConstraintKind) String() string {
 // NULL by the member a body gives its value by (Members), alike. Err is
 // the driver's error. It is the cause of the *StatementError naming
 // the stage whose statement violated it, which names the table: the commit
-// for a constraint the database checks only there.
+// for a constraint the database checks only there. A number CockroachDB would
+// store in a REAL column as an infinity or zero is refused before any
+// statement: no *StatementError is above it, and Err says why.
 type ConstraintError struct {
 	// Table is the table of the resource whose write it was. The COMMIT of a
 	// transaction a caller holds (quarry.Tx) may settle several resources'

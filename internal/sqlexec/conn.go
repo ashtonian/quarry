@@ -170,7 +170,10 @@ func ReadBetween(ctx context.Context, s Sender, op backend.Request, lead, tail [
 	if len(last) == 0 && !l.sent {
 		return nil
 	}
-	err = l.Send(ctx, op, slices.Concat(last, tail)...)
+	if len(tail) > 0 {
+		last = slices.Concat(last, tail)
+	}
+	err = l.Send(ctx, op, last...)
 	return err
 }
 

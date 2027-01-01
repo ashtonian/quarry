@@ -13,6 +13,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/exactjson"
 	"github.com/ashtonian/quarry/internal/jsonkeys"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -197,14 +198,21 @@ type wholeWrites map[string]bool
 // whole: a replace, an add, a remove, a move or a copy of the column
 // itself.
 func (w wholeWrites) note(op *PatchOperation) {
-	tokens, err := core.ParsePointer(op.Path)
-	if err != nil || len(tokens) != 1 {
+	if !namesField(op.Path) {
 		return
 	}
 	switch op.Op {
 	case PatchOpReplace, PatchOpAdd, PatchOpRemove, PatchOpMove, PatchOpCopy:
-		w[core.FormatPointer(tokens[0])] = true
+		w[op.Path] = true
 	}
+}
+
+// namesField reports whether path, the pointer of an operation the parse
+// resolved (Parser.resolvePath), names a field rather than a member below one:
+// whether it holds one token.
+func namesField(path string) bool {
+	field := strings.LastIndexByte(path, '/') == 0
+	return field
 }
 
 // belowText refuses an operation that reaches below the column path's
@@ -212,12 +220,12 @@ func (w wholeWrites) note(op *PatchOperation) {
 // the text its type writes (writesItself) and no earlier operation of the
 // patch writes it whole.
 func (w wholeWrites) belowText(schema *PatchSchema, path string) error {
+	if namesField(path) {
+		return nil
+	}
 	tokens, err := core.ParsePointer(path)
 	if err != nil {
 		return err
-	}
-	if len(tokens) < 2 {
-		return nil
 	}
 	columnPath := core.FormatPointer(tokens[0])
 	if w[columnPath] {
@@ -426,7 +434,7 @@ func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at
 		// "1". A string key without text methods is its own name.
 		canonicalize := m.declared || t.Key().Kind() != reflect.String
 		sources := make(map[string]string, len(obj))
-		for _, name := range slices.Sorted(maps.Keys(obj)) {
+		for _, name := range corebase.SortedKeys(obj) {
 			value := obj[name]
 			canonical := name
 			if canonicalize {
@@ -474,7 +482,7 @@ func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at
 		}
 		// Sorted, as the map branch is: the first failure reported must not
 		// depend on map order.
-		for _, name := range slices.Sorted(maps.Keys(obj)) {
+		for _, name := range corebase.SortedKeys(obj) {
 			value := obj[name]
 			field, ok := fields[name]
 			if !ok {
@@ -625,7 +633,7 @@ func wholeObject(t reflect.Type, merge map[string]any, declared bool, at []strin
 // empty or behind an embedded struct's nil pointer, needs none.
 func unsuppliedMembers(fields map[string]*core.Field, decoded reflect.Value, out map[string]any) []*memberError {
 	var members []*memberError
-	for _, name := range slices.Sorted(maps.Keys(fields)) {
+	for _, name := range corebase.SortedKeys(fields) {
 		_, supplied := out[name]
 		if supplied {
 			continue
@@ -655,7 +663,7 @@ func resolveMergeMembers(rules *documentRules, obj map[string]any, at []string) 
 	r.base = pathOf(at...)
 	out := obj
 	changed := false
-	for _, name := range slices.Sorted(maps.Keys(obj)) {
+	for _, name := range corebase.SortedKeys(obj) {
 		value := obj[name]
 		_, object := value.(map[string]any)
 		null := jsonNil(reflect.ValueOf(value))
@@ -771,7 +779,7 @@ type documentResolver struct {
 }
 
 func newDocumentResolver(operation writeOperation) *documentResolver {
-	r := &documentResolver{operation: operation, onPath: map[uintptr]bool{}}
+	r := &documentResolver{operation: operation}
 	return r
 }
 
@@ -821,6 +829,9 @@ func (r *documentResolver) enter(container reflect.Value) (uintptr, bool) {
 	at := container.Pointer()
 	if r.onPath[at] {
 		return at, false
+	}
+	if r.onPath == nil {
+		r.onPath = map[uintptr]bool{}
 	}
 	r.onPath[at] = true
 	return at, true
@@ -961,7 +972,7 @@ func (r *documentResolver) entries(rules *documentRules, obj map[string]any, dep
 	defer delete(r.onPath, key)
 	out := obj
 	changed := false
-	for _, name := range slices.Sorted(maps.Keys(obj)) {
+	for _, name := range corebase.SortedKeys(obj) {
 		resolved, entryChanged, err := r.entry(rules, obj[name], depth+1, at.member(name))
 		if err != nil {
 			err = fmt.Errorf("member %q: %w", name, err)
@@ -1552,7 +1563,7 @@ func canonicalJSONReplacement(value reflect.Value, document any) (any, error) {
 		}
 		input, _ := document.(map[string]any)
 		out := make(map[string]any, len(fields))
-		for _, name := range slices.Sorted(maps.Keys(fields)) {
+		for _, name := range corebase.SortedKeys(fields) {
 			field := fields[name]
 			fv, err := field.Value(value)
 			if err != nil { // encoding/json omits fields behind a nil embedded pointer.
@@ -1591,7 +1602,7 @@ func canonicalJSONReplacement(value reflect.Value, document any) (any, error) {
 		}
 		out := make(map[string]any, len(input))
 		sources := make(map[string]string, len(input))
-		for _, name := range slices.Sorted(maps.Keys(input)) {
+		for _, name := range corebase.SortedKeys(input) {
 			key, canonical, err := jsonkeys.CanonicalMapKey(t.Key(), name)
 			if err != nil {
 				unfit := unknownKey(t.Key(), name)
@@ -1819,7 +1830,7 @@ func mergeEmptiable(t reflect.Type, merge map[string]any, at []string) [][]strin
 		return nil
 	}
 	var emptiable [][]string
-	for _, name := range slices.Sorted(maps.Keys(merge)) {
+	for _, name := range corebase.SortedKeys(merge) {
 		nested, object := merge[name].(map[string]any)
 		if !object {
 			continue

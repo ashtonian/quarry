@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/ashtonian/quarry/core"
@@ -62,10 +63,14 @@ type Column struct {
 	// column written whole is bound and compared as it (Compared).
 	Type core.TypeInfo
 	// Value is what KindSet writes, nil for NULL, and Base the operation that
-	// wrote it. Stored is its storage form, computed once, nil with Value.
-	Value  any
-	Base   Operation
-	Stored func() (any, error)
+	// wrote it.
+	Value any
+	Base  Operation
+	// storing computes Stored once, in stored or storeErr: a composed patch
+	// may be rendered and applied from several goroutines.
+	storing  sync.Once
+	stored   any
+	storeErr error
 	// Merge is KindMerge's object. Whole, for a merge into a typed document, is
 	// the KindSet of the merged object written whole, which the merge writes
 	// where the column holds no object to merge into.
@@ -83,6 +88,18 @@ type Column struct {
 	// document's type leaves out when they are empty: the update drops each
 	// one it leaves empty, after the merge or the last member write.
 	Drops [][]string
+}
+
+// Stored is Value's storage form, computed when it is first asked for, and nil
+// with Value.
+func (c *Column) Stored() (any, error) {
+	if c.Value == nil {
+		return nil, nil
+	}
+	c.storing.Do(func() {
+		c.stored, c.storeErr = corevalue.StorageValue(c.Type, c.Value)
+	})
+	return c.stored, c.storeErr
 }
 
 // Compared is the type the column is compared, and stored, as: a document

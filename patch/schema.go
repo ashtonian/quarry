@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/patchplan"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -100,7 +101,7 @@ func NewPatchSchema(resource string, paths map[string]*PathSchema) (*PatchSchema
 	s := &PatchSchema{Resource: resource, MaxOperations: DefaultMaxOperations, MaxRelationValues: DefaultMaxRelationValues}
 	set := &pathSet{byKey: make(map[string]*PathSchema, len(paths))}
 	var errs []error
-	for _, key := range slices.Sorted(maps.Keys(paths)) {
+	for _, key := range corebase.SortedKeys(paths) {
 		err := set.add(key, paths[key])
 		if err != nil {
 			errs = append(errs, err)
@@ -193,7 +194,7 @@ func (s *PatchSchema) Path(key string) (*PathSchema, bool) {
 func (s *PatchSchema) Paths() iter.Seq2[string, *PathSchema] {
 	set := s.pathSet()
 	paths := func(yield func(string, *PathSchema) bool) {
-		for _, key := range slices.Sorted(maps.Keys(set.byKey)) {
+		for _, key := range corebase.SortedKeys(set.byKey) {
 			pathSchema := set.byKey[key].clone()
 			if !yield(key, pathSchema) {
 				return
@@ -205,7 +206,7 @@ func (s *PatchSchema) Paths() iter.Seq2[string, *PathSchema] {
 
 // keys yields the schema's keys in key order.
 func (s *PatchSchema) keys() iter.Seq[string] {
-	keys := slices.Values(slices.Sorted(maps.Keys(s.pathSet().byKey)))
+	keys := slices.Values(corebase.SortedKeys(s.pathSet().byKey))
 	return keys
 }
 

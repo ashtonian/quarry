@@ -2,6 +2,8 @@ package client
 
 import (
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 )
@@ -121,7 +123,11 @@ func (f Filter) MarshalJSON() ([]byte, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
-	data, err := json.Marshal(f.n.document())
+	if f.n == nil {
+		empty := []byte("{}")
+		return empty, nil
+	}
+	data, err := jsonv2.Marshal(f.n, json.DefaultOptionsV1())
 	return data, err
 }
 
@@ -131,28 +137,59 @@ func (c Cond[T]) MarshalJSON() ([]byte, error) {
 	return data, err
 }
 
-func (n *node) document() any {
-	if n == nil {
-		return map[string]any{}
+// MarshalJSONTo writes n's document, {} for no condition.
+func (n *node) MarshalJSONTo(enc *jsontext.Encoder) error {
+	err := enc.WriteToken(jsontext.BeginObject)
+	if err != nil {
+		return err
 	}
-	switch n.op {
-	case opAnd, opOr:
-		items := make([]any, len(n.children))
-		for i, c := range n.children {
-			items[i] = c.document()
+	if n != nil {
+		err = n.writeMember(enc)
+		if err != nil {
+			return err
 		}
-		document := map[string]any{n.op: items}
-		return document
-	case opNot:
-		document := map[string]any{opNot: n.children[0].document()}
-		return document
 	}
-	if n.field == "" {
-		document := map[string]any{n.op: n.operand}
-		return document
+	err = enc.WriteToken(jsontext.EndObject)
+	return err
+}
+
+// writeMember writes the one member n's document has.
+func (n *node) writeMember(enc *jsontext.Encoder) error {
+	name := n.op
+	if n.field != "" {
+		name = n.field
 	}
-	document := map[string]any{n.field: map[string]any{n.op: n.operand}}
-	return document
+	err := enc.WriteToken(jsontext.String(name))
+	if err != nil {
+		return err
+	}
+	switch {
+	case n.op == opAnd || n.op == opOr:
+		err = n.writeChildren(enc)
+	case n.op == opNot:
+		err = n.children[0].MarshalJSONTo(enc)
+	case n.field != "":
+		condition := &node{op: n.op, operand: n.operand}
+		err = condition.MarshalJSONTo(enc)
+	default:
+		err = enc.WriteValue(jsontext.Value(n.operand))
+	}
+	return err
+}
+
+func (n *node) writeChildren(enc *jsontext.Encoder) error {
+	err := enc.WriteToken(jsontext.BeginArray)
+	if err != nil {
+		return err
+	}
+	for _, child := range n.children {
+		err = child.MarshalJSONTo(enc)
+		if err != nil {
+			return err
+		}
+	}
+	err = enc.WriteToken(jsontext.EndArray)
+	return err
 }
 
 // And matches the rows every condition matches; And of no conditions is the

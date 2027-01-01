@@ -182,19 +182,42 @@ type columnChange struct {
 	// op is the first of the column's operations (Column.First), which holds
 	// what a merge writes of its objects (mergeInto).
 	op *PatchOperation
-	// mergeDocument is Column.Merge's decoded JSON document, computed once,
-	// and whole the change Column.Whole is of.
-	mergeDocument func() (any, error)
-	whole         *columnChange
+	// merging computes mergeDocument once, in merged or mergeErr: the
+	// applications of one composed patch may run together.
+	merging  sync.Once
+	merged   any
+	mergeErr error
+	// whole is the change Column.Whole is of.
+	whole *columnChange
 	// needs are the preconditions Column.Edits' operations have of the
 	// document they apply to, by position.
 	needs []Precondition
+}
+
+// mergeDocument is Merge as the JSON document it decodes to, computed when it
+// is first asked for.
+func (ch *columnChange) mergeDocument() (any, error) {
+	ch.merging.Do(func() {
+		ch.merged, ch.mergeErr = documentOf(ch.Merge)
+	})
+	return ch.merged, ch.mergeErr
 }
 
 // named is op as an error names it.
 func named(op *PatchOperation) patchplan.Operation {
 	operation := patchplan.Operation{Op: string(op.Op), Path: op.Path}
 	return operation
+}
+
+// namesMember reports whether op writes or reads below its field, where it has
+// memberTokens, and splits no path that names a field whole.
+func namesMember(op *PatchOperation) bool {
+	if namesField(op.Path) {
+		return false
+	}
+	tokens := memberTokens(op)
+	below := len(tokens) > 0
+	return below
 }
 
 // compose is ComposePatch under cfg.
@@ -215,10 +238,10 @@ func compose(p *ParsedPatch, cfg *composeConfig) (*ComposedPatch, error) {
 	}
 	c := &ComposedPatch{sets: slices.Clone(cfg.sets)}
 	var (
-		columns   []string // first-touched order
-		columnOps = map[string][]*PatchOperation{}
+		columns   = make([]string, 0, len(p.operations)) // first-touched order
+		columnOps = make(map[string][]*PatchOperation, len(p.operations))
 	)
-	for _, op := range p.operations {
+	for i, op := range p.operations {
 		if op.Schema != nil && op.Schema.Relation != nil {
 			rop, err := buildRelationPatchOp(op)
 			if err != nil {
@@ -231,8 +254,7 @@ func compose(p *ParsedPatch, cfg *composeConfig) (*ComposedPatch, error) {
 		if err != nil {
 			return nil, err
 		}
-		tokens := memberTokens(op)
-		if len(tokens) > 0 {
+		if namesMember(op) {
 			err := checkMemberPath(p.schema, op)
 			if err != nil {
 				return nil, err
@@ -249,10 +271,15 @@ func compose(p *ParsedPatch, cfg *composeConfig) (*ComposedPatch, error) {
 		_, seen := columnOps[col]
 		if !seen {
 			columns = append(columns, col)
+			// Most columns have one operation: a slice of the patch's own,
+			// at its capacity, so that a second one is appended to a copy.
+			columnOps[col] = p.operations[i : i+1 : i+1]
+			continue
 		}
 		columnOps[col] = append(columnOps[col], op)
 	}
 	f := &folder{operations: p.operations, catalog: cfg.catalog}
+	c.columns = make([]*columnChange, 0, len(columns))
 	for _, col := range columns {
 		ch, err := f.column(col, columnOps[col])
 		if err != nil {
@@ -360,10 +387,6 @@ func (f *folder) column(col string, ops []*PatchOperation) (*columnChange, error
 			Column: patchplan.Column{Name: col, Kind: patchplan.KindMerge, First: named(ops[0]), Type: t, Merge: obj, Drops: ops[0].emptiable},
 			op:     ops[0],
 		}
-		merged.mergeDocument = sync.OnceValues(func() (any, error) {
-			v, err := documentOf(obj)
-			return v, err
-		})
 		wholes, err := absentWholes(ops[0])
 		if err != nil {
 			return nil, err
@@ -397,10 +420,7 @@ func (f *folder) column(col string, ops []*PatchOperation) (*columnChange, error
 		}
 		return merged, nil
 	}
-	if slices.ContainsFunc(ops, func(op *PatchOperation) bool {
-		ok := len(memberTokens(op)) > 0
-		return ok
-	}) {
+	if slices.ContainsFunc(ops, namesMember) {
 		column, err := f.document(col, ops)
 		return column, err
 	}
@@ -547,10 +567,6 @@ func (f *folder) setChange(col string, ops []*PatchOperation, base *PatchOperati
 		}
 	}
 	ch.Value, ch.Base = value, named(base)
-	ch.Stored = sync.OnceValues(func() (any, error) {
-		storageValue, err := corevalue.StorageValue(ch.Type, value)
-		return storageValue, err
-	})
 	return ch, nil
 }
 
@@ -621,8 +637,7 @@ func (f *folder) document(col string, ops []*PatchOperation) (*columnChange, err
 	d := &documentFold{f: f, col: col, facts: map[string]memberFact{}, dropping: map[string]bool{}}
 	whole := -1
 	for i, op := range ops {
-		tokens := memberTokens(op)
-		if len(tokens) == 0 {
+		if !namesMember(op) {
 			whole = i
 		}
 	}

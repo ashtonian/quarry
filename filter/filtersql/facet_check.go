@@ -3,10 +3,9 @@ package filtersql
 import (
 	"errors"
 	"fmt"
-	"maps"
-	"slices"
 
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/corebase"
 )
 
 // CheckFacets refuses each facetable field of schema whose facet d does not
@@ -16,7 +15,7 @@ import (
 // BuildFacetQuery refuses the same facets.
 func CheckFacets(schema *filter.ResourceSchema, d Dialect) error {
 	var errs []error
-	for _, name := range slices.Sorted(maps.Keys(schema.Fields)) {
+	for _, name := range corebase.SortedKeys(schema.Fields) {
 		f := schema.Fields[name]
 		if f.Facetable {
 			errs = append(errs, checkDialectFacet(d, name, f, f.FacetConfig()))

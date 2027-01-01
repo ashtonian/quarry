@@ -5,7 +5,6 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
-	"maps"
 	"reflect"
 	"slices"
 	"strconv"
@@ -14,6 +13,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/corebase"
+	"github.com/ashtonian/quarry/internal/exactjson"
 	"github.com/ashtonian/quarry/internal/reqbody"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -131,7 +131,7 @@ func ParsePatchMembers(raw map[string]any, schema *PatchSchema, config *core.Par
 // member order.
 func memberReplaces(raw map[string]any) []RawPatchOp {
 	ops := make([]RawPatchOp, 0, len(raw))
-	for _, name := range slices.Sorted(maps.Keys(raw)) {
+	for _, name := range corebase.SortedKeys(raw) {
 		ops = append(ops, RawPatchOp{Op: string(PatchOpReplace), Path: core.FormatPointer(name), Value: raw[name], HasValue: true})
 	}
 	return ops
@@ -1176,6 +1176,11 @@ func normalizeTyped(t reflect.Type, v any) (any, error) {
 		}
 		typed, err := documentValue(v)
 		return typed, err
+	case reflect.Map:
+		written, ok := asWritten(t, v, 0)
+		if ok {
+			return written, nil
+		}
 	}
 	dst, err := decodeTyped(t, v)
 	if err != nil {
@@ -1205,11 +1210,18 @@ func decodeTyped(t reflect.Type, v any) (reflect.Value, error) {
 	if err != nil {
 		return reflect.Value{}, err
 	}
+	dst := reflect.New(t)
+	err = exactjson.For(dst.Type()).UnmarshalExact(data, dst.Interface())
+	if err == nil && !holdsFixedArray(t) {
+		return dst, nil
+	}
+	// A refusal names a member t declares none for before one sent twice,
+	// whichever the document holds first.
 	err = checkJSONMembers(t, data)
 	if err != nil {
 		return reflect.Value{}, err
 	}
-	dst := reflect.New(t)
+	dst = reflect.New(t)
 	err = core.StdlibJSON{}.Decode(data, dst.Interface())
 	if err != nil {
 		unfit := newUnfitError(t, data, err)

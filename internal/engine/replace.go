@@ -5,12 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"maps"
 	"reflect"
 	"slices"
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/coretext"
 	"github.com/ashtonian/quarry/internal/exactjson"
 	"github.com/ashtonian/quarry/internal/httpjson"
@@ -158,7 +158,7 @@ func (a *Resource) ParseReplaceRequest(contentType string, body io.Reader, opts 
 // writes. It resets none of those members leaves out (resetAbsent).
 func (r *Core) replaceOf(members map[string]any, schema *bodyMembers) (*ReplaceRequest, error) {
 	req := &ReplaceRequest{schema: r.PatchSchema}
-	for _, name := range slices.Sorted(maps.Keys(members)) {
+	for _, name := range corebase.SortedKeys(members) {
 		pointer := core.FormatPointer(name)
 		member, inSchema := schema.byName[name]
 		ps, writable := member.path, member.whole

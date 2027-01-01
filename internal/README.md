@@ -20,6 +20,7 @@ The root package forwards to `engine` everything that does not depend on a row t
 | `corpus/` | The database-backed corpus every provider is held to — `corpus.Run(t, engine)`, which `quarrysql`'s, `quarrypgx`'s and `quarrycrdb`'s `TestCorpus` run on SQLite, PostgreSQL and CockroachDB, each case on a fresh database and asserting the rows read and stored |
 | `observertest/` | A module of its own, never published: the observers (`quarryslog`, `quarryprom`, `quarryotel`) held to what SQLite and PostgreSQL report of the corpus' observed cases, through the providers' public API |
 | `quarrytest/` | The fixtures `internal/apitest`'s tests and the corpus share (model types, the resources built on them, the calls that run them), and `AssertRequestTerms`, which holds a refusal's message to the request's terms: no Go type and no struct tag |
+| `routebench/` | The benchmark of a resource's HTTP routes on a provider, from each request to its answer, which the provider modules run on their databases |
 | `pairkeys/` | The keys a membership change names, read as the keys a relation's pair table holds: the rule `patch` applies to a row in memory and `patch/patchsql` binds |
 | `patchplan/` | A composed patch as data, with no SQL: what `patch` decides and applies, and `patch/patchsql` renders |
 | `patchtest/` | The patch schemas and row types patch's tests and the corpus share, and `Render`, a patch composed and rendered in one call |

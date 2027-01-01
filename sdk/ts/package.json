@@ -35,6 +35,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "bench": "pnpm run --silent build && node --expose-gc --min-semi-space-size=256 --max-semi-space-size=256 scripts/bench.js",
     "check:compat": "tsc6 --noEmit",
     "prepack": "node scripts/pack-readme.js stage",
     "postpack": "node scripts/pack-readme.js restore"

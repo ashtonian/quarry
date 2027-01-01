@@ -1249,7 +1249,7 @@ func (postgresDialect) nanLast(expr string, _ core.FieldType) string { return ex
 
 // sortClasses is nil: an index orders NaN after +Infinity and NULLs last
 // (CREATE INDEX … NULLS LAST), as the keyset walks.
-func (postgresDialect) sortClasses(filter.CursorKey, string) []keyClass { return nil }
+func (postgresDialect) sortClasses(filter.CursorKey) []keyClass { return nil }
 
 // nanOrdered is comparison: PostgreSQL holds NaN greater than every number.
 func (postgresDialect) nanOrdered(_ *filter.FieldSchema, _ string, _ bool, comparison string) string {

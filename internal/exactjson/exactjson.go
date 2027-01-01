@@ -22,9 +22,9 @@ import (
 // Decoder decodes documents into values of one type (For).
 type Decoder struct {
 	// options are encoding/json's and the number rule; strict are options
-	// with a member named twice and invalid UTF-8 refused, and known options
-	// with a member no field takes refused.
-	options, strict, known jsonv2.Options
+	// with a member named twice and invalid UTF-8 refused, known options
+	// with a member no field takes refused, and exact strict and known in one.
+	options, strict, known, exact jsonv2.Options
 }
 
 // For is the Decoder of documents decoded into a t or a pointer to one,
@@ -43,10 +43,12 @@ func For(t reflect.Type) Decoder {
 		unmarshalers = withUntyped(unmarshalers)
 	}
 	options := jsonv2.JoinOptions(json.DefaultOptionsV1(), jsonv2.WithUnmarshalers(unmarshalers))
+	strict := jsonv2.JoinOptions(options, jsontext.AllowDuplicateNames(false), jsontext.AllowInvalidUTF8(false))
 	decoder := Decoder{
 		options: options,
-		strict:  jsonv2.JoinOptions(options, jsontext.AllowDuplicateNames(false), jsontext.AllowInvalidUTF8(false)),
+		strict:  strict,
 		known:   jsonv2.JoinOptions(options, jsonv2.RejectUnknownMembers(true)),
+		exact:   jsonv2.JoinOptions(strict, jsonv2.RejectUnknownMembers(true)),
 	}
 	decoders.Store(t, decoder)
 	return decoder
@@ -72,6 +74,13 @@ func (d Decoder) UnmarshalStrict(data []byte, v any) error {
 // the decoder's type takes: another is an error.
 func (d Decoder) UnmarshalKnown(data []byte, v any) error {
 	err := jsonv2.Unmarshal(data, v, d.known)
+	return err
+}
+
+// UnmarshalExact is UnmarshalStrict and UnmarshalKnown in one decode: what
+// either refuses is an error, of the first the document holds.
+func (d Decoder) UnmarshalExact(data []byte, v any) error {
+	err := jsonv2.Unmarshal(data, v, d.exact)
 	return err
 }
 

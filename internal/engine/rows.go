@@ -103,6 +103,19 @@ func (s *RowSlice) truncate(n int) {
 	}
 }
 
+// reserve makes room in s for n more rows of the type of, []T; for none it
+// leaves s as it is.
+func (s *RowSlice) reserve(of reflect.Type, n int) {
+	if n == 0 {
+		return
+	}
+	if !s.V.IsValid() {
+		*s = newRowSlice(of, 0, n)
+		return
+	}
+	s.V.Grow(n)
+}
+
 // push appends a copy of row to s.
 func (s *RowSlice) push(row reflect.Value) {
 	if !s.V.IsValid() {
@@ -140,7 +153,12 @@ func (s *RowSlice) retain(keep func(row reflect.Value) (bool, error)) error {
 
 // pushAll appends a copy of each of rows to s.
 func (s *RowSlice) pushAll(rows RowSlice) {
-	for i := range rows.Len() {
+	count := rows.Len()
+	if count == 0 {
+		return
+	}
+	s.reserve(rows.V.Type(), count)
+	for i := range count {
 		s.push(rows.at(i))
 	}
 }
@@ -203,10 +221,11 @@ func WithItems[I, J any](page *filter.Page[I], items []J) *filter.Page[J] {
 	return out
 }
 
-// concatRows is a's rows followed by b's, in a new slice.
-func concatRows(a, b RowSlice) RowSlice {
-	var all RowSlice
-	all.pushAll(a)
-	all.pushAll(b)
-	return all
+// rowsIn is the number of rows slices hold together.
+func rowsIn(slices ...RowSlice) int {
+	total := 0
+	for _, rows := range slices {
+		total += rows.Len()
+	}
+	return total
 }

@@ -58,10 +58,25 @@ func unmarshalAnswer(dec *jsontext.Decoder, v any) error {
 	unmarshalers := ExactNumbers(reflect.TypeOf(v))
 	own, ok := jsonv2.GetOption(dec.Options(), jsonv2.WithUnmarshalers)
 	if ok {
-		unmarshalers = jsonv2.JoinUnmarshalers(own, unmarshalers)
+		unmarshalers = ahead(own, unmarshalers)
 	}
 	err := jsonv2.UnmarshalDecode(dec, v, jsonv2.WithUnmarshalers(unmarshalers))
 	return err
+}
+
+// ahead is own, a caller's unmarshalers, joined ahead of rule, a type's
+// ExactNumbers. Where own is a rule too, as under Unmarshal, it is the wider
+// of the two: joined unmarshalers begin with an empty cache of the types they
+// read, and namedNumbers reads all that numbers does.
+func ahead(own, rule *jsonv2.Unmarshalers) *jsonv2.Unmarshalers {
+	switch {
+	case rule == nil || own == namedNumbers:
+		return own
+	case own == nil || own == numbers:
+		return rule
+	}
+	joined := jsonv2.JoinUnmarshalers(own, rule)
+	return joined
 }
 
 var (

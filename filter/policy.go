@@ -256,7 +256,8 @@ func constraintsToNode(norm *FilterParser, schema *ResourceSchema, pc *PolicyCon
 	if pc == nil { // a nil nested group, as IsEmpty reads it
 		return nil, nil
 	}
-	var children []*FilterNode
+	alternatives := min(len(pc.Or), 1)
+	children := make([]*FilterNode, 0, len(pc.Constraints)+len(pc.And)+alternatives)
 
 	for _, c := range pc.Constraints {
 		if c == nil {
@@ -281,7 +282,7 @@ func constraintsToNode(norm *FilterParser, schema *ResourceSchema, pc *PolicyCon
 	}
 
 	if len(pc.Or) > 0 {
-		var orChildren []*FilterNode
+		orChildren := make([]*FilterNode, 0, len(pc.Or))
 		for _, g := range pc.Or {
 			node, err := constraintsToNode(norm, schema, g)
 			if err != nil {

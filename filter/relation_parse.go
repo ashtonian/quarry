@@ -2,9 +2,8 @@ package filter
 
 import (
 	"fmt"
-	"maps"
-	"slices"
 
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -248,7 +247,7 @@ func (p *FilterParser) parseElementCondition(elem *FieldSchema, obj map[string]a
 		return nil, err
 	}
 	var children []*FilterNode
-	for _, key := range slices.Sorted(maps.Keys(obj)) { // deterministic SQL text
+	for _, key := range corebase.SortedKeys(obj) { // deterministic SQL text
 		value := obj[key]
 		var node *FilterNode
 		var err error

@@ -1,12 +1,12 @@
 package patch
 
 import (
-	"maps"
 	"slices"
 	"strconv"
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/corebase"
 )
 
 // writeKind is how an operation writes a path.
@@ -116,7 +116,7 @@ func (w write) token() string {
 func (w write) members() []write {
 	obj, _ := w.value.(map[string]any)
 	out := make([]write, 0, len(obj))
-	for _, name := range slices.Sorted(maps.Keys(obj)) {
+	for _, name := range corebase.SortedKeys(obj) {
 		member := write{path: w.path, below: w.below.member(name), value: obj[name]}
 		switch obj[name].(type) {
 		case nil:
@@ -149,7 +149,7 @@ func affectedPaths(ops []*PatchOperation) []string {
 			seen[w.path] = struct{}{}
 		}
 	}
-	paths := slices.Sorted(maps.Keys(seen))
+	paths := corebase.SortedKeys(seen)
 	return paths
 }
 
@@ -215,7 +215,7 @@ func documentMembers(value any) []docMember {
 	switch v := asDocument(value).(type) {
 	case map[string]any:
 		out := make([]docMember, 0, len(v))
-		for _, name := range slices.Sorted(maps.Keys(v)) {
+		for _, name := range corebase.SortedKeys(v) {
 			out = append(out, docMember{core.EscapePointerToken(name), v[name]})
 		}
 		return out

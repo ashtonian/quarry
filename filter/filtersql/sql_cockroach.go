@@ -1268,7 +1268,7 @@ func (d cockroachDialect) keyIn(table string, read func(column string) string, c
 // holds it: CockroachDB rounds the nanoseconds it reads to the microsecond,
 // half up (time.Round), where PostgreSQL rounds half to even. Any other
 // value is held as it is.
-func (cockroachDialect) StoredKeyValue(t core.TypeInfo, v any) (any, error) {
+func (d cockroachDialect) StoredKeyValue(t core.TypeInfo, v any) (any, error) {
 	if t.Type != core.FieldTypeTimestamp {
 		return v, nil
 	}
@@ -1283,8 +1283,14 @@ func (cockroachDialect) StoredKeyValue(t core.TypeInfo, v any) (any, error) {
 		err = fmt.Errorf("timestamp %q is not canonical text", text)
 		return nil, err
 	}
-	storedKeyValue := corevalue.FormatTimestamp(at.Round(time.Microsecond))
+	storedKeyValue := corevalue.FormatTimestamp(d.RoundTimestamp(at))
 	return storedKeyValue, nil
+}
+
+// RoundTimestamp is at to the microsecond, half up, as StoredKeyValue has it.
+func (cockroachDialect) RoundTimestamp(at time.Time) time.Time {
+	held := at.Round(time.Microsecond)
+	return held
 }
 
 // readsAsNull is postgresDialect.readsAsNull: CockroachDB reads the same SQL.

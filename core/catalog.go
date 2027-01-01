@@ -52,11 +52,11 @@ type CatalogColumn struct {
 	// SQLite it is set for a text column of a unique index, of the collation
 	// BINARY. It is false where the catalog does not say.
 	Bytewise bool
-	// Resolution is the finest step a timestamp column, or one of an array
-	// of them, stores, by the precision its type declares, through any
-	// domain: a microsecond for one that declares none, a millisecond for
-	// timestamptz(3), a second for timestamptz(0). It is zero for a column of
-	// any other type. quarry.UpdatedAt's stamp steps by it.
+	// Resolution is the finest step a timestamp or a time column, or one of
+	// an array of them, stores, by the precision its type declares, through
+	// any domain: a microsecond for one that declares none, a millisecond for
+	// timestamptz(3), a second for time(0). It is zero for a column of any
+	// other type. quarry.UpdatedAt's stamp steps by it.
 	Resolution time.Duration
 	// Length is the most characters a column of text, or an element of one of
 	// an array of text, holds by the length its type declares, through any

@@ -12,6 +12,7 @@ import (
 	"github.com/ashtonian/quarry/internal/sqlplan"
 	"github.com/ashtonian/quarry/internal/violation"
 	"github.com/ashtonian/quarry/observe"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // The sequence below is every SQL provider's: a request is compiled for
@@ -300,7 +301,10 @@ func (e Executor) Update(ctx context.Context, req backend.UpdateRequest, sink ba
 		w := violation.OfUpdateRelations(req)
 		return w
 	}
-	err = e.refuseOverflow(req.Resource, req.Catalog, rows, pairs)
+	err = e.refuseOverflow(req.Resource, req.Catalog, func(o violation.Overflows) *quarryerr.ConstraintError {
+		overflow := o.Update(req)
+		return overflow
+	})
 	if err != nil {
 		return err
 	}
@@ -713,7 +717,10 @@ func (e Executor) UpdateBatch(ctx context.Context, req backend.UpdateBatchReques
 		w := violation.OfUpdateBatch(req)
 		return w
 	}
-	err = e.refuseOverflow(req.Resource, req.Catalog, rows, nil)
+	err = e.refuseOverflow(req.Resource, req.Catalog, func(o violation.Overflows) *quarryerr.ConstraintError {
+		overflow := o.UpdateBatch(req)
+		return overflow
+	})
 	if err != nil {
 		return err
 	}
@@ -837,11 +844,10 @@ func (e Executor) Insert(ctx context.Context, req backend.InsertRequest, form *s
 		w := violation.OfInsert(req, 0, len(req.Rows))
 		return w
 	}
-	pairs := func() violation.Written {
-		w := violation.OfInsertRelations(req)
-		return w
-	}
-	err = e.refuseOverflow(req.Resource, req.Catalog, rows, pairs)
+	err = e.refuseOverflow(req.Resource, req.Catalog, func(o violation.Overflows) *quarryerr.ConstraintError {
+		overflow := o.Insert(req)
+		return overflow
+	})
 	if err != nil {
 		return err
 	}

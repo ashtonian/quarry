@@ -45,6 +45,13 @@ type RenderRelationOpOptions struct {
 	// TargetTable: inserts pair only visible targets, and deletes remove
 	// only pairs to them.
 	TargetVisible func(alias string, bind func(any) string) (string, error)
+	// ReturnOwners has each statement return a row for every pair it removes
+	// or writes: the pair's source columns, in RelationSchema.SourceColumns'
+	// order, each read as the resource reads a key column of its type
+	// (filtersql.Dialect.ReadColumn). A pair removed names its owner as the
+	// pair table holds the key, which may be another spelling of the owner
+	// row's.
+	ReturnOwners bool
 }
 
 // RelationOwner is the table a relation's owners are rows of: Key are its
@@ -607,8 +614,26 @@ func (r relationRenderer) delete(keep bool) (RenderedRelationStatement, error) {
 		}
 		sb.WriteString(" AND " + targets)
 	}
+	sb.WriteString(r.returning())
 	renderedRelationStatement := RenderedRelationStatement{SQL: sb.String(), Args: s.args}
 	return renderedRelationStatement, nil
+}
+
+// returning is the RETURNING clause that reads the source columns of the pairs
+// a statement changes (RenderRelationOpOptions.ReturnOwners); empty for a
+// statement that returns none. The columns are unqualified: SQLite knows no
+// alias of the table there, and the rest of the statement, which names them
+// qualified or as the columns an insert writes, fails for one the table lacks.
+func (r relationRenderer) returning() string {
+	if !r.opts.ReturnOwners {
+		return ""
+	}
+	terms := make([]string, len(r.rel.SourceColumns))
+	for i, name := range r.rel.SourceColumns {
+		terms[i] = r.d.ReadColumn(r.d.QuoteIdent(name), r.rel.SourceTypes[i].SQLType)
+	}
+	returning := " RETURNING " + strings.Join(terms, ", ")
+	return returning
 }
 
 // joinedTargets holds a pair, its columns read by column, to a visible
@@ -734,7 +759,7 @@ func (r relationRenderer) insert() (RenderedRelationStatement, error) {
 	if held != "" {
 		sb.WriteString(" AND NOT " + held)
 	}
-	sb.WriteString(" ON CONFLICT DO NOTHING")
+	sb.WriteString(" ON CONFLICT DO NOTHING" + r.returning())
 	renderedRelationStatement := RenderedRelationStatement{SQL: sb.String(), Args: s.args}
 	return renderedRelationStatement, nil
 }
@@ -772,7 +797,7 @@ func (r relationRenderer) insertRows(s *statement, rows core.PairRows) (Rendered
 	if len(where) > 0 {
 		sb.WriteString(" WHERE " + strings.Join(where, " AND "))
 	}
-	sb.WriteString(" ON CONFLICT DO NOTHING")
+	sb.WriteString(" ON CONFLICT DO NOTHING" + r.returning())
 	renderedRelationStatement := RenderedRelationStatement{SQL: sb.String(), Args: s.args}
 	return renderedRelationStatement, nil
 }
@@ -852,7 +877,7 @@ func (r relationRenderer) insertPairs(pairs []core.Key) (RenderedRelationStateme
 	if held != "" {
 		sb.WriteString(" AND NOT " + held)
 	}
-	sb.WriteString(" ON CONFLICT DO NOTHING")
+	sb.WriteString(" ON CONFLICT DO NOTHING" + r.returning())
 	renderedRelationStatement := RenderedRelationStatement{SQL: sb.String(), Args: s.args}
 	return renderedRelationStatement, nil
 }

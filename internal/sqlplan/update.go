@@ -336,6 +336,12 @@ func compileWhere(d filtersql.Dialect, res *backend.Resource, where *filter.Filt
 	return built.Where, built.Args, nil
 }
 
+// RelationStatement is a statement that changes the memberships of Relation.
+type RelationStatement struct {
+	Relation *core.RelationSchema
+	Statement
+}
+
 // Relations renders the update's relation changes for owners: the keys of
 // the rows plan's Owner, and Current when it has it, returned, changed then
 // unchanged, normalized (backend.UpdateSink.Keys), never the requested
@@ -345,7 +351,10 @@ func compileWhere(d filtersql.Dialect, res *backend.Resource, where *filter.Filt
 // A replace or an add writes one junction row per owner and value, so a
 // filter-targeted update that matches many rows writes as many pairs as its
 // rows times the patch's values: bound the target as the batch it is.
-func Relations(untyped filtersql.Dialect, req backend.UpdateRequest, plan *Update, owners []core.Key) ([]patch.RenderedRelationStatement, error) {
+//
+// With returnOwners each statement returns the owner key of every pair it
+// changes (patch.RenderRelationOpOptions.ReturnOwners).
+func Relations(untyped filtersql.Dialect, req backend.UpdateRequest, plan *Update, owners []core.Key, returnOwners bool) ([]RelationStatement, error) {
 	if len(plan.relations) == 0 || len(owners) == 0 {
 		return nil, nil
 	}
@@ -354,16 +363,19 @@ func Relations(untyped filtersql.Dialect, req backend.UpdateRequest, plan *Updat
 	if err != nil {
 		return nil, err
 	}
-	var out []patch.RenderedRelationStatement
+	var out []RelationStatement
 	for _, op := range plan.relations {
 		opts := relationOptions(d, res, req.Relations, op.Field, op.Schema)
+		opts.ReturnOwners = returnOwners
 		var stmts []patch.RenderedRelationStatement
 		stmts, err = patch.RenderRelationOp(op, d, owners, opts)
 		if err != nil {
 			err = fmt.Errorf("quarry: %s: relation %q: %w", res.Table, op.Field, err)
 			return nil, err
 		}
-		out = append(out, stmts...)
+		for _, stmt := range stmts {
+			out = append(out, RelationStatement{Relation: op.Schema, Statement: Statement(stmt)})
+		}
 	}
 	return out, nil
 }

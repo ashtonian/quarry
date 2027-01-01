@@ -839,5 +839,11 @@
         "price": 56
       }
     ]
+  },
+  "update/tags-filter": {
+    "retagged": {
+      "products": 500,
+      "pairs": 1000
+    }
   }
 }

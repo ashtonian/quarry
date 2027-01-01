@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -599,6 +600,90 @@ func TestValidateOpenAPI_RefusesAnInvalidDocument(t *testing.T) {
 			assert.Error(t, validateOpenAPI(t, doc))
 		})
 	}
+}
+
+// docNamed declares arrays under names no component can take, and one under
+// the name that an element's own array is a component by.
+type docNamed struct {
+	ID     string          `json:"id"                 db:"id"     quarry:"filter"`
+	Slash  []string        `json:"a/b~c"              db:"slash"  quarry:"filter"`
+	Spelt  []string        `json:"a-2Fb-7Ec"          db:"spelt"  quarry:"filter"`
+	Accent []string        `json:"étage 1"            db:"accent" quarry:"filter"`
+	Lines  json.RawMessage `json:"lines"              db:"lines"  quarry:"filter" elements:"sku:string;tags:[]string"`
+	Nested []string        `json:"lines.element.tags" db:"nested" quarry:"filter"`
+}
+
+// Every reference of a document names something it holds, and the document
+// is valid, whatever a resource names its members.
+func TestBuild_ReferencesResolve(t *testing.T) {
+	p := providertest.Compile(filtersql.Postgres(filtersql.PostgresConfig{}))
+	named, err := quarry.MustDefine[docNamed]("doc_named").Bind(p)
+	require.NoError(t, err)
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, named))
+	routes, err := exchange.Routes(named, func(context.Context, exchange.Request) (quarry.Scope, error) {
+		return quarry.Scope{}, nil
+	})
+	require.NoError(t, err)
+	doc, err := quarryopenapi.Build(quarryopenapi.Info{Title: "named", Version: "1"}, reg, quarryopenapi.Resource("/api/named", named, routes))
+	require.NoError(t, err)
+	requireValidOpenAPI(t, doc)
+
+	api := newDocAPI(t)
+	for _, doc := range []*quarryopenapi.Document{doc, api.build(t)} {
+		data, err := json.Marshal(doc)
+		require.NoError(t, err)
+		var root any
+		require.NoError(t, json.Unmarshal(data, &root))
+		refs := references(root)
+		require.NotEmpty(t, refs)
+		for _, ref := range refs {
+			assert.NotNil(t, referred(t, root, ref), "%s names nothing", ref)
+		}
+	}
+	var elements []string
+	for component := range doc.Components.Schemas {
+		if strings.HasSuffix(component, ".element") {
+			elements = append(elements, component)
+		}
+	}
+	assert.Len(t, elements, 6, "one component an array: %v", elements)
+}
+
+// references are the references value holds, at any depth.
+func references(value any) []string {
+	var refs []string
+	switch value := value.(type) {
+	case []any:
+		for _, item := range value {
+			refs = append(refs, references(item)...)
+		}
+	case map[string]any:
+		for name, member := range value {
+			ref, text := member.(string)
+			if name == "$ref" && text {
+				refs = append(refs, ref)
+				continue
+			}
+			refs = append(refs, references(member)...)
+		}
+	}
+	return refs
+}
+
+// referred is what ref, a URI whose fragment is a JSON Pointer (RFC 6901),
+// names in root; nil when it names nothing.
+func referred(t *testing.T, root any, ref string) any {
+	t.Helper()
+	uri, err := url.Parse(ref)
+	require.NoError(t, err)
+	unescape := strings.NewReplacer("~1", "/", "~0", "~")
+	value := root
+	for _, token := range strings.Split(uri.Fragment, "/")[1:] {
+		object, _ := value.(map[string]any)
+		value = object[unescape.Replace(token)]
+	}
+	return value
 }
 
 // Every status an operation answers a refusal with is the one exchange

@@ -179,7 +179,7 @@ func TestComposedPatch_ApplyRefusesWhatItCannotWrite(t *testing.T) {
 		{"a column the row lacks", `[{"op":"replace","path":"/name","value":"x"}]`, "", nil, "patch: the row holds no column version"},
 		{"a document that is no JSON text", `[{"op":"add","path":"/doc/b","value":2}]`, "doc", int64(1), "patch: column doc: a stored document is JSON text, not int64"},
 		{"a document that is no JSON", `[{"op":"add","path":"/doc/b","value":2}]`, "doc", `{"a":`, "patch: column doc: decoding the stored document"},
-		{"a document with text after it", `[{"op":"add","path":"/doc/b","value":2}]`, "doc", `{"a":1} {}`, "patch: column doc: decoding the stored document: text follows its value"},
+		{"a document with text after it", `[{"op":"add","path":"/doc/b","value":2}]`, "doc", `{"a":1} {}`, "patch: column doc: decoding the stored document: invalid character '{' after top-level value"},
 		{"an array to append to that is an object", `[{"op":"array_append","path":"/tags","value":"b"}]`, "tags", `{"a":1}`, "patch: column tags holds an object, not an array, to append to"},
 		{"a counter that is no integer", `[{"op":"replace","path":"/name","value":"x"}]`, "version", "1", "patch: counter column version holds a string, not an integer"},
 	} {

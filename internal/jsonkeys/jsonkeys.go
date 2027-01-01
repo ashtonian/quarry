@@ -136,8 +136,8 @@ func (v *keyValidator) validate(raw []byte, shape *gowalker.Shape, strict bool) 
 	}
 	v.strict = strict
 	v.clear()
-	v.reader.Reset(raw)
-	v.dec.Reset(&v.reader, options)
+	v.text = *bytes.NewBuffer(raw)
+	v.dec.Reset(&v.text, options)
 	err := v.value(shape)
 	if err != nil {
 		return err
@@ -222,8 +222,10 @@ func checkDecodable(shape *gowalker.Shape, seen map[*gowalker.Shape]bool) error 
 // keyValidator is one validation's scratch state, pooled so a validation
 // allocates nothing per member.
 type keyValidator struct {
-	reader bytes.Reader
-	dec    *jsontext.Decoder
+	// text holds the document read. The decoder reads a bytes.Buffer's bytes
+	// where they are, and copies any other reader's into a buffer it keeps.
+	text bytes.Buffer
+	dec  *jsontext.Decoder
 	// decodedOptions read a document as encoding/json decodes one: a
 	// repeated member and invalid UTF-8 are accepted, and judged here.
 	// strictOptions refuse invalid UTF-8, so the decoder's own scan proves
@@ -252,7 +254,7 @@ var keyValidators = sync.Pool{New: func() any {
 		decodedOptions: jsonv2.JoinOptions(jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true)),
 		strictOptions:  jsonv2.JoinOptions(jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(false)),
 	}
-	v.dec = jsontext.NewDecoder(&v.reader, v.decodedOptions)
+	v.dec = jsontext.NewDecoder(&v.text, v.decodedOptions)
 	return v
 }}
 
@@ -260,8 +262,9 @@ var keyValidators = sync.Pool{New: func() any {
 const maxPooledScratch = 64 << 10
 
 func (v *keyValidator) release() {
-	v.reader.Reset(nil)
-	v.dec.Reset(&v.reader, v.decodedOptions)
+	// Neither keeps the document once the validator is pooled.
+	v.text = bytes.Buffer{}
+	v.dec.Reset(&v.text, v.decodedOptions)
 	if cap(v.mapNames) > maxPooledScratch || cap(v.seen) > maxPooledScratch {
 		return
 	}

@@ -9,11 +9,9 @@
 package canonical
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"reflect"
 	"strings"
 	"unicode/utf8"
@@ -22,6 +20,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/decimals"
+	"github.com/ashtonian/quarry/internal/exactjson"
 )
 
 // SQLiteFunc is the SQLite function filtersql.SQLite calls and
@@ -237,17 +236,9 @@ func Decode(v any) (any, error) {
 		err := errors.New("decoding the stored document: its text is not valid UTF-8")
 		return nil, err
 	}
-	dec := json.NewDecoder(bytes.NewReader(text))
-	dec.UseNumber()
-	var doc any
-	err := dec.Decode(&doc)
+	doc, err := exactjson.Document(text)
 	if err != nil {
 		err = fmt.Errorf("decoding the stored document: %w", err)
-		return nil, err
-	}
-	_, err = dec.Token()
-	if !errors.Is(err, io.EOF) {
-		err = errors.New("decoding the stored document: text follows its value")
 		return nil, err
 	}
 	return doc, nil

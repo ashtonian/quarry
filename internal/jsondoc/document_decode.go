@@ -2,7 +2,6 @@ package jsondoc
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -15,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/exactjson"
 )
 
 // DecodeDocument reads data, JSON text, as every reader of a document reads
@@ -662,10 +662,7 @@ func (p *documentParser) decimalSpan(start int, text, canonical string) (uint32,
 // decodeJSON decodes text as encoding/json decodes a document, numbers as
 // json.Number: the generic tree a reader that needs one is given.
 func decodeJSON(text string) (any, error) {
-	dec := json.NewDecoder(strings.NewReader(text))
-	dec.UseNumber()
-	var out any
-	err := dec.Decode(&out)
+	out, err := exactjson.Document([]byte(text))
 	if err != nil {
 		err = fmt.Errorf("decode document: %w", err)
 		return nil, err

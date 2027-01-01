@@ -85,6 +85,7 @@ make quarry-cockroach-down
 
 - **`quarry-cockroach-up`** starts a single insecure CockroachDB node in Docker, waits until it serves SQL, creates the `quarry` database, and exports `QUARRY_COCKROACH_DSN` pointing at it.
 - **`test-quarry-cockroach`** runs the CockroachDB provider's integration tests and the corpus on CockroachDB. Each case gets a fresh schema, as on PostgreSQL.
+- **`quarry-cockroach-report`** prints whether the node runs or how it ended, with its exit status and whether the kernel killed it for memory, and the end of each of its logs. CI runs it when a job that uses the node fails. When tests fail with `unexpected EOF` or `connection reset by peer`, run it before `quarry-cockroach-down`, which removes the logs.
 - **An unrequested CockroachDB case skips**, unless `QUARRY_REQUIRE_COCKROACH=1`.
 - **Memory.** The container's memory is bounded, a quarter of it the node's cache and a quarter its SQL memory, so it fits a host whose Docker VM others share.
 - **No diagnostics.** The node starts with `COCKROACH_SKIP_ENABLING_DIAGNOSTIC_REPORTING=true`, so it sends no usage reports or update checks, and makes no cloud metadata requests (to `169.254.169.254`, `instance-data.ec2.internal` and `metadata.google.internal`) to fill them in. Without it, a host whose network blocks link-local metadata logs a dropped connection for each such request as the node starts. Its `diagnostics.reporting.enabled` setting reads `false`.

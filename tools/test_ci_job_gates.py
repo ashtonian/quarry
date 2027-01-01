@@ -3,10 +3,11 @@ lib/expressions.py, which make tools-check puts on the import path). A gate
 without a status function runs only after every job it needs succeeded. One
 that calls always(), cancelled(), failure() or success() can run after a job
 it needs failed or was skipped, so each such gate is listed here with the
-upstream results it runs after. The one step condition that calls one is
-always() on a step stopping a database server its job started, so no server
-outlives a failed job on the runner's docker; each is listed too, and no
-other condition calls one."""
+upstream results it runs after. Two step conditions call one, each on a step
+for a database server its job started: always() on the step that stops it, so
+no server outlives a failed job on the runner's docker, and failure() on the
+step before that prints how it ended. Each is listed too, and no other
+condition calls one."""
 from pathlib import Path
 import itertools
 import json
@@ -59,6 +60,14 @@ STOP_STEPS = {
     ("ci.yml", "quarry-benchmarks", "quarry-cockroach-down"),
 }
 
+# The steps that run only once a step before them failed: each prints how a
+# database server its job started ended (tools/db-report.sh, through make).
+REPORT_STEPS = {
+    ("ci.yml", "quarry-cockroach", "quarry-cockroach-report"),
+    ("ci.yml", "quarry-example", "quarry-cockroach-report"),
+    ("ci.yml", "quarry-benchmarks", "quarry-cockroach-report"),
+}
+
 
 def setUpModule():
     global EVALUATOR
@@ -66,13 +75,13 @@ def setUpModule():
     unittest.addModuleCleanup(EVALUATOR.close)
 
 
-def stop_steps(workflow):
-    """The (job, make target) of each step that runs always() and does
-    nothing but stop a database server its job started (a make target
-    ending -down)."""
+def server_steps(workflow, condition, suffix):
+    """The (job, make target) of each step that runs on condition and does
+    nothing but make one target of a database server, ending in suffix."""
+    step = re.compile(rf"^ +if: {re.escape(condition)}\n +run: make (\S+{re.escape(suffix)})$", re.M)
     found = set()
     for name in workflow.jobs():
-        for target in re.findall(r"^ +if: always\(\)\n +run: make (\S+-down)$", workflow.text(name), re.M):
+        for target in step.findall(workflow.text(name)):
             found.add((name, target))
     return found
 
@@ -125,14 +134,18 @@ class StatusFunctions(unittest.TestCase):
         }
         self.assertEqual(calling, STATUS_GATES)
         # Nor does any step's, in a workflow or a composite action, but the
-        # always() of each step that stops a server.
-        stops = {(file, name, target) for file, workflow in WORKFLOWS.items() for name, target in stop_steps(workflow)}
+        # always() of each step that stops a server and the failure() of each
+        # that reports on one.
+        stops = {(file, name, target) for file, workflow in WORKFLOWS.items() for name, target in server_steps(workflow, "always()", "-down")}
         self.assertEqual(stops, STOP_STEPS)
+        reports = {(file, name, target) for file, workflow in WORKFLOWS.items() for name, target in server_steps(workflow, "failure()", "-report")}
+        self.assertEqual(reports, REPORT_STEPS)
         job_gates = {WORKFLOWS[file].gate(name) for file, name in STATUS_GATES}
         for file, text in {**TEXTS, **ACTIONS}.items():
             calling = [condition for condition in workflow_jobs.conditions(text) if condition not in job_gates and EVALUATOR.calls_status(condition)]
             with self.subTest(file=file):
-                self.assertEqual(calling, ["always()"] * len({stop for stop in STOP_STEPS if stop[0] == file}))
+                listed = ["always()" for step in STOP_STEPS if step[0] == file] + ["failure()" for step in REPORT_STEPS if step[0] == file]
+                self.assertEqual(sorted(calling), sorted(listed))
 
     def test_every_other_job_needs_every_upstream_success(self):
         for file, workflow in WORKFLOWS.items():

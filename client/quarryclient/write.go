@@ -164,7 +164,7 @@ func createQuery(opts []CreateOption) (url.Values, error) {
 // in Updated or Existing, its ETag, and no Location.
 func (c *Client[T, C, P]) Create(ctx context.Context, body C, opts ...CreateOption) (client.CreateAnswer[T], error) {
 	var answer client.CreateAnswer[T]
-	err := c.collection.create(ctx, body, false, opts, &answer, &answer.ETag, &answer.Location)
+	err := c.collection.create(ctx, &body, false, opts, &answer, &answer.ETag, &answer.Location)
 	if err != nil {
 		return client.CreateAnswer[T]{}, err
 	}
@@ -192,8 +192,7 @@ func (c *Client[T, C, P]) CreateMany(ctx context.Context, bodies []C, opts ...Cr
 	return answer, nil
 }
 
-// create posts sent, a single object or a batch, under
-// opts, and reads the answer into answer, a *client.CreateAnswer of the
+// create posts sent, a pointer to a single object or a batch, under opts, and reads the answer into answer, a *client.CreateAnswer of the
 // caller's row type, its entity-tag into etag and its Location into
 // location.
 func (c *Collection) create(ctx context.Context, sent any, batch bool, opts []CreateOption, answer any, etag, location *string) error {
@@ -241,15 +240,15 @@ func (c *Collection) create(ctx context.Context, sent any, batch bool, opts []Cr
 // left it, and its ETag.
 func (c *Client[T, C, P]) Replace(ctx context.Context, key Key, row T, opts ...WriteOption) (client.PatchAnswer[T], error) {
 	var answer client.PatchAnswer[T]
-	err := c.collection.replace(ctx, key, row, opts, &answer, &answer.ETag)
+	err := c.collection.replace(ctx, key, &row, opts, &answer, &answer.ETag)
 	if err != nil {
 		return client.PatchAnswer[T]{}, err
 	}
 	return answer, nil
 }
 
-// replace is Client.Replace of row into answer, a *client.PatchAnswer of
-// the caller's row type, and its entity-tag into etag.
+// replace is Client.Replace of row, a pointer to one, into answer, a
+// *client.PatchAnswer of the caller's row type, and its entity-tag into etag.
 func (c *Collection) replace(ctx context.Context, key Key, row any, opts []WriteOption, answer any, etag *string) error {
 	data, err := json.Marshal(row)
 	if err != nil {

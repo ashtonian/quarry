@@ -15,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/canonical"
+	"github.com/ashtonian/quarry/internal/coretext"
 	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/internal/filterkit"
@@ -382,7 +383,7 @@ func (d cockroachDialect) containmentMaxValues() int {
 // selectivity, which for a common set reads every match of every tenant.
 func (d cockroachDialect) memberIn(p *filter.JSONPath, members []any, bind func(any) string) (string, error) {
 	values, err := typedSlice(members, func(v any) (string, error) {
-		b, err := json.Marshal(v)
+		b, err := coretext.Marshal(v)
 		if err != nil {
 			err = fmt.Errorf("marshal member value: %w", err)
 			return "", err

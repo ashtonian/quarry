@@ -2,7 +2,6 @@ package filtersql
 
 import (
 	"database/sql/driver"
-	"encoding/json"
 	"fmt"
 	"iter"
 	"math"
@@ -16,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/corebase"
+	"github.com/ashtonian/quarry/internal/coretext"
 	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/internal/filterkit"
@@ -92,7 +92,7 @@ func pgCondition(d postgresFamily, field *filter.FieldSchema, op filter.FilterOp
 			condition := pgDocument(d, field) + " ? " + bind(key)
 			return condition, nil
 		}
-		doc, err := json.Marshal(value)
+		doc, err := coretext.Marshal(value)
 		if err != nil {
 			err = fmt.Errorf("marshal %s document: %w", field.ExternalName, err)
 			return "", err
@@ -415,7 +415,7 @@ func containmentFragment(segs []string, value any) (string, error) {
 	for _, seg := range slices.Backward(segs) {
 		doc = map[string]any{seg: doc}
 	}
-	b, err := json.Marshal(doc)
+	b, err := coretext.Marshal(doc)
 	if err != nil {
 		err = fmt.Errorf("marshal containment fragment: %w", err)
 		return "", err
@@ -780,7 +780,7 @@ func pgMarshalValue(value any, t core.TypeInfo) (any, error) {
 		raw, err := corevalue.StorageValue(t, value)
 		return raw, err
 	case core.FieldTypeJSON, core.FieldTypeObject:
-		b, err := json.Marshal(value)
+		b, err := coretext.Marshal(value)
 		if err != nil {
 			return nil, err
 		}

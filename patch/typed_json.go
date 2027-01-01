@@ -1667,8 +1667,8 @@ func jsonFieldOmitted(field *core.Field, value reflect.Value) bool {
 }
 
 func missingJSONMember(field *core.Field, value reflect.Value) (any, bool, error) {
-	// The stdlib owns ,string and custom-method/addressability rules. Encoding
-	// this missing zero field cannot replay a supplied custom value's encoding.
+	// The stdlib owns ,string and custom-method rules. Encoding this missing
+	// zero field cannot replay a supplied custom value's encoding.
 	wrapper := reflect.New(memberWrapper(field.Type(), field.Tags().FieldNameOptions)).Elem()
 	wrapper.Field(0).Set(value)
 	raw, err := encodeJSON(wrapper.Interface())

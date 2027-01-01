@@ -187,12 +187,9 @@ func quotedForms(fields map[string]*core.Field) map[*core.Field]reflect.Type {
 
 // document is target as the operations read it: each top-level field one
 // of them names, under its patch name, as encoding/json writes its value in
-// a T, numbers exact. A field behind a nil embedded pointer is not there.
-// encoding/json writes a field through its address only where it reaches T
-// through a pointer, which decides whether a MarshalJSON with a pointer
-// receiver runs, so target is read as it was given.
+// a *T, numbers exact. A field behind a nil embedded pointer is not there.
 func (a *applier) document(target reflect.Value, ops []*PatchOperation) (map[string]any, error) {
-	root := reflect.ValueOf(target.Interface())
+	root := target
 	for root.Kind() == reflect.Pointer {
 		if root.IsNil() {
 			err := errors.New("patch: cannot apply a patch to a nil pointer")
@@ -242,20 +239,12 @@ func (a *applier) fieldDocument(f *core.Field, value reflect.Value) (any, error)
 	}
 	form, ok := a.quoted[f]
 	if !ok {
-		encoded := value.Interface()
-		if value.CanAddr() {
-			encoded = value.Addr().Interface()
-		}
-		doc, err := valueDocument(encoded)
+		doc, err := valueDocument(value.Interface())
 		return doc, err
 	}
 	holder := reflect.New(form)
 	holder.Elem().Field(0).Set(value)
-	encoded := holder.Elem().Interface()
-	if value.CanAddr() {
-		encoded = holder.Interface()
-	}
-	doc, err := valueDocument(encoded)
+	doc, err := valueDocument(holder.Interface())
 	if err != nil {
 		return nil, err
 	}
@@ -269,7 +258,8 @@ func (a *applier) fieldDocument(f *core.Field, value reflect.Value) (any, error)
 }
 
 // valueDocument is v, a value of the row a patch applies to, as
-// encoding/json writes it, decoded with numbers exact.
+// encoding/json writes it through a pointer (encodeStored), decoded with
+// numbers exact.
 func valueDocument(v any) (any, error) {
 	data, err := encodeStored(v)
 	if err != nil {

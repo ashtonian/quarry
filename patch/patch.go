@@ -1179,7 +1179,7 @@ func normalizeTyped(t reflect.Type, v any) (any, error) {
 	if writes {
 		return valuer, nil
 	}
-	data, err := encodeJSON(dst.Elem().Interface())
+	data, err := encodeJSON(dst.Interface())
 	if err != nil {
 		return nil, err
 	}

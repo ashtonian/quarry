@@ -16,6 +16,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/canonical"
 	"github.com/ashtonian/quarry/internal/corebase"
+	"github.com/ashtonian/quarry/internal/coretext"
 	"github.com/ashtonian/quarry/internal/decimals"
 	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/filterbase"
@@ -255,7 +256,7 @@ func sqliteSetParam(field *filter.FieldSchema, members []any, bind func(any) str
 		err = fmt.Errorf("field %s: %w", field.ExternalName, err)
 		return "", err
 	}
-	arr, err := json.Marshal(doc)
+	arr, err := coretext.Marshal(doc)
 	if err != nil {
 		err = fmt.Errorf("field %s: marshal set: %w", field.ExternalName, err)
 		return "", err

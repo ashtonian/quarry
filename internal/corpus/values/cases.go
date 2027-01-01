@@ -42,6 +42,8 @@ func Cases() []kit.Case {
 
 		{Name: "GivenText_NotUTF8IsRefused", Run: givenTextNotUTF8IsRefused},
 
+		{Name: "PointerCodecs_StoreWhatTheMethodWrites", Covers: []kit.Capability{kit.Creates, kit.Replaces, kit.MergePatch}, Run: pointerCodecsStoreWhatTheMethodWrites},
+
 		{Name: "NullableWrappers_ServerWrites", Covers: []kit.Capability{kit.Creates, kit.Replaces, kit.MergePatch}, Run: nullableWrappersServerWrites},
 
 		{Name: "PatternLength_AtTheBound", Covers: []kit.Capability{kit.FilterOn(core.FieldTypeString), kit.Search}, Run: patternLengthAtTheBound},

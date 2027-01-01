@@ -11,6 +11,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/canonical"
+	"github.com/ashtonian/quarry/internal/coretext"
 	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/jsonmerge"
 )
@@ -207,7 +208,7 @@ func (sqliteDialect) ArrayAppend(_, _, array string, element any, t core.TypeInf
 			return "", err
 		}
 	}
-	data, err := json.Marshal(element)
+	data, err := coretext.Marshal(element)
 	if err != nil {
 		err = fmt.Errorf("encoding the appended element: %w", err)
 		return "", err

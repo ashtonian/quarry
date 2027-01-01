@@ -142,6 +142,11 @@ A document type holding, at any depth (through pointers, slices, arrays and map 
 - A type with its own JSON methods, or one that decodes itself from a JSON string through `UnmarshalText`, is not looked into.
 - The column of an `sql.Scanner`, which decodes the driver's value itself, is refused only when `quarryplan.ScanJSON` names it (`quarryplan.RowScanner`).
 
+A type that writes itself through a `MarshalJSON`, `MarshalJSONTo` or `MarshalText` declared on its pointer, such as `big.Int`, is stored and answered as the method writes it, whether the field holds `T` or `*T`, and so is such a value in a `map[string]any` you give a write. encoding/json cannot call the method for a value any other map holds, and writes the type's fields instead:
+
+- A field a patch path writes whose type holds one there, at any depth (`map[string]T`), is refused when the resource is built. Hold `*T`, or declare the method on `T`.
+- In a map of another type inside a Go value you give, hold `*T`.
+
 ## Data types from Go types
 
 A field's data type comes from its Go type (`core.TypeOf`):

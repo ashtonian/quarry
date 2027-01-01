@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"iter"
 	"math"
@@ -70,6 +71,48 @@ func serve(t *testing.T, handler http.HandlerFunc) (*httptest.Server, *recorder)
 	srv := httptest.NewServer(rec)
 	t.Cleanup(srv.Close)
 	return srv, rec
+}
+
+// money writes itself as "1.23" through a method of its pointer, which
+// encoding/json calls only for a value it can address.
+type money struct{ Cents int64 }
+
+func (m *money) MarshalJSON() ([]byte, error) {
+	data := fmt.Appendf(nil, `"%d.%02d"`, m.Cents/100, m.Cents%100)
+	return data, nil
+}
+
+func (m *money) UnmarshalJSON([]byte) error { return nil }
+
+type pricedDevice struct {
+	Price money `json:"price"`
+}
+
+// A body is given by value, and its members write themselves all the same.
+func TestWrites_EncodeByTheMethodsOfTheirPointers(t *testing.T) {
+	srv, rec := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"created":[{}],"updated":[{}]}`)
+	})
+	api, err := NewAPI(Config{BaseURL: srv.URL}, srv.Client())
+	must(t, err)
+	devices, err := NewClient[pricedDevice, pricedDevice, pricedDevice](api, "devices")
+	must(t, err)
+	ctx, body := t.Context(), pricedDevice{Price: money{Cents: 123}}
+	_, err = devices.Create(ctx, body)
+	must(t, err)
+	_, err = devices.CreateMany(ctx, []pricedDevice{body})
+	must(t, err)
+	_, err = devices.Replace(ctx, Key{"d1"}, body)
+	must(t, err)
+	_, err = devices.Patch(ctx, Key{"d1"}, body)
+	must(t, err)
+	var sent []string
+	for _, request := range rec.sent() {
+		sent = append(sent, request.body)
+	}
+	one := `{"price":"1.23"}`
+	checkDeep(t, []string{one, "[" + one + "]", one, one}, sent)
 }
 
 func TestNewAPI_RefusesAnAPIItCannotReach(t *testing.T) {

@@ -577,29 +577,31 @@ func (r *countedRows) Next() bool {
 //
 // A membership is part of the row a read answers, so a change of one is a
 // write of the row, as a write of its columns is. The changed rows were
-// written already. Where there are unchanged rows, each statement returns
-// the owner of every pair it changed, which says whose memberships moved
-// without reading a pair back: such a row is changed from then on
-// (backend.UpdateSink.Moved), and the touch writes it (sqlplan.Touch),
-// stamping and counting it as Owner stamps and counts the rows it writes, in
-// the round trip after the membership changes, the first that knows which
-// rows they moved. A row whose memberships no statement moved stays
-// unchanged and is not written. Every row's changes go together, so the
-// statements do not grow with the rows.
+// written already. An unchanged row whose memberships moved is changed from
+// then on (backend.UpdateSink.Moved), and the touch writes it
+// (sqlplan.Touch), stamping and counting it as Owner stamps and counts the
+// rows it writes, in the round trip after the membership changes, the first
+// that knows which rows they moved. A row whose memberships no statement
+// moved stays unchanged and is not written. Every row's changes go together,
+// so the statements do not grow with the rows. The rows a statement affects
+// say whether the one row it is of moved; where it is of several, some of
+// them unchanged, it returns the owner of every pair it changed, which says
+// whose did.
 func (e Executor) relate(ctx context.Context, tx Conn, op backend.Request, req backend.UpdateRequest, plan *sqlplan.Update, sink backend.UpdateSink, violated func(backend.Violation) error) error {
 	changed, unchanged, err := sink.Keys()
 	if err != nil {
 		return err
 	}
-	told := len(unchanged) > 0
-	relations, err := sqlplan.Relations(e.dialect, req, plan, slices.Concat(changed, unchanged), told)
+	owners := slices.Concat(changed, unchanged)
+	returned := len(unchanged) > 0 && len(owners) > 1
+	relations, err := sqlplan.Relations(e.dialect, req, plan, owners, returned)
 	if err != nil || len(relations) == 0 {
 		return err
 	}
 	steps := make([]Step, 0, len(relations))
 	for _, stmt := range relations {
 		step := Step{Name: observe.StageRelations, SQL: stmt.SQL, Args: stmt.Args, Violation: violated}
-		if told {
+		if returned {
 			step.Read = func(rows backend.Rows) error {
 				pairedErr := sink.Paired(stmt.Relation, rows)
 				return pairedErr
@@ -609,7 +611,7 @@ func (e Executor) relate(ctx context.Context, tx Conn, op backend.Request, req b
 		}
 		steps = append(steps, step)
 	}
-	if !told {
+	if len(unchanged) == 0 {
 		// Every owner is changed already: no row's side of the split waits
 		// on its membership changes, so the rereads go with them.
 		var rereads []Step

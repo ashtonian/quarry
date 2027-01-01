@@ -136,7 +136,7 @@ A relation operation that moves nothing writes nothing of the row: it stays `Unc
 Every provider decides it by the same rows:
 
 - The rows whose columns `Owner` wrote are written already, whatever their memberships do.
-- A relation's memberships change by one `DELETE` and one `INSERT` over every target, however many there are. Where `Owner` left a target unwritten they return the key of each pair they delete or insert, which says whose memberships moved.
+- A relation's memberships change by one `DELETE` and one `INSERT` over every target, however many there are. The rows they affect say whether one target's memberships moved. Of several targets, some of which `Owner` left unwritten, they return the key of each pair they delete or insert, which says whose did.
   - A pair may spell its row's key as the row does not, under a collation that holds the two equal. Where a returned key is no target's text, the stage `keys` asks the database which target it equals ([how keys compare](keys.md#how-keys-compare)).
 - Then one `touch` statement, `plan.Touch(owners)`, writes the rows whose did, in the update's transaction, in the round trip after the relation statements: `UPDATE … SET <stamps and counters> WHERE <tenant> AND <key> = ANY(<owners>) RETURNING <columns>`. Its `SET` clause is the one `Owner` stamps and counts by (`patch.ComposedPatch.Touch`).
 - In a `ByIDs`, `ByKeys` or `ByFilter` target only the rows whose memberships moved are touched; the others stay `Unchanged`.

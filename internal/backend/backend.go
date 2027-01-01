@@ -987,7 +987,8 @@ type UpdateSink interface {
 	// or wrote, one row for each, as the pair table holds the key, and counts
 	// the pairs (RelationRows).
 	Paired(relation *core.RelationSchema, rows Rows) error
-	// Moved makes the unchanged rows whose keys Paired scanned changed rows
+	// Moved makes the unchanged rows whose keys Paired scanned, or an
+	// update's one row where RelationRows counted a pair, changed rows
 	// (Keys): the update's relation changes moved their memberships, which
 	// writes the row (patch.ComposedPatch.Touch), though it wrote none of
 	// their columns. It returns the keys of the rows that moved and of those

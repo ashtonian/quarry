@@ -208,7 +208,8 @@ func (p *UpdatePlan) HasRelations() bool {
 // (quarry.UpdateResult.Changed), and Touch writes it. Affected rows say
 // so for a statement of one owner alone, so a caller that needs to tell
 // renders each unchanged row's statements apart. quarry.Resource.Update
-// renders one set for every owner, which returns each pair's.
+// renders one set for every owner, which returns each pair's where some of
+// several are unchanged.
 func (p *UpdatePlan) Relations(owners []quarry.Key) ([]Statement, error) {
 	relations, err := p.enginePlan().Relations(owners)
 	if err != nil {

@@ -363,8 +363,9 @@ func (s *updateSink) Paired(relation *core.RelationSchema, rows backend.Rows) er
 	return err
 }
 
-// Moved moves the unchanged rows Paired scanned a pair of to the changed: the
-// update moved their memberships, which writes the row.
+// Moved moves the unchanged rows whose pairs the update's relation changes
+// moved to the changed, which writes the row: the rows Paired scanned a pair
+// of, or an update's one row where they moved any.
 func (s *updateSink) Moved(compare func(table string) backend.CompareTexts) (moved, left []core.Key, err error) {
 	changed, unchanged, err := s.Keys()
 	if err != nil {
@@ -372,6 +373,9 @@ func (s *updateSink) Moved(compare func(table string) backend.CompareTexts) (mov
 	}
 	owners := slices.Concat(changed, unchanged)
 	paired := make([]bool, len(owners))
+	if len(owners) == 1 {
+		paired[0] = s.relations > 0
+	}
 	for _, p := range s.paired {
 		err = p.mark(owners, paired, compare)
 		if err != nil {

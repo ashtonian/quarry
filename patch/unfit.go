@@ -25,9 +25,9 @@ import (
 // take: a member no field of its struct takes, a key its map does not
 // decode, or a value of another JSON type than its member's.
 type misfit struct {
-	// below is the value's JSON Pointer below the document decoded, empty
-	// for the document itself.
-	below  string
+	// below is where the value stands below the document decoded, nil for
+	// the document itself.
+	below  *valuePath
 	reason string
 	// cause is the decoder's refusal of the value, nil for a member or a key
 	// the type does not take.
@@ -53,12 +53,17 @@ type unfitError struct {
 }
 
 func (e *unfitError) Error() string {
-	parts := make([]string, len(e.misfits))
-	for i, m := range e.misfits {
+	shown := e.misfits[:min(len(e.misfits), maxOperationFailures)]
+	parts := make([]string, len(shown), len(shown)+1)
+	for i, m := range shown {
 		parts[i] = m.reason
-		if m.below != "" {
-			parts[i] = m.reason + " at " + m.below
+		if m.below != nil {
+			parts[i] = m.reason + " at " + m.below.pointer()
 		}
+	}
+	more := len(e.misfits) - len(shown)
+	if more > 0 {
+		parts = append(parts, fmt.Sprintf("and %d more", more))
 	}
 	text := strings.Join(parts, "; ")
 	return text
@@ -98,7 +103,7 @@ func misfitValue(reason string) *unfitError {
 // unknownMember is the refusal of member name of an object, which its type
 // declares no member for.
 func unknownMember(name string) *unfitError {
-	unfit := &unfitError{misfits: []*misfit{{below: core.FormatPointer(name), reason: unknownMemberReason(name)}}}
+	unfit := &unfitError{misfits: []*misfit{{below: pathOf(name), reason: unknownMemberReason(name)}}}
 	return unfit
 }
 
@@ -111,14 +116,14 @@ func unknownMemberReason(name string) string {
 // below a field, which a path names and the field's type declares none
 // for.
 func unknownMemberBelow(tokens []string, reason string) *unfitError {
-	unfit := &unfitError{misfits: []*misfit{{below: core.FormatPointer(tokens...), reason: reason}}}
+	unfit := &unfitError{misfits: []*misfit{{below: pathOf(tokens...), reason: reason}}}
 	return unfit
 }
 
 // unknownKey is the refusal of member name of an object that is a map
 // whose key type t does not decode it.
 func unknownKey(t reflect.Type, name string) *unfitError {
-	unfit := &unfitError{misfits: []*misfit{{below: core.FormatPointer(name), reason: unknownKeyReason(t, name)}}}
+	unfit := &unfitError{misfits: []*misfit{{below: pathOf(name), reason: unknownKeyReason(t, name)}}}
 	return unfit
 }
 
@@ -145,10 +150,10 @@ func unfitOf(err error) (*unfitError, bool) {
 // under is e as the refusal of the value that holds e's document as its
 // member token.
 func (e *unfitError) under(token string) *unfitError {
-	prefix := core.FormatPointer(token)
+	holder := pathOf(token)
 	moved := make([]*misfit, len(e.misfits))
 	for i, m := range e.misfits {
-		moved[i] = &misfit{below: prefix + m.below, reason: m.reason, cause: m.cause}
+		moved[i] = &misfit{below: holder.join(m.below), reason: m.reason, cause: m.cause}
 	}
 	unfit := &unfitError{misfits: moved}
 	return unfit
@@ -160,10 +165,10 @@ func (e *unfitError) under(token string) *unfitError {
 func (e *unfitError) inside() *unfitError {
 	moved := make([]*misfit, len(e.misfits))
 	for i, m := range e.misfits {
-		tokens, err := core.ParsePointer(m.below)
+		tokens := m.below.tokens()
 		below := m.below
-		if err == nil && len(tokens) > 0 {
-			below = core.FormatPointer(tokens[1:]...)
+		if len(tokens) > 0 {
+			below = pathOf(tokens[1:]...)
 		}
 		moved[i] = &misfit{below: below, reason: m.reason, cause: m.cause}
 	}
@@ -229,13 +234,13 @@ type misfitFinder struct {
 	found []*misfit
 }
 
-func (f *misfitFinder) add(at []string, cause error, reason string) {
-	f.found = append(f.found, &misfit{below: core.FormatPointer(at...), reason: reason, cause: cause})
+func (f *misfitFinder) add(at *valuePath, cause error, reason string) {
+	f.found = append(f.found, &misfit{below: at, reason: reason, cause: cause})
 }
 
 // value judges v, the value at at, depth levels below the document, as one
 // of type t.
-func (f *misfitFinder) value(t reflect.Type, v any, depth int, at []string) {
+func (f *misfitFinder) value(t reflect.Type, v any, depth int, at *valuePath) {
 	if depth > maxDocumentDepth {
 		// Nothing decodes deeper.
 		return
@@ -266,7 +271,7 @@ func (f *misfitFinder) value(t reflect.Type, v any, depth int, at []string) {
 // length judges items as the elements of a fixed-size array of the rules,
 // which a decode cuts or fills to its length, refusing neither, and is the
 // elements the decode reads: none past the array's length.
-func (f *misfitFinder) length(rules *documentRules, items []any, at []string) []any {
+func (f *misfitFinder) length(rules *documentRules, items []any, at *valuePath) []any {
 	if len(items) != rules.length {
 		f.add(at, nil, arrayLengthReason(rules.length, len(items)))
 	}
@@ -279,7 +284,7 @@ func (f *misfitFinder) length(rules *documentRules, items []any, at []string) []
 // its decode does not refuse. It reads only the members that hold an array
 // (documentRules.sized), named as encoding/json matches a member and placed
 // and ordered as object places one.
-func (f *misfitFinder) lengths(rules *documentRules, v any, depth int, at []string) {
+func (f *misfitFinder) lengths(rules *documentRules, v any, depth int, at *valuePath) {
 	if rules == nil || !rules.sized || depth > maxDocumentDepth {
 		return
 	}
@@ -291,19 +296,19 @@ func (f *misfitFinder) lengths(rules *documentRules, v any, depth int, at []stri
 		for i, s := range sent {
 			// A member sent twice is the decode's to refuse (object).
 			if s.member != nil && !sentTwice(sent, i) {
-				f.lengths(s.member.doc, obj[s.name], depth+1, append(slices.Clip(at), s.member.name))
+				f.lengths(s.member.doc, obj[s.name], depth+1, at.member(s.member.name))
 			}
 		}
 	case object && rules.kind == reflect.Map:
 		for _, name := range slices.Sorted(maps.Keys(obj)) {
-			f.lengths(rules.elem, obj[name], depth+1, append(slices.Clip(at), name))
+			f.lengths(rules.elem, obj[name], depth+1, at.member(name))
 		}
 	case list && (rules.kind == reflect.Slice || rules.kind == reflect.Array):
 		if rules.kind == reflect.Array {
 			items = f.length(rules, items, at)
 		}
 		for i, item := range items {
-			f.lengths(rules.elem, item, depth+1, append(slices.Clip(at), strconv.Itoa(i)))
+			f.lengths(rules.elem, item, depth+1, at.member(strconv.Itoa(i)))
 		}
 	}
 }
@@ -348,15 +353,15 @@ func arrayLengthReason(want, got int) string {
 // in those names' order (documentRules.sent), as a member left out or one
 // that breaks a constraint is, whatever case it was sent in. A member sent
 // twice is refused once, at the member, and neither value is judged.
-func (f *misfitFinder) object(rules *documentRules, obj map[string]any, depth int, at []string) {
+func (f *misfitFinder) object(rules *documentRules, obj map[string]any, depth int, at *valuePath) {
 	sent := rules.sent(obj)
 	for i, s := range sent {
 		name, member := s.name, s.member
 		if member == nil || member.field.Hidden() {
-			f.add(append(slices.Clip(at), name), nil, unknownMemberReason(name))
+			f.add(at.member(name), nil, unknownMemberReason(name))
 			continue
 		}
-		below := append(slices.Clip(at), member.name)
+		below := at.member(member.name)
 		if sentTwice(sent, i) {
 			first := i == 0 || sent[i-1].member != member
 			if first {
@@ -389,9 +394,9 @@ func sentTwiceReason(sent []sentMember, i int) string {
 
 // entries judges obj as a map of type t: each member's name as a key, then
 // its value.
-func (f *misfitFinder) entries(t reflect.Type, rules *documentRules, obj map[string]any, depth int, at []string) {
+func (f *misfitFinder) entries(t reflect.Type, rules *documentRules, obj map[string]any, depth int, at *valuePath) {
 	for _, name := range slices.Sorted(maps.Keys(obj)) {
-		below := append(slices.Clip(at), name)
+		below := at.member(name)
 		_, _, err := jsonkeys.CanonicalMapKey(t.Key(), name)
 		if err != nil {
 			f.add(below, nil, unknownKeyReason(t.Key(), name))
@@ -401,15 +406,15 @@ func (f *misfitFinder) entries(t reflect.Type, rules *documentRules, obj map[str
 	}
 }
 
-func (f *misfitFinder) list(rules *documentRules, items []any, depth int, at []string) {
+func (f *misfitFinder) list(rules *documentRules, items []any, depth int, at *valuePath) {
 	for i, item := range items {
-		f.value(rules.elemType, item, depth+1, append(slices.Clip(at), strconv.Itoa(i)))
+		f.value(rules.elemType, item, depth+1, at.member(strconv.Itoa(i)))
 	}
 }
 
 // leaf judges v as a value of type t that holds no member with rules of its
 // own, by decoding it alone.
-func (f *misfitFinder) leaf(t reflect.Type, v any, at []string) {
+func (f *misfitFinder) leaf(t reflect.Type, v any, at *valuePath) {
 	data, err := encodeJSON(v)
 	if err != nil {
 		return
@@ -430,7 +435,7 @@ func (f *misfitFinder) leaf(t reflect.Type, v any, at []string) {
 // quoted judges v as member m, a scalar that travels as a JSON string
 // holding it (json:",string"): decoded as the one member of a struct, where
 // encoding/json applies the option.
-func (f *misfitFinder) quoted(m *memberRule, v any, at []string) {
+func (f *misfitFinder) quoted(m *memberRule, v any, at *valuePath) {
 	wrapped := map[string]any{"value": v}
 	data, err := encodeJSON(wrapped)
 	if err != nil {
@@ -475,7 +480,7 @@ func encodeJSON(v any) ([]byte, error) {
 	}
 	text, isText := errors.AsType[*coretext.MemberError](err)
 	if isText {
-		unfit := &unfitError{misfits: []*misfit{{below: text.Pointer, reason: text.Err.Error(), cause: text.Err}}}
+		unfit := &unfitError{misfits: []*misfit{{below: pointerPath(text.Pointer), reason: text.Err.Error(), cause: text.Err}}}
 		return nil, unfit
 	}
 	err = encodeRefusal(err)

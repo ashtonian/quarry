@@ -209,7 +209,7 @@ The policy is immutable. Enforcing it:
 - `patch.ApplyPolicy(parsed, pc, validators...)` enforces it, then the request's validators, operation by operation, and records the policy on the patch (`AuditInfo`); a nil `pc` holds the patch to the validators alone.
 - `quarry.WithPatchConstraints(pc)` and `quarry.WithPatchValidators(validators...)` apply both inside a `Resource`'s `ParsePatch`, `ParseMergePatch`, `MergePatchMap`, `ValidateOperations`, `ApplyPatch` and create parsers ([creates](creates.md#reading-a-create-body)), and its [replace parsers](#a-replace-under-a-policy).
 - A validator's error refuses the patch with E2077, naming the operation's path, the error its cause (`errors.Is`); a nil validator is the server's error, before any operation is judged.
-- A merge patch and a create body reach a validator as one operation per member.
+- A merge patch and a create body reach a validator as one operation per member. It is handed what the body sends, not the members a merge writes beside them where it [writes its object whole](#what-each-operation-is-judged-on).
 - A validator judges and never rewrites: the operation it is handed is a copy, so assigning to it, or into its value, changes nothing the patch writes.
 
 A refusal, the policy's or a validator's, is framed as a parse failure is:
@@ -253,6 +253,7 @@ Policy judges what each operation writes, not its envelope. A whole value writes
   - One that writes or reads a path whole is also refused when a pattern can match a path below it, so `{"op":"replace","path":"/attrs","value":{}}` is refused under `/attrs/secret`. Those are `replace`, `add`, `remove`, `array_append`, a relation's membership, a `move`'s or `copy`'s destination and source, a `test`'s path, and a merge member whose value is not an object.
   - A merge object is refused when it names a member chain a pattern matches, null included: `{"attrs":{"secret":null}}`.
   - A pattern forbids the paths it matches and nothing inside them: `/attrs/secret` leaves `/attrs/secret/x` writable, `/attrs/secret/**` does not.
+  - An array index is a position, `0` or digits with no sign and no leading zero; `ApplyValidatedPatch` refuses any other spelling of one with E2077. An add or a remove moves the elements after it, so a rule meant for what an array holds names every element (`/attrs/list/*`), not one.
 - **Value constraints (E2085).** Each path an operation writes is judged by its constraint: the path's own key, else the most specific pattern that matches it.
   - A constraint below the operation's path judges the member at that sub-path of the written value: for a whole-value write an absent member reads as null, for a merge an absent member is untouched.
   - On an array path (a schema path whose `DataType` is `array`, at a field or inside a document) a constraint judges each element, whichever operation writes them: a whole array, an `array_append`, and an element added or replaced by its own path (`/tags/-`, `/tags/0`).
@@ -262,6 +263,10 @@ Policy judges what each operation writes, not its envelope. A whole value writes
   - A respelling evades no denial: denying `P1M` denies `P30D` and `PT720H`, the same value, and allowing `P1M` allows them.
   - Null is judged by `AllowedValues` and `DeniedValues`; `Pattern` judges strings and `Min` / `Max` numbers, and each refuses any other value.
   - A `move` or `copy` into a path that has a constraint, or a constraint below it, is refused, since its value is read only as the patch applies; so is a merge into a path with a constraint of its own.
+- **A merge that writes its object whole.** Into a column that holds no document, or below it where the document holds no object, a merge into a struct stores every member the type writes, its defaults and zero values included ([typed document behavior](typed-documents.md)).
+  - Where the policy forbids one of those members or its constraint refuses the value, the row is refused with the same E2084 or E2085 at the member, and nothing is written: under `ForbidPaths("/profile/role")`, `{"profile":{"name":"b"}}` updates a row that holds a profile and is refused for one whose `profile` is NULL.
+  - Only the stored row tells, so the patch parses and the update fails, as `ApplyValidatedPatch` and `ComposedPatch.Apply` do. An update batch refuses such a merge for every row (E2070); update those rows one at a time, or send the object whole where the policy allows it.
+  - A member the type leaves out when empty is not written, so the policy has nothing to refuse there.
 - **Affected paths.** `ParsedPatch.AffectedPaths()`, and `AuditInfo`'s `affected_paths`, list every path the operations write: a `move`'s source included, a `test`'s path not.
 
 `copy` / `move` validate the resolved source against destination nullability, normalization, and validators after preceding operations run. Copy budgets count every serialized source, including overwrites. These checks complement authorization; the application still decides who may modify the resource.

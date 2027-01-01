@@ -48,7 +48,7 @@ For a document with required integer members `w` and `h`:
 - A merge patch into an object below the column that the stored document does not hold:
   - For a member `in` of type `*Inner`, whose members are `title`, `mode` with `default:"auto"`, and `note`, `{"in":{"title":"t"}}` into `{}` stores `{"in":{"title":"t","mode":"auto","note":""}}`.
   - It is so on every provider, which chooses per row whether the stored member is an object, in `ComposedPatch.Apply` and in `ApplyValidatedPatch`.
-- A merge into such an object whose whole write leaves out a member or breaks a member's constraint:
+- A merge into such an object whose whole write leaves out a member, breaks a member's constraint, or writes a member the [patch policy](policies.md#what-each-operation-is-judged-on) refuses (E2084, E2085):
   - The E2077, at the path of the first such member: `the document holds no object at /in, so the merge writes it whole: member "title" at /in/title is required on patch`.
   - A judged update, `ComposedPatch.Apply` and `ApplyValidatedPatch` refuse alike. The row is held to it by a `patch.Precondition` naming the object, so an update batch refuses such a merge (E2070).
 - A merge patch object, or a JSON Patch operation below the column, for a type that writes itself in a column not declared JSON:

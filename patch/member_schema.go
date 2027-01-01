@@ -281,7 +281,7 @@ func (m *memberRule) refusesEmpty() bool {
 		return false
 	}
 	var broken []stepFailure
-	m.checkValue(empty, m.t, "", &broken)
+	m.checkValue(empty, m.t, nil, &broken)
 	refuses := len(broken) > 0
 	return refuses
 }
@@ -290,8 +290,9 @@ func (m *memberRule) refusesEmpty() bool {
 func pointersOf(failures []stepFailure) []string {
 	var pointers []string
 	for _, failure := range failures {
-		if !slices.Contains(pointers, failure.below) {
-			pointers = append(pointers, failure.below)
+		pointer := failure.below.pointer()
+		if !slices.Contains(pointers, pointer) {
+			pointers = append(pointers, pointer)
 		}
 	}
 	return pointers

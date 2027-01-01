@@ -58,84 +58,150 @@ func parsePattern(text string) (pathPattern, error) {
 
 // matches reports whether the pattern matches path's tokens.
 func (p pathPattern) matches(path []string) bool {
-	matches := slices.Contains(p.states(path), len(p.tokens))
+	matches := p.after(path).whole()
 	return matches
-}
-
-// matchesBelow reports whether the pattern matches a path strictly below
-// path: a write or read of path whole reaches such a path too.
-func (p pathPattern) matchesBelow(path []string) bool {
-	for _, s := range p.states(path) {
-		// Any token left, a literal, * or **, matches at least one more.
-		if s < len(p.tokens) {
-			return true
-		}
-	}
-	return false
 }
 
 // reaches reports whether the pattern matches path or a path below it.
 func (p pathPattern) reaches(path []string) bool {
-	reaches := len(p.states(path)) > 0
+	reaches := p.after(path) != nil
 	return reaches
 }
 
-// remainders are the patterns a path below path must still match, one per
-// way the pattern can have matched path's tokens: suffixes of the pattern.
-func (p pathPattern) remainders(path []string) [][]string {
-	var out [][]string
-	for _, s := range p.states(path) {
-		if s < len(p.tokens) {
-			out = append(out, p.tokens[s:])
-		}
-	}
-	return out
+// positions are the pattern positions a match can stand at, each by its
+// index: the pattern simulated as an automaton, in time proportional to the
+// product of its length and the path's however many `**` it holds. The one
+// past the last token is the whole pattern matched.
+type positions []bool
+
+// whole reports whether the pattern matches the path itself.
+func (reached positions) whole() bool {
+	whole := len(reached) > 0 && reached[len(reached)-1]
+	return whole
 }
 
-// states are the pattern positions a match can stand at once path's tokens
-// are consumed, in ascending order: the pattern simulated as an automaton,
-// in time proportional to the product of the two lengths however many `**`
-// the pattern holds.
-func (p pathPattern) states(path []string) []int {
-	reached := make([]bool, len(p.tokens)+1)
+// below reports whether the pattern can match a path below: any token it has
+// left, a literal, * or **, matches at least one more.
+func (reached positions) below() bool {
+	below := len(reached) > 0 && slices.Contains(reached[:len(reached)-1], true)
+	return below
+}
+
+// after is where p stands once path's tokens are consumed, nil where p
+// matches neither path nor a path below it.
+func (p pathPattern) after(path []string) positions {
+	reached := make(positions, len(p.tokens)+1)
 	reached[0] = true
 	p.close(reached)
-	for _, tok := range path {
-		next := make([]bool, len(reached))
-		alive := false
-		for s, on := range reached {
-			if !on || s == len(p.tokens) {
-				continue
-			}
-			switch p.tokens[s] {
-			case wildcardAny:
-				next[s], alive = true, true // ** takes this token and may take more
-			case wildcardOne, tok:
-				next[s+1], alive = true, true
-			}
-		}
-		if !alive {
+	for _, token := range path {
+		reached = p.step(reached, token)
+		if reached == nil {
 			return nil
 		}
-		p.close(next)
-		reached = next
 	}
-	var out []int
+	return reached
+}
+
+// step is where p stands once token is consumed from reached, nil where
+// nothing of p matches it.
+func (p pathPattern) step(reached positions, token string) positions {
+	var next positions
 	for s, on := range reached {
-		if on {
-			out = append(out, s)
+		if !on || s == len(p.tokens) {
+			continue
 		}
+		to := s + 1
+		switch p.tokens[s] {
+		case wildcardAny:
+			to = s // ** takes this token and may take more
+		case wildcardOne, token:
+		default:
+			continue
+		}
+		if next == nil {
+			next = make(positions, len(reached))
+		}
+		next[to] = true
 	}
-	return out
+	if next != nil {
+		p.close(next)
+	}
+	return next
 }
 
 // close adds the positions a `**` reaches by taking no token.
-func (p pathPattern) close(reached []bool) {
+func (p pathPattern) close(reached positions) {
 	for s := range p.tokens {
 		if reached[s] && p.tokens[s] == wildcardAny {
 			reached[s+1] = true
 		}
 	}
+}
+
+// patternWalk is how far each of a list of patterns has matched a path, in
+// the list's order, without those that match neither it nor a path below it.
+// A walk of a value carries one down and steps it by each member's token, so
+// asking the patterns about a member costs its own name and not its path.
+type patternWalk []matching
+
+type matching struct {
+	pattern pathPattern
+	reached positions
+}
+
+// walkPatterns is how far patterns have matched path, its tokens escaped.
+func walkPatterns(patterns []pathPattern, path []string) patternWalk {
+	var walk patternWalk
+	for _, pattern := range patterns {
+		reached := pattern.after(path)
+		if reached != nil {
+			walk = append(walk, matching{pattern: pattern, reached: reached})
+		}
+	}
+	return walk
+}
+
+// step is w at the member an escaped token names.
+func (w patternWalk) step(token string) patternWalk {
+	var next patternWalk
+	for _, m := range w {
+		reached := m.pattern.step(m.reached, token)
+		if reached != nil {
+			next = append(next, matching{pattern: m.pattern, reached: reached})
+		}
+	}
+	return next
+}
+
+// matched is the first pattern that matches the path itself.
+func (w patternWalk) matched() (pathPattern, bool) {
+	for _, m := range w {
+		if m.reached.whole() {
+			return m.pattern, true
+		}
+	}
+	return pathPattern{}, false
+}
+
+// below reports whether a pattern can match a path below.
+func (w patternWalk) below() bool {
+	below := slices.ContainsFunc(w, func(m matching) bool {
+		below := m.reached.below()
+		return below
+	})
+	return below
+}
+
+// remainders are the patterns a path below must still match, one per way the
+// pattern can have matched the path: suffixes of the pattern.
+func (m matching) remainders() [][]string {
+	var remainders [][]string
+	for s := range m.pattern.tokens {
+		if m.reached[s] {
+			remainders = append(remainders, m.pattern.tokens[s:])
+		}
+	}
+	return remainders
 }
 
 // compareSpecificity orders patterns most specific first: more leading

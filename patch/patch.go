@@ -439,7 +439,7 @@ func unknownMemberAt(path string, err error) (string, string) {
 		return path, reason
 	}
 	unknown := unfit.misfits[0]
-	member := core.FormatPointer(tokens[0]) + unknown.below
+	member := core.FormatPointer(tokens[0]) + unknown.below.pointer()
 	return member, unknown.reason
 }
 

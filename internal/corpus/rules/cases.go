@@ -26,6 +26,7 @@ func Cases() []kit.Case {
 		{Name: "MemberRules_KeepPatchRequiredMembers", Covers: []kit.Capability{kit.DocumentMembers, kit.MergePatch, kit.Findings}, Run: memberRulesKeepPatchRequiredMembers},
 		{Name: "MemberRules_MergeIntoNullFollowsPatch", Covers: []kit.Capability{kit.MergePatch, kit.SkipUnchanged}, Run: memberRulesMergeIntoNullFollowsPatch},
 		{Name: "MemberRules_MergeIntoAbsentObjectFollowsPatch", Covers: []kit.Capability{kit.MergePatch, kit.SkipUnchanged}, Run: memberRulesMergeIntoAbsentObjectFollowsPatch},
+		{Name: "MemberRules_PolicyJudgesAMergeWrittenWhole", Covers: []kit.Capability{kit.MergePatch, kit.SkipUnchanged}, Run: memberRulesPolicyJudgesAMergeWrittenWhole},
 		{Name: "MemberRules_HoldConstraintsOnEveryPath", Covers: []kit.Capability{kit.Creates, kit.CreateBatches, kit.Upserts, kit.Replaces, kit.MergePatch, kit.DocumentMembers, kit.Findings}, Run: memberRulesHoldConstraintsOnEveryPath},
 		{Name: "MemberRules_CountOnlyAListThatIsThere", Covers: []kit.Capability{kit.Creates, kit.CreateBatches, kit.Upserts, kit.Replaces, kit.MergePatch, kit.DocumentMembers, kit.Findings, kit.PatchOp(patch.PatchOpRemove)}, Run: memberRulesCountOnlyAListThatIsThere},
 		{Name: "MemberRules_RefuseWhatTheTypeDoesNotTake", Covers: []kit.Capability{kit.Creates, kit.CreateBatches, kit.Upserts, kit.Replaces, kit.MergePatch, kit.DocumentMembers, kit.Findings}, Run: memberRulesRefuseWhatTheTypeDoesNotTake},

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
-	"strings"
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
@@ -69,10 +68,10 @@ type stepFailure struct {
 	code    quarryerr.Code
 	cause   error
 	details []quarryerr.ErrorOption // quarryerr.WithDetail entries
-	// below is the pointer, below the operation's path, of the member of
-	// its value whose constraint the failure is of; empty for the value
-	// itself, and for a memberError, which holds its own.
-	below string
+	// below is where the member of the operation's value stands, below its
+	// path, whose constraint the failure is of; nil for the value itself,
+	// and for a memberError, which holds its own.
+	below *valuePath
 }
 
 // at is the pointer of what f is the failure of, for an operation on path:
@@ -84,7 +83,7 @@ func (f stepFailure) at(path string) string {
 		pointer := member.pointer(path)
 		return pointer
 	}
-	pointer := path + f.below
+	pointer := path + f.below.pointer()
 	return pointer
 }
 
@@ -267,6 +266,14 @@ func (c valueChecker) checkValue(ps *PathSchema, op PatchOp, value any, depth in
 		}
 		failures = append(failures, validate(ps, nil)...)
 	case opTakesValue(op) || relation && op == PatchOpRemove:
+		left, bounded := c.levelsLeft(ps, op, depth)
+		if bounded && !nestsWithin(value, left) && nestsWithin(value, maxDocumentDepth) {
+			// Refused before the walks below take it to its leaves. Past the
+			// depth a request decodes to, or holding itself, it is a Go
+			// caller's, whose encoding refuses it.
+			stepFailures := []stepFailure{*c.tooDeep()}
+			return nil, mergeWholes{}, stepFailures
+		}
 		// A relation's remove names members, normalized like the other
 		// membership verbs'.
 		var (
@@ -288,6 +295,13 @@ func (c valueChecker) checkValue(ps *PathSchema, op PatchOp, value any, depth in
 			failures = append(failures, invalidValue(member)...)
 		}
 		if err == nil {
+			tooDeep := c.documentDepth(ps, op, normalized, depth)
+			if tooDeep != nil {
+				failures = append(failures, *tooDeep)
+				return nil, mergeWholes{}, failures
+			}
+		}
+		if err == nil {
 			err = corevalue.CheckValueText(normalized)
 		}
 		if err != nil {
@@ -300,12 +314,6 @@ func (c valueChecker) checkValue(ps *PathSchema, op PatchOp, value any, depth in
 			if tooMany != nil {
 				stepFailures := []stepFailure{*tooMany}
 				return nil, mergeWholes{}, stepFailures
-			}
-		} else {
-			tooDeep := c.documentDepth(ps, op, normalized, depth)
-			if tooDeep != nil {
-				failures = append(failures, *tooDeep)
-				return nil, mergeWholes{}, failures
 			}
 		}
 		checked := normalized
@@ -345,19 +353,33 @@ func (c valueChecker) writtenMember(op PatchOp, value any) (any, []*memberError,
 	return written, members, err
 }
 
+// refusedMembers are the members of refused, but for a container, which
+// stands around the member the operation names (memberError.container).
+func refusedMembers(refused []*memberError) *memberSet {
+	members := newMemberSet()
+	for _, member := range refused {
+		if !member.container {
+			members.add(member.below)
+		}
+	}
+	return members
+}
+
 // ofOtherMembers are violations but for those of a member the write is
 // refused for already, as one of refused, or of a member within it. They
 // judge a value the document never holds: the zero value its type writes
 // for a member left out, or one the type leaves out.
 func ofOtherMembers(violations []stepFailure, refused []*memberError) []stepFailure {
-	others := slices.DeleteFunc(slices.Clone(violations), func(f stepFailure) bool {
-		repeated := slices.ContainsFunc(refused, func(m *memberError) bool {
-			within := f.below == m.below || strings.HasPrefix(f.below, m.below+"/")
-			repeats := within && !m.container
-			return repeats
-		})
-		return repeated
-	})
+	if len(violations) == 0 || len(refused) == 0 {
+		return violations
+	}
+	already := refusedMembers(refused)
+	others := make([]stepFailure, 0, len(violations))
+	for _, violation := range violations {
+		if !already.covers(violation.below) {
+			others = append(others, violation)
+		}
+	}
 	return others
 }
 
@@ -436,24 +458,17 @@ func ruleViolations(rules *documentRules, value any) []stepFailure {
 	return failures
 }
 
-// documentDepth refuses, with E2074, a value whose path holds a document or
-// an array where it would nest that field's document deeper than
-// maxDocumentDepth, arrays and objects alike: SQLite's JSON functions read
-// no document past their own depth, so a deeper one stored would fail every
-// statement that reads the column through them. The value starts as many
-// levels below its field as its path, a depth tokens deep, names members,
-// and an appended element one level further down. A path of any other type
-// holds a value its type keeps from nesting.
+// documentDepth refuses, with E2074, a value that would nest its field's
+// document deeper than its path leaves room for (levelsLeft). A Go value is
+// measured as its type writes it, so checkValue asks this of the normalized
+// value, and nestsWithin of what a request sent, before anything else reads
+// it.
 func (c valueChecker) documentDepth(ps *PathSchema, op PatchOp, value any, depth int) *stepFailure {
-	nests := depth > 1 || documentType(ps.DataType) || ps.DataType == core.FieldTypeArray
-	if !nests {
+	left, bounded := c.levelsLeft(ps, op, depth)
+	if !bounded {
 		return nil
 	}
-	below := depth - 1
-	if op == PatchOpArrayAppend {
-		below = depth
-	}
-	within, err := documentWithin(value, c.maxDocumentDepth-below)
+	within, err := documentWithin(value, left)
 	if err != nil {
 		failure := &stepFailure{code: quarryerr.CodePatchValueInvalid, cause: err}
 		return failure
@@ -461,6 +476,34 @@ func (c valueChecker) documentDepth(ps *PathSchema, op PatchOp, value any, depth
 	if within {
 		return nil
 	}
+	failure := c.tooDeep()
+	return failure
+}
+
+// levelsLeft is how many levels a value of op, at a path of ps depth tokens
+// deep, may nest, and whether its path bounds it, as one that holds a
+// document or an array does: its field's document nests at most
+// maxDocumentDepth, arrays and objects alike, since
+// SQLite's JSON functions read no document past their own depth, and a
+// deeper one stored would fail every statement that reads the column through
+// them. The value starts as many levels below its field as its path names
+// members, and an appended element one level further down. A path of any
+// other type, and a relation, hold values their types keep from nesting.
+func (c valueChecker) levelsLeft(ps *PathSchema, op PatchOp, depth int) (int, bool) {
+	nests := depth > 1 || documentType(ps.DataType) || ps.DataType == core.FieldTypeArray
+	if !nests || ps.Relation != nil {
+		return 0, false
+	}
+	below := depth - 1
+	if op == PatchOpArrayAppend {
+		below = depth
+	}
+	left := c.maxDocumentDepth - below
+	return left, true
+}
+
+// tooDeep is the failure of a value that nests past levelsLeft.
+func (c valueChecker) tooDeep() *stepFailure {
 	cause := fmt.Errorf("%w: the field's document would nest deeper than %d levels", errDocumentTooDeep, c.maxDocumentDepth)
 	failure := &stepFailure{code: quarryerr.CodeDepthExceeded, cause: cause}
 	return failure

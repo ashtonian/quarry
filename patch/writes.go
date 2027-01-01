@@ -31,7 +31,10 @@ const (
 
 // write is one path an operation writes.
 type write struct {
-	path  string
+	path string
+	// below is where a member a merge writes stands below path; nil for the
+	// write at an operation's own path or source.
+	below *valuePath
 	value any
 	kind  writeKind
 	// schema is the path's schema when the write is at an operation's own
@@ -93,6 +96,19 @@ func (op *PatchOperation) reads() []string {
 	return nil
 }
 
+// pointer is the path w writes.
+func (w write) pointer() string {
+	pointer := w.path + w.below.pointer()
+	return pointer
+}
+
+// token is the escaped token of the member w, one of a merge's members,
+// writes.
+func (w write) token() string {
+	token := core.EscapePointerToken(w.below.token)
+	return token
+}
+
 // members expands a merge write into the writes of the members its object
 // names: an object member merges in turn, but for one written whole
 // (write.replaced), null clears, any other value replaces whole. Members
@@ -101,7 +117,7 @@ func (w write) members() []write {
 	obj, _ := w.value.(map[string]any)
 	out := make([]write, 0, len(obj))
 	for _, name := range slices.Sorted(maps.Keys(obj)) {
-		member := write{path: w.path + "/" + core.EscapePointerToken(name), value: obj[name]}
+		member := write{path: w.path, below: w.below.member(name), value: obj[name]}
 		switch obj[name].(type) {
 		case nil:
 			member.kind = writeClear
@@ -137,54 +153,53 @@ func affectedPaths(ops []*PatchOperation) []string {
 	return paths
 }
 
-// absentPaths are the paths below base that pattern names by literal tokens
-// alone and that value, written whole at base, does not hold: a whole write
-// leaves them null. A member under a wildcard names no path while it is
-// absent, and neither does an array index.
-func absentPaths(pattern pathPattern, base []string, value any) []string {
-	var out []string
-	for _, rest := range pattern.remainders(base) {
-		collectAbsent(rest, value, true, joinPointer(base), &out)
-	}
-	return out
-}
-
-func collectAbsent(rest []string, value any, present bool, path string, out *[]string) {
+// absentMembers hands each the paths below base that rest, a pattern's tokens
+// still to match, names by literal tokens alone and that value, written whole
+// at base, does not hold: a whole write leaves them null. A member under a
+// wildcard names no path while it is absent, and neither does an array index.
+func absentMembers(rest []string, base judgedPath, value any, each func(judgedPath) error) error {
 	if len(rest) == 0 {
-		if !present {
-			*out = append(*out, path)
-		}
-		return
+		return nil
 	}
-	var children []docMember
-	if present {
-		children = documentMembers(value)
-	}
+	children := documentMembers(value)
 	switch rest[0] {
 	case wildcardAny:
-		collectAbsent(rest[1:], value, present, path, out)
-		for _, c := range children {
-			collectAbsent(rest, c.value, true, path+"/"+c.token, out)
+		err := absentMembers(rest[1:], base, value, each)
+		if err != nil {
+			return err
 		}
-	case wildcardOne:
 		for _, c := range children {
-			collectAbsent(rest[1:], c.value, true, path+"/"+c.token, out)
-		}
-	default:
-		for _, c := range children {
-			if c.token == rest[0] {
-				collectAbsent(rest[1:], c.value, true, path+"/"+c.token, out)
-				return
+			err = absentMembers(rest, base.member(c.token), c.value, each)
+			if err != nil {
+				return err
 			}
 		}
-		_, array := asDocument(value).([]any)
-		if present && array {
-			return
+		return nil
+	case wildcardOne:
+		for _, c := range children {
+			err := absentMembers(rest[1:], base.member(c.token), c.value, each)
+			if err != nil {
+				return err
+			}
 		}
-		if !slices.ContainsFunc(rest, isWildcardToken) {
-			*out = append(*out, path+joinPointer(rest))
+		return nil
+	}
+	for _, c := range children {
+		if c.token == rest[0] {
+			err := absentMembers(rest[1:], base.member(c.token), c.value, each)
+			return err
 		}
 	}
+	_, array := asDocument(value).([]any)
+	if array || slices.ContainsFunc(rest, isWildcardToken) {
+		return nil
+	}
+	absent := base
+	for _, token := range rest {
+		absent = absent.member(token)
+	}
+	err := each(absent)
+	return err
 }
 
 // docMember is one member or element of a document value, by its escaped
@@ -214,24 +229,25 @@ func documentMembers(value any) []docMember {
 	return nil
 }
 
-// pathValue is a value a write leaves at a path below its own.
-type pathValue struct {
-	path  string
-	value any
+// judgedPath is a path a policy judges, in a walk of what a write holds: where
+// it stands, which is text only for a path refused, and how far the policy's
+// patterns and the schema's keys have matched it.
+type judgedPath struct {
+	path string
+	// below are the escaped tokens below path.
+	below    *valuePath
+	patterns patternWalk
+	keys     patternWalk
 }
 
-// presentPaths are the members and elements value holds at any depth, each
-// at its path below base, in document order.
-func presentPaths(base string, value any) []pathValue {
-	var out []pathValue
-	var walk func(path string, v any)
-	walk = func(path string, v any) {
-		for _, c := range documentMembers(v) {
-			p := path + "/" + c.token
-			out = append(out, pathValue{p, c.value})
-			walk(p, c.value)
-		}
-	}
-	walk(base, value)
-	return out
+// text is p as a JSON Pointer.
+func (p judgedPath) text() string {
+	text := p.path + joinPointer(p.below.tokens())
+	return text
+}
+
+// member is the path of p's member an escaped token names.
+func (p judgedPath) member(token string) judgedPath {
+	member := judgedPath{path: p.path, below: p.below.member(token), patterns: p.patterns.step(token), keys: p.keys.step(token)}
+	return member
 }

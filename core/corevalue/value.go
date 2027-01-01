@@ -9,6 +9,8 @@ import (
 	"net"
 	"net/netip"
 	"reflect"
+	"slices"
+	"strings"
 	"time"
 	"uuid"
 
@@ -39,42 +41,59 @@ func CheckText(s string) error {
 // stands. Values of other types hold no request text a backend binds as
 // written.
 func CheckValueText(v any) error {
+	place, err := invalidText(v)
+	if err == nil {
+		return nil
+	}
+	if len(place) == 0 {
+		return err
+	}
+	// Named once, whole: an error wrapped at each level would copy the text
+	// of every level below it.
+	slices.Reverse(place)
+	err = fmt.Errorf("%s: %w", strings.Join(place, ": "), err)
+	return err
+}
+
+// invalidText is why v holds text CheckText refuses, and where: the
+// containers' steps to it, innermost first.
+func invalidText(v any) ([]string, error) {
 	switch x := v.(type) {
 	case string:
 		err := CheckText(x)
-		return err
+		return nil, err
 	case []any:
-		err := checkElementsText(x)
-		return err
+		place, err := invalidElementText(x)
+		return place, err
 	case core.Key:
-		err := checkElementsText(x)
-		return err
+		place, err := invalidElementText(x)
+		return place, err
 	case map[string]any:
-		for k, e := range x {
-			err := CheckText(k)
+		for name, member := range x {
+			err := CheckText(name)
 			if err != nil {
-				err = fmt.Errorf("member name %q: %w", k, err)
-				return err
+				err = fmt.Errorf("member name %q: %w", name, err)
+				return nil, err
 			}
-			err = CheckValueText(e)
+			place, err := invalidText(member)
 			if err != nil {
-				err = fmt.Errorf("%s: %w", k, err)
-				return err
+				place = append(place, name)
+				return place, err
 			}
 		}
 	}
-	return nil
+	return nil, nil
 }
 
-func checkElementsText(elements []any) error {
-	for i, e := range elements {
-		err := CheckValueText(e)
+func invalidElementText(elements []any) ([]string, error) {
+	for i, element := range elements {
+		place, err := invalidText(element)
 		if err != nil {
-			err = fmt.Errorf("[%d]: %w", i, err)
-			return err
+			place = append(place, fmt.Sprintf("[%d]", i))
+			return place, err
 		}
 	}
-	return nil
+	return nil, nil
 }
 
 // NormalizeScalar validates a decoded request value against a field's data

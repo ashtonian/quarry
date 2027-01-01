@@ -343,7 +343,7 @@ func (m *memberRule) checkDefault() error {
 			continue
 		}
 		r := newDocumentResolver(op)
-		value, _, err := r.missing(m, 1, []string{m.name})
+		value, _, err := r.missing(m, 1, pathOf(m.name))
 		if err == nil && len(r.failures) > 0 {
 			err = r.failures[0]
 		}
@@ -446,7 +446,7 @@ func sentTwice(sent []sentMember, i int) bool {
 // write leaves it, breaks: each member it holds against its member's tags,
 // at any depth below at. A merge's object holds the members it writes, so
 // its own members alone are checked.
-func (rules *documentRules) violations(value any, at []string, failures *[]stepFailure) {
+func (rules *documentRules) violations(value any, at *valuePath, failures *[]stepFailure) {
 	if rules == nil || !rules.constrained {
 		return
 	}
@@ -461,7 +461,7 @@ func (rules *documentRules) violations(value any, at []string, failures *[]stepF
 			if !present {
 				continue
 			}
-			member.check(v, append(slices.Clip(at), member.name), failures)
+			member.check(v, at.member(member.name), failures)
 		}
 	case reflect.Map:
 		obj, ok := value.(map[string]any)
@@ -469,7 +469,7 @@ func (rules *documentRules) violations(value any, at []string, failures *[]stepF
 			return
 		}
 		for _, key := range slices.Sorted(maps.Keys(obj)) {
-			rules.elem.violations(obj[key], append(slices.Clip(at), key), failures)
+			rules.elem.violations(obj[key], at.member(key), failures)
 		}
 	default:
 		items, ok := value.([]any)
@@ -477,7 +477,7 @@ func (rules *documentRules) violations(value any, at []string, failures *[]stepF
 			return
 		}
 		for i, item := range items {
-			rules.elem.violations(item, append(slices.Clip(at), strconv.Itoa(i)), failures)
+			rules.elem.violations(item, at.member(strconv.Itoa(i)), failures)
 		}
 	}
 }
@@ -486,16 +486,15 @@ func (rules *documentRules) violations(value any, at []string, failures *[]stepF
 // constraints and its document's: a null holds no element, which a list
 // that must hold one and that its type writes as null refuses
 // (refusesNull), and passes every other.
-func (m *memberRule) check(v any, at []string, failures *[]stepFailure) {
-	below := core.FormatPointer(at...)
+func (m *memberRule) check(v any, at *valuePath, failures *[]stepFailure) {
 	if m.items.CountsItems() {
 		err := m.checkItems(v)
 		if err != nil {
-			*failures = append(*failures, stepFailure{code: quarryerr.CodePatchValueInvalid, cause: err, below: below})
+			*failures = append(*failures, stepFailure{code: quarryerr.CodePatchValueInvalid, cause: err, below: at})
 		}
 	}
 	if len(m.validators) > 0 && v != nil {
-		m.checkValue(v, m.t, below, failures)
+		m.checkValue(v, m.t, at, failures)
 	}
 	m.doc.violations(v, at, failures)
 }
@@ -532,7 +531,7 @@ func (m *memberRule) checkItems(v any) error {
 // value or one of its list's elements, to m's enum and bounds, as a
 // column's validators hold a column's value: normalized as t takes it
 // first.
-func (m *memberRule) checkValue(v any, t reflect.Type, below string, failures *[]stepFailure) {
+func (m *memberRule) checkValue(v any, t reflect.Type, below *valuePath, failures *[]stepFailure) {
 	checked, err := m.normalized(v, t)
 	if err != nil {
 		*failures = append(*failures, stepFailure{code: quarryerr.CodePatchValueInvalid, cause: err, below: below})
@@ -577,7 +576,7 @@ func (m *typedMember) violations(value any) ([]stepFailure, error) {
 	parentKind := m.parent.Kind()
 	element := parentKind == reflect.Slice || parentKind == reflect.Array
 	if element && m.holderRule != nil && len(m.holderRule.validators) > 0 && value != nil {
-		m.holderRule.checkValue(value, m.t, "", &failures)
+		m.holderRule.checkValue(value, m.t, nil, &failures)
 	}
 	rules, err := rulesOf(m.t)
 	if err != nil {

@@ -7,6 +7,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -79,9 +80,9 @@ type PatchSchema struct {
 }
 
 // pathSet is one immutable version of a schema's paths: an exact key is
-// looked up in byKey, and a wildcard key is tried in patterns, most specific
-// first, so resolution is deterministic and a matched pattern always has its
-// path schema.
+// looked up in byKey, and the keys that hold a wildcard or stand below a
+// field are patterns, tried most specific first, so resolution is
+// deterministic and a matched pattern always has its path schema.
 type pathSet struct {
 	byKey    map[string]*PathSchema
 	patterns []pathPattern
@@ -263,9 +264,10 @@ func (s *PatchSchema) pathSet() *pathSet {
 // the most specific pattern that matches it.
 func (set *pathSet) resolve(path string) (*PathSchema, bool) {
 	ps, ok := set.byKey[path]
-	if ok {
+	if ok && !strings.Contains(path, wildcardOne) {
 		return ps, true
 	}
+	// A member may be named as a wildcard is, which is no key of its own.
 	tokens := pointerTokens(path)
 	for _, pattern := range set.patterns {
 		if pattern.matches(tokens) {
@@ -289,7 +291,7 @@ func (set *pathSet) add(key string, ps *PathSchema) error {
 	// The schema is safe for concurrent use only while nothing outside it
 	// can change what it parses with.
 	set.byKey[key] = ps.clone()
-	if pattern.isWildcard() {
+	if pattern.isWildcard() || len(pattern.tokens) > 1 {
 		set.patterns = append(set.patterns, pattern)
 	}
 	return nil
@@ -488,9 +490,9 @@ type PatchOperation struct {
 	// the merged object written whole, as its type writes it: what the merge
 	// stores where the column holds no object to merge into, such as NULL.
 	// nil for any other operation. wholeRefusal is, where that whole write
-	// is refused (a member it leaves without a value a patch needs, or a
-	// member constraint it breaks), the error of an update that meets such
-	// a column (Precondition.Err).
+	// is refused (a member it leaves without a value a patch needs, a
+	// member constraint it breaks, or a member the policy refuses), the
+	// error of an update that meets such a column (Precondition.Err).
 	mergedWhole  any
 	wholeRefusal *quarryerr.Error
 	// absent are, for a merge into a typed document, the objects below the

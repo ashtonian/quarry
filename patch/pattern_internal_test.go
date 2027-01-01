@@ -90,6 +90,6 @@ func TestPattern_MatchesBelow(t *testing.T) {
 	} {
 		p, err := parsePattern(tc.pattern)
 		require.NoError(t, err)
-		assert.Equal(t, tc.want, p.matchesBelow(pointerTokens(tc.path)), "%q below %q", tc.pattern, tc.path)
+		assert.Equal(t, tc.want, p.after(pointerTokens(tc.path)).below(), "%q below %q", tc.pattern, tc.path)
 	}
 }

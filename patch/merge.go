@@ -165,6 +165,17 @@ func validateMergeMember(schema *PatchSchema, checker valueChecker, key string, 
 	return mergeMember, findings, nil
 }
 
+// noDocument is why a merge writes its object whole where its column holds
+// none.
+const noDocument = "the field holds no document, so the merge writes its object whole"
+
+// noObject is why a merge writes its object at member, a pointer's tokens
+// below its field, whole where the document holds none.
+func noObject(member []string) string {
+	reason := fmt.Sprintf("the document holds no object at %s, so the merge writes it whole", core.FormatPointer(member...))
+	return reason
+}
+
 // wholeRefusal is failure, of the merged object a merge, op of path, writes
 // whole where its column holds no object (mergedWhole), as the update that
 // meets such a column fails: the parse cannot tell whether it will, and a
@@ -172,7 +183,7 @@ func validateMergeMember(schema *PatchSchema, checker valueChecker, key string, 
 // they are. A Precondition carries one refusal, so it is the first of the
 // object's.
 func wholeRefusal(failure stepFailure, op PatchOp, path string) *quarryerr.Error {
-	failure.cause = fmt.Errorf("the field holds no document, so the merge writes its object whole: %w", failure.cause)
+	failure.cause = fmt.Errorf("%s: %w", noDocument, failure.cause)
 	refusal := operationFailure(failure, op, path, position{})
 	return refusal
 }

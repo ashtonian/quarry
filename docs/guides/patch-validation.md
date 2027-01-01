@@ -200,6 +200,8 @@ Every value a patch or a body writes is also bounded by `MaxDocumentDepth` (defa
 
 A value starts as many levels below its field as its path names members (`/attrs/a/b` starts two down), and an appended element one further.
 
+A value a request sends is measured before anything else reads it, so a body nested past the bound is refused for that alone, whatever else is wrong in it, and what it costs to read grows with its length. A `move`'s or `copy`'s value, which the document holds, is measured where the patch applies.
+
 SQLite's JSON functions read no document nested more than 1,000 levels, so a deeper one stored would fail every filter, `$contains`, path sort, path facet and merge that reads the column, for every tenant whose list scans the row.
 
 As a second line, the value a SQLite update binds whole and every created row's value are held to 1,000 levels in their stored form (`corevalue.ErrDocumentBeyondStorage`, the same E2074). That matters only to a parser built directly with a `MaxDocumentDepth` that `Validate` would refuse.

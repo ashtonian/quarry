@@ -43,21 +43,23 @@ func (r *Core) expandedRows(rows backend.Rows, columns []string, mask *FieldMask
 		return expandedSet{}, err
 	}
 	kc := r.keyColumns()
-	read := expandedSet{rows: make(map[string]any, items.Len()), names: make(map[string]string, items.Len())}
-	key := make(Key, len(r.PK))
-	for i := range items.Len() {
+	keys, err := r.keys(items)
+	if err != nil {
+		return expandedSet{}, err
+	}
+	// The keys kept take the places of those read, so the list is made once.
+	read := expandedSet{rows: make(map[string]any, items.Len()), keys: keys[:0], names: make(map[string]string, items.Len())}
+	for i, key := range keys {
 		row := items.at(i)
-		_, err = r.keyInto(key, row)
-		if err != nil {
-			return expandedSet{}, err
-		}
 		var normalized Key
-		normalized, err = kc.normalize(key)
+		normalized, err = corevalue.NormalizeKey(kc.types, key)
 		if err != nil {
+			err = kc.keyError(ErrKeyInvalid, err)
 			return expandedSet{}, err
 		}
+		copy(key, normalized)
 		var text string
-		text, err = name(normalized)
+		text, err = name(key)
 		if err != nil {
 			return expandedSet{}, err
 		}
@@ -66,8 +68,8 @@ func (r *Core) expandedRows(rows backend.Rows, columns []string, mask *FieldMask
 		if seen {
 			continue
 		}
-		read.keys = append(read.keys, normalized)
-		read.names[corevalue.KeyText(normalized)] = text
+		read.keys = append(read.keys, key)
+		read.names[corevalue.KeyText(key)] = text
 		read.rows[text] = r.PartialRow(row, mask)
 	}
 	return read, nil

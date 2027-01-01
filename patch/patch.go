@@ -13,6 +13,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/corebase"
+	"github.com/ashtonian/quarry/internal/exactjson"
 	"github.com/ashtonian/quarry/internal/reqbody"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -1204,11 +1205,18 @@ func decodeTyped(t reflect.Type, v any) (reflect.Value, error) {
 	if err != nil {
 		return reflect.Value{}, err
 	}
+	dst := reflect.New(t)
+	err = exactjson.For(dst.Type()).UnmarshalExact(data, dst.Interface())
+	if err == nil && !holdsFixedArray(t) {
+		return dst, nil
+	}
+	// A refusal names a member t declares none for before one sent twice,
+	// whichever the document holds first.
 	err = checkJSONMembers(t, data)
 	if err != nil {
 		return reflect.Value{}, err
 	}
-	dst := reflect.New(t)
+	dst = reflect.New(t)
 	err = core.StdlibJSON{}.Decode(data, dst.Interface())
 	if err != nil {
 		unfit := newUnfitError(t, data, err)

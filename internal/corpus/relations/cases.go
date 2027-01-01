@@ -31,6 +31,7 @@ func Cases() []kit.Case {
 		{Name: "Expand_PolicyTablesNamedAsAliases", Covers: []kit.Capability{kit.Expansions, kit.Includes}, Run: expandPolicyTablesNamedAsAliases},
 
 		{Name: "BuildIncludeQuery_TextKeysUseCodePointOrder", Run: buildIncludeQueryTextKeysUseCodePointOrder},
+		{Name: "BuildIncludeQuery_PairsOfNoKey", Run: buildIncludeQueryPairsOfNoKey},
 		{Name: "RelationE2E_Facet_TenantScoped", Covers: []kit.Capability{kit.RelationFacets}, Run: relationE2EFacetTenantScoped},
 		{Name: "RelationE2E_Filter_CrossTenantBlocked", Covers: []kit.Capability{kit.Tenants}, Run: relationE2EFilterCrossTenantBlocked},
 		{Name: "RelationE2E_Filter_TenantScopedJunction", Covers: []kit.Capability{kit.RelationFilters}, Run: relationE2EFilterTenantScopedJunction},

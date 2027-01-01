@@ -443,7 +443,7 @@ func buildFacetQuery(schema *filter.ResourceSchema, dialect Dialect, filterWhere
 						return filter.FacetQuery{}, err
 					}
 					in.WriteString(clause)
-					in.WriteString(relationKeyHeld(rel, dialect, names.junction))
+					in.WriteString(pairKeyHeld(dialect, rel, names.junction))
 					in.WriteString(" GROUP BY " + strings.Join(relationKeyColumns(rel, dialect, names.junction), ", "))
 				} else {
 					ordered = m.order != ""
@@ -608,22 +608,6 @@ func facetOwnerCount(owner []string, dialect Dialect, base string) string {
 	}
 	ownerCount := dialect.keyText(columns)
 	return ownerCount
-}
-
-// relationKeyHeld holds a relation facet's pairs to those whose key has no
-// NULL, appended to the joins' conditions: any other names no row, and its
-// group would take one of the limit's places. A target's join already drops
-// them.
-func relationKeyHeld(rel *core.RelationSchema, dialect Dialect, junction string) string {
-	if rel.TargetTable != "" {
-		return ""
-	}
-	var b strings.Builder
-	for _, column := range rel.TargetColumns {
-		b.WriteString(" AND " + qualified(dialect, junction, column) + " IS NOT NULL")
-	}
-	held := b.String()
-	return held
 }
 
 // relationKeyColumns are the target key columns of the junction, read as

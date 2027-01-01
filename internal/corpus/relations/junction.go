@@ -247,3 +247,64 @@ func buildIncludeQueryTextKeysUseCodePointOrder(t *testing.T, engine kit.Engine)
 		require.Equal(t, []string{"owner"}, got.Truncated)
 	})
 }
+
+// A pair whose key is NULL names no row, so it takes no place of an
+// include's cap, neither cutting a key nor flagging an owner whose keys fit,
+// and an owner of no other pair is given no key and filters as unrelated.
+func buildIncludeQueryPairsOfNoKey(t *testing.T, engine kit.Engine) {
+	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
+		db := b.DB(t)
+		text := core.TypeInfo{Type: core.FieldTypeString}
+		b.Load(t, db, kit.SQLTable{Name: "pairs", Columns: []kit.SQLColumn{kit.Column[string]("owner").Required(), {Name: "region", Kind: text}, {Name: "code", Kind: text}}},
+			[][]any{
+				{"fits", "eu", nil}, {"fits", "eu", "a"}, {"fits", "eu", "b"},
+				{"over", "eu", nil}, {"over", "eu", "a"}, {"over", "eu", "b"}, {"over", "eu", "c"},
+				{"none", "eu", nil},
+			})
+		b.Load(t, db, kit.SQLTable{Name: "owners", Key: []string{"id"}, Columns: []kit.SQLColumn{kit.Column[string]("id")}}, [][]any{{"fits"}, {"over"}, {"none"}})
+		tests := []struct {
+			name    string
+			columns []string
+			want    map[string][]string
+		}{
+			{"a key of one column", []string{"code"}, map[string][]string{"fits": {"a", "b"}, "over": {"a", "b"}}},
+			{"a key of several columns", []string{"region", "code"}, map[string][]string{"fits": {`["eu","a"]`, `["eu","b"]`}, "over": {`["eu","a"]`, `["eu","b"]`}}},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				types := make([]core.TypeInfo, len(tt.columns))
+				for i := range types {
+					types[i] = text
+				}
+				field := &filter.FieldSchema{
+					ExternalName: "codes", DataType: core.FieldTypeString, Includable: true,
+					Relation:  &core.RelationSchema{JoinTable: "pairs", SourceColumns: []string{"owner"}, TargetColumns: tt.columns, SourceTypes: kit.TextKey(), TargetTypes: types},
+					RelatedBy: []*filter.FieldSchema{{ExternalName: "id", Table: "owners", Column: "id", DataType: core.FieldTypeString}},
+				}
+				got := b.IncludeOf(t, db, field, []core.Key{{"fits"}, {"over"}, {"none"}}, filtersql.WithMaxIncludePerRelation(2))
+				assert.Equal(t, tt.want, got.IDs)
+				assert.Equal(t, []string{"over"}, got.Truncated)
+
+				schema := &filter.ResourceSchema{
+					Name: "owners", PrimaryKey: []string{"id"},
+					SystemFields: map[string]*filter.FieldSchema{"id": field.RelatedBy[0]},
+					Fields:       map[string]*filter.FieldSchema{"codes": field},
+				}
+				unrelated := &filter.FilterAST{Root: &filter.FilterNode{Field: field, Op: filter.OpNull}}
+				assert.Equal(t, []string{"none"}, ownersSelected(t, b, db, schema, unrelated))
+				related := &filter.FilterAST{Root: &filter.FilterNode{Field: field, Op: filter.OpNotNull}}
+				assert.Equal(t, []string{"fits", "over"}, ownersSelected(t, b, db, schema, related))
+			})
+		}
+	})
+}
+
+// ownersSelected are the ids of schema's rows ast selects on db, in order.
+func ownersSelected(t *testing.T, b kit.SQLBackend, db *sql.DB, schema *filter.ResourceSchema, ast *filter.FilterAST) []string {
+	t.Helper()
+	typed := b.Typed(t, db)
+	res, err := filtersql.NewSQLBuilder(schema, typed.Dialect).Build(ast)
+	require.NoError(t, err)
+	ids := dbtest.QueryRows[string](t, db, "SELECT id FROM "+schema.Name+" WHERE "+res.Where+" ORDER BY id", res.Args...)
+	return ids
+}

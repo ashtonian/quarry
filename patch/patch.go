@@ -1176,6 +1176,11 @@ func normalizeTyped(t reflect.Type, v any) (any, error) {
 		}
 		typed, err := documentValue(v)
 		return typed, err
+	case reflect.Map:
+		written, ok := asWritten(t, v, 0)
+		if ok {
+			return written, nil
+		}
 	}
 	dst, err := decodeTyped(t, v)
 	if err != nil {

@@ -273,8 +273,14 @@ func requestRefusal(t *testing.T, err error) *quarryerr.Error {
 // its reason.
 func assertRefused(t *testing.T, err error, want mrRefusal) {
 	t.Helper()
+	assertRefusedAs(t, err, quarryerr.CodePatchValueInvalid, want)
+}
+
+// assertRefusedAs holds err to want as assertRefused does, its code code.
+func assertRefusedAs(t *testing.T, err error, code quarryerr.Code, want mrRefusal) {
+	t.Helper()
 	refusal := requestRefusal(t, err)
-	assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusal.Code, refusal.Message)
+	assert.Equal(t, code.String(), refusal.Code, refusal.Message)
 	assert.Equal(t, want.path, refusal.Path, refusal.Message)
 	assert.Contains(t, refusal.Message, want.reason)
 }
@@ -548,14 +554,35 @@ type mrAbsent struct {
 	Holder *mrHolder           `json:"holder"`
 }
 
-// mrAbsentMerge is a merge patch into row a holding stored: the document
-// it stores, or the refusal it is, and whether only the stored row decides
-// that, which an update batch does not.
+// mrAbsentMerge is a merge patch into row a holding stored, NULL where it
+// is empty: the document it stores, or the refusal it is, and whether only
+// the stored row decides that, which an update batch does not. policy is
+// the patch's, and code the refusal's where it is the policy's.
 type mrAbsentMerge struct {
 	name, merge, stored string
 	want                string
 	refused             *mrRefusal
 	decidedByRow        bool
+	policy              []patch.PolicyOption
+	code                quarryerr.Code
+}
+
+// assertRefused holds err to the case's refusal.
+func (c mrAbsentMerge) assertRefused(t *testing.T, err error) {
+	t.Helper()
+	code := c.code
+	if code == "" {
+		code = quarryerr.CodePatchValueInvalid
+	}
+	assertRefusedAs(t, err, code, *c.refused)
+}
+
+// column is what the row's column holds, and document its JSON.
+func (c mrAbsentMerge) column() (column any, document string) {
+	if c.stored == "" {
+		return nil, "null"
+	}
+	return c.stored, c.stored
 }
 
 // memberRulesMergeIntoAbsentObjectFollowsPatch holds a merge patch into an
@@ -612,6 +639,84 @@ func memberRulesMergeIntoAbsentObjectFollowsPatch(t *testing.T, engine kit.Engin
 	})
 }
 
+// mrSparse leaves a member out of its document where it is empty.
+type mrSparse struct {
+	Name   string `json:"name"`
+	Secret string `json:"secret,omitempty"`
+}
+
+// memberRulesPolicyJudgesAMergeWrittenWhole holds a merge that writes its
+// object whole, into a NULL column or where the stored document holds no
+// object, to the patch's policy: a member its type's defaults write, which
+// the merge does not name, refuses the update where a whole write of it is
+// refused (E2084, E2085), writing nothing, on every path
+// checkAbsentMerges runs. The same merge into a stored object leaves that
+// member as it is, and a member the type leaves out is not written.
+func memberRulesPolicyJudgesAMergeWrittenWhole(t *testing.T, engine kit.Engine) {
+	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
+		document := kit.Column[map[string]any]("v")
+		forbid := func(pattern string) []patch.PolicyOption {
+			options := []patch.PolicyOption{patch.ForbidPaths(pattern)}
+			return options
+		}
+		allow := func(pattern string, values ...any) []patch.PolicyOption {
+			options := []patch.PolicyOption{patch.ConstrainValues(pattern, patch.ValueConstraint{AllowedValues: values})}
+			return options
+		}
+		const noDocument = "the field holds no document, so the merge writes its object whole: "
+
+		stored := `{"title":"t","mode":"m","note":"n"}`
+		title := `{"v":{"title":"x"}}`
+		merged := `{"title":"x","mode":"m","note":"n"}`
+		forbidden := &mrRefusal{"/v/note", noDocument + "path '/v/note' is forbidden by policy"}
+		constrained := &mrRefusal{"/v/mode", noDocument}
+		checkAbsentMerges[*mrSigned](t, b, kit.RuleTable{Name: "mr_policy_field", Column: document}, []mrAbsentMerge{
+			{name: "a forbidden member, into NULL", merge: title, policy: forbid("/v/note"),
+				refused: forbidden, code: quarryerr.CodePatchPolicyForbidden, decidedByRow: true},
+			{name: "a forbidden member, into a stored document", merge: title, stored: stored, policy: forbid("/v/note"),
+				want: merged, decidedByRow: true},
+			{name: "a default the policy does not allow, into NULL", merge: title, policy: allow("/v/mode", "manual"),
+				refused: constrained, code: quarryerr.CodePatchPolicyValue, decidedByRow: true},
+			{name: "a default the policy does not allow, into a stored document", merge: title, stored: stored, policy: allow("/v/mode", "manual"),
+				want: merged, decidedByRow: true},
+			{name: "a default the policy allows, into NULL", merge: title, policy: allow("/v/mode", "auto"),
+				want: `{"title":"x","mode":"auto","note":""}`},
+		})
+		checkAbsentMerges[*mrSparse](t, b, kit.RuleTable{Name: "mr_policy_sparse", Column: document}, []mrAbsentMerge{
+			{name: "a forbidden member the type leaves out, into NULL", merge: `{"v":{"name":"x"}}`, policy: forbid("/v/secret"),
+				want: `{"name":"x"}`},
+			{name: "a constrained member the type leaves out, into NULL", merge: `{"v":{"name":"x"}}`, policy: allow("/v/secret", "s"),
+				want: `{"name":"x"}`},
+		})
+
+		holding := `{"ship":{"title":"t","mode":"m"},"by_key":{"a":{"title":"t","mode":"m"}},"holder":{"signed":{"title":"t","mode":"m"}}}`
+		lacking := `{"ship":null,"by_key":{"b":{"title":"b","mode":"m","note":""}},"holder":{"signed":null}}`
+		var below []mrAbsentMerge
+		for _, object := range []struct{ name, pointer, pattern, merge string }{
+			{"a pointer's target", "/ship", "/v/ship/mode", `{"v":{"ship":{"title":"x"}}}`},
+			{"a map's entry", "/by_key/a", "/v/by_key/*/mode", `{"v":{"by_key":{"a":{"title":"x"}}}}`},
+			{"a pointer's target two levels down", "/holder/signed", "/v/holder/*/mode", `{"v":{"holder":{"signed":{"title":"x"}}}}`},
+		} {
+			reason := "the document holds no object at " + object.pointer + ", so the merge writes it whole: "
+			member := "/v" + object.pointer + "/mode"
+			merged := withMember(t, holding, object.pointer, `{"title":"x","mode":"m"}`)
+			below = append(below,
+				mrAbsentMerge{name: object.name + " the document lacks, a member forbidden", merge: object.merge, stored: lacking, policy: forbid(object.pattern),
+					refused: &mrRefusal{member, reason + "path '" + member + "' is forbidden by policy"}, code: quarryerr.CodePatchPolicyForbidden, decidedByRow: true},
+				mrAbsentMerge{name: object.name + " the document lacks, a default not allowed", merge: object.merge, stored: lacking, policy: allow(object.pattern, "manual"),
+					refused: &mrRefusal{member, reason}, code: quarryerr.CodePatchPolicyValue, decidedByRow: true},
+				mrAbsentMerge{name: object.name + " the document holds, a member forbidden", merge: object.merge, stored: holding, policy: forbid(object.pattern),
+					want: merged, decidedByRow: true},
+				mrAbsentMerge{name: object.name + " into NULL, a member forbidden", merge: object.merge, policy: forbid(object.pattern),
+					refused: &mrRefusal{member, noDocument}, code: quarryerr.CodePatchPolicyForbidden, decidedByRow: true},
+			)
+		}
+		checkAbsentMerges[*mrAbsent](t, b, kit.RuleTable{Name: "mr_policy_below", Column: document}, below)
+		declared := []quarry.Option{quarry.ColumnType("v", core.SQLJSONB)}
+		checkAbsentMerges[*mrAbsent](t, b, kit.RuleTable{Name: "mr_policy_declared", Column: document, Opts: declared}, below)
+	})
+}
+
 // checkAbsentMerges updates row a, holding each case's stored document,
 // with its merge, by a plain update, one skipping unchanged rows and a
 // judged one, and holds what each stores, or its refusal, to the case's;
@@ -633,15 +738,18 @@ func checkAbsentMerges[V any](t *testing.T, b kit.SQLBackend, table kit.RuleTabl
 		}
 		for _, tt := range cases {
 			t.Run(tt.name, func(t *testing.T) {
-				parsed, err := w.Parse(tt.merge)
+				policy, err := patch.NewPatchPolicyConstraints(tt.policy...)
+				require.NoError(t, err)
+				parsed, err := w.Parse(tt.merge, quarry.WithPatchConstraints(policy))
 				require.NoError(t, err, "only the stored row tells whether the merge writes its object whole")
+				column, document := tt.column()
 				for _, update := range updates {
 					t.Run(update.name, func(t *testing.T) {
-						w.Hold(t, kit.RuleStored{ID: "a", Value: tt.stored})
+						w.Hold(t, kit.RuleStored{ID: "a", Value: column})
 						before := w.Held(t)
 						_, err := r.Update(t.Context(), parsed, quarry.ByID("a"), quarry.Scope{}, update.opts...)
 						if tt.refused != nil {
-							assertRefused(t, err, *tt.refused)
+							tt.assertRefused(t, err)
 							assert.Equal(t, before, w.Held(t), "nothing is written")
 							return
 						}
@@ -650,9 +758,9 @@ func checkAbsentMerges[V any](t *testing.T, b kit.SQLBackend, table kit.RuleTabl
 					})
 				}
 				t.Run("ApplyValidatedPatch", func(t *testing.T) {
-					applied, err := r.ApplyValidatedPatch(parsed, w.Decoded(t, tt.stored))
+					applied, err := r.ApplyValidatedPatch(parsed, w.Decoded(t, document))
 					if tt.refused != nil {
-						assertRefused(t, err, *tt.refused)
+						tt.assertRefused(t, err)
 						return
 					}
 					require.NoError(t, err)
@@ -661,9 +769,9 @@ func checkAbsentMerges[V any](t *testing.T, b kit.SQLBackend, table kit.RuleTabl
 				t.Run("ComposedPatch.Apply", func(t *testing.T) {
 					composed, err := patch.ComposePatch(parsed)
 					require.NoError(t, err)
-					rowWrite, err := composed.Apply(func(string) (any, bool) { return tt.stored, true })
+					rowWrite, err := composed.Apply(func(string) (any, bool) { return column, true })
 					if tt.refused != nil {
-						assertRefused(t, err, *tt.refused)
+						tt.assertRefused(t, err)
 						return
 					}
 					require.NoError(t, err)
@@ -673,7 +781,7 @@ func checkAbsentMerges[V any](t *testing.T, b kit.SQLBackend, table kit.RuleTabl
 					assert.Equal(t, kit.Spelled(t, tt.want), kit.Spelled(t, text))
 				})
 				t.Run("an update batch", func(t *testing.T) {
-					w.Hold(t, kit.RuleStored{ID: "a", Value: tt.stored})
+					w.Hold(t, kit.RuleStored{ID: "a", Value: column})
 					before := w.Held(t)
 					_, err := r.UpdateBatch(t.Context(), []quarry.RowUpdate{{Key: quarry.Key{"a"}, Patch: parsed}}, quarry.Scope{})
 					if tt.decidedByRow {

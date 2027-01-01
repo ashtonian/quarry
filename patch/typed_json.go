@@ -358,18 +358,21 @@ type absentObject struct {
 	// a member it leaves without a value a patch needs, then a member
 	// constraint it breaks.
 	failures []stepFailure
+	// forbidden is the policy's refusal of that whole write
+	// (policyJudge.refuseWholes), where no failure refuses it.
+	forbidden *quarryerr.Error
 }
 
 // refusal is the error of the merge op of path where the document holds no
-// object at a.member, which its whole write a.failures refuse: the parse
-// cannot tell whether the row will, so the update that meets one fails
-// (Precondition.Err). nil where nothing refuses it.
+// object at a.member, whose whole write a.failures or the policy refuse:
+// the parse cannot tell whether the row will, so the update that meets one
+// fails (Precondition.Err). nil where nothing refuses it.
 func (a absentObject) refusal(op PatchOp, path string) *quarryerr.Error {
 	if len(a.failures) == 0 {
-		return nil
+		return a.forbidden
 	}
 	failure := a.failures[0]
-	failure.cause = fmt.Errorf("the document holds no object at %s, so the merge writes it whole: %w", core.FormatPointer(a.member...), failure.cause)
+	failure.cause = fmt.Errorf("%s: %w", noObject(a.member), failure.cause)
 	refusal := operationFailure(failure, op, path, position{})
 	return refusal
 }

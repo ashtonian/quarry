@@ -176,7 +176,10 @@ func (pc *PatchPolicyConstraints) Forbids(path string) bool {
 // by its envelope (a whole value writes every path below its own, a merge
 // object the members it names, a remove null and a move its source),
 // against pc's forbidden paths, its value constraints and its validators,
-// then validators. A nil pc holds the patch to validators alone. On
+// then validators. A merge that writes its object whole where the row holds
+// none writes members it does not name too: where pc refuses one, the patch
+// is taken and the update of such a row refused (Precondition). A nil pc
+// holds the patch to validators alone. On
 // success pc is recorded on patch (AuditInfo). A patch no parser produced
 // is ErrUnparsed, and a nil validator a server error, before any operation
 // is judged.
@@ -207,6 +210,10 @@ func ApplyPolicy(patch *ParsedPatch, pc *PatchPolicyConstraints, validators ...P
 				return err
 			}
 		}
+	}
+	for i, op := range patch.operations {
+		at := position{index: i, indexed: patch.indexed}
+		j.refuseWholes(op, at)
 	}
 	patch.policy = pc
 	return nil
@@ -254,6 +261,66 @@ func (j policyJudge) holdOperation(op *PatchOperation, at position) error {
 	}
 	for _, v := range j.pc.validators {
 		err = runValidator(v, op, at)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// refuseWholes keeps on op, a merge the policy takes, the refusal of each
+// object it writes whole where the document holds none
+// (PatchOperation.mergedWhole and absent), as its type's defaults are
+// members the merge does not name. Only the stored row tells whether the
+// merge writes one, so the update that meets such a row fails, as it does
+// for a refusal the parse kept, which stands.
+func (j policyJudge) refuseWholes(op *PatchOperation, at position) {
+	if j.pc == nil || !op.Merge {
+		return
+	}
+	if op.mergedWhole != nil && op.wholeRefusal == nil {
+		op.wholeRefusal = j.wholeRefusal(op, op.Path, op.mergedWhole, noDocument, at)
+	}
+	for i := range op.absent {
+		absent := &op.absent[i]
+		if len(absent.failures) > 0 || absent.forbidden != nil {
+			continue
+		}
+		path := op.Path + core.FormatPointer(absent.member...)
+		absent.forbidden = j.wholeRefusal(op, path, absent.whole, noObject(absent.member), at)
+	}
+}
+
+// wholeRefusal is the policy's refusal of a member whole holds, an object
+// op writes at path where nothing is stored, or nil; reason is why it
+// writes the object. A member whole does not hold is as it was, absent.
+func (j policyJudge) wholeRefusal(op *PatchOperation, path string, whole any, reason string, at position) *quarryerr.Error {
+	err := j.forbiddenMembers(op, j.restricted(path), whole, at)
+	if err == nil {
+		err = j.judgeMembers(j.judged(path), whole, at)
+	}
+	refused, ok := errors.AsType[*quarryerr.Error](err)
+	if !ok {
+		return nil
+	}
+	refusal := *refused
+	refusal.Message = reason + ": " + refused.Message
+	return &refusal
+}
+
+// forbiddenMembers refuses a member or element value holds below path, at
+// any depth, that a forbidden pattern matches.
+func (j policyJudge) forbiddenMembers(op *PatchOperation, path judgedPath, value any, at position) error {
+	if !path.patterns.below() {
+		return nil
+	}
+	for _, c := range documentMembers(value) {
+		member := path.member(c.token)
+		err := j.forbidden(op, member, false, at)
+		if err != nil {
+			return err
+		}
+		err = j.forbiddenMembers(op, member, c.value, at)
 		if err != nil {
 			return err
 		}

@@ -33,7 +33,7 @@ How it runs:
 
 - Every update runs in one transaction — a savepoint inside the resource's, under `In` ([transactions](transactions.md)) — settled once every returned row has scanned, so its rows and memberships change together.
 - An error means nothing was written, unless it is `quarry.ErrCommitUnknown`: a COMMIT sent and never answered, which may have been applied ([server errors](../operations/server-errors.md)).
-- `Conflict` runs after `Current`, in `Owner`'s batch, before it: a conflicting update's write is rolled back with the rest, and the update returns the conflict's E2077 whatever `Owner` did.
+- `Conflict` runs after `Current`, in `Owner`'s batch, before it: a conflicting update's write is rolled back with the rest, and the update returns the conflict's error whatever `Owner` did.
 - A replace or add writes one junction row per matched owner and value: a `ByFilter` update over many rows writes as many pairs as its rows times the patch's values, so bound the target.
 
 ## Targets and update options
@@ -304,7 +304,7 @@ For a successful single-key update, check both `Changed` and `Unchanged`, or pas
 
 The plan's other statements:
 
-- A patch that writes members of a JSON document ([document members](../reference/patch-sql.md#document-members)) ANDs its `Precondition` into `Owner`'s WHERE and is planned with `Current` and `Conflict`. When a target row's stored document fails an operation's precondition, the executor returns E2077 and rolls back. It can send `Conflict` and `Owner` together, so `Owner` may already have run.
+- A patch that writes members of a JSON document ([document members](../reference/patch-sql.md#document-members)) ANDs its `Precondition` into `Owner`'s WHERE and is planned with `Current` and `Conflict`. When a target row's stored document fails an operation's precondition, the executor returns that precondition's error, E2077 or a [patch policy](policies.md#what-each-operation-is-judged-on)'s E2084 or E2085, and rolls back. It can send `Conflict` and `Owner` together, so `Owner` may already have run.
 - Under `SkipUnchanged` the `UPDATE` returns only the rows it changed, and `plan.Current` tells an unchanged target from a missing one ([Skipping unchanged rows](#skipping-unchanged-rows)).
 - On PostgreSQL an `UPDATE` of a target that can hold several rows (`ByIDs`, `ByKeys`, `ByFilter`) that no `Current` guards is planned with `plan.Lock`, which locks the targets in key order before `Owner` and returns their key columns. An `UPDATE` locks rows in the order its plan reads them, so two updates of overlapping rows read in opposite orders would each hold a row the other waits for (`40P01`).
 - `Current` or `Lock`, whichever the plan has, decides the targets, and `Conflict` and `Owner` reach the rows it locked and no other ([locked targets](#locked-targets)).
@@ -316,7 +316,7 @@ The plan's other statements:
 An application that runs the plan itself runs, in one transaction:
 
 1. `Current` or `Lock` when the plan has one, the keys (`Table.Key`) of the rows it returned being `locked` (`Lock` returns the key columns, in key order).
-2. `plan.Conflict(locked)` when `HasConflict` reports one (a row is that operation's E2077: roll back).
+2. `plan.Conflict(locked)` when `HasConflict` reports one (a row is that operation's error: roll back).
 3. `plan.Owner(locked)`, whose rows are the ones the update wrote when `plan.Assigns` reports an `UPDATE` and the targets it left otherwise, `Current`'s rows that `Owner` did not return being the ones `SkipUnchanged` left. `Conflict` and `Owner` are both nil when the first statement returned no row, as the update then writes nothing.
 4. When `HasRelations` reports any, `plan.Relations(owners)` for the keys (`Table.Key`) of those rows, changed then unchanged, each statement's affected rows the junction rows it deleted or inserted.
 5. `plan.Touch(owners)` for the unchanged rows whose memberships the relation statements moved, which the update wrote after all ([membership writes](#membership-writes)).

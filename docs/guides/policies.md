@@ -263,6 +263,10 @@ Policy judges what each operation writes, not its envelope. A whole value writes
   - A respelling evades no denial: denying `P1M` denies `P30D` and `PT720H`, the same value, and allowing `P1M` allows them.
   - Null is judged by `AllowedValues` and `DeniedValues`; `Pattern` judges strings and `Min` / `Max` numbers, and each refuses any other value.
   - A `move` or `copy` into a path that has a constraint, or a constraint below it, is refused, since its value is read only as the patch applies; so is a merge into a path with a constraint of its own.
+- **A merge that writes its object whole.** Into a column that holds no document, or below it where the document holds no object, a merge into a struct stores every member the type writes, its defaults and zero values included ([typed document behavior](typed-documents.md)).
+  - Where the policy forbids one of those members or its constraint refuses the value, the row is refused with the same E2084 or E2085 at the member, and nothing is written: under `ForbidPaths("/profile/role")`, `{"profile":{"name":"b"}}` updates a row that holds a profile and is refused for one whose `profile` is NULL.
+  - Only the stored row tells, so the patch parses and the update fails, as `ApplyValidatedPatch` and `ComposedPatch.Apply` do. An update batch refuses such a merge for every row (E2070); update those rows one at a time, or send the object whole where the policy allows it.
+  - A member the type leaves out when empty is not written, so the policy has nothing to refuse there.
 - **Affected paths.** `ParsedPatch.AffectedPaths()`, and `AuditInfo`'s `affected_paths`, list every path the operations write: a `move`'s source included, a `test`'s path not.
 
 `copy` / `move` validate the resolved source against destination nullability, normalization, and validators after preceding operations run. Copy budgets count every serialized source, including overwrites. These checks complement authorization; the application still decides who may modify the resource.

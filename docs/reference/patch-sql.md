@@ -39,7 +39,7 @@ An operation below a JSON document field (`/attrs/color` under a `/attrs/*` or `
 |---|---|
 | replace, remove | the member exists |
 | add | the member's parent is an object (a NULL or non-object document fails an add of a top-level member) |
-| merge, whose object written whole where the column holds no document is refused ([typed document behavior](../guides/typed-documents.md)) | the document is an object; the precondition names no member, and its `Err` is that refusal |
+| merge, whose object written whole where the column holds no document is refused, by the type ([typed document behavior](../guides/typed-documents.md)) or by the [patch policy](../guides/policies.md#what-each-operation-is-judged-on) | the document is an object; the precondition names no member, and its `Err` is that refusal |
 | merge into an object below the column, a pointer's target, a map's entry or a member left out when empty, whose whole write is refused | the stored document holds an object there; the precondition's `Member` names it, and its `Err` is that refusal |
 
 ### When preconditions are checked
@@ -54,8 +54,8 @@ The rest depend on the stored row:
 
 The single statement enforces the preconditions as a WHERE guard: a row that fails one is not written. A row that is not written cannot say why, so:
 
-- `quarryplan.Update` adds `quarryplan.UpdatePlan.Conflict`, a read of the rows `Current` locked that returns the position of the first failing precondition, which `quarryplan.UpdatePlan.ConflictError` turns into its E2077.
-- `Update` runs it with `Owner`, after `Current`, and returns that E2077 with the operation's `Index` and `Path`, keeping nothing ([Update rows](../guides/updates.md)).
+- `quarryplan.Update` adds `quarryplan.UpdatePlan.Conflict`, a read of the rows `Current` locked that returns the position of the first failing precondition, which `quarryplan.UpdatePlan.ConflictError` turns into that precondition's `Err`.
+- `Update` runs it with `Owner`, after `Current`, and returns that error, E2077 or the policy's E2084 or E2085, with the operation's `Index` and `Path`, keeping nothing ([Update rows](../guides/updates.md)).
 - A caller running `BuildPatchSQL` itself treats a target row its guarded `UPDATE` did not return as that failure.
 
 ### Which members can be addressed

@@ -486,9 +486,9 @@ type PatchOperation struct {
 	// the merged object written whole, as its type writes it: what the merge
 	// stores where the column holds no object to merge into, such as NULL.
 	// nil for any other operation. wholeRefusal is, where that whole write
-	// is refused (a member it leaves without a value a patch needs, or a
-	// member constraint it breaks), the error of an update that meets such
-	// a column (Precondition.Err).
+	// is refused (a member it leaves without a value a patch needs, a
+	// member constraint it breaks, or a member the policy refuses), the
+	// error of an update that meets such a column (Precondition.Err).
 	mergedWhole  any
 	wholeRefusal *quarryerr.Error
 	// absent are, for a merge into a typed document, the objects below the

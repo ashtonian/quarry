@@ -152,6 +152,7 @@ See [policy](../docs/guides/policies.md#patch-policies) and [trust boundaries](.
 | `member_schema.go` | `DocumentRulesOf`, `DocumentValue`, `DocumentMember`: a typed document's member rules on one write as the schema document publishes them, a fixed-size array's `Length` among them, each member's outcome left out resolved as a whole write resolves it (`memberRule.leftOut`), a type that holds itself described to its first recurrence |
 | `member_writes.go` | What a patch or an operation writes to one member: `WritesTo`, `MemberWrite`, `WriteKind` (`Write*`) |
 | `writes.go` | The paths an operation writes and reads, and the members a written value holds |
+| `value_path.go` | `valuePath`: where a walk of a value stands, as a link to what holds it, written as text for a refusal alone; `memberSet`: the members a write is refused for, looked up by place |
 | `errors.go` | E-codes |
 
 ### What the longer files hold

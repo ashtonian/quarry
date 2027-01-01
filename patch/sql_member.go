@@ -16,12 +16,13 @@ import (
 // the document as stored: for RFC 6902 to apply a JSON Patch operation on
 // a member, the member itself, for a replace or a remove, or the object it
 // is added to, for an add; and for a merge patch whose object a whole
-// write refuses (a member it leaves without a value a patch needs, or a
-// member constraint it breaks), an object to merge into, where it would
-// otherwise write that object whole: the document itself, or an object
-// below it that the document may not hold, such as a pointer's target or
-// a map's entry. BuildPatchSQL settles what the patch's earlier operations
-// decide and leaves the rest to the stored row.
+// write refuses (a member it leaves without a value a patch needs, a member
+// constraint it breaks, or a member the patch's policy refuses), an object
+// to merge into, where it would otherwise write that object whole: the
+// document itself, or an object below it that the document may not hold,
+// such as a pointer's target or a map's entry. BuildPatchSQL settles what
+// the patch's earlier operations decide and leaves the rest to the stored
+// row.
 type Precondition struct {
 	// Op is the operation's index in the patch, and Path its path.
 	Op   int

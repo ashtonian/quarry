@@ -3,11 +3,13 @@ package corevalue
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
 
 	"github.com/ashtonian/quarry/internal/corebase"
+	"github.com/ashtonian/quarry/internal/coretext"
 )
 
 // NormalizeJSON returns v as a generic JSON document: map[string]any, []any,
@@ -15,7 +17,8 @@ import (
 // (integers above math.MaxInt64) or finite float64. It is the form JSON
 // filter values are compared and bound in. Decoder output
 // converts in place; other Go values (typed maps, slices, structs) are read
-// back through their JSON encoding first. An integer literal beyond 64 bits
+// back through their JSON encoding first, and text in one that is not valid
+// UTF-8 is an error (ErrInvalidText). An integer literal beyond 64 bits
 // is an error: binding it would silently round it. Decimal/exponent integers
 // are also kept exact; fractional literals must round-trip through float64
 // without changing their decimal value.
@@ -50,7 +53,11 @@ func NormalizeJSON(v any) (any, error) {
 		number, err := jsonNumber(v)
 		return number, err
 	}
-	b, err := json.Marshal(v)
+	b, err := coretext.EncodeJSON(v)
+	_, isText := errors.AsType[*coretext.MemberError](err)
+	if isText {
+		return nil, err
+	}
 	if err != nil {
 		err = fmt.Errorf("value is not JSON: %w", err)
 		return nil, err

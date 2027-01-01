@@ -121,6 +121,16 @@ Every provider stores an integer within the 64-bit signed range, int64: SQLite's
 
 A JSON path's number is a document member, which no integer column holds: PostgreSQL and CockroachDB compare it as `numeric` and `filtermem.Evaluate` exactly, so a `uint64` path operand above int64 filters there, while SQLite's driver binds no integer above int64, so on SQLite it is E2073 too. [`IntegersBeyondStorage`](../../internal/corpus/values/values.go) holds a filter, a write and a cursor to these refusals on every provider.
 
+### A number past a narrower column
+
+A column may be narrower than its field: an `int4` key under an `int64` field, a `real` column under a `float64` one. A number within the field and past the column is one no row holds, and comparing with it is no error on any provider:
+
+- A get, an update or a delete of the key 9999999999 finds no row, so an item route answers 404.
+- `$eq` and `$in` match no row by it, and `$ne`, `$lt`, `$gt` and a cursor answer what they mean of the rows there are.
+- Writing it is refused: [a value its column cannot hold](../guides/creates.md#a-value-its-column-cannot-hold).
+
+PostgreSQL compares such a column with a `bigint` (`"items"."id" = $1::bigint`) or a `double precision`, and the column's index serves it. quarry knows the column's width from the [catalog](../operations/catalog-check.md), so PostgreSQL still types the number by its column, and refuses it (`22003`), in three places: a policy lookup's table that no resource names (name it to `Provider.Check(ctx, tables...)`), a computed column of type `real`, and a statement built before the catalog is read. [`ComparedRange_OfAKey`](../../internal/corpus/values/compared_range.go) and the cases beside it hold every provider to these answers, and [`NarrowNumberPlans`](../../internal/corpus/plans/narrow_numbers.go) holds a narrow column's plans to a wide one's.
+
 ## Reserved column names
 
 Column names beginning with `quarry__` (`filtersql.ComputedColumnPrefix`), in any case, are reserved on every provider. The SQL providers' include and expansion statements name the columns they compute with it (`quarry__target`, `quarry__owner`, `quarry__rank`, `quarry__more`, `quarry__pair`), and a resource declares the same columns on whichever provider it runs.

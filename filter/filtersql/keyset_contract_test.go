@@ -123,7 +123,7 @@ func TestRowValueSeek_LedByAnExpressionBoundsItsFirstKey(t *testing.T) {
 		want    string
 	}{
 		{"SQLite", filtersql.SQLite(), `(lower("walk_items"."name") COLLATE BINARY >= ?1 AND (lower("walk_items"."name") COLLATE BINARY, "walk_items"."id") > (?1, ?2))`},
-		{"PostgreSQL", filtersql.Postgres(filtersql.PostgresConfig{}), `(lower("walk_items"."name") COLLATE pg_c_utf8 >= $1 AND (lower("walk_items"."name") COLLATE pg_c_utf8, "walk_items"."id") > ($1, $2))`},
+		{"PostgreSQL", filtersql.Postgres(filtersql.PostgresConfig{}), `(lower("walk_items"."name") COLLATE pg_c_utf8 >= $1 AND (lower("walk_items"."name") COLLATE pg_c_utf8, "walk_items"."id") > ($1, $2::bigint))`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			lq := mustListQuery(t, fs, ss, tt.dialect)

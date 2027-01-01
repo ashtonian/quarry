@@ -27,7 +27,8 @@
 // runs its statements. A dialect's Condition builds a predicate's SQL and
 // arguments together. A `$in` / `$nin` set binds as one array parameter
 // whatever its size: PostgreSQL compares a column with `= ANY`, typed by the
-// column, and joins a path's set unnested; SQLite reads the set with
+// column or, where the catalog declares a number column narrower than its
+// field, as the wider type, and joins a path's set unnested; SQLite reads the set with
 // json_each. SQLite has no exact decimal type and no geometry, so it
 // compares and orders decimals, bounds an int or float path's number members
 // and decides geo filters through deterministic functions the database must

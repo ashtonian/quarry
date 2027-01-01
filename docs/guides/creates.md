@@ -156,7 +156,7 @@ To refuse the body before any statement runs, declare the member `required:"crea
 
 ## A value its column cannot hold
 
-PostgreSQL and CockroachDB refuse a string longer than its column's length (`varchar(n)`) and a number outside its column's range (`int4`, `numeric(p,s)`, `real`). SQLite holds a column to neither, and stores the value.
+PostgreSQL and CockroachDB refuse a string longer than its column's length (`varchar(n)`) and a number outside its column's range (`int4`, `numeric(p,s)`, `real`). SQLite holds a column to neither, and stores the value. This is of values written: [comparing with such a number](../reference/providers.md#a-number-past-a-narrower-column) is no error.
 
 - The write fails with a `*quarryerr.ConstraintError` of kind `quarryerr.ConstraintRange`, under the `*quarryerr.StatementError` of the stage that wrote the value, and nothing of the write is kept. A number past a `REAL` on CockroachDB, which would store an infinity or zero, is refused before any statement, so no `StatementError` is above it ([CockroachDB's differences](../reference/cockroachdb.md#differences-from-postgresql)).
 - The databases report neither the column nor the row. quarry finds them by holding each value the statement wrote to what the catalog declares of its column: `Columns` holds the column, `Members` the JSON name of the member whose value it is, a relation's for a key its pair table cannot hold, and `Index` the row of the create or the batch update.

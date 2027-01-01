@@ -148,7 +148,8 @@ func WithPatchValidators(validators ...patch.PatchValidator) PatchOption {
 	return patchOption
 }
 
-// Merge supplies an application merge-patch struct to Update or BuildUpdate.
+// Merge supplies an application merge-patch struct to Update or BuildUpdate,
+// which refuse text in it that is not valid UTF-8.
 func Merge(value any) patch.Input {
 	input := patch.Merge(value)
 	return input

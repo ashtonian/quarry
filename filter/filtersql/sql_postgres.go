@@ -116,18 +116,24 @@ func pgCondition(d postgresFamily, field *filter.FieldSchema, op filter.FilterOp
 			err = filterkit.UnsupportedOperator(field, op)
 			return "", err
 		}
-		array, err := pgTextArray(core.TypeInfo{Type: field.Elem, NumberKind: field.NumberKind}, value)
+		texts, err := pgArrayTexts(core.TypeInfo{Type: field.Elem, NumberKind: field.NumberKind}, value)
 		if err != nil {
 			err = fmt.Errorf("field %s: %w", field.ExternalName, err)
 			return "", err
 		}
 		if field.Elem == core.FieldTypeInterval {
 			column := d.intervalArrayOrder(intervalColumn(expr))
+			array := pgArray(texts)
 			contained := d.intervalArrayOrder(intervalParam(bind(array)))
 			condition := column + " @> " + contained
 			return condition, nil
 		}
+		if comparesNumbers(field) {
+			condition := pgContainsNumbers(d, field, expr, texts, bind)
+			return condition, nil
+		}
 		// The parameter takes the column's array type, which reads the texts.
+		array := pgArray(texts)
 		param, err := d.castArray(field, bind(array))
 		if err != nil {
 			return "", err
@@ -193,7 +199,7 @@ func pgCondition(d postgresFamily, field *filter.FieldSchema, op filter.FilterOp
 			}
 		}
 		compared := bind
-		if !isOrdering(op) { // an ordering reads the column as plain text
+		if !isOrdering(op) || comparesNumbers(field) { // an ordering reads a column of text as plain text
 			compared = comparedBinder(d, field, bind)
 		}
 		sql, ok, err = comparison(expr, op, operand, compared)
@@ -1173,17 +1179,18 @@ func (postgresDialect) numberMember(kind, text string) string {
 }
 
 // WithCatalog is the dialect writing a document as the json or text catalog
-// declares its column: AssignedDocument, AssignedValue and InsertRows.
-// PostgreSQL types every parameter pgx binds itself, an untyped literal (the
-// simple protocol's) by the column it meets, a domain parameter as its base
-// type is read, so no other render reads the catalog.
+// declares its column (AssignedDocument, AssignedValue and InsertRows), and
+// comparing a number with a narrower column as the widest type of its kind
+// (widerNumber). PostgreSQL types every parameter pgx binds itself, an
+// untyped literal (the simple protocol's) by the column it meets, a domain
+// parameter as its base type is read, so no other render reads the catalog.
 func (d postgresDialect) WithCatalog(catalog core.Catalog) Dialect {
 	d.catalog = &catalog
 	return d
 }
 
-// Typed is nil, whatever catalog the dialect holds: PostgreSQL types every
-// parameter itself (WithCatalog).
+// Typed is nil, whatever catalog the dialect holds: PostgreSQL types the
+// parameters of a table it lacks itself (WithCatalog).
 func (postgresDialect) Typed(iter.Seq[string]) error { return nil }
 
 // catalogColumn is what the dialect's catalog declares of column of table,
@@ -1202,8 +1209,15 @@ func (d postgresDialect) catalogColumn(table, column string) (core.CatalogColumn
 	return declared, nil
 }
 
-// castArray is param: PostgreSQL types an array by the column it meets.
-func (postgresDialect) castArray(_ *filter.FieldSchema, param string) (string, error) {
+// castArray is param, which PostgreSQL types by the column it meets, but as an
+// array of the wider type for numbers compared with a narrower column's
+// (comparedType).
+func (d postgresDialect) castArray(f *filter.FieldSchema, param string) (string, error) {
+	wider := comparedType(d, f)
+	if wider != "" {
+		cast := param + "::" + wider + "[]"
+		return cast, nil
+	}
 	return param, nil
 }
 

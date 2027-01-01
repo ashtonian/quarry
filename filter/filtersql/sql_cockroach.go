@@ -62,7 +62,8 @@ type CockroachConfig struct {
 // domain-typed column to the domain's base type, or one written to a
 // CITEXT[] column to CITEXT[] (AssignedParam). It casts a value written to a
 // column that declares a length too, which is cut to it otherwise
-// (AssignedParam, ArrayAppend). A document a patch builds
+// (AssignedParam, ArrayAppend), and to INT8[] an array of integers compared
+// with a narrower column's values (comparedType). A document a patch builds
 // over the stored one is cast to a column of text (AssignedDocument), where
 // it has the catalog. It casts nothing else: a value compared with an enum,
 // a STRING or a CITEXT column, or with one of a domain over any other type,
@@ -190,11 +191,17 @@ func uncheckedTables(tables []string) error {
 
 // castArray is param, an array bound to compare with f's values, cast to
 // CITEXT[] where the catalog declares f's column CITEXT or CITEXT[],
-// directly or through a domain (cockroachDialect). Only an array of text
+// directly or through a domain (cockroachDialect), and to INT8[] for integers
+// compared with a narrower column's (comparedType). Only an array of text
 // can be compared with a CITEXT column's values, so param binds as it is,
 // with no catalog asked, for any other (boundAsText), and for a field that
 // reads a path or an expression, which compares no column.
 func (d cockroachDialect) castArray(f *filter.FieldSchema, param string) (string, error) {
+	wider := comparedType(d, f)
+	if wider != "" {
+		cast := param + "::" + wider + "[]"
+		return cast, nil
+	}
 	ref, stored := storedColumn(f)
 	if !stored || !boundAsText(f) {
 		return param, nil
@@ -689,6 +696,13 @@ func crdbPlainDecimal(expr string) string {
 
 // Condition is postgresDialect.Condition: CockroachDB reads the same SQL.
 func (d cockroachDialect) Condition(field *filter.FieldSchema, op filter.FilterOperator, value any, bind func(any) string) (string, error) {
+	if op == filter.OpEq {
+		unfolded, err := unfoldedEquality(d, field, value)
+		if err != nil {
+			return "", err
+		}
+		op = unfolded
+	}
 	condition, err := pgCondition(d, field, op, value, bind)
 	return condition, err
 }
@@ -939,6 +953,11 @@ func (cockroachDialect) objectElement(alias string) string {
 // SQL.
 func (cockroachDialect) scalarElement(f *filter.FieldSchema, alias string) *filter.FieldSchema {
 	scalarElement := pgScalarElement(f, alias)
+	if computedInteger(f) {
+		// No catalog declares the array's type, so unfoldedEquality cannot
+		// tell which integers it holds.
+		scalarElement.Expr += "::INT8"
+	}
 	return scalarElement
 }
 

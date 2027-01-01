@@ -103,7 +103,7 @@ The operator contract is shared where supported, and the [capability matrix](cap
 - A `$like` or `$ilike` pattern and a `$contains` substring are at most `MaxPatternLength` characters (default 1,024; an escape's `\` counts), E2073 naming the field beyond, from a JSON filter, flat parameters or a list body alike, so every provider and `filtermem.Evaluate` take the same patterns.
   - SQLite matches no LIKE or GLOB pattern longer than 50,000 bytes.
   - Its GLOB writes `*`, `?` and `[` in 3 bytes each and lower-casing lengthens some letters (`Ⱥ`, 2 bytes, to `ⱥ`, 3), so an unbounded pattern of 17,000 characters fails there and nowhere else ([parser options](parser-options.md)).
-- A request string holding U+0000 or invalid UTF-8 (a value, pattern, set member, document key or member, search term) is E2073, and a cursor key holding one E2082.
+- A request string holding U+0000 or invalid UTF-8 (a value, pattern, set member, document key or member, search term) is E2073, and a cursor key holding one E2082. The text in a typed Go value of a server's own filter is held to the same rule.
   - PostgreSQL refuses both in text and jsonb, and SQLite stores them as sent and ends a pattern at U+0000 (`corevalue.CheckText`).
   - The query string carries either as written; a JSON body's decoder refuses invalid UTF-8 itself and reads `\u0000` as the character.
   - An update's target key (`ByID`, `ByIDs`, `ByKey`, a batch row's) holding either is `ErrKeyInvalid`, the server's error; `ParseKey`'s texts holding either are `ErrNoSuchKey`, since they name no row.

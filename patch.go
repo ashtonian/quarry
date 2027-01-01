@@ -176,7 +176,8 @@ func WithPatchValidators(validators ...patch.PatchValidator) PatchOption {
 // Merge supplies an application merge-patch struct to Update or
 // quarryplan.Update, which parses it and refuses the constraints it breaks:
 // parse it first (MergePatchMap with WithPatchFindings) to leave them to
-// Judge.
+// Judge. A text in value that is not valid UTF-8 is refused with E2077 at its
+// member, and nothing is written.
 func Merge(value any) patch.Input {
 	input := engine.Merge(value)
 	return input

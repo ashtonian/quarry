@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"encoding/json/jsontext"
 	"errors"
-	"math"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -237,14 +236,9 @@ func rangeOf(base string, column core.CatalogColumn) (judge func(string) fit, kn
 			return verdict
 		}
 		return judge, true
-	case "smallint":
-		judge = integerRange(math.MinInt16, math.MaxInt16)
-		return judge, true
-	case "integer":
-		judge = integerRange(math.MinInt32, math.MaxInt32)
-		return judge, true
-	case "bigint":
-		judge = integerRange(math.MinInt64, math.MaxInt64)
+	case "smallint", "integer", "bigint":
+		least, greatest, _ := corebase.IntegerRange(base)
+		judge = integerRange(least, greatest)
 		return judge, true
 	case "numeric":
 		judge = numericRange(column.Numeric)

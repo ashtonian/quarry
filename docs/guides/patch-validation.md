@@ -137,7 +137,7 @@ Paths are RFC 6901 JSON Pointers: `/labels/a~1b` addresses the key `a/b`, and `~
 - Field value:
   - A value with no Go type to shape it — a member below a field, an interface field, a path with no `GoType` — is held as its decoded JSON document (`map[string]any`, `[]any`, `json.Number`). So a `ParseOps` or `ParseMergePatchMap` caller's typed Go value (a `map[string]string`, a struct) is judged by policy as SQL stores it; one JSON cannot hold (`NaN`) is E2077.
   - Every string in the value, a document's member names included, is valid UTF-8 without U+0000 (`corevalue.CheckText`), or E2077; a path or `from` that is not is E2075, and a merge patch member name E2076.
-  - A typed Go value is checked as its JSON encoding writes it, invalid UTF-8 as U+FFFD.
+  - That holds for a typed Go value (a struct, a `map[string]string`, what `quarry.Merge` takes) too, at any depth. E2077 names the member that holds the text, or the object whose member name it is.
 - Value ownership:
   - Each `ApplyValidatedPatch` (`Applier.Apply`) result holds values of its own, so a handler may adjust one result and still build the UPDATE from the same patch.
   - A field typed as an interface with methods keeps the value it was given.

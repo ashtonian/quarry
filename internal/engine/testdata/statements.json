@@ -844,10 +844,10 @@
       ],
       "get two": [
         {
-          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = ?1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?2))) ORDER BY \"stock_lines\".\"warehouse\" COLLATE BINARY ASC, \"stock_lines\".\"number\" ASC LIMIT 3",
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE (likelihood((\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?1)), 0.000001) AND likely(\"stock_lines\".\"tenant_id\" = ?2) AND +(\"stock_lines\".\"deleted_at\" IS NULL)) ORDER BY \"stock_lines\".\"warehouse\" COLLATE BINARY ASC, \"stock_lines\".\"number\" ASC LIMIT 3",
           "args": [
-            "string acme",
-            "string [[\"north\",7],[\"south\",8]]"
+            "string [[\"north\",7],[\"south\",8]]",
+            "string acme"
           ]
         }
       ],
@@ -910,7 +910,7 @@
           ]
         },
         {
-          "sql": "UPDATE \"stock_lines\" SET \"name\" = ?1, \"updated_at\" = quarry_stamp(?2, \"updated_at\", 1), \"version\" = \"version\" + 1 WHERE (\"stock_lines\".\"name\" = ?3 AND (\"stock_lines\".\"tenant_id\" = ?4 AND \"stock_lines\".\"deleted_at\" IS NULL)) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?5)) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = ?1, \"updated_at\" = quarry_stamp(?2, \"updated_at\", 1), \"version\" = \"version\" + 1 WHERE +((\"stock_lines\".\"name\" = ?3 AND (\"stock_lines\".\"tenant_id\" = ?4 AND \"stock_lines\".\"deleted_at\" IS NULL))) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?5)) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
           "args": [
             "string washer",
             "string 2026-01-02T12:00:00.000000000Z",
@@ -936,12 +936,12 @@
       ],
       "update of two": [
         {
-          "sql": "UPDATE \"stock_lines\" SET \"name\" = ?1, \"updated_at\" = quarry_stamp(?2, \"updated_at\", 1), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = ?3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?4))) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = ?1, \"updated_at\" = quarry_stamp(?2, \"updated_at\", 1), \"version\" = \"version\" + 1 WHERE (likelihood((\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?3)), 0.000001) AND likely(\"stock_lines\".\"tenant_id\" = ?4) AND +(\"stock_lines\".\"deleted_at\" IS NULL)) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
           "args": [
             "string washer",
             "string 2026-01-02T12:00:00.000000000Z",
-            "string acme",
-            "string [[\"north\",7],[\"south\",8]]"
+            "string [[\"north\",7],[\"south\",8]]",
+            "string acme"
           ]
         }
       ],
@@ -955,7 +955,7 @@
           ]
         },
         {
-          "sql": "UPDATE \"stock_lines\" SET \"name\" = ?1, \"updated_at\" = quarry_stamp(?2, \"updated_at\", 1), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = ?3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\" = ?4 AND \"stock_lines\".\"number\" = ?5)) AND (\"name\" COLLATE BINARY IS NOT ?1) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?6)) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = ?1, \"updated_at\" = quarry_stamp(?2, \"updated_at\", 1), \"version\" = \"version\" + 1 WHERE +(((\"stock_lines\".\"tenant_id\" = ?3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND (\"stock_lines\".\"warehouse\" = ?4 AND \"stock_lines\".\"number\" = ?5)) AND (\"name\" COLLATE BINARY IS NOT ?1)) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?6)) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
           "args": [
             "string washer",
             "string 2026-01-02T12:00:00.000000000Z",
@@ -986,11 +986,11 @@
           ]
         },
         {
-          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE (((\"stock_lines\".\"tenant_id\" = ?1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= ?2) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?3)))",
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE (likelihood((\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?1)), 0.000001) AND likely(\"stock_lines\".\"tenant_id\" = ?2) AND +(\"stock_lines\".\"deleted_at\" IS NULL AND \"stock_lines\".\"quantity\" \u003e= ?3))",
           "args": [
+            "string [[\"north\",7]]",
             "string acme",
-            "int64 1",
-            "string [[\"north\",7]]"
+            "int64 1"
           ]
         }
       ],
@@ -1023,11 +1023,11 @@
           ]
         },
         {
-          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE (((\"stock_lines\".\"tenant_id\" = ?1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= ?2) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?3)))",
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE (likelihood((\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?1)), 0.000001) AND likely(\"stock_lines\".\"tenant_id\" = ?2) AND +(\"stock_lines\".\"deleted_at\" IS NULL AND \"stock_lines\".\"quantity\" \u003e= ?3))",
           "args": [
+            "string [[\"north\",7]]",
             "string acme",
-            "int64 1",
-            "string [[\"north\",7]]"
+            "int64 1"
           ]
         }
       ],
@@ -1055,11 +1055,11 @@
       ],
       "get two": [
         {
-          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE ((\"stock_lines\".\"tenant_id\" = ?1 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= ?2 AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?3))) ORDER BY \"stock_lines\".\"warehouse\" COLLATE BINARY ASC, \"stock_lines\".\"number\" ASC LIMIT 3",
+          "sql": "SELECT \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\" FROM \"stock_lines\" WHERE (likelihood((\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?1)), 0.000001) AND likely(\"stock_lines\".\"tenant_id\" = ?2) AND +(\"stock_lines\".\"deleted_at\" IS NULL AND \"stock_lines\".\"quantity\" \u003e= ?3)) ORDER BY \"stock_lines\".\"warehouse\" COLLATE BINARY ASC, \"stock_lines\".\"number\" ASC LIMIT 3",
           "args": [
+            "string [[\"north\",7],[\"south\",8]]",
             "string acme",
-            "int64 1",
-            "string [[\"north\",7],[\"south\",8]]"
+            "int64 1"
           ]
         }
       ],
@@ -1128,7 +1128,7 @@
           ]
         },
         {
-          "sql": "UPDATE \"stock_lines\" SET \"name\" = ?1, \"updated_at\" = quarry_stamp(?2, \"updated_at\", 1), \"version\" = \"version\" + 1 WHERE (\"stock_lines\".\"name\" = ?3 AND ((\"stock_lines\".\"tenant_id\" = ?4 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= ?5)) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?6)) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = ?1, \"updated_at\" = quarry_stamp(?2, \"updated_at\", 1), \"version\" = \"version\" + 1 WHERE +((\"stock_lines\".\"name\" = ?3 AND ((\"stock_lines\".\"tenant_id\" = ?4 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= ?5))) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?6)) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
           "args": [
             "string washer",
             "string 2026-01-02T12:00:00.000000000Z",
@@ -1156,13 +1156,13 @@
       ],
       "update of two": [
         {
-          "sql": "UPDATE \"stock_lines\" SET \"name\" = ?1, \"updated_at\" = quarry_stamp(?2, \"updated_at\", 1), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = ?3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= ?4 AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?5))) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = ?1, \"updated_at\" = quarry_stamp(?2, \"updated_at\", 1), \"version\" = \"version\" + 1 WHERE (likelihood((\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?3)), 0.000001) AND likely(\"stock_lines\".\"tenant_id\" = ?4) AND +(\"stock_lines\".\"deleted_at\" IS NULL AND \"stock_lines\".\"quantity\" \u003e= ?5)) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
           "args": [
             "string washer",
             "string 2026-01-02T12:00:00.000000000Z",
+            "string [[\"north\",7],[\"south\",8]]",
             "string acme",
-            "int64 1",
-            "string [[\"north\",7],[\"south\",8]]"
+            "int64 1"
           ]
         }
       ],
@@ -1177,7 +1177,7 @@
           ]
         },
         {
-          "sql": "UPDATE \"stock_lines\" SET \"name\" = ?1, \"updated_at\" = quarry_stamp(?2, \"updated_at\", 1), \"version\" = \"version\" + 1 WHERE ((\"stock_lines\".\"tenant_id\" = ?3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= ?4 AND (\"stock_lines\".\"warehouse\" = ?5 AND \"stock_lines\".\"number\" = ?6)) AND (\"name\" COLLATE BINARY IS NOT ?1) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?7)) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
+          "sql": "UPDATE \"stock_lines\" SET \"name\" = ?1, \"updated_at\" = quarry_stamp(?2, \"updated_at\", 1), \"version\" = \"version\" + 1 WHERE +(((\"stock_lines\".\"tenant_id\" = ?3 AND \"stock_lines\".\"deleted_at\" IS NULL) AND \"stock_lines\".\"quantity\" \u003e= ?4 AND (\"stock_lines\".\"warehouse\" = ?5 AND \"stock_lines\".\"number\" = ?6)) AND (\"name\" COLLATE BINARY IS NOT ?1)) AND (\"stock_lines\".\"warehouse\", \"stock_lines\".\"number\") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?7)) RETURNING \"stock_lines\".\"warehouse\", \"stock_lines\".\"number\", \"stock_lines\".\"tenant_id\", \"stock_lines\".\"name\", \"stock_lines\".\"note\", \"stock_lines\".\"quantity\", \"stock_lines\".\"spec\", \"stock_lines\".\"version\", \"stock_lines\".\"created_at\", \"stock_lines\".\"updated_at\", \"stock_lines\".\"deleted_at\"",
           "args": [
             "string washer",
             "string 2026-01-02T12:00:00.000000000Z",

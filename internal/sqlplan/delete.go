@@ -154,16 +154,27 @@ func CompileDelete(untyped filtersql.Dialect, req backend.DeleteRequest) (*Delet
 // pairRemoval is the statement that removes rel's pairs of the rows of
 // res's the delete's Lock locked: every pair whose source columns hold such
 // a row's key, a soft-deleted pair's too, of the pair table's tenant tenant
-// when it has a tenant column.
+// when it has a tenant column. Where the planner takes hints
+// (filtersql.PlanHints) the rows are read first and find their pairs, since
+// it would otherwise look up the owner of each of the tenant's pairs.
 func pairRemoval(d filtersql.Dialect, res *backend.Resource, rel *core.RelationSchema, tenant any) (Bound, error) {
 	pairs := d.QuoteIdent(rel.JoinTable)
 	owner := d.QuoteIdent(res.Table)
-	correlated, err := pairCorrelation(d, res, rel)
+	matches, err := pairMatches(d, res, rel)
 	if err != nil {
 		return Bound{}, err
 	}
-	head := "DELETE FROM " + pairs + " WHERE EXISTS (SELECT 1 FROM " + owner + " WHERE " + correlated + " AND "
+	hints := filtersql.PairHints(d, rel)
+	head := "DELETE FROM " + pairs + " WHERE "
 	tail := ")"
+	if hints.Needed() {
+		sources, owners := findingColumns(res, rel, matches)
+		before, after := hints.AroundFinding()
+		head += before + sources + " IN (SELECT " + owners + " FROM " + owner + " WHERE "
+		tail += after
+	} else {
+		head += "EXISTS (SELECT 1 FROM " + owner + " WHERE " + correlated(hints, rel, matches) + " AND "
+	}
 	var args []any
 	if rel.TenantColumn != "" {
 		if tenant == nil {
@@ -171,8 +182,7 @@ func pairRemoval(d filtersql.Dialect, res *backend.Resource, rel *core.RelationS
 			return Bound{}, err
 		}
 		args = append(args, tenant)
-		param := d.ComparedParam(rel.JoinTable, rel.TenantColumn, d.Placeholder(len(args)))
-		tail += " AND " + pairs + "." + d.QuoteIdent(rel.TenantColumn) + " = " + param
+		tail += " AND " + pairTenant(d, rel, len(args))
 	}
 	removal := lockedRows(d, res, tenant, head, tail, args)
 	return removal, nil
@@ -182,44 +192,85 @@ func pairRemoval(d filtersql.Dialect, res *backend.Resource, rel *core.RelationS
 // reads holds a pair of rel, of the pair table's tenant tenant when it has
 // a tenant column: an EXISTS whose placeholders follow offset ones.
 func pairsHeld(d filtersql.Dialect, res *backend.Resource, rel *core.RelationSchema, tenant any, offset int) (string, []any, error) {
-	pairs := d.QuoteIdent(rel.JoinTable)
-	correlated, err := pairCorrelation(d, res, rel)
+	matches, err := pairMatches(d, res, rel)
 	if err != nil {
 		return "", nil, err
 	}
-	held := "EXISTS (SELECT 1 FROM " + pairs + " WHERE " + correlated
+	held := "EXISTS (SELECT 1 FROM " + d.QuoteIdent(rel.JoinTable) + " WHERE " + correlated(filtersql.PairHints(d, rel), rel, matches)
 	var args []any
 	if rel.TenantColumn != "" {
 		args = append(args, tenant)
-		param := d.ComparedParam(rel.JoinTable, rel.TenantColumn, d.Placeholder(offset+1))
-		held += " AND " + pairs + "." + d.QuoteIdent(rel.TenantColumn) + " = " + param
+		held += " AND " + pairTenant(d, rel, offset+1)
 	}
 	held += ")"
 	return held, args, nil
 }
 
-// pairCorrelation is the condition that a row of rel's pair table pairs a
-// row of res's table: each source column equal to the owner column it
-// holds, compared as their key type compares (filtersql.Dialect.KeyOperand).
-func pairCorrelation(d filtersql.Dialect, res *backend.Resource, rel *core.RelationSchema) (string, error) {
+// pairTenant is the condition that a pair of rel holds the tenant bound as
+// placeholder n.
+func pairTenant(d filtersql.Dialect, rel *core.RelationSchema, n int) string {
+	param := d.ComparedParam(rel.JoinTable, rel.TenantColumn, d.Placeholder(n))
+	tenant := filtersql.PairHints(d, rel).Scoping(d.QuoteIdent(rel.JoinTable) + "." + d.QuoteIdent(rel.TenantColumn) + " = " + param)
+	return tenant
+}
+
+// pairMatch is a source column of a pair table and the owner column it
+// holds, each as a comparison of the two reads it.
+type pairMatch struct{ source, owner string }
+
+// pairMatches are rel's source columns with the columns of a row of res's
+// table they hold, compared as their key types compare
+// (filtersql.Dialect.KeyOperand).
+func pairMatches(d filtersql.Dialect, res *backend.Resource, rel *core.RelationSchema) ([]pairMatch, error) {
 	pairs := d.QuoteIdent(rel.JoinTable)
 	owner := d.QuoteIdent(res.Table)
 	ownerColumns := rel.OwnerColumns()
-	terms := make([]string, len(rel.SourceColumns))
+	matches := make([]pairMatch, len(rel.SourceColumns))
 	for i, source := range rel.SourceColumns {
 		t := rel.SourceTypes[i]
 		left := core.KeyColumn{Table: rel.JoinTable, Column: source, Expr: pairs + "." + d.QuoteIdent(source)}
 		right := core.KeyColumn{Table: res.Table, Column: ownerColumns[i], Expr: owner + "." + d.QuoteIdent(ownerColumns[i])}
 		l, err := d.EquatedKey(left, right, t)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		r, err := d.EquatedKey(right, left, t)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
-		terms[i] = d.KeyOperand(l, t) + " = " + d.KeyOperand(r, t)
+		matches[i] = pairMatch{source: d.KeyOperand(l, t), owner: d.KeyOperand(r, t)}
 	}
-	correlated := strings.Join(terms, " AND ")
-	return correlated, nil
+	return matches, nil
+}
+
+// correlated is the condition that a pair of rel is an owner row's.
+func correlated(hints filtersql.PlanHints, rel *core.RelationSchema, matches []pairMatch) string {
+	terms := make([]string, len(matches))
+	for i, m := range matches {
+		terms[i] = hints.PairTerm(rel, i, m.source+" = "+m.owner)
+	}
+	condition := strings.Join(terms, " AND ")
+	return condition
+}
+
+// findingColumns are the two sides of the comparison that finds the pairs of
+// rows a statement has read: the source columns and the owner columns, each
+// one operand. The tenant's are left out beside others when the statement
+// holds both tables to the scope's tenant, since an index that leads with it
+// would serve the comparison as well as the owner's.
+func findingColumns(res *backend.Resource, rel *core.RelationSchema, matches []pairMatch) (sources, owners string) {
+	ownerColumns := rel.OwnerColumns()
+	var left, right []string
+	for i, m := range matches {
+		scoped := rel.TenantColumn != "" && rel.SourceColumns[i] == rel.TenantColumn && ownerColumns[i] == res.Tenant
+		if scoped && len(matches) > 1 {
+			continue
+		}
+		left, right = append(left, m.source), append(right, m.owner)
+	}
+	sources, owners = strings.Join(left, ", "), strings.Join(right, ", ")
+	if len(left) > 1 {
+		sources = "(" + sources + ")"
+	}
+	return sources, owners
 }

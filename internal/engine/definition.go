@@ -231,6 +231,9 @@ func declareResource(table string, rowType reflect.Type, cfg resourceConfig) (*D
 	if err != nil {
 		return nil, err
 	}
+	for _, u := range r.writes.uniqueConstraints(r.deleted) {
+		r.FilterSchema.Unique = append(r.FilterSchema.Unique, filter.UniqueColumns{Columns: u.Columns, LiveOn: u.LiveOn})
+	}
 	err = r.declareApplier()
 	if err != nil {
 		return nil, err

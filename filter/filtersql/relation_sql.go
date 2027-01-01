@@ -41,6 +41,7 @@ func (b *SQLBuilder) buildRelated(s *buildState, node *filter.FilterNode) (strin
 	visible := append([]string{b.schema.Name}, b.visible...)
 	bind := s.binder(b.dialect)
 	d := b.dialect
+	hints, targetHints := PairHints(d, rel), d.PlanHints().Over(rel.TargetTypes)
 
 	join := relationTableAlias(rel.JoinTable, depth, visible)
 	related := join
@@ -66,7 +67,7 @@ func (b *SQLBuilder) buildRelated(s *buildState, node *filter.FilterNode) (strin
 		sb.WriteString(" ON " + on)
 	}
 	owner := keyColumnsOn{b.rowsTable(), b.schema.Name, rel.OwnerColumns()}
-	correlated, err := correlation(d, keyColumnsOn{rel.JoinTable, join, rel.SourceColumns}, owner, rel.SourceTypes)
+	correlated, err := pairsOf(d, rel, keyColumnsOn{rel.JoinTable, join, rel.SourceColumns}, owner)
 	if err != nil {
 		err = fmt.Errorf("relation %s: %w", node.Field.ExternalName, err)
 		return "", err
@@ -75,21 +76,21 @@ func (b *SQLBuilder) buildRelated(s *buildState, node *filter.FilterNode) (strin
 
 	// A policy-scoped relation declares no tenant column on its target:
 	// the policy below decides which target rows are visible.
-	scope, err := b.scope.clause(d, rel.JoinTable, rel.TenantColumn, join, joinTenantType(node.Field), bind)
+	scope, err := b.scope.clause(d, hints, rel.JoinTable, rel.TenantColumn, join, joinTenantType(node.Field), bind)
 	if err != nil {
 		return "", err
 	}
 	sb.WriteString(scope)
 	if rel.DeletedColumn != "" {
-		sb.WriteString(" AND " + qualified(d, join, rel.DeletedColumn) + " IS NULL")
+		sb.WriteString(" AND " + hints.Scoping(qualified(d, join, rel.DeletedColumn)+" IS NULL"))
 	}
-	targetScope, err := b.scope.clause(d, rel.TargetTable, rel.TargetTenant, related, tenantColumnType(target, rel.TargetTenant), bind)
+	targetScope, err := b.scope.clause(d, targetHints, rel.TargetTable, rel.TargetTenant, related, tenantColumnType(target, rel.TargetTenant), bind)
 	if err != nil {
 		return "", err
 	}
 	sb.WriteString(targetScope)
 	if rel.TargetDeleted != "" {
-		sb.WriteString(" AND " + qualified(d, related, rel.TargetDeleted) + " IS NULL")
+		sb.WriteString(" AND " + targetHints.Scoping(qualified(d, related, rel.TargetDeleted)+" IS NULL"))
 	}
 
 	nested := (*filter.FilterNode)(nil)

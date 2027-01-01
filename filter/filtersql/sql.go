@@ -219,6 +219,9 @@ type Dialect interface {
 	// column of table, as the database must be told it is typed to compare
 	// it as the column does: param itself wherever the database types it.
 	ComparedParam(table, column, param string) string
+	// PlanHints write which condition of a statement finds its rows, where
+	// the database cannot tell.
+	PlanHints() PlanHints
 	// widerNumber is the type a value of a field of type kind binds as to
 	// compare with a column the catalog declares of type base, which may
 	// not hold it: "" where the column's own type serves.
@@ -762,7 +765,7 @@ var ErrRelationTenantRequired = errors.New("filter: a tenant-scoped pair table i
 // table's tenant column of type typ ("" when undeclared): the bound tenant
 // (through bind), or the owner row's tenant column. It is "" for a table
 // without one or an unscoped scope, and an error when no scope was chosen.
-func (sc relationScope) clause(d Dialect, table, column, alias string, typ core.FieldType, bind func(any) string) (string, error) {
+func (sc relationScope) clause(d Dialect, hints PlanHints, table, column, alias string, typ core.FieldType, bind func(any) string) (string, error) {
 	err := sc.tenantMissing(table, column)
 	if err != nil {
 		return "", err
@@ -771,7 +774,7 @@ func (sc relationScope) clause(d Dialect, table, column, alias string, typ core.
 	case column == "" || sc.unscoped:
 		return "", nil
 	case sc.row.column != "":
-		clause := sc.row.match(qualified(d, alias, column), typ)
+		clause := sc.row.match(hints, qualified(d, alias, column), typ)
 		return clause, nil
 	}
 	t := core.TypeInfo{Type: typ}
@@ -784,7 +787,7 @@ func (sc relationScope) clause(d Dialect, table, column, alias string, typ core.
 		return "", err
 	}
 	param := d.ComparedParam(table, column, bind(tenant))
-	clause := " AND " + qualified(d, alias, column) + " = " + param
+	clause := " AND " + hints.Scoping(qualified(d, alias, column)+" = "+param)
 	return clause, nil
 }
 
@@ -837,7 +840,7 @@ func (sc relationScope) tenantMissing(table, column string) error {
 // holds (a tenant key binds a UUID's canonical text to both): PostgreSQL
 // has no operator between the two types. The string side is left bare so
 // its index serves the comparison.
-func (rt rowTenant) match(col string, typ core.FieldType) string {
+func (rt rowTenant) match(hints PlanHints, col string, typ core.FieldType) string {
 	row := rt.expr
 	switch {
 	case typ == core.FieldTypeUUID && rt.typ == core.FieldTypeString:
@@ -845,7 +848,7 @@ func (rt rowTenant) match(col string, typ core.FieldType) string {
 	case typ == core.FieldTypeString && rt.typ == core.FieldTypeUUID:
 		row = "CAST(" + row + " AS TEXT)"
 	}
-	s := " AND " + col + " = " + row
+	s := " AND " + hints.Scoping(col+" = "+row)
 	return s
 }
 
@@ -1026,7 +1029,7 @@ func (b *SQLBuilder) build(ast *filter.FilterAST, exprs columnExprs) (*filter.SQ
 
 	s := &buildState{paramIndex: b.startParam, args: make([]any, 0, 8)}
 
-	where, err := root.buildNode(s, filtered)
+	where, err := root.buildWhere(s, filtered, b.schema)
 	if err != nil {
 		pe, ok := errors.AsType[*quarryerr.Error](err)
 		if ok {

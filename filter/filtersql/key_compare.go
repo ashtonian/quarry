@@ -213,6 +213,22 @@ func correlation(d Dialect, left, right keyColumnsOn, types []core.TypeInfo) (st
 	return correlated, nil
 }
 
+// pairsOf is correlation for pairs, rel's source columns, and the owner whose
+// pairs a statement reads by them (PlanHints.PairTerm).
+func pairsOf(d Dialect, rel *core.RelationSchema, pairs, owner keyColumnsOn) (string, error) {
+	hints := PairHints(d, rel)
+	terms := make([]string, len(pairs.columns))
+	for i := range pairs.columns {
+		term, err := equated(d, pairs.column(d, i), owner.column(d, i), rel.SourceTypes[i])
+		if err != nil {
+			return "", err
+		}
+		terms[i] = hints.PairTerm(rel, i, term)
+	}
+	correlated := strings.Join(terms, " AND ")
+	return correlated, nil
+}
+
 // keySetOn is a key set's columns, each read as read renders it, and its keys
 // with each value normalized as its column's type (corevalue.NormalizeKey).
 type keySetOn struct {

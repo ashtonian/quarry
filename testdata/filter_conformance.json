@@ -2946,7 +2946,7 @@
         ]
       },
       "sqlPostgres": "EXISTS (SELECT 1 FROM \"parts\" WHERE \"parts\".\"entity_id\" = \"conf_entities\".\"id\" AND \"parts\".\"state\" = $1)",
-      "sqlSqlite": "EXISTS (SELECT 1 FROM \"parts\" WHERE \"parts\".\"entity_id\" = \"conf_entities\".\"id\" AND \"parts\".\"state\" = ?1)"
+      "sqlSqlite": "EXISTS (SELECT 1 FROM \"parts\" WHERE likelihood(\"parts\".\"entity_id\" = \"conf_entities\".\"id\", 0.000001) AND \"parts\".\"state\" = ?1)"
     },
     {
       "name": "relation_none_any",
@@ -2961,7 +2961,7 @@
         "op": "none"
       },
       "sqlPostgres": "NOT EXISTS (SELECT 1 FROM \"parts\" WHERE \"parts\".\"entity_id\" = \"conf_entities\".\"id\")",
-      "sqlSqlite": "NOT EXISTS (SELECT 1 FROM \"parts\" WHERE \"parts\".\"entity_id\" = \"conf_entities\".\"id\")"
+      "sqlSqlite": "NOT EXISTS (SELECT 1 FROM \"parts\" WHERE likelihood(\"parts\".\"entity_id\" = \"conf_entities\".\"id\", 0.000001))"
     },
     {
       "name": "relation_every",
@@ -2990,7 +2990,7 @@
         ]
       },
       "sqlPostgres": "NOT EXISTS (SELECT 1 FROM \"parts\" WHERE \"parts\".\"entity_id\" = \"conf_entities\".\"id\" AND (\"parts\".\"state\" = $1) IS NOT TRUE)",
-      "sqlSqlite": "NOT EXISTS (SELECT 1 FROM \"parts\" WHERE \"parts\".\"entity_id\" = \"conf_entities\".\"id\" AND (\"parts\".\"state\" = ?1) IS NOT TRUE)"
+      "sqlSqlite": "NOT EXISTS (SELECT 1 FROM \"parts\" WHERE likelihood(\"parts\".\"entity_id\" = \"conf_entities\".\"id\", 0.000001) AND (\"parts\".\"state\" = ?1) IS NOT TRUE)"
     },
     {
       "name": "err_relation_every_key",
@@ -3030,7 +3030,7 @@
         ]
       },
       "sqlPostgres": "EXISTS (SELECT 1 FROM \"parts\" WHERE \"parts\".\"entity_id\" = \"conf_entities\".\"id\" AND \"parts\".\"id\" = $1)",
-      "sqlSqlite": "EXISTS (SELECT 1 FROM \"parts\" WHERE \"parts\".\"entity_id\" = \"conf_entities\".\"id\" AND \"parts\".\"id\" = ?1)"
+      "sqlSqlite": "EXISTS (SELECT 1 FROM \"parts\" WHERE likelihood(\"parts\".\"entity_id\" = \"conf_entities\".\"id\", 0.000001) AND \"parts\".\"id\" = ?1)"
     },
     {
       "name": "relation_key_list",
@@ -3058,7 +3058,7 @@
         ]
       },
       "sqlPostgres": "EXISTS (SELECT 1 FROM \"parts\" WHERE \"parts\".\"entity_id\" = \"conf_entities\".\"id\" AND \"parts\".\"id\" = ANY($1))",
-      "sqlSqlite": "EXISTS (SELECT 1 FROM \"parts\" WHERE \"parts\".\"entity_id\" = \"conf_entities\".\"id\" AND \"parts\".\"id\" IN (SELECT +value AS v FROM json_each(?1)))"
+      "sqlSqlite": "EXISTS (SELECT 1 FROM \"parts\" WHERE likelihood(\"parts\".\"entity_id\" = \"conf_entities\".\"id\", 0.000001) AND \"parts\".\"id\" IN (SELECT +value AS v FROM json_each(?1)))"
     },
     {
       "name": "err_relation_unknown_target_field",
@@ -3148,7 +3148,7 @@
         ]
       },
       "sqlPostgres": "EXISTS (SELECT 1 FROM \"owners\" WHERE \"owners\".\"id\" = \"conf_entities\".\"owner_id\" AND \"owners\".\"name\" = $1)",
-      "sqlSqlite": "EXISTS (SELECT 1 FROM \"owners\" WHERE \"owners\".\"id\" = \"conf_entities\".\"owner_id\" AND \"owners\".\"name\" = ?1)"
+      "sqlSqlite": "EXISTS (SELECT 1 FROM \"owners\" WHERE likelihood(\"owners\".\"id\" = \"conf_entities\".\"owner_id\", 0.000001) AND \"owners\".\"name\" = ?1)"
     },
     {
       "name": "reference_is_not",
@@ -3174,7 +3174,7 @@
         ]
       },
       "sqlPostgres": "NOT EXISTS (SELECT 1 FROM \"owners\" WHERE \"owners\".\"id\" = \"conf_entities\".\"owner_id\" AND \"owners\".\"name\" LIKE $1 ESCAPE '\\')",
-      "sqlSqlite": "NOT EXISTS (SELECT 1 FROM \"owners\" WHERE \"owners\".\"id\" = \"conf_entities\".\"owner_id\" AND \"owners\".\"name\" GLOB ?1)"
+      "sqlSqlite": "NOT EXISTS (SELECT 1 FROM \"owners\" WHERE likelihood(\"owners\".\"id\" = \"conf_entities\".\"owner_id\", 0.000001) AND \"owners\".\"name\" GLOB ?1)"
     },
     {
       "name": "reference_key_shorthand",
@@ -3194,7 +3194,7 @@
         ]
       },
       "sqlPostgres": "EXISTS (SELECT 1 FROM \"owners\" WHERE \"owners\".\"id\" = \"conf_entities\".\"owner_id\" AND \"owners\".\"id\" = $1)",
-      "sqlSqlite": "EXISTS (SELECT 1 FROM \"owners\" WHERE \"owners\".\"id\" = \"conf_entities\".\"owner_id\" AND \"owners\".\"id\" = ?1)"
+      "sqlSqlite": "EXISTS (SELECT 1 FROM \"owners\" WHERE likelihood(\"owners\".\"id\" = \"conf_entities\".\"owner_id\", 0.000001) AND \"owners\".\"id\" = ?1)"
     },
     {
       "name": "err_reference_is_unknown_target_field",

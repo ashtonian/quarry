@@ -104,7 +104,8 @@ func Schemas(path string, routes []exchange.Route) Part {
 
 // componentStem is what a resource's component name may be: an
 // identifier, which the components named for it extend with a suffix and
-// a filter's element components with dotted paths, so no two collide.
+// a filter's element components with dotted paths (elementComponent), so no
+// two collide.
 var componentStem = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*$`) //nolint:gochecknoglobals // read-only
 
 // ErrBuild is what Build returns for parts it cannot describe: wrap-matched

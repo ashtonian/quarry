@@ -202,10 +202,14 @@ func (p *UpdatePlan) HasRelations() bool {
 // the scope does not admit. Each statement's affected rows are the
 // junction rows it deleted or inserted (quarry.UpdateResult.RelationRows).
 // None when the patch changes no relation (HasRelations) or there are no
-// owners. Render each unchanged row's statements apart from the others',
-// so their affected rows say whether its memberships moved: a row whose
-// did was written after all (quarry.UpdateResult.Changed), and Touch
-// writes it.
+// owners.
+//
+// An unchanged row whose memberships moved was written after all
+// (quarry.UpdateResult.Changed), and Touch writes it. Affected rows say
+// so for a statement of one owner alone, so a caller that needs to tell
+// renders each unchanged row's statements apart. quarry.Resource.Update
+// renders one set for every owner, which returns each pair's where some of
+// several are unchanged.
 func (p *UpdatePlan) Relations(owners []quarry.Key) ([]Statement, error) {
 	relations, err := p.enginePlan().Relations(owners)
 	if err != nil {

@@ -71,6 +71,7 @@ func Cases() []kit.Case {
 
 		{Name: "MembershipWrites_StampTheOwner", Covers: []kit.Capability{kit.RelationWrites, kit.Lifecycle, kit.Versions, kit.Stamps}, Run: membershipWritesStampTheOwner},
 		{Name: "MembershipWrites_LeaveWhatTheyDoNotMove", Covers: []kit.Capability{kit.RelationWrites, kit.Lifecycle, kit.Versions, kit.SkipUnchanged}, Run: membershipWritesLeaveWhatTheyDoNotMove},
+		{Name: "Memberships_MoveTheRowAPairSpells", Covers: []kit.Capability{kit.RelationWrites}, Run: membershipsMoveTheRowAPairSpells},
 		{Name: "MembershipWrites_StampOnlyTheRowsThatMove", Covers: []kit.Capability{kit.RelationWrites, kit.Lifecycle, kit.Versions}, Run: membershipWritesStampOnlyTheRowsThatMove},
 
 		{Name: "CatalogCheck_HoldsTheReferences", Covers: []kit.Capability{kit.References}, Run: catalogHoldsTheReferences},

@@ -987,11 +987,18 @@ type UpdateSink interface {
 	// calls it once, while the update's lock holds the rows, and returns its
 	// error with nothing written.
 	Judge() error
-	// Moved makes the unchanged rows of owners changed rows (Keys): the
-	// update's relation changes moved their memberships, which writes the
-	// row (patch.ComposedPatch.Touch), though it wrote none of their
-	// columns.
-	Moved(owners []core.Key) error
+	// Paired scans the owner key of each pair of relation a statement removed
+	// or wrote, one row for each, as the pair table holds the key, and counts
+	// the pairs (RelationRows).
+	Paired(relation *core.RelationSchema, rows Rows) error
+	// Moved makes the unchanged rows whose keys Paired scanned, or an
+	// update's one row where RelationRows counted a pair, changed rows
+	// (Keys): the update's relation changes moved their memberships, which
+	// writes the row (patch.ComposedPatch.Touch), though it wrote none of
+	// their columns. It returns the keys of the rows that moved and of those
+	// left unchanged. compare is how a pair table compares texts, asked where
+	// a pair spells its owner's key otherwise than the row does.
+	Moved(compare func(table string) CompareTexts) (moved, left []core.Key, err error)
 	// Touched scans the rows the update's touch (patch.ComposedPatch.Touch)
 	// wrote, rows Moved made changed, as it left them: each replaces the
 	// changed row of its key.

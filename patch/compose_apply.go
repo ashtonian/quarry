@@ -10,6 +10,7 @@ import (
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/canonical"
 	"github.com/ashtonian/quarry/internal/corebase"
+	"github.com/ashtonian/quarry/internal/exactjson"
 )
 
 // StoredRow reads one row's stored values: column's value in the form a
@@ -273,7 +274,7 @@ func (ch *columnChange) apply(r *storedRow) (any, error) {
 			if e.op.Op != PatchOpRemove {
 				// Decoded for each row: a later edit writes into the value
 				// an earlier one set.
-				err := decodeJSONDocument(e.value, &value)
+				value, err = exactjson.Document(e.value)
 				if err != nil {
 					err = fmt.Errorf("%s for %s: %w", e.op.Op, e.op.Path, err)
 					return nil, err

@@ -5,7 +5,10 @@ package jsonkeys
 import (
 	"encoding/json"
 	"reflect"
+	"runtime"
+	"strings"
 	"testing"
+	"weak"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -19,6 +22,26 @@ type cyclePointer *cyclePointer
 type cycleDoc struct {
 	P cyclePointer `json:"p"`
 	N int          `json:"n"`
+}
+
+// A released validator holds no document: the pool keeps validators, and one
+// that held the last document it read would keep it too.
+func TestKeyValidator_ReleasesItsDocument(t *testing.T) {
+	shape, err := shapes.Document(reflect.TypeFor[map[string]string]())
+	require.NoError(t, err)
+	v, ok := keyValidators.New().(*keyValidator)
+	require.True(t, ok)
+	read := func() weak.Pointer[byte] {
+		document := []byte(`{"text":"` + strings.Repeat("a", 1<<20) + `"}`)
+		require.NoError(t, v.validate(document, shape, true))
+		held := weak.Make(&document[0])
+		return held
+	}
+	held := read()
+	v.release()
+	runtime.GC()
+	assert.Nil(t, held.Value())
+	runtime.KeepAlive(v)
 }
 
 // A pointer type that leads back to itself holds no member, so a document

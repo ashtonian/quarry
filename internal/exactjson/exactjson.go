@@ -22,8 +22,9 @@ import (
 // Decoder decodes documents into values of one type (For).
 type Decoder struct {
 	// options are encoding/json's and the number rule; strict are options
-	// with a member named twice and invalid UTF-8 refused.
-	options, strict jsonv2.Options
+	// with a member named twice and invalid UTF-8 refused, and known options
+	// with a member no field takes refused.
+	options, strict, known jsonv2.Options
 }
 
 // For is the Decoder of documents decoded into a t or a pointer to one,
@@ -45,6 +46,7 @@ func For(t reflect.Type) Decoder {
 	decoder := Decoder{
 		options: options,
 		strict:  jsonv2.JoinOptions(options, jsontext.AllowDuplicateNames(false), jsontext.AllowInvalidUTF8(false)),
+		known:   jsonv2.JoinOptions(options, jsonv2.RejectUnknownMembers(true)),
 	}
 	decoders.Store(t, decoder)
 	return decoder
@@ -64,6 +66,26 @@ func (d Decoder) Unmarshal(data []byte, v any) error {
 func (d Decoder) UnmarshalStrict(data []byte, v any) error {
 	err := jsonv2.Unmarshal(data, v, d.strict)
 	return err
+}
+
+// UnmarshalKnown is Unmarshal of a document whose every member a field of
+// the decoder's type takes: another is an error.
+func (d Decoder) UnmarshalKnown(data []byte, v any) error {
+	err := jsonv2.Unmarshal(data, v, d.known)
+	return err
+}
+
+// Document is the one JSON value text holds, of no declared type: nil, a
+// bool, a string, a json.Number, a map[string]any or a []any. It reads text
+// where it is, where a json.Decoder first copies it into a buffer that
+// doubles until the value fits. Text after the value is an error.
+func Document(text []byte) (any, error) {
+	var document any
+	err := For(reflect.TypeFor[any]()).Unmarshal(text, &document)
+	if err != nil {
+		return nil, err
+	}
+	return document, nil
 }
 
 // UnmarshalPresent is Unmarshal of a document a column holds, refusing one

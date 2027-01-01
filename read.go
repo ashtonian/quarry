@@ -494,7 +494,7 @@ func marshalRow(enc *jsontext.Encoder, item any, related rowRelated) error {
 	if err != nil {
 		return err
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(data))
+	dec := jsontext.NewDecoder(bytes.NewBuffer(data))
 	kind := dec.PeekKind()
 	if kind != '{' {
 		err = fmt.Errorf("quarry: a row carrying related keys encodes as a JSON object, and its item encodes as %v", kind)

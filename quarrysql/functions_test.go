@@ -389,7 +389,7 @@ func TestCanonical(t *testing.T) {
 			{"parse_canonical('x', 1)", "parse_canonical: want the comparison kind as text, got int64"},
 			{"parse_canonical(NULL, 'string')", `parse_canonical: no comparison kind "string"`},
 			{"parse_canonical('not json', 'document')", "parse_canonical: document: decoding the stored document: invalid character"},
-			{"parse_canonical(x'7b', 'array:uuid')", "parse_canonical: array:uuid: decoding the stored document: unexpected EOF"},
+			{"parse_canonical(x'7b', 'array:uuid')", "parse_canonical: array:uuid: decoding the stored document: unexpected end of JSON input"},
 		} {
 			t.Run(d.name+"/"+tt.expr, func(t *testing.T) {
 				var got any

@@ -1,12 +1,13 @@
 package geo
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/ashtonian/quarry/internal/exactjson"
 )
 
 // ReadPoint reads a stored JSONB point, decoded from JSON with numbers as
@@ -28,10 +29,7 @@ func ReadPoint(doc any, latKey, lonKey string) (Point, bool) {
 // ReadPointJSON is ReadPoint of the point's JSON text. A duplicated member
 // reads its last value, as jsonb keeps it.
 func ReadPointJSON(text []byte, latKey, lonKey string) (Point, bool, error) {
-	dec := json.NewDecoder(bytes.NewReader(text))
-	dec.UseNumber()
-	var doc any
-	err := dec.Decode(&doc)
+	doc, err := exactjson.Document(text)
 	if err != nil {
 		err = fmt.Errorf("geo: decode point: %w", err)
 		return Point{}, false, err

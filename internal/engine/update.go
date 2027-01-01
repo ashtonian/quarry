@@ -474,15 +474,18 @@ func (r *Core) storedKey(row reflect.Value) (Key, error) {
 	return k, nil
 }
 
-// storedKeys are the rows' keys (storedKey), in the rows' order.
-func (r *Core) storedKeys(rows RowSlice) ([]Key, error) {
-	keys := make([]Key, rows.Len())
-	for i := range keys {
-		key, err := r.storedKey(rows.at(i))
-		if err != nil {
-			return nil, err
+// storedKeys are the keys of the rows of each of results (storedKey), in
+// order.
+func (r *Core) storedKeys(results ...RowSlice) ([]Key, error) {
+	keys := make([]Key, 0, rowsIn(results...))
+	for _, rows := range results {
+		for i := range rows.Len() {
+			key, err := r.storedKey(rows.at(i))
+			if err != nil {
+				return nil, err
+			}
+			keys = append(keys, key)
 		}
-		keys[i] = key
 	}
 	return keys, nil
 }

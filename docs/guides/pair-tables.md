@@ -17,14 +17,14 @@ postgres WHERE EXISTS (SELECT 1 FROM "product_collections" WHERE "product_collec
 {"collections":{"$nin":["0190f3c2-…-000000000001"]}}
 postgres WHERE NOT EXISTS (SELECT 1 FROM "product_collections" WHERE "product_collections"."product_id" = "products"."id" AND "product_collections"."collection_id" = ANY($1)) …
 {"reviews":{"$null":false}}
-postgres WHERE EXISTS (SELECT 1 FROM "reviews" WHERE "reviews"."product_id" = "products"."id") …
+postgres WHERE EXISTS (SELECT 1 FROM "reviews" WHERE "reviews"."product_id" = "products"."id" AND "reviews"."id" IS NOT NULL) …
 {"supplier_id":"0190f3c2-…-0000000000aa"}
 postgres WHERE "products"."supplier_id" = $1 …
 ```
 
 The four filters select the products in a collection, the products not in it, the products with at least one review, and a supplier's products.
 
-`$eq x` means some related row is x, `$ne x` that none is, `$null: true` that there is none. `include=collections` returns each owner's related IDs in the page's `_relations`, distinct and capped per owner in SQL (`filtersql.BuildIncludeQuery`, default 100). A relation facet counts distinct owners per target.
+`$eq x` means some related row is x, `$ne x` that none is, `$null: true` that there is none. `include=collections` returns each owner's related IDs in the page's `_relations`, distinct and capped per owner in SQL (`filtersql.BuildIncludeQuery`, default 100). A relation facet counts distinct owners per target. A pair whose key, or a column of it, is NULL names no row: the null tests, an include and a facet read past it.
 
 A tag relation compares related IDs only; filter by a related row's attributes through a declared relation. It costs 8 when the field is tagged `indexed:"true"` and 80 when not, against a default `MaxCost` of 50 (`core.WithMaxCost`); tag it indexed when the pair table is indexed on the owner column, as it should be. Only SQL evaluates it: `filtermem.Evaluate` refuses a relation predicate (`filter.ErrRelationUnresolvable`).
 

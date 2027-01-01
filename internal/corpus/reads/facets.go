@@ -346,6 +346,48 @@ func buildFacetQueryRelationFacetNumbersTieByValue(t *testing.T, engine kit.Engi
 	})
 }
 
+// A pair whose key is NULL names no row, so a relation facet makes no bucket
+// of it and keeps every place of its limit for the keys: here the NULL
+// pairs are the most owners' and the keys as many as the limit.
+func buildFacetQueryRelationFacetPairsOfNoKey(t *testing.T, engine kit.Engine) {
+	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
+		db := b.DB(t)
+		text := core.TypeInfo{Type: core.FieldTypeString}
+		b.Load(t, db, kit.SQLTable{Name: "items", Key: []string{"id"}, Columns: []kit.SQLColumn{kit.Column[string]("id")}}, [][]any{{"a"}, {"b"}, {"c"}})
+		b.Load(t, db, kit.SQLTable{Name: "item_tags", Columns: []kit.SQLColumn{kit.Column[string]("item_id").Required(), {Name: "tag", Kind: text}}},
+			[][]any{{"a", nil}, {"b", nil}, {"c", nil}, {"a", "x"}, {"b", "x"}, {"c", "y"}})
+		b.Load(t, db, kit.SQLTable{Name: "item_sites", Columns: []kit.SQLColumn{kit.Column[string]("item_id").Required(), {Name: "region", Kind: text}, {Name: "code", Kind: text}}},
+			[][]any{{"a", "eu", nil}, {"b", "eu", nil}, {"c", nil, "1"}, {"a", "eu", "1"}, {"b", "eu", "1"}, {"c", "us", "1"}})
+		related := func(table string, columns ...string) *filter.FieldSchema {
+			types := make([]core.TypeInfo, len(columns))
+			for i := range types {
+				types[i] = text
+			}
+			field := &filter.FieldSchema{
+				ExternalName: table, DataType: core.FieldTypeString, Facetable: true,
+				Relation: &core.RelationSchema{
+					JoinTable: table, SourceColumns: []string{"item_id"}, TargetColumns: columns, OwnerKey: []string{"id"},
+					SourceTypes: kit.TextKey(), TargetTypes: types,
+				},
+			}
+			return field
+		}
+		schema := &filter.ResourceSchema{
+			Name: "items", PrimaryKey: []string{"id"},
+			SystemFields: map[string]*filter.FieldSchema{
+				"id": {ExternalName: "id", Table: "items", Column: "id", DataType: core.FieldTypeString},
+			},
+			Fields: map[string]*filter.FieldSchema{"item_tags": related("item_tags", "tag"), "item_sites": related("item_sites", "region", "code")},
+		}
+		results := relationFacets(t, b, db, schema, []filtersql.FacetRequest{{Field: "item_tags", Limit: 2}, {Field: "item_sites", Limit: 2}})
+		want := map[string][]filter.FacetBucket{
+			"item_tags":  {{Key: "x", Count: 2}, {Key: "y", Count: 1}},
+			"item_sites": {{Key: `["eu","1"]`, Count: 2}, {Key: `["us","1"]`, Count: 1}},
+		}
+		assert.Equal(t, want, facetBuckets(results))
+	})
+}
+
 // A relation facet groups its string keys by code point, as includes name
 // them, whatever the junction column's collation: a case-insensitive
 // column's "Red" and "red" are two keys. The column is NOCASE on SQLite and

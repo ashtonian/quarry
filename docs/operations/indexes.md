@@ -50,6 +50,26 @@ The indexes quarry's statements need: for keyset pages and sorts, filters, sets 
   - A label added to or moved in the tag changes the `CASE`, and the index must be recreated with it, or the sort reads the table and sorts it.
   - Equality and sets compare the column's text, which an index on the column serves (`KeysetSeek_SQLiteEnumOrderSearchesItsIndex`).
 
+## Geo indexes
+
+- A JSONB `{lat, lon}` point on PostgreSQL is filtered through an expression that reads a member holding no coordinate as NULL, so an index has to hold the same expression. For a column `loc` of `places` with the default member names, `$near` reads:
+
+  ```sql
+  CREATE INDEX places_near ON places USING GIST ((ST_SetSRID(ST_MakePoint(
+    CASE WHEN jsonb_path_exists(loc->'lon', 'strict $.double()', '{}', true) THEN (loc->>'lon')::float8
+         WHEN (loc->>'lon') ~* '^[ \t\n\v\f\r]*[+-]?(nan(\([0-9a-z_]*\))?|inf(inity)?)[ \t\n\v\f\r]*$' THEN 'NaN'::float8 END,
+    CASE WHEN jsonb_path_exists(loc->'lat', 'strict $.double()', '{}', true) THEN (loc->>'lat')::float8
+         WHEN (loc->>'lat') ~* '^[ \t\n\v\f\r]*[+-]?(nan(\([0-9a-z_]*\))?|inf(inity)?)[ \t\n\v\f\r]*$' THEN 'NaN'::float8 END
+  ), 4326)::geography));
+  ```
+
+  - `$within` and `$intersects` compare the geometry: the same statement without `::geography`.
+  - Name the members as `geo_lat` and `geo_lon` do, and the longitude first.
+  - An index on `(loc->>'lat')::float8` and its like serves no geo filter, and fails the write of a point whose member is no number.
+  - `GeoPointIndexes` in the SQL providers' corpus holds both indexes, with custom and with generic plans.
+- A GiST index on a native `geography` column serves `$near`, and one on a native `geometry` column `$within` and `$intersects`. The other operators read the column cast to the other type, so they need an index on that cast.
+- CockroachDB and SQLite decide a JSONB point row by row, and no index serves it: filter by another indexed column beside it.
+
 ## Field masks and totals
 
 - A list under a field mask (`ListPartial`) reads only the masked columns and the page's own: the key and the sort's columns. On a wide row the read, decode and copy of the columns a mask leaves out is most of a list's cost.

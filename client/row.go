@@ -3,6 +3,7 @@ package client
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	"net/url"
 	"strings"
@@ -125,26 +126,33 @@ func (r *Row[T]) UnmarshalJSON(data []byte) error {
 // splitRow separates a row's object into the object of its item's members,
 // in the order sent, and the row's own members.
 func splitRow(data []byte) (json.RawMessage, rowMembers, error) {
-	dec := json.NewDecoder(bytes.NewReader(data))
-	open, err := dec.Token()
+	// The decoder reads a bytes.Buffer's bytes where they are, and copies any
+	// other reader's. A name sent twice and invalid UTF-8 are the item's
+	// decoding to judge.
+	dec := jsontext.NewDecoder(bytes.NewBuffer(data), jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true))
+	open, err := dec.ReadToken()
 	if err != nil {
 		return nil, rowMembers{}, err
 	}
-	if open != json.Delim('{') {
+	opening := open.Kind()
+	if opening != jsontext.KindBeginObject {
 		err = fmt.Errorf("client: a row is a JSON object, not %.32q", data)
 		return nil, rowMembers{}, err
 	}
-	object := []byte{'{'}
+	object := make([]byte, 0, len(data))
+	object = append(object, '{')
 	var own rowMembers
-	for dec.More() {
-		var token json.Token
-		token, err = dec.Token()
+	for {
+		token, err := dec.ReadToken()
 		if err != nil {
 			return nil, rowMembers{}, err
 		}
-		name, _ := token.(string)
-		var value json.RawMessage
-		err = dec.Decode(&value)
+		kind := token.Kind()
+		if kind == jsontext.KindEndObject {
+			break
+		}
+		name := token.String()
+		value, err := dec.ReadValue()
 		if err != nil {
 			return nil, rowMembers{}, err
 		}
@@ -173,7 +181,7 @@ func splitRow(data []byte) (json.RawMessage, rowMembers, error) {
 
 // appendMember appends the member name with value to object, an object's
 // JSON open after its last member.
-func appendMember(object []byte, name string, value json.RawMessage) ([]byte, error) {
+func appendMember(object []byte, name string, value []byte) ([]byte, error) {
 	key, err := json.Marshal(name)
 	if err != nil {
 		return nil, err

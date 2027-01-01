@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -13,6 +12,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/coretext"
+	"github.com/ashtonian/quarry/internal/exactjson"
 	"github.com/ashtonian/quarry/internal/httpjson"
 	"github.com/ashtonian/quarry/internal/sqlplan"
 	"github.com/ashtonian/quarry/patch"
@@ -571,10 +571,7 @@ func numberText(data []byte) (string, bool) {
 }
 
 func jsonScalar(data []byte) (string, bool) {
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.UseNumber()
-	var v any
-	err := decoder.Decode(&v)
+	v, err := exactjson.Document(data)
 	if err != nil {
 		return "", false
 	}

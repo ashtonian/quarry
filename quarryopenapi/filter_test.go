@@ -93,6 +93,29 @@ func TestFilterSchema_HoldsTheConformanceCorpus(t *testing.T) {
 	}
 }
 
+// An element's component holds the characters OpenAPI admits in a name,
+// whatever its field is named, and no two fields give one.
+func TestElementComponent(t *testing.T) {
+	assert.Equal(t, "RowFilter.tags.element", elementComponent("RowFilter", "tags"))
+	assert.Equal(t, "RowFilter.attrs.labels.element", elementComponent("RowFilter", "attrs.labels"))
+	assert.Equal(t, "RowFilter.a-2Fb-7Ec.element", elementComponent("RowFilter", "a/b~c"))
+
+	lines := elementComponent("RowFilter", "lines")
+	components := []string{lines, elementComponent(lines, "tags")}
+	for _, name := range []string{
+		"", ".", "a", "a.b", "a/b", "a~1b", "a-b", "a-2Fb", "a_2Fb", "a b", "a%20b", "é", "-C3-A9", "\x00",
+		"element", "-65lement", "Element", "elements", "lines.element.tags", "lines.element.tags.element", "lines.-65lement.tags",
+	} {
+		components = append(components, elementComponent("RowFilter", name))
+	}
+	seen := map[string]bool{}
+	for _, component := range components {
+		assert.Regexp(t, `^[A-Za-z0-9._-]+$`, component)
+		assert.False(t, seen[component], "two fields give the component %s", component)
+		seen[component] = true
+	}
+}
+
 // compileComponent compiles the component schema name of components, the
 // references between them resolved as a document's are.
 func compileComponent(t *testing.T, components map[string]*Schema, name string) *jsonschema.Schema {

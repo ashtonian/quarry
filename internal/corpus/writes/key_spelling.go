@@ -370,6 +370,100 @@ func createKeepsTheFormOfAStoredKey(t *testing.T, engine kit.Engine) {
 	})
 }
 
+// spelledTag is a row of sp_tags.
+type spelledTag struct {
+	ID string `json:"id" db:"id" quarry:"filter,sort"`
+}
+
+// membershipsMoveTheRowAPairSpells: an update that changes a relation alone
+// reports as Changed the rows whose pairs it moved, though a pair spells its
+// row's key otherwise than the row does. It sends one statement for each
+// change whatever the rows, and asks the database which row a pair is whose
+// only where a pair's text is none of theirs.
+func membershipsMoveTheRowAPairSpells(t *testing.T, engine kit.Engine) {
+	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
+		for _, k := range looseKeys(b.Engine) {
+			t.Run(k.name, func(t *testing.T) {
+				movesSpelledPairs(t, b, k)
+			})
+		}
+	})
+}
+
+func movesSpelledPairs(t *testing.T, b kit.SQLBackend, k looseKey) {
+	t.Helper()
+	recorder := &kit.StageRecorder{}
+	p, db := b.With(kit.Observing(recorder)).Open(t)
+	createLooseTypes(t, b, db)
+	b.Load(t, db, kit.SQLTable{Name: "sp_rows", Key: []string{"id"}, Columns: []kit.SQLColumn{
+		kit.Column[string]("id").Holding(b.Engine, k.column), kit.Column[string]("tenant_id").Required(), kit.Column[string]("name").Required(), kit.Column[*time.Time]("deleted_at"),
+	}}, [][]any{{k.stored[0], "t1", "one", nil}, {k.stored[1], "t1", "two", nil}, {k.stored[2], "t1", "three", nil}})
+	b.Load(t, db, kit.SQLTable{Name: "sp_tags", Key: []string{"id"}, Columns: []kit.SQLColumn{kit.Column[string]("id")}},
+		[][]any{{"red"}, {"blue"}})
+	b.Load(t, db, kit.SQLTable{Name: "sp_row_tags", Key: []string{"row_id", "tag_id"}, Columns: []kit.SQLColumn{
+		kit.Column[string]("row_id").Holding(b.Engine, k.column), kit.Column[string]("tag_id").Required(),
+	}}, [][]any{{k.spelled[0], "red"}, {k.spelled[1], "blue"}})
+	rowsDef, err := quarry.Define[spelledRow]("sp_rows", quarry.TenantColumn("tenant_id"))
+	require.NoError(t, err)
+	tagsDef, err := quarry.Define[spelledTag]("sp_tags")
+	require.NoError(t, err)
+	junction := quarry.Junction{Table: "sp_row_tags", Source: []string{"row_id"}, Target: []string{"tag_id"}}
+	model, err := quarry.NewModel(quarry.Related(rowsDef, "tags", quarry.ManyToMany(tagsDef, junction, quarry.Writable())))
+	require.NoError(t, err)
+	rows := quarry.Of(quarrytest.BindModel(t, model, p), rowsDef)
+	require.NoError(t, p.Check(t.Context()))
+	recorder.Take(t)
+
+	update := func(body string) quarry.UpdateResult[spelledRow] {
+		t.Helper()
+		parsed, err := rows.Table().ParsePatch([]byte(body))
+		require.NoError(t, err)
+		everyRow, err := rows.Table().ParseFilter(`{"name":{"$in":["one","two","three"]}}`)
+		require.NoError(t, err)
+		res, err := rows.Update(t.Context(), parsed, quarry.ByFilter(everyRow), quarry.Scope{Tenant: "t1"})
+		require.NoError(t, err)
+		return res
+	}
+	sent := func(relations, asked int) {
+		t.Helper()
+		counts := stageCounts(recorder.Take(t))
+		want := map[string]int{"update/relations": relations}
+		if asked > 0 {
+			want["update/keys"] = asked
+		}
+		got := map[string]int{}
+		for _, stage := range []string{"update/relations", "update/keys"} {
+			if counts[stage] > 0 {
+				got[stage] = counts[stage]
+			}
+		}
+		assert.Equal(t, want, got)
+	}
+	asked := func(i int) int {
+		if k.rewritten[i] == k.stored[i] {
+			return 0
+		}
+		return 1
+	}
+
+	removed := update(`[{"op":"remove","path":"/tags","value":["red"]}]`)
+	assert.Equal(t, k.stored[:1], quarrytest.ItemIDs(removed.Changed, spelledID))
+	assert.ElementsMatch(t, k.stored[1:], quarrytest.ItemIDs(removed.Unchanged, spelledID))
+	assert.Equal(t, int64(1), removed.RelationRows)
+	sent(1, asked(0))
+
+	again := update(`[{"op":"remove","path":"/tags","value":["red"]}]`)
+	assert.Empty(t, again.Changed)
+	assert.Zero(t, again.RelationRows)
+	sent(1, 0)
+
+	replaced := update(`[{"op":"replace","path":"/tags","value":["red"]}]`)
+	assert.ElementsMatch(t, k.stored, quarrytest.ItemIDs(replaced.Changed, spelledID))
+	assert.Empty(t, replaced.Unchanged)
+	assert.Equal(t, int64(4), replaced.RelationRows, "one pair removed and three written")
+	sent(2, asked(1))
+}
+
 func createsReformed(t *testing.T, b kit.SQLBackend, k reformedKey) {
 	t.Helper()
 	recorder := &kit.StageRecorder{}

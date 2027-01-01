@@ -19,6 +19,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/quarrygen/testdata/shapes"
@@ -490,6 +493,52 @@ func use(row %[4]sRow) {
 			}
 		})
 	}
+}
+
+// A document array's elements may declare a member under any name its handle
+// gives a method of its own, whether or not the array takes that method: the
+// catalog compiles, the member under a name of its own.
+func TestDefinitionCatalog_MembersNamedAsTheHandlesMethods(t *testing.T) {
+	def, err := quarry.Define[shapes.Crowded]("crowded")
+	require.NoError(t, err)
+	dir := t.TempDir()
+	opts := Options{OwnPackage: true}
+	require.NoError(t, opts.Write(dir, def.Declaration()))
+
+	fset := token.NewFileSet()
+	generated := filepath.Join(dir, "catalog_gen.go")
+	var files []*ast.File
+	for _, name := range []string{"testdata/shapes/crowded.go", generated} {
+		file, parseErr := parser.ParseFile(fset, name, nil, 0)
+		require.NoError(t, parseErr)
+		files = append(files, file)
+	}
+	config := types.Config{Importer: catalogImporter(t, fset)}
+	pkg, err := config.Check("example.org/shapes", fset, files, nil)
+	require.NoError(t, err)
+
+	handles, ok := pkg.Scope().Lookup("Fields").Type().Underlying().(*types.Struct)
+	require.True(t, ok)
+	appends := map[string]bool{}
+	for handle := range handles.Fields() {
+		field := handle.Name()
+		if field == "ID" {
+			continue
+		}
+		methods := types.NewMethodSet(handle.Type())
+		for selection := range methods.Methods() {
+			method := selection.Obj().Name()
+			if strings.HasPrefix(method, "Member_") {
+				continue
+			}
+			named := methods.Lookup(pkg, "Member_"+method)
+			assert.NotNil(t, named, "shapes.Step declares no member named as %s.%s", field, method)
+			if method == "Append" {
+				appends[field] = true
+			}
+		}
+	}
+	assert.Equal(t, map[string]bool{"Steps": true}, appends)
 }
 
 func TestCatalogPublication_ReportsALateFailure(t *testing.T) {

@@ -3,13 +3,16 @@
 package quarrysql_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
@@ -152,6 +155,58 @@ func BenchmarkWriteDocuments(b *testing.B) {
 			create(b)
 		}
 	})
+}
+
+// benchPaper is a row with a large JSON document in a typed column and in an
+// untyped one.
+type benchPaper struct {
+	ID    int64          `json:"id"    db:"id"    quarry:"filter"`
+	Body  benchPaperBody `json:"body"  db:"body"  quarry:"patch"`
+	Attrs map[string]any `json:"attrs" db:"attrs" quarry:"patch"`
+}
+
+type benchPaperBody struct {
+	Text  string   `json:"text"`
+	Lines []string `json:"lines"`
+}
+
+// BenchmarkPatchLargeDocument patches one row's document with 1 MiB of text,
+// as one string and as 1,024, from the request's body to the row read back.
+func BenchmarkPatchLargeDocument(b *testing.B) {
+	const size = 1 << 20
+	db := quarrysql.MemoryDB(b)
+	dbtest.Exec(b, db, `CREATE TABLE bench_papers (id INTEGER PRIMARY KEY, body TEXT NOT NULL, attrs TEXT NOT NULL)`)
+	dbtest.Exec(b, db, `INSERT INTO bench_papers VALUES (1, '{"text":"","lines":[]}', '{}')`)
+	p, err := quarrysql.New(b.Context(), db)
+	require.NoError(b, err)
+	r := quarry.MustNew[benchPaper](p, "bench_papers", quarry.ParserOptions(core.WithMaxInputSize(2*size)))
+	text := strings.Repeat("a", size)
+	lines := make([]string, 1024)
+	for i := range lines {
+		lines[i] = text[:size/len(lines)]
+	}
+	for _, bench := range []struct {
+		name   string
+		member string
+		value  any
+	}{
+		{"typed, one string", "body", map[string]any{"text": text}},
+		{"typed, 1024 strings", "body", map[string]any{"lines": lines}},
+		{"untyped, one string", "attrs", map[string]any{"text": text}},
+		{"untyped, 1024 strings", "attrs", map[string]any{"lines": lines}},
+	} {
+		b.Run(bench.name, func(b *testing.B) {
+			body, err := json.Marshal(map[string]any{bench.member: bench.value})
+			require.NoError(b, err)
+			b.ReportAllocs()
+			for b.Loop() {
+				parsed, err := r.Table().ParseMergePatch(body)
+				require.NoError(b, err)
+				_, err = r.Update(b.Context(), parsed, quarry.ByKey(quarry.Key{int64(1)}), quarry.Scope{})
+				require.NoError(b, err)
+			}
+		})
+	}
 }
 
 // benchProvider is the provider over a new in-memory database holding the

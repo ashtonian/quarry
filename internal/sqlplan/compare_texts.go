@@ -12,11 +12,12 @@ import (
 )
 
 // CompareTexts compiles the statement that says how the database compares
-// texts as values of res's column named column: a row for each text, its index
+// texts as values of the column named column of table, res's own or one its
+// statements name: a row for each text, its index
 // and its rank among them, equal for two the column holds equal and in the
 // order it sorts them. The column's type and collation compare the texts, and
 // no row of the table is read (backend.CompareTexts).
-func CompareTexts(untyped filtersql.Dialect, catalog core.Catalog, res *backend.Resource, column string, texts []string) (Statement, error) {
+func CompareTexts(untyped filtersql.Dialect, catalog core.Catalog, res *backend.Resource, table, column string, texts []string) (Statement, error) {
 	d, err := Typed(untyped, catalog, res)
 	if err != nil {
 		return Statement{}, err
@@ -24,13 +25,13 @@ func CompareTexts(untyped filtersql.Dialect, catalog core.Catalog, res *backend.
 	kind := dialect.KindOf(d)
 	switch kind {
 	case dialect.KindSQLite:
-		stmt, sqliteErr := sqliteCompareTexts(d, res.Table, column, texts)
+		stmt, sqliteErr := sqliteCompareTexts(d, table, column, texts)
 		return stmt, sqliteErr
 	case dialect.KindCockroach:
-		stmt, cockroachErr := cockroachCompareTexts(d, catalog, res.Table, column, texts)
+		stmt, cockroachErr := cockroachCompareTexts(d, catalog, table, column, texts)
 		return stmt, cockroachErr
 	}
-	stmt := postgresCompareTexts(d, res.Table, column, texts)
+	stmt := postgresCompareTexts(d, table, column, texts)
 	return stmt, nil
 }
 

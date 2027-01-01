@@ -13,6 +13,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/exactjson"
 	"github.com/ashtonian/quarry/internal/jsonkeys"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -32,8 +33,7 @@ func checkJSONMembers(t reflect.Type, data []byte) error {
 	if !holdsFixedArray(t) {
 		return nil
 	}
-	var document any
-	err = decodeJSONDocument(data, &document)
+	document, err := exactjson.Document(data)
 	if err != nil {
 		return err
 	}
@@ -1051,16 +1051,8 @@ func (r *documentResolver) zero(t reflect.Type, rules *documentRules, depth int,
 		}
 		return elements, nil
 	}
-	data, err := encodeJSON(reflect.Zero(t).Interface())
-	if err != nil {
-		return nil, err
-	}
-	var document any
-	err = decodeJSONDocument(data, &document)
-	if err != nil {
-		return nil, err
-	}
-	return document, nil
+	document, err := documentOf(reflect.Zero(t).Interface())
+	return document, err
 }
 
 // untypedDocument reports a type that holds any JSON document: an interface,
@@ -1095,8 +1087,7 @@ func normalizeDeclaredJSON(t reflect.Type, value any) (any, error) {
 		err = errors.New("the document is a JSON null, which the field does not store as a document")
 		return nil, err
 	}
-	var document any
-	err = decodeJSONDocument(raw, &document)
+	document, err := exactjson.Document(raw)
 	if err != nil {
 		return nil, err
 	}
@@ -1610,7 +1601,7 @@ func canonicalJSONReplacement(value reflect.Value, document any) (any, error) {
 	case reflect.Slice, reflect.Array:
 		elem := t.Elem().Kind()
 		if elem == reflect.Uint8 {
-			jsonReplacement, err := encodedJSONDocument(value.Interface())
+			jsonReplacement, err := documentOf(value.Interface())
 			return jsonReplacement, err
 		}
 		input, ok := document.([]any)
@@ -1628,22 +1619,9 @@ func canonicalJSONReplacement(value reflect.Value, document any) (any, error) {
 		}
 		return out, nil
 	default:
-		jsonReplacement, err := encodedJSONDocument(value.Interface())
+		jsonReplacement, err := documentOf(value.Interface())
 		return jsonReplacement, err
 	}
-}
-
-func encodedJSONDocument(value any) (any, error) {
-	raw, err := encodeJSON(value)
-	if err != nil {
-		return nil, err
-	}
-	var document any
-	err = decodeJSONDocument(raw, &document)
-	if err != nil {
-		return nil, err
-	}
-	return document, nil
 }
 
 func replacementMember(input map[string]any, name string) (any, bool, error) {
@@ -1718,12 +1696,12 @@ func missingJSONMember(field *core.Field, value reflect.Value) (any, bool, error
 	if err != nil {
 		return nil, false, err
 	}
-	var document map[string]any
-	err = decodeJSONDocument(raw, &document)
+	document, err := exactjson.Document(raw)
 	if err != nil {
 		return nil, false, err
 	}
-	member, present := document["value"]
+	wrapped, _ := document.(map[string]any)
+	member, present := wrapped["value"]
 	return member, present, nil
 }
 

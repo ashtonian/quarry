@@ -296,7 +296,7 @@ func (a *Resource) ParseCreateBatch(body []byte, opts ...PatchOption) ([]*Create
 	if err != nil {
 		return nil, err
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(body))
+	dec := jsontext.NewDecoder(bytes.NewBuffer(body))
 	start, err := dec.ReadToken()
 	kind := start.Kind()
 	if err != nil || kind != '[' {

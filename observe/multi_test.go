@@ -47,6 +47,20 @@ func TestMulti_TellsEachInOrder(t *testing.T) {
 	}, calls)
 }
 
+// forgetful is an observer that returns no context.
+type forgetful struct{ namedObserver }
+
+func (f forgetful) StageStart(context.Context, Stage) context.Context { return nil }
+
+func TestMulti_NamesTheOneThatReturnsNoContext(t *testing.T) {
+	var calls []string
+	all := Multi(namedObserver{"a", &calls}, forgetful{}, namedObserver{"b", &calls})
+	stage := Stage{StageDescription: StageDescription{Name: StagePage}}
+	assert.PanicsWithValue(t, `observe: observe.forgetful.StageStart returned a nil context for stage "page": it returns ctx, or ctx with something added`,
+		func() { all.StageStart(t.Context(), stage) })
+	assert.Equal(t, []string{`a starts page under ""`}, calls, "the one after it is not told")
+}
+
 func TestMulti_OfNoneOrOne(t *testing.T) {
 	assert.Nil(t, Multi())
 	assert.Nil(t, Multi(nil, nil), "a provider reports nothing to a nil observer")

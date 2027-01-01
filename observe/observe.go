@@ -3,6 +3,7 @@ package observe
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 
 	"github.com/ashtonian/pkg/gowalker"
@@ -48,11 +49,28 @@ type Observer interface {
 	// StageStart returns the context the stage runs under: ctx, or ctx
 	// with a span or a start time added. A SQL provider runs a statement
 	// it sends alone under it, a pipelined batch of one statement
-	// included; a batch of several runs under the request's.
+	// included; a batch of several runs under the request's. A nil context
+	// panics the request before the stage runs, as StageStart panicking
+	// does, with a message that names the observer's type and the stage.
 	StageStart(ctx context.Context, s Stage) context.Context
 	// StageEnd reports the stage's outcome, with the context StageStart
 	// returned for it.
 	StageEnd(ctx context.Context, s Stage, end StageEnd)
+}
+
+// StartStage tells o that s starts and returns the context o's StageStart
+// returned. A nil one panics here, before the stage runs, naming o's type and
+// the stage: a driver that meets a nil context panics while it holds a lock or a
+// transaction, which it then never lets go. A provider starts every stage by it,
+// and so does an Observer that tells others of a stage, such as Multi's.
+func StartStage(ctx context.Context, o Observer, s Stage) context.Context {
+	started := o.StageStart(ctx, s)
+	if started == nil {
+		observer := gowalker.TypeText(reflect.TypeOf(o))
+		message := fmt.Sprintf("observe: %s.StageStart returned a nil context for stage %q: it returns ctx, or ctx with something added", observer, s.Statement())
+		panic(message)
+	}
+	return started
 }
 
 // Operation is a request: the verb a resource serves a client, as a schema

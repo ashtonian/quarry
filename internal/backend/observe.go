@@ -85,7 +85,7 @@ func (op Request) start(ctx context.Context, name observe.StageName, relation st
 		Provider: op.observing.Provider, Table: op.Table, Operation: op.Name, Attempt: op.Attempt,
 		Reader: op.observing.Reader, StageDescription: observe.DescribeStage(name, relation, args),
 	}}
-	s.ctx = o.StageStart(ctx, s.stage)
+	s.ctx = observe.StartStage(ctx, o, s.stage)
 	span := StageSpan{s: s}
 	return s.ctx, span
 }

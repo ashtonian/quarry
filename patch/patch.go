@@ -5,7 +5,6 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
-	"maps"
 	"reflect"
 	"slices"
 	"strconv"
@@ -131,7 +130,7 @@ func ParsePatchMembers(raw map[string]any, schema *PatchSchema, config *core.Par
 // member order.
 func memberReplaces(raw map[string]any) []RawPatchOp {
 	ops := make([]RawPatchOp, 0, len(raw))
-	for _, name := range slices.Sorted(maps.Keys(raw)) {
+	for _, name := range corebase.SortedKeys(raw) {
 		ops = append(ops, RawPatchOp{Op: string(PatchOpReplace), Path: core.FormatPointer(name), Value: raw[name], HasValue: true})
 	}
 	return ops

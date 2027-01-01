@@ -4,7 +4,6 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"reflect"
 	"slices"
 	"strconv"
@@ -14,6 +13,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/canonical"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/coretext"
 	"github.com/ashtonian/quarry/internal/jsonmerge"
 )
@@ -271,7 +271,7 @@ func (m *pgMerge) level(target string, patch map[string]any, at []string) (strin
 	var deleted []string
 	members := map[string]any{}
 	var nested []string
-	for _, k := range slices.Sorted(maps.Keys(patch)) {
+	for _, k := range corebase.SortedKeys(patch) {
 		switch v := patch[k].(type) {
 		case nil:
 			deleted = append(deleted, k)

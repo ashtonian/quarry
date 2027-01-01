@@ -15,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -499,14 +500,14 @@ func (r *Declared) admits(column string, need columnAccess) error {
 // values by inference, which a query-only column admits. Relations are
 // checked as NewModel checks them (checkRelation).
 func (r *Declared) checkUnreadColumns(fields map[string]*filter.FieldSchema, keys map[string]*filter.SortFieldSchema, search []filter.SearchField) error {
-	for _, name := range slices.Sorted(maps.Keys(keys)) {
+	for _, name := range corebase.SortedKeys(keys) {
 		err := r.admits(keys[name].RowColumn(), columnRead)
 		if err != nil {
 			err = fmt.Errorf("sort key %q: %w", name, err)
 			return err
 		}
 	}
-	for _, name := range slices.Sorted(maps.Keys(fields)) {
+	for _, name := range corebase.SortedKeys(fields) {
 		f := fields[name]
 		if f.Relation != nil {
 			err := r.checkRelation(name, f.Relation, nil, f.Includable || f.Facetable)
@@ -827,7 +828,7 @@ func columnMembers(schema *patch.PatchSchema) iter.Seq2[string, *patch.PathSchem
 // decides them).
 func (r *Core) references() []backend.Reference {
 	var references []backend.Reference
-	for _, name := range slices.Sorted(maps.Keys(r.FilterSchema.Fields)) {
+	for _, name := range corebase.SortedKeys(r.FilterSchema.Fields) {
 		rel := r.FilterSchema.Fields[name].Relation
 		if rel == nil || rel.Kind != core.BelongsTo {
 			continue
@@ -996,7 +997,7 @@ func (r *Declared) checkTaggedPairs() error {
 			continue
 		}
 		paths := maps.Collect(schema.Paths())
-		for _, path := range slices.Sorted(maps.Keys(paths)) {
+		for _, path := range corebase.SortedKeys(paths) {
 			rel := paths[path].Relation
 			if rel == nil {
 				continue
@@ -1131,7 +1132,7 @@ func markIndexed(fields map[string]*filter.FieldSchema, indexed map[string]bool)
 // checkSystemFields holds every system field to its type's operators, as
 // schema generation holds a declared field (filter.CheckOperators).
 func checkSystemFields(fields map[string]*filter.FieldSchema) error {
-	for _, column := range slices.Sorted(maps.Keys(fields)) {
+	for _, column := range corebase.SortedKeys(fields) {
 		err := filter.CheckOperators(fields[column])
 		if err != nil {
 			err = fmt.Errorf("system field %q: %w", column, err)
@@ -1329,7 +1330,7 @@ func checkGeneratorOptions(opts []core.GeneratorOption) error {
 		return err
 	}
 	if len(given.ColumnTypes) > 0 {
-		columns := slices.Sorted(maps.Keys(given.ColumnTypes))
+		columns := corebase.SortedKeys(given.ColumnTypes)
 		err := fmt.Errorf("parser options set the types of columns %s (WithColumnTypes), which are the resource's: declare each with quarry.ColumnType", quotedList(columns))
 		return err
 	}

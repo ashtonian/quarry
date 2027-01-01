@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"reflect"
 	"slices"
 	"sync"
@@ -15,6 +14,7 @@ import (
 	"github.com/ashtonian/quarry/client"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -260,7 +260,7 @@ func (r *SchemaRegistry) HasViews(resource string) bool {
 func (r *SchemaRegistry) ResourceNames() []string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	resourceNames := slices.Sorted(maps.Keys(r.entries))
+	resourceNames := corebase.SortedKeys(r.entries)
 	return resourceNames
 }
 
@@ -365,7 +365,7 @@ func (e RegistryEntry) encoded() *builtDocument {
 
 // response builds the entry's schema document without its revision.
 func (e RegistryEntry) response() *client.Schema {
-	maskFields := slices.Sorted(maps.Keys(e.mask))
+	maskFields := corebase.SortedKeys(e.mask)
 	bodies := newBodyWrites(e.patch, e.create)
 	serves := servesList(e.writes.operations)
 	resp := &client.Schema{
@@ -705,7 +705,7 @@ func (e RegistryEntry) createBody() *client.BodySchema {
 	if len(body.Fields) == 0 && len(refused) == 0 {
 		return nil
 	}
-	body.Refused = slices.Sorted(maps.Keys(refused))
+	body.Refused = corebase.SortedKeys(refused)
 	return body
 }
 
@@ -747,7 +747,7 @@ func (e RegistryEntry) replaceBody() *client.ReplaceSchema {
 		return nil
 	}
 	slices.Sort(replace.Held)
-	replace.Refused = slices.Sorted(maps.Keys(refused))
+	replace.Refused = corebase.SortedKeys(refused)
 	return replace
 }
 

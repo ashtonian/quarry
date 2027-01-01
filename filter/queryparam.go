@@ -5,14 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"iter"
-	"maps"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -209,7 +208,7 @@ func (p *QueryParamParser) Parse(params url.Values) (*FilterAST, error) {
 // so one request always renders the same SQL text, and the bytes they and
 // their values hold, each repeated value with the name it was sent under.
 func (p *QueryParamParser) fieldFilters(params url.Values) (keys []string, size int) {
-	for _, key := range slices.Sorted(maps.Keys(params)) {
+	for _, key := range corebase.SortedKeys(params) {
 		values := params[key]
 		if len(values) == 0 || (IsListParam(key) && !p.fieldsOnly) || p.accepted[key] {
 			continue

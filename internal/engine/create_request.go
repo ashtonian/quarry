@@ -14,6 +14,7 @@ import (
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/coretext"
 	"github.com/ashtonian/quarry/internal/httpjson"
 	"github.com/ashtonian/quarry/internal/reqbody"
@@ -225,7 +226,7 @@ func (r *Core) checkKeyPath(body *patch.ParsedPatch) error {
 // a path of schema: E2091, naming the first in member order. A member no
 // field has is left to the members' validation (E2076).
 func (r *Core) checkCreateMembers(members map[string]any, schema *bodyMembers) error {
-	for _, name := range slices.Sorted(maps.Keys(members)) {
+	for _, name := range corebase.SortedKeys(members) {
 		member, inSchema := schema.byName[name]
 		_, responds := r.members.responds[name]
 		if member.whole {

@@ -12,6 +12,7 @@ import (
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/sqlplan"
 )
 
@@ -94,7 +95,7 @@ func (a *Resource) ParseGetInput(in GetInput) (*GetRequest, error) {
 func (a *Resource) ParseGet(q url.Values) (*GetRequest, error) {
 	r := a.Core
 	var in GetInput
-	for _, name := range slices.Sorted(maps.Keys(q)) {
+	for _, name := range corebase.SortedKeys(q) {
 		values := q[name]
 		if len(values) == 0 || slices.Contains(r.accepted, name) {
 			continue
@@ -456,7 +457,7 @@ func (g GetRead) relatedTo(got *GotRow) {
 		}
 		got.Relations[name] = keys
 	}
-	for _, name := range slices.Sorted(maps.Keys(g.Page.Truncated)) {
+	for _, name := range corebase.SortedKeys(g.Page.Truncated) {
 		owners := g.Page.Truncated[name]
 		path := isPath(name)
 		if path {

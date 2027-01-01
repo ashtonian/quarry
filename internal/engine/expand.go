@@ -2,7 +2,6 @@ package engine
 
 import (
 	"fmt"
-	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -287,7 +287,7 @@ func (r *Core) parseExpand(names []string, masks map[string][]string, include []
 		return nil, err
 	}
 	expand := r.expandTree(paths)
-	for _, path := range slices.Sorted(maps.Keys(masks)) {
+	for _, path := range corebase.SortedKeys(masks) {
 		at := expansionAt(expand, path)
 		if at < 0 {
 			param := filter.ExpandFieldsParam(path)

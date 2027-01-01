@@ -6,13 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"mime"
 	"net/url"
 	"slices"
 	"strings"
 
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/httpjson"
 	"github.com/ashtonian/quarry/internal/reqbody"
 	"github.com/ashtonian/quarry/patch"
@@ -99,7 +99,7 @@ func (a *Resource) ParseListBody(body io.Reader, opts ...ListParseOption) (*List
 	var in ListInput
 	// Sorted, so a body with several bad members reports the same one each
 	// time.
-	for _, name := range slices.Sorted(maps.Keys(members)) {
+	for _, name := range corebase.SortedKeys(members) {
 		err = r.listMember(&in, name, members[name])
 		if err != nil {
 			return nil, err
@@ -237,7 +237,7 @@ func (a *Resource) ParseListPost(query url.Values, contentType string, body io.R
 // ParseListRequest validates a QUERY or POST list with ParseListBody.
 func (a *Resource) ParseListRequest(query url.Values, contentType string, body io.Reader, opts ...ListParseOption) (*ListRequest, error) {
 	r := a.Core
-	for _, name := range slices.Sorted(maps.Keys(query)) {
+	for _, name := range corebase.SortedKeys(query) {
 		switch {
 		case a.Accepts(name):
 			continue

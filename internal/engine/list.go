@@ -3,7 +3,6 @@ package engine
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"math"
 	"net/url"
 	"slices"
@@ -15,6 +14,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/sqlplan"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -747,7 +747,7 @@ func (r *Declared) takesListMember(name string) bool {
 // be dropped without a word; flat field filters give a repeat its meaning, a
 // set, and are not checked here.
 func (r *Core) listParamsOnce(q url.Values) error {
-	for _, name := range slices.Sorted(maps.Keys(q)) {
+	for _, name := range corebase.SortedKeys(q) {
 		n := len(q[name])
 		listParam := r.isListParam(name) || (name == filter.ParamOffset && r.readsOffset())
 		if n > 1 && listParam {
@@ -1313,7 +1313,7 @@ func facetParam(name string) bool {
 
 // ParseFacets reads a facets request's query parameters.
 func (a *Resource) ParseFacets(q url.Values) (*ListRequest, error) {
-	for _, name := range slices.Sorted(maps.Keys(q)) {
+	for _, name := range corebase.SortedKeys(q) {
 		if a.Core.takesListMember(name) && !facetParam(name) {
 			err := listParamError(name, fmt.Sprintf("a facets request takes no %s: it counts the filtered rows and has no page", name))
 			return nil, err

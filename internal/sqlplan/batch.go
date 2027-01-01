@@ -2,13 +2,13 @@ package sqlplan
 
 import (
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/patch"
 )
 
@@ -159,7 +159,7 @@ func renderChunk(d filtersql.Dialect, req backend.UpdateBatchRequest, rows []com
 	chunk.Current.SQL = "SELECT " + res.SQL.Projection + " FROM " + table + " WHERE " + strings.Join(currentWhere, " OR ") + " ORDER BY " + keyOrder(d, res) + d.RowLock()
 	if len(assignments) != 0 {
 		clauses := make([]string, 0, len(assignments))
-		for _, column := range slices.Sorted(maps.Keys(assignments)) {
+		for _, column := range corebase.SortedKeys(assignments) {
 			quoted := d.QuoteIdent(column)
 			clauses = append(clauses, quoted+" = CASE "+strings.Join(assignments[column], " ")+" ELSE "+quoted+" END")
 		}

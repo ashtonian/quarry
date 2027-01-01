@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 
@@ -261,7 +260,7 @@ func (r *Core) checkIncludeKeys(relations []string) error {
 // each at its cap or the include's own, whichever is larger; a relation
 // list expands keeps the expansion's keys.
 func (r *Core) includeKeys(list *backend.ListRequest, keys map[string]int) error {
-	for _, name := range slices.Sorted(maps.Keys(keys)) {
+	for _, name := range corebase.SortedKeys(keys) {
 		limit := keys[name]
 		err := r.checkIncludeKeys([]string{name})
 		if err != nil {

@@ -165,23 +165,26 @@ func opaque(t reflect.Type) bool {
 // most limit arrays and objects deep. Any other Go value counts as none: its
 // type says what it writes, which documentWithin measures.
 func nestsWithin(value any, limit int) bool {
-	var members iter.Seq[any]
-	switch v := value.(type) {
-	case map[string]any:
-		members = maps.Values(v)
-	case []any:
-		members = slices.Values(v)
-	default:
-		within := limit >= 0
-		return within
-	}
-	if limit < 1 {
+	if limit < 0 {
 		return false
 	}
-	for member := range members {
-		if !nestsWithin(member, limit-1) {
-			return false
+	switch v := value.(type) {
+	case map[string]any:
+		for _, member := range v {
+			if !nestsWithin(member, limit-1) {
+				return false
+			}
 		}
+		within := limit > 0
+		return within
+	case []any:
+		for _, member := range v {
+			if !nestsWithin(member, limit-1) {
+				return false
+			}
+		}
+		within := limit > 0
+		return within
 	}
 	return true
 }

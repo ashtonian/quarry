@@ -281,7 +281,7 @@ func compose(p *ParsedPatch, cfg *patchSQLConfig) (*ComposedPatch, error) {
 		columns   = make([]string, 0, len(p.operations)) // first-touched order
 		columnOps = make(map[string][]*PatchOperation, len(p.operations))
 	)
-	for _, op := range p.operations {
+	for i, op := range p.operations {
 		if op.Schema != nil && op.Schema.Relation != nil {
 			rop, err := buildRelationPatchOp(op)
 			if err != nil {
@@ -312,6 +312,10 @@ func compose(p *ParsedPatch, cfg *patchSQLConfig) (*ComposedPatch, error) {
 		_, seen := columnOps[col]
 		if !seen {
 			columns = append(columns, col)
+			// Most columns have one operation: a slice of the patch's own,
+			// at its capacity, so that a second one is appended to a copy.
+			columnOps[col] = p.operations[i : i+1 : i+1]
+			continue
 		}
 		columnOps[col] = append(columnOps[col], op)
 	}

@@ -779,7 +779,7 @@ type documentResolver struct {
 }
 
 func newDocumentResolver(operation writeOperation) *documentResolver {
-	r := &documentResolver{operation: operation, onPath: map[uintptr]bool{}}
+	r := &documentResolver{operation: operation}
 	return r
 }
 
@@ -829,6 +829,9 @@ func (r *documentResolver) enter(container reflect.Value) (uintptr, bool) {
 	at := container.Pointer()
 	if r.onPath[at] {
 		return at, false
+	}
+	if r.onPath == nil {
+		r.onPath = map[uintptr]bool{}
 	}
 	r.onPath[at] = true
 	return at, true

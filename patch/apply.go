@@ -1271,7 +1271,8 @@ func respelledIndex(token string) bool {
 // respellsIndex reports whether a path of op holds a respelledIndex.
 func respellsIndex(op *PatchOperation) bool {
 	for _, pointer := range []string{op.Path, op.From} {
-		if slices.ContainsFunc(pointerTokens(pointer), respelledIndex) {
+		tokens := pointerTokens(pointer)
+		if slices.ContainsFunc(tokens, respelledIndex) {
 			return true
 		}
 	}

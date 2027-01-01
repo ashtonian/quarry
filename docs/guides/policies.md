@@ -209,7 +209,7 @@ The policy is immutable. Enforcing it:
 - `patch.ApplyPolicy(parsed, pc, validators...)` enforces it, then the request's validators, operation by operation, and records the policy on the patch (`AuditInfo`); a nil `pc` holds the patch to the validators alone.
 - `quarry.WithPatchConstraints(pc)` and `quarry.WithPatchValidators(validators...)` apply both inside a `Resource`'s `ParsePatch`, `ParseMergePatch`, `MergePatchMap`, `ValidateOperations`, `ApplyPatch` and create parsers ([creates](creates.md#reading-a-create-body)), and its [replace parsers](#a-replace-under-a-policy).
 - A validator's error refuses the patch with E2077, naming the operation's path, the error its cause (`errors.Is`); a nil validator is the server's error, before any operation is judged.
-- A merge patch and a create body reach a validator as one operation per member.
+- A merge patch and a create body reach a validator as one operation per member. It is handed what the body sends, not the members a merge writes beside them where it [writes its object whole](#what-each-operation-is-judged-on).
 - A validator judges and never rewrites: the operation it is handed is a copy, so assigning to it, or into its value, changes nothing the patch writes.
 
 A refusal, the policy's or a validator's, is framed as a parse failure is:

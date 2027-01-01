@@ -213,7 +213,10 @@ func ApplyPolicy(patch *ParsedPatch, pc *PatchPolicyConstraints, validators ...P
 	}
 	for i, op := range patch.operations {
 		at := position{index: i, indexed: patch.indexed}
-		j.refuseWholes(op, at)
+		err := j.refuseWholes(op, at)
+		if err != nil {
+			return err
+		}
 	}
 	patch.policy = pc
 	return nil
@@ -273,13 +276,17 @@ func (j policyJudge) holdOperation(op *PatchOperation, at position) error {
 // (PatchOperation.mergedWhole and absent), as its type's defaults are
 // members the merge does not name. Only the stored row tells whether the
 // merge writes one, so the update that meets such a row fails, as it does
-// for a refusal the parse kept, which stands.
-func (j policyJudge) refuseWholes(op *PatchOperation, at position) {
+// for a refusal the parse kept, which stands. Its own error is the server's.
+func (j policyJudge) refuseWholes(op *PatchOperation, at position) error {
 	if j.pc == nil || !op.Merge {
-		return
+		return nil
 	}
 	if op.mergedWhole != nil && op.wholeRefusal == nil {
-		op.wholeRefusal = j.wholeRefusal(op, op.Path, op.mergedWhole, noDocument, at)
+		refusal, err := j.wholeRefusal(op, op.Path, op.mergedWhole, noDocument, at)
+		if err != nil {
+			return err
+		}
+		op.wholeRefusal = refusal
 	}
 	for i := range op.absent {
 		absent := &op.absent[i]
@@ -287,25 +294,33 @@ func (j policyJudge) refuseWholes(op *PatchOperation, at position) {
 			continue
 		}
 		path := op.Path + core.FormatPointer(absent.member...)
-		absent.forbidden = j.wholeRefusal(op, path, absent.whole, noObject(absent.member), at)
+		refusal, err := j.wholeRefusal(op, path, absent.whole, noObject(absent.member), at)
+		if err != nil {
+			return err
+		}
+		absent.forbidden = refusal
 	}
+	return nil
 }
 
 // wholeRefusal is the policy's refusal of a member whole holds, an object
 // op writes at path where nothing is stored, or nil; reason is why it
 // writes the object. A member whole does not hold is as it was, absent.
-func (j policyJudge) wholeRefusal(op *PatchOperation, path string, whole any, reason string, at position) *quarryerr.Error {
+func (j policyJudge) wholeRefusal(op *PatchOperation, path string, whole any, reason string, at position) (*quarryerr.Error, error) {
 	err := j.forbiddenMembers(op, j.restricted(path), whole, at)
 	if err == nil {
 		err = j.judgeMembers(j.judged(path), whole, at)
 	}
+	if err == nil {
+		return nil, nil
+	}
 	refused, ok := errors.AsType[*quarryerr.Error](err)
 	if !ok {
-		return nil
+		return nil, err
 	}
-	refusal := *refused
+	refusal := new(*refused)
 	refusal.Message = reason + ": " + refused.Message
-	return &refusal
+	return refusal, nil
 }
 
 // forbiddenMembers refuses a member or element value holds below path, at
@@ -386,7 +401,8 @@ func (j policyJudge) forbiddenWrite(op *PatchOperation, w write, path judgedPath
 func (j policyJudge) forbidden(op *PatchOperation, path judgedPath, whole bool, at position) error {
 	for _, m := range path.patterns {
 		exact := m.reached.whole()
-		if !exact && !(whole && m.reached.below()) {
+		covers := whole && m.reached.below()
+		if !exact && !covers {
 			continue
 		}
 		pattern := m.pattern.text
@@ -417,14 +433,16 @@ func (j policyJudge) checkValues(w write, path judgedPath, at position) error {
 		// The value is read from the document when the patch applies, so no
 		// constraint at or below the destination can judge it here: anything
 		// could be staged in an unconstrained field and moved over this one.
-		if j.constraint(path) != nil || path.patterns.below() {
+		rule := j.constraint(path)
+		if rule != nil || path.patterns.below() {
 			err := quarryerr.NewError(quarryerr.CodePatchPolicyValue, fmt.Sprintf("path '%s' has value constraints; only add/replace are allowed%s", w.path, at.phrase()),
 				at.options(quarryerr.WithPath(w.path))...)
 			return err
 		}
 		return nil
 	case writeMerge:
-		if j.constraint(path) != nil {
+		rule := j.constraint(path)
+		if rule != nil {
 			named := path.text()
 			err := quarryerr.NewError(quarryerr.CodePatchPolicyValue, fmt.Sprintf("path '%s' has value constraints, which a merge into it cannot be checked against; replace it whole%s", named, at.phrase()),
 				at.options(quarryerr.WithPath(named))...)
@@ -558,7 +576,8 @@ func (j policyJudge) checkElementWrite(op *PatchOperation, w write, at position)
 	for n := len(tokens) - 1; n > 0; n-- {
 		array := j.judged(joinPointer(tokens[:n]))
 		schema := j.schemaOf(array)
-		if !isArray(schema) || j.constraint(array) == nil {
+		rule := j.constraint(array)
+		if !isArray(schema) || rule == nil {
 			continue
 		}
 		if n < len(tokens)-1 || w.kind == writeCopy || w.kind == writeMerge {

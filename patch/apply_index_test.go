@@ -69,7 +69,7 @@ func TestApply_AnArrayIndexHasOneSpelling(t *testing.T) {
 		} {
 			_, err = apply(body)
 			requireCode(t, err, quarryerr.CodePatchValueInvalid.String())
-			assert.ErrorContains(t, err, "is no array index", body)
+			require.ErrorContains(t, err, "is no array index", body)
 		}
 	}
 

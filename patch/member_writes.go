@@ -132,7 +132,8 @@ func (op *PatchOperation) writeAbove(w write, member, below []string) (MemberWri
 		return MemberWrite{}, false
 	case writeMerge:
 		for _, named := range w.members() {
-			if named.token() == below[0] {
+			token := named.token()
+			if token == below[0] {
 				found, ok := op.memberWrite(named, member)
 				return found, ok
 			}

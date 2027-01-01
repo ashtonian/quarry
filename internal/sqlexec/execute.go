@@ -292,15 +292,21 @@ func (e Executor) Update(ctx context.Context, req backend.UpdateRequest, sink ba
 	if err != nil {
 		return err
 	}
-	op := e.request(req.Resource.Table, req.Op())
-	violated := e.violation(req.Resource, func() violation.Written {
+	rows := func() violation.Written {
 		w := violation.OfUpdate(req)
 		return w
-	})
-	related := e.violation(req.Resource, func() violation.Written {
+	}
+	pairs := func() violation.Written {
 		w := violation.OfUpdateRelations(req)
 		return w
-	})
+	}
+	err = e.refuseOverflow(req.Resource, req.Catalog, rows, pairs)
+	if err != nil {
+		return err
+	}
+	op := e.request(req.Resource.Table, req.Op())
+	violated := e.violation(req.Resource, rows)
+	related := e.violation(req.Resource, pairs)
 	transactErr := e.conn.Transact(ctx, op, e.settle, violated, func(tx Conn, op backend.Request) error {
 		// An attempt the provider runs again starts from an empty sink.
 		if op.Attempt > 1 {
@@ -703,11 +709,16 @@ func (e Executor) UpdateBatch(ctx context.Context, req backend.UpdateBatchReques
 	if err != nil || len(plan.Chunks) == 0 {
 		return err
 	}
-	op := e.request(req.Resource.Table, observe.OperationUpdateBatch)
-	violated := e.violation(req.Resource, func() violation.Written {
+	rows := func() violation.Written {
 		w := violation.OfUpdateBatch(req)
 		return w
-	})
+	}
+	err = e.refuseOverflow(req.Resource, req.Catalog, rows, nil)
+	if err != nil {
+		return err
+	}
+	op := e.request(req.Resource.Table, observe.OperationUpdateBatch)
+	violated := e.violation(req.Resource, rows)
 	transactErr := e.conn.Transact(ctx, op, e.settle, violated, func(tx Conn, op backend.Request) error {
 		if op.Attempt > 1 {
 			sink.Reset()
@@ -822,6 +833,18 @@ func (e Executor) Insert(ctx context.Context, req backend.InsertRequest, form *s
 	if err != nil {
 		return err
 	}
+	rows := func() violation.Written {
+		w := violation.OfInsert(req, 0, len(req.Rows))
+		return w
+	}
+	pairs := func() violation.Written {
+		w := violation.OfInsertRelations(req)
+		return w
+	}
+	err = e.refuseOverflow(req.Resource, req.Catalog, rows, pairs)
+	if err != nil {
+		return err
+	}
 	op := e.request(req.Resource.Table, observe.OperationCreate)
 	steps := make([]Step, len(plan.Chunks))
 	for i, chunk := range plan.Chunks {
@@ -835,10 +858,7 @@ func (e Executor) Insert(ctx context.Context, req backend.InsertRequest, form *s
 			return w
 		})
 	}
-	violated := e.violation(req.Resource, func() violation.Written {
-		w := violation.OfInsert(req, 0, len(req.Rows))
-		return w
-	})
+	violated := e.violation(req.Resource, rows)
 	transactErr := e.conn.Transact(ctx, op, e.settle, violated, func(tx Conn, op backend.Request) error {
 		if op.Attempt > 1 {
 			sink.Reset()

@@ -20,6 +20,7 @@ import (
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/sqlwrite"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // insertDialects are catalogDialects, and PostgreSQL's without a catalog.
@@ -52,14 +53,21 @@ func insertedRows(d sqlwrite.Dialect, table string, columns []string, types []co
 // values is an array parameter's values, its pointers followed.
 func values(t *testing.T, array any) []any {
 	t.Helper()
-	ids, ok := array.(dialect.UUIDs)
-	if ok {
-		out := make([]any, len(ids))
-		for i, id := range ids {
-			if id.Valid {
-				out[i] = id.V
-			}
-		}
+	switch typed := array.(type) {
+	case dialect.ArrayParam[uuid.UUID]:
+		out := elements(typed)
+		return out
+	case dialect.ArrayParam[dialect.Date]:
+		out := elements(typed)
+		return out
+	case dialect.ArrayParam[dialect.Timestamp]:
+		out := elements(typed)
+		return out
+	case dialect.ArrayParam[dialect.TimeOfDay]:
+		out := elements(typed)
+		return out
+	case dialect.ArrayParam[rowtype.Interval]:
+		out := elements(typed)
 		return out
 	}
 	held := reflect.ValueOf(array)
@@ -77,6 +85,17 @@ func values(t *testing.T, array any) []any {
 			element = element.Elem()
 		}
 		out[i] = element.Interface()
+	}
+	return out
+}
+
+// elements is a typed array's values, nil for its NULLs.
+func elements[T dialect.Element](array dialect.ArrayParam[T]) []any {
+	out := make([]any, len(array))
+	for i, element := range array {
+		if element.Valid {
+			out[i] = element.V
+		}
 	}
 	return out
 }
@@ -193,7 +212,6 @@ func TestInsertRows_TypesEachColumnsArray(t *testing.T) {
 		{"a real, which rounds the text", "real", scalar(core.FieldTypeFloat), 0.5, "text", "real", "0.5"},
 		{"a boolean", "boolean", scalar(core.FieldTypeBool), true, "boolean", "", true},
 		{"a timestamp", "timestamp with time zone", scalar(core.FieldTypeTimestamp), "2026-01-02T03:04:05.000001700Z", "timestamp with time zone", "", time.Date(2026, time.January, 2, 3, 4, 5, 2000, time.UTC)},
-		{"a timestamp in a column of no zone", "timestamp without time zone", scalar(core.FieldTypeTimestamp), "2026-01-02T03:04:05.000001000Z", "text", "timestamp without time zone", "2026-01-02T03:04:05.000001000Z"},
 		{"a UUID", "uuid", scalar(core.FieldTypeUUID), "00000000-0000-0000-0000-0000000000ff", "uuid", "", uuid.UUID{15: 0xff}},
 		{"a UUID in a column of text", "text", scalar(core.FieldTypeUUID), "00000000-0000-0000-0000-0000000000FF", "text", "", "00000000-0000-0000-0000-0000000000ff"},
 		{"bytes", "bytea", scalar(core.FieldTypeBytes), []byte{0, 1}, "bytea", "", []byte{0, 1}},
@@ -217,6 +235,80 @@ func TestInsertRows_TypesEachColumnsArray(t *testing.T) {
 					selected += "::" + tt.cast
 				}
 				assert.Equal(t, "SELECT "+selected+" FROM unnest($1::"+tt.element+"[]) AS v(c1)", query, d.Name())
+				assert.Equal(t, []any{tt.want, nil}, values(t, args[0]), d.Name())
+			}
+		})
+	}
+}
+
+// Dates and times bind in their columns' binary forms on PostgreSQL, which reads
+// those faster than it parses their texts, and as texts on CockroachDB, which
+// does not. In a column of another type they are texts on both.
+func TestInsertRows_BindsTimesInTheFormTheDatabaseReadsFastest(t *testing.T) {
+	stamp := time.Date(2026, time.January, 2, 3, 4, 5, 2000, time.UTC)
+	day := time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC)
+	for _, tt := range []struct {
+		name   string
+		base   string
+		kind   core.FieldType
+		stored string
+		text   string
+		binary any
+	}{
+		{"a timestamp", "timestamp without time zone", core.FieldTypeTimestamp, "2026-01-02T03:04:05.000001700Z", "2026-01-02T03:04:05.000001700Z", dialect.Timestamp(stamp)},
+		{"a date", "date", core.FieldTypeDate, "2026-01-02", "2026-01-02", dialect.Date(day)},
+		{"a time of day", "time without time zone", core.FieldTypeTime, "23:59:59.999999", "23:59:59.999999", dialect.TimeOfDay(24*time.Hour - time.Microsecond)},
+		{"an interval", "interval", core.FieldTypeInterval, "P1Y-2DT-0.5S", "P1Y-2DT-0.5S", rowtype.Interval{Months: 12, Days: -2, Microseconds: -500_000}},
+		{"a date in a timestamp column", "timestamp without time zone", core.FieldTypeDate, "2026-01-02", "2026-01-02", nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			catalog := core.Catalog{"docs": {"held": {Type: tt.base, Base: tt.base}}}
+			for _, d := range catalogDialects(t, catalog) {
+				query, args, err := insertedRows(d, "docs", []string{"held"}, []core.TypeInfo{{Type: tt.kind}}, [][]any{{tt.stored}, {nil}})
+				require.NoError(t, err)
+				name := d.Name()
+				if name == "postgres" && tt.binary != nil {
+					assert.Equal(t, "SELECT c1 FROM unnest($1::"+tt.base+"[]) AS v(c1)", query)
+					assert.Equal(t, []any{tt.binary, nil}, values(t, args[0]))
+					continue
+				}
+				assert.Equal(t, "SELECT c1::"+tt.base+" FROM unnest($1::text[]) AS v(c1)", query, d.Name())
+				assert.Equal(t, []any{tt.text, nil}, values(t, args[0]), d.Name())
+			}
+		})
+	}
+}
+
+// A list binds as the literal of its elements' texts, whatever its JSON text
+// escapes or its elements hold, and one with a NULL element is refused.
+func TestInsertRows_WritesAListAsItsLiteral(t *testing.T) {
+	for _, tt := range []struct {
+		name, base string
+		elem       core.FieldType
+		stored     string
+		want       string
+		refused    string
+	}{
+		{name: "an empty list", base: "text[]", elem: core.FieldTypeString, stored: `[]`, want: `{}`},
+		{name: "plain texts", base: "text[]", elem: core.FieldTypeString, stored: `["a","b"]`, want: `{a,b}`},
+		{name: "texts a literal quotes", base: "text[]", elem: core.FieldTypeString, stored: `["", "null", "a,b", "{}", " "]`, want: `{"","null","a,b","{}"," "}`},
+		{name: "texts JSON escapes", base: "text[]", elem: core.FieldTypeString, stored: `["\"\\","\u003c\n","\u00e9\ud83d\ude00"]`, want: "{\"\\\"\\\\\",\"<\n\",\u00e9\U0001f600}"},
+		{name: "integers past a double's", base: "bigint[]", elem: core.FieldTypeInt, stored: `[9007199254740993,-1]`, want: `{9007199254740993,-1}`},
+		{name: "booleans", base: "boolean[]", elem: core.FieldTypeBool, stored: `[true,false]`, want: `{true,false}`},
+		{name: "documents", base: "jsonb[]", elem: core.FieldTypeObject, stored: `[{"a":"b c"},[1]]`, want: `{"{\"a\":\"b c\"}",[1]}`},
+		{name: "a NULL element", base: "text[]", elem: core.FieldTypeString, stored: `["a",null]`, refused: "array element 1 is NULL"},
+		{name: "no list", base: "text[]", elem: core.FieldTypeString, stored: `{"a":1}`, refused: "no JSON array"},
+		{name: "a list cut short", base: "text[]", elem: core.FieldTypeString, stored: `["a"`, refused: "no JSON array"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			catalog := core.Catalog{"docs": {"held": {Type: tt.base, Base: tt.base}}}
+			for _, d := range catalogDialects(t, catalog) {
+				_, args, err := insertedRows(d, "docs", []string{"held"}, []core.TypeInfo{{Type: core.FieldTypeArray, Elem: tt.elem}}, [][]any{{tt.stored}, {nil}})
+				if tt.refused != "" {
+					require.ErrorContains(t, err, tt.refused, d.Name())
+					continue
+				}
+				require.NoError(t, err, d.Name())
 				assert.Equal(t, []any{tt.want, nil}, values(t, args[0]), d.Name())
 			}
 		})

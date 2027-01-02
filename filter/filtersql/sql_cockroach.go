@@ -266,6 +266,10 @@ func (d cockroachDialect) AssignedParam(table, column, param string) (string, er
 	return assigned, nil
 }
 
+// readsTimesInBinary is false: CockroachDB reads each of them at least as fast
+// from a text cast to its type.
+func (cockroachDialect) readsTimesInBinary() bool { return false }
+
 // assignedCast is the type AssignedParam casts a parameter of a column of type
 // declared to, "" for none.
 func (cockroachDialect) assignedCast(declared core.CatalogColumn) string {
@@ -365,6 +369,10 @@ type postgresFamily interface {
 	// assignedCast is the type AssignedParam casts a parameter of a column of
 	// type declared to, "" for none.
 	assignedCast(declared core.CatalogColumn) string
+	// readsTimesInBinary holds where the database reads an array of dates,
+	// times of day, timestamps without a time zone or intervals faster in
+	// binary than it parses their texts.
+	readsTimesInBinary() bool
 	// keyIn is KeyIn with each column read as read renders it (pgKeyIn).
 	keyIn(table string, read func(column string) string, columns []string, types []core.TypeInfo, keys []core.Key, member bool, bind func(any) string) (string, error)
 }

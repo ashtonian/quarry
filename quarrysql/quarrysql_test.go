@@ -45,6 +45,14 @@ func TestUpdate_CancelledInTheCallersTransactionUndoesItsWrites(t *testing.T) {
 	require.NoError(t, tx.Commit(), "the caller's transaction is still usable")
 }
 
+// A nil transaction, as a failed BeginTx leaves, is refused before any request
+// runs in it.
+func TestTx_ANilTransactionIsRefused(t *testing.T) {
+	items, _ := taggedItems(t)
+	_, err := items.In(Tx(nil))
+	require.ErrorContains(t, err, "nil transaction")
+}
+
 // An update runs in a transaction of its own on the provider's database, or
 // under a savepoint of the transaction its resource is scoped to, which
 // keeps the update only when it commits.

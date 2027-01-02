@@ -394,8 +394,12 @@ type Schemas struct {
 // error fails New. The key and system fields are set after the
 // functions run. The resource keeps copies: a schema a function holds on to
 // changes nothing once New returns, and the accessors hand out
-// copies too.
+// copies too. A nil fn is refused.
 func CustomizeSchemas(fn func(Schemas) error) ResourceOption {
+	if fn == nil {
+		refused := engine.CustomizeSchemas(nil)
+		return refused
+	}
 	customize := func(schemas engine.Schemas) error {
 		err := fn(Schemas(schemas))
 		return err

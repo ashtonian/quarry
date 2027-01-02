@@ -1216,6 +1216,11 @@ func TestSchemaAccessors_HandOutCopies(t *testing.T) {
 	assert.NotContains(t, reg.SchemaFor("users").Filter.Fields, "secret")
 }
 
+func TestCustomizeSchemas_RefusesANilFunction(t *testing.T) {
+	_, err := quarry.Define[narrowUser]("users", quarry.CustomizeSchemas(nil))
+	require.ErrorContains(t, err, "nil schema customization")
+}
+
 // Customization runs before the read-set checks, and a schema the function
 // keeps changes nothing once the resource is built.
 func TestCustomizeSchemas_IsHeldToTheReadSet(t *testing.T) {

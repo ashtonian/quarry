@@ -69,6 +69,18 @@ type (
 	writtenByPointer struct {
 		N int `json:"n"`
 	}
+	// writtenDeeper is sent as a number and writes itself as lists of it.
+	writtenDeeper int
+	// writtenLink is a struct of itself alone.
+	writtenLink struct {
+		Next *writtenLink `json:"next"`
+	}
+	// writtenChain is a struct that nests in itself and writes no zero value.
+	writtenChain struct {
+		Next   *writtenChain  `json:"next,omitempty"`
+		Held   *writtenDeeper `json:"held,omitempty"`
+		Judged writtenDeeper  `json:"judged,omitzero"`
+	}
 	// writtenUnreachable promotes a member through a pointer no decode can
 	// allocate.
 	writtenUnreachable struct {
@@ -83,6 +95,16 @@ func (j writtenJudge) IsZero() bool {
 	return zero
 }
 
+func (d writtenDeeper) IsZero() bool {
+	zero := d == 0
+	return zero
+}
+
+func (d writtenDeeper) MarshalJSON() ([]byte, error) {
+	written := fmt.Appendf(nil, "[[%d]]", int(d))
+	return written, nil
+}
+
 func (*writtenByPointer) MarshalJSON() ([]byte, error) {
 	written := []byte(`{"n":7}`)
 	return written, nil
@@ -92,7 +114,7 @@ func (*writtenByPointer) MarshalJSON() ([]byte, error) {
 // forms of value they do not: every type a write is held to.
 func writtenTypes() []reflect.Type {
 	types := []reflect.Type{
-		reflect.TypeFor[writtenShapes](), reflect.TypeFor[writtenUnreachable](), reflect.TypeFor[writtenByPointer](), reflect.TypeFor[[]writtenByPointer](),
+		reflect.TypeFor[writtenShapes](), reflect.TypeFor[writtenUnreachable](), reflect.TypeFor[writtenByPointer](), reflect.TypeFor[[]writtenByPointer](), reflect.TypeFor[writtenChain](),
 
 		reflect.TypeFor[membershipRow](), reflect.TypeFor[applyDeclaredRow](), reflect.TypeFor[benchSpec](), reflect.TypeFor[benchDevice](),
 		reflect.TypeFor[boundedDoc](), reflect.TypeFor[countedDoc](), reflect.TypeFor[clearRow](), reflect.TypeFor[composedAddress](),
@@ -314,19 +336,16 @@ func TestWrittenByRules_SharesNoZeroValue(t *testing.T) {
 	assert.Equal(t, coded, second)
 }
 
-// A document nests as deep as JSON does, whatever holds it: deeper, its
-// encoding refuses it.
+// The rules write a document nested as deep as JSON holds, and leave one past
+// it to the decode: one sent that deep, and one its type writes deeper than it
+// was sent, by a zero value or by its own encoding.
 func TestWrittenByRules_NestsAsDeepAsJSON(t *testing.T) {
 	const deepest = 10000
-	holder := reflect.TypeFor[struct {
-		Any  any            `json:"any"`
-		Next *writtenShapes `json:"next"`
-	}]()
-	object := func(v any) any {
+	entry := func(v any) any {
 		document := map[string]any{"next": v}
 		return document
 	}
-	list := func(v any) any {
+	element := func(v any) any {
 		document := []any{v}
 		return document
 	}
@@ -335,20 +354,42 @@ func TestWrittenByRules_NestsAsDeepAsJSON(t *testing.T) {
 		innermost    any
 		nest         func(any) any
 	}{
-		{"maps", "any", map[string]any{}, object},
-		{"lists", "any", []any{}, list},
-		{"structs", "next", map[string]any{}, object},
+		{"maps", "any", map[string]any{}, entry},
+		{"lists", "any", []any{}, element},
+		{"structs", "chain", map[string]any{}, entry},
+		{"structs sent every member", "link", map[string]any{"next": nil}, entry},
+		{"structs whose zero values nest", "shapes", map[string]any{}, entry},
+		{"a type that writes itself deeper", "chain", map[string]any{"held": json.Number("1")}, entry},
+		{"a tagged type that writes itself deeper", "chain", map[string]any{"judged": json.Number("1")}, entry},
 	}
+	holder := reflect.TypeFor[struct {
+		Any    any            `json:"any,omitempty"`
+		Link   *writtenLink   `json:"link,omitempty"`
+		Chain  *writtenChain  `json:"chain,omitempty"`
+		Shapes *writtenShapes `json:"shapes,omitempty"`
+	}]()
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			nested := tt.innermost
-			for range deepest - 2 {
+			for range deepest - 6 {
 				nested = tt.nest(nested)
 			}
-			_, ok := patch.WrittenByRules(holder, map[string]any{tt.member: nested})
-			assert.True(t, ok)
-			_, ok = patch.WrittenByRules(holder, map[string]any{tt.member: tt.nest(nested)})
-			assert.False(t, ok)
+			taken := 0
+			const around = 6
+			for range around {
+				value := map[string]any{tt.member: nested}
+				written, ok := patch.WrittenByRules(holder, value)
+				coded, err := patch.CodedAs(holder, value)
+				require.Equal(t, err == nil, ok)
+				if ok {
+					same := reflect.DeepEqual(coded, written)
+					require.True(t, same)
+					taken++
+				}
+				nested = tt.nest(nested)
+			}
+			assert.Positive(t, taken)
+			assert.Less(t, taken, around)
 		})
 	}
 }

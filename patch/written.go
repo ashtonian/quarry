@@ -190,7 +190,7 @@ func decodedValue(v any) (any, bool) {
 // where it is one.
 func (w writing) held(rules *documentRules, v any, depth int) (written, bool) {
 	if w.form == formOwn {
-		own, ok := w.ownForm(v)
+		own, ok := w.ownForm(v, depth)
 		return own, ok
 	}
 	switch held := v.(type) {
@@ -359,19 +359,30 @@ func (w writing) content(rules *documentRules, container form) (writing, *docume
 	return rules.element, rules.elem, true
 }
 
-// ownForm is v decoded as w's type, which codes itself, and encoded again.
-func (w writing) ownForm(v any) (written, bool) {
+// ownForm is v decoded as w's type, which codes itself, and encoded again,
+// under depth levels of the document it is part of.
+func (w writing) ownForm(v any, depth int) (written, bool) {
 	decoded, err := decodeTyped(w.t, v)
 	if err != nil {
 		return written{}, false
 	}
 	document, err := documentOf(decoded.Interface())
-	if err != nil {
+	if err != nil || !nestsUnder(document, depth) {
 		return written{}, false
 	}
 	value := decoded.Elem()
 	own := written{document: document, empty: emptyValue(value), zero: value.IsZero()}
 	return own, true
+}
+
+// nestsUnder reports whether document, as a type writes it under depth levels,
+// is one JSON holds: what a type writes can nest deeper than what it was sent.
+func nestsUnder(document any, depth int) bool {
+	within, err := documentWithin(document, maxDocumentDepth-depth)
+	if err != nil {
+		return false
+	}
+	return within
 }
 
 // object is sent, the members a document names, as the rules' struct writes
@@ -401,7 +412,7 @@ func (rules *documentRules) object(sent map[string]any, depth int) (written, boo
 		if m.behindNil(allocated) {
 			continue
 		}
-		if m.unwritten {
+		if m.unwritten || !nestsUnder(m.zero, depth+1) {
 			return written{}, false
 		}
 		if !m.zeroOmitted {
@@ -459,10 +470,10 @@ func (m *memberRule) write(v any, depth int) (value written, omitted, ok bool) {
 		if ok {
 			break
 		}
-		value, omitted, ok = m.ownForm(v)
+		value, omitted, ok = m.ownForm(v, depth)
 		return value, omitted, ok
 	case taggedOwn:
-		value, omitted, ok = m.ownForm(v)
+		value, omitted, ok = m.ownForm(v, depth)
 		return value, omitted, ok
 	default:
 		value, ok = m.writing.of(m.doc, v, depth)
@@ -493,8 +504,9 @@ func (m *memberRule) quoted(v any, depth int) (written, bool) {
 	return value, ok
 }
 
-// ownForm is v decoded as a member tagged as m is and encoded again.
-func (m *memberRule) ownForm(v any) (value written, omitted, ok bool) {
+// ownForm is v decoded as a member tagged as m is and encoded again, under
+// depth levels of the document it is part of.
+func (m *memberRule) ownForm(v any, depth int) (value written, omitted, ok bool) {
 	wrapper := memberWrapper(m.t, m.field.Tags().FieldNameOptions)
 	decoded, err := decodeTyped(wrapper, map[string]any{wrappedMember: v})
 	if err != nil {
@@ -507,6 +519,9 @@ func (m *memberRule) ownForm(v any) (value written, omitted, ok bool) {
 	members, _ := document.(map[string]any)
 	member, kept := members[wrappedMember]
 	omitted = !kept
+	if !nestsUnder(member, depth) {
+		return written{}, false, false
+	}
 	value = written{document: member, zero: decoded.Elem().Field(0).IsZero()}
 	return value, omitted, true
 }

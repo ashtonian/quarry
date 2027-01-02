@@ -127,6 +127,9 @@ type Variant struct {
 	// Wire, when set, opens PostgreSQL's and CockroachDB's connections
 	// through it, which counts their round trips.
 	Wire *dbtest.Wire
+	// PingIdle is the idle time past which PostgreSQL's and CockroachDB's pools
+	// ping a connection before they hand it out; 0 for the pool's default.
+	PingIdle time.Duration
 	// CatalogTimeout bounds each read of the catalog by the SQL providers
 	// (quarrysql.CatalogTimeout, quarrypgx.CatalogTimeout,
 	// quarrycrdb.CatalogTimeout); 0 for their default.
@@ -398,6 +401,13 @@ func Injected(r *RetryInjector) SQLBackendOption {
 // Wired opens the provider's connections through w (Variant.Wire).
 func Wired(w *dbtest.Wire) SQLBackendOption {
 	backendOption := func(b *SQLBackend) { b.Variant.Wire = w }
+	return backendOption
+}
+
+// PingingIdle has the provider's pool ping a connection idle for longer than d
+// (Variant.PingIdle).
+func PingingIdle(d time.Duration) SQLBackendOption {
+	backendOption := func(b *SQLBackend) { b.Variant.PingIdle = d }
 	return backendOption
 }
 

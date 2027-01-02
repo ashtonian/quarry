@@ -169,6 +169,46 @@ func writesTakeTheRoundTripsOfTheirStatements(t *testing.T, engine kit.Engine) {
 	})
 }
 
+// requestsPastThePingThreshold: a request whose connection sat idle past the time
+// the pool pings at takes one more round trip than it does on one just used, and
+// one however many statements it sends.
+func requestsPastThePingThreshold(t *testing.T, engine kit.Engine) {
+	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
+		ctx := t.Context()
+		scope := kit.ExecScope()
+		requests := map[string]func(t *testing.T, r *quarry.Resource[quarrytest.ExecItem]){
+			"a list": func(t *testing.T, r *quarry.Resource[quarrytest.ExecItem]) {
+				t.Helper()
+				page, err := r.List(ctx, nil, scope)
+				require.NoError(t, err)
+				require.NotEmpty(t, page.Items)
+			},
+			"an update that reads its rows first": func(t *testing.T, r *quarry.Resource[quarrytest.ExecItem]) {
+				t.Helper()
+				parsed, err := r.Table().ParseMergePatch([]byte(`{"name":"renamed"}`))
+				require.NoError(t, err)
+				_, err = r.Update(ctx, parsed, quarry.ByID("e1"), scope, quarry.SkipUnchanged())
+				require.NoError(t, err)
+			},
+		}
+		// costs are the round trips of each request on a connection that has prepared
+		// its statements, in a pool that pings one idle for longer than threshold.
+		costs := func(t *testing.T, threshold time.Duration) map[string]int {
+			t.Helper()
+			wire := &dbtest.Wire{}
+			r, _ := kit.OpenExec(t, b.With(kit.Wired(wire), kit.OnePooledConnection(), kit.PingingIdle(threshold)))
+			trips := map[string]int{}
+			for name, request := range requests {
+				request(t, r)
+				trips[name] = wire.Trips(func() { request(t, r) })
+			}
+			return trips
+		}
+		assert.Equal(t, map[string]int{"a list": 1, "an update that reads its rows first": 1}, costs(t, time.Hour), "on a connection just used")
+		assert.Equal(t, map[string]int{"a list": 2, "an update that reads its rows first": 2}, costs(t, time.Nanosecond), "on one idle past the threshold")
+	})
+}
+
 // upsertsOfRelations: an upsert whose rows each set a relation writes the pairs of
 // those that are there in statements of them all, so neither its statements nor,
 // on the providers over a wire, its round trips grow with its rows. It stamps the

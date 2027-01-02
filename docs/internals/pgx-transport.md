@@ -8,6 +8,11 @@ What an application sees of it is in the [PostgreSQL provider](../reference/post
 
 The statements of one step go in one pgx batch, one round trip, and every result is read through its step, even past a step or an observer that panics, so the connection is left idle (`send`, `batchRead`).
 
+A batch is one round trip on a connection that is ready for it. Two things each cost one more, however many statements the batch holds:
+
+- **The first preparation.** pgx prepares the statements a connection has not run yet in a round trip of their own ahead of the batch, in the modes that prepare or describe ([execution modes](../reference/postgresql.md#execution-modes)).
+- **The ping.** The pool pings a connection idle for longer than `ping_idle_time` before it hands it out ([an idle connection](../reference/postgresql.md#an-idle-connection)).
+
 Every statement is a stage of the request it serves, reported to the provider's observer (`backend.Request`).
 
 - Each step's stage starts as its batch is sent and ends as its result is read. The `COMMIT` that ends a write's last batch is the exception: its stage starts once every statement ahead of it has been answered, and a write that fails before then reports no `commit`.

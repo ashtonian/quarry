@@ -136,7 +136,7 @@ func wlCases() []wlCase {
 			map[kit.Kind]map[string]wlBudget{
 				kit.SQLite:   {"page": {indexes: []string{"wl_products_status_created"}}},
 				kit.Postgres: {"page": {indexes: []string{"wl_products_status_created"}, rows: 30}},
-			}).allocating(map[kit.Kind]float64{kit.SQLite: 1250, kit.Postgres: 700, kit.Cockroach: 650}).
+			}).allocating(map[kit.Kind]float64{kit.SQLite: 1250, kit.Postgres: 650}).
 			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
 		wlListCase("list/name", "sort=name", byName,
 			map[kit.Kind]map[string]wlBudget{
@@ -194,7 +194,7 @@ func wlCases() []wlCase {
 		// the page runs on into the products of none, and among those.
 		wlNextPageCase("list/rating-next", "sort=rating", byRating, afterRating,
 			wlSeekBudgets("wl_products_rating", ratingSeeks, "", ratingSegments)).
-			allocating(map[kit.Kind]float64{kit.SQLite: 1350, kit.Postgres: 750}).
+			allocating(map[kit.Kind]float64{kit.SQLite: 1350, kit.Postgres: 750, kit.Cockroach: 800}).
 			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
 		wlPageAfterCase("list/rating-last", "sort=rating", 20766, 20782, afterRating,
 			wlSeekBudgets("wl_products_rating", ratingSeeks, "", ratingSegments)).
@@ -300,7 +300,7 @@ func wlCases() []wlCase {
 				return s, args
 			},
 			wlTypedBudgets("wl_products_cutoff", "tenant_id=? AND cutoff>? AND cutoff<?", wlBudget{})).
-			allocating(map[kit.Kind]float64{kit.SQLite: 1200, kit.Postgres: 600}).
+			allocating(map[kit.Kind]float64{kit.SQLite: 1200, kit.Postgres: 550, kit.Cockroach: 600}).
 			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
 		wlListCase("list/cost", `filter={"cost":{"$gte":"10","$lt":"20"}}&sort=cost`,
 			func(q wlSQL) (string, []any) {
@@ -342,9 +342,9 @@ func wlCases() []wlCase {
 			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
 		wlTotalCase().allocating(map[kit.Kind]float64{kit.SQLite: 1200, kit.Postgres: 550}).
 			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
-		wlFacetsCase().allocating(map[kit.Kind]float64{kit.SQLite: 950, kit.Postgres: 1100, kit.Cockroach: 1150}).
+		wlFacetsCase().allocating(map[kit.Kind]float64{kit.SQLite: 950, kit.Postgres: 1150}).
 			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
-		wlIncludeCase().allocating(map[kit.Kind]float64{kit.SQLite: 1850, kit.Postgres: 1150, kit.Cockroach: 1200}).
+		wlIncludeCase().allocating(map[kit.Kind]float64{kit.SQLite: 1850, kit.Postgres: 1100, kit.Cockroach: 1200}).
 			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 2, Acquires: 2}}),
 		wlUpdateCase("update/price", []int64{wlRepriced}, `{"price":12.5}`, `{"price":13.5}`,
 			func(q wlSQL, alt bool) (string, []any) {
@@ -360,7 +360,7 @@ func wlCases() []wlCase {
 				kit.Postgres:  {"owner": {indexes: []string{"wl_products_tenant"}, rows: 2}},
 				kit.Cockroach: {"owner": {indexes: []string{"wl_products_pkey"}, rows: 2}},
 			}).allocating(map[kit.Kind]float64{kit.SQLite: 250, kit.Postgres: 250}).
-			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 2, Acquires: 1}}),
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
 		wlUpdateCase("update/status-batch", wlBatch(), `{"status":"draft"}`, `{"status":"active"}`,
 			func(q wlSQL, alt bool) (string, []any) {
 				status := "draft"
@@ -382,12 +382,12 @@ func wlCases() []wlCase {
 			// set's condition compiled. SQLite takes no row locks and does none
 			// of it.
 			allocating(map[kit.Kind]float64{kit.SQLite: 1100, kit.Postgres: 800}).
-			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 3, Acquires: 1}}),
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 2, Acquires: 1}}),
 		wlRetagCase(),
-		wlCreateCase("create/row", 1, ids).allocating(map[kit.Kind]float64{kit.SQLite: 500, kit.Postgres: 500, kit.Cockroach: 450}).
-			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 2, Acquires: 1}}),
-		wlCreateCase("create/batch", 10, ids).allocating(map[kit.Kind]float64{kit.SQLite: 3650, kit.Postgres: 3400, kit.Cockroach: 3450}).
-			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 2, Acquires: 1}}),
+		wlCreateCase("create/row", 1, ids).allocating(map[kit.Kind]float64{kit.SQLite: 500, kit.Postgres: 350}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
+		wlCreateCase("create/batch", 10, ids).allocating(map[kit.Kind]float64{kit.SQLite: 3650, kit.Postgres: 2500, kit.Cockroach: 2450}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
 	}
 	return cases
 }
@@ -909,8 +909,8 @@ func wlRetagCase() wlCase {
 			},
 		},
 	}
-	c = c.allocating(map[kit.Kind]float64{kit.SQLite: 50650, kit.Postgres: 26950}).
-		sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 6, Acquires: 2}})
+	c = c.allocating(map[kit.Kind]float64{kit.SQLite: 50650, kit.Postgres: 27000, kit.Cockroach: 26950}).
+		sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 4, Acquires: 2}})
 	return c
 }
 

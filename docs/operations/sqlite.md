@@ -10,7 +10,7 @@ What a SQLite database needs to serve quarry in production and how to run it: it
 What a SQLite database needs to serve quarry, whether `quarrysql.Open` opens it or the application opens it for `quarrysql.New`, and how to back it up. Each setting names the test that holds it: the on-disk tests (`ondisk_integration_test.go`) run in the integration lane on a database file in the test's temporary directory, `Open`'s refusals (`open_test.go`) in the unit lane.
 
 ```go
-// Open: the journal mode in the DSN; the busy timeout, IMMEDIATE transactions and foreign keys are Open's.
+// Open: the journal mode in the DSN; the busy timeout, IMMEDIATE transactions and foreign keys are Open's, and a DSN that sets one is refused.
 db, err := quarrysql.Open(ctx, quarrysql.Config{DSN: "./app.db?_journal_mode=WAL", MaxOpenConns: 4})
 
 // New: all four in the DSN of a database the application opens (modernc.org/sqlite's names; mattn/go-sqlite3 reads _foreign_keys=1).
@@ -20,12 +20,29 @@ sqlDB, err := sql.Open("sqlite", "./app.db?_journal_mode=WAL&_txlock=immediate&_
 | Setting | Set it to | Default | Without it | Test |
 |---|---|---|---|---|
 | Journal mode: `_journal_mode` in the DSN, or `_pragma=journal_mode(WAL)` | `WAL` on a file database | SQLite's rollback journal (`DELETE`) | A reader's transaction holds a writer's `COMMIT` until the reader ends | `TestOnDisk_AWriterBesideAReader`, `TestOnDisk_AReopenKeepsRowsStoredResultsAndCursors` |
-| Busy timeout: `Open`'s `busy_timeout`, `_busy_timeout` (ms) in the DSN | How long a writer may wait for another's write lock | `Open`: `5s`; modernc.org/sqlite: `0`; mattn/go-sqlite3: `5000` | A writer that finds the lock held fails at once with `SQLITE_BUSY` | `TestOnDisk_AWriterWaitsForTheWriteLockUpToTheBusyTimeout` |
+| Busy timeout: `Open`'s `busy_timeout`, `_busy_timeout` (ms) in the DSN | How long a writer may wait for another's write lock | `Open`: `5s`; modernc.org/sqlite: `0`; mattn/go-sqlite3: `5000` | A writer that finds the lock held fails at once with `SQLITE_BUSY` | `TestOnDisk_AWriterWaitsForTheWriteLockUpToTheBusyTimeout`, `TestOpenPool_SetsItsConnectionsOverTheDSN` |
 | Transaction mode: `_txlock` in the DSN | `immediate` | `Open`: `immediate`; both drivers: `deferred` | A write in the application's own `*sql.Tx` that reads before it writes fails with `SQLITE_BUSY_SNAPSHOT` once another writer commits between | `TestOnDisk_UpdatesHoldTheWriteLockFromTheirReadToTheirWrite`, `TestOnDisk_AnUpdateInADeferredTransactionFailsWhenAnotherWriterCommitsBetweenItsReadAndWrite` |
-| Connections: `max_open_conns`, `SetMaxOpenConns` | `1` for `:memory:`; more for a file in WAL mode | `Open`: `1` | Each connection to `:memory:` is a database of its own | `TestOpen_RefusesNamingTheSetting`, `TestOpen_SharedInMemoryOnSeveralConnections` |
-| Reader pool: `Open`'s `reader_max_open_conns`, `quarrysql.Reader` | Above 0 on a file database in WAL mode, for reads beside a writer | none | Every read outside a transaction takes one of the database's own connections, which a writer's transaction holds while it writes | `TestOpen_ReaderReadsTheFileAndWritesNothing`, `TestNew_RefusesAReaderOfAnotherDatabase`, `TestCorpus/Reader_ServesReadsOutsideATransaction` |
+| Connections: `max_open_conns`, `SetMaxOpenConns` | `1` for `:memory:`; more for a file in WAL mode, or for a shared in-memory database (`file::memory:?cache=shared`) | `Open`: `1` | Each connection to `:memory:` is a database of its own | `TestOpen_RefusesNamingTheSetting`, `TestOpen_SharedInMemoryOnSeveralConnections` |
+| Reader pool: `Open`'s `reader_max_open_conns`, `quarrysql.Reader` | Above 0 on a file database in WAL mode, for reads beside a writer | none | Every read outside a transaction takes one of the database's own connections, which a writer's transaction holds while it writes | `TestOpen_ReaderReadsTheFileAndWritesNothing`, `TestOpenPool_SetsItsConnectionsOverTheDSN`, `TestNew_RefusesAReaderOfAnotherDatabase`, `TestCorpus/Reader_ServesReadsOutsideATransaction` |
 | Statement cache: `Open`'s `statement_cache_size`, `NewConnector(dsn, size)` | The default, `128` (`DefaultStatementCacheSize`) | `Open`: `128`; `sql.Open`: none | SQLite compiles every statement each time it runs | `TestConnector_*` (`statements_internal_test.go`), `TestOpen_KeepsTheStatementsOfBothPools` |
-| Foreign keys: `Open`'s `no_foreign_keys`, `_pragma=foreign_keys(1)` in the DSN | On | `Open`: on; SQLite: off | The schema's foreign keys are not enforced, so a has-many's `OnDelete` is not carried out, and the catalog check refuses every rule but `Orphan` | `TestOpen_EnforcesForeignKeys`, `TestCorpus/CatalogCheck_HoldsTheDeleteRules` |
+| Foreign keys: `Open`'s `no_foreign_keys`, `_pragma=foreign_keys(1)` in the DSN | On | `Open`: on; SQLite: off | The schema's foreign keys are not enforced, so a has-many's `OnDelete` is not carried out, and the catalog check refuses every rule but `Orphan` | `TestOpen_EnforcesForeignKeys`, `TestOpenPool_SetsItsConnectionsOverTheDSN`, `TestCorpus/CatalogCheck_HoldsTheDeleteRules` |
+
+### DSN parameters `Open` refuses
+
+`Open` sets these itself, on every connection and after the driver has applied the DSN, because quarry and the application rely on them: foreign keys carry out a has-many's `OnDelete`, and the reader pool writes nothing. A DSN that sets one too would be overridden without a word, so `Open` refuses it and names the parameter and what sets it instead (`quarrysql: dsn: _fk: Open sets it (the no_foreign_keys setting)`).
+
+| DSN parameter | What sets it |
+|---|---|
+| `_busy_timeout`, `_timeout`, `_pragma=busy_timeout(…)` | `busy_timeout` |
+| `_foreign_keys`, `_fk`, `_pragma=foreign_keys(…)` | `no_foreign_keys` |
+| `_query_only`, `_pragma=query_only(…)` | On for the connections of `reader_max_open_conns`, off for the database's own |
+| `_txlock` | `immediate` for the database's own connections, `deferred` for the reader's |
+
+- A `_pragma` is refused as `name(value)` and as `name=value`, with or without a schema or quotes. In a spelling `Open` does not know, such as one with a comment in it, the DSN opens and the value `Open` sets still holds.
+- **A `_pragma` value with a `;` in it.** modernc.org/sqlite runs the value as SQL text, so what follows the `;` would run as a statement of its own, which can create a file. Give each PRAGMA a `_pragma` of its own.
+- **`cache=shared` with `max_open_conns` above 1, outside a `file:` URI.** `cache`, `mode` and SQLite's other URI parameters take effect only in a `file:` URI; the driver cuts them off any other name. `:memory:?cache=shared` is a database for each connection, and `file::memory:?cache=shared` one database for them all.
+
+Held by `TestOpen_RefusesNamingTheSetting`, `TestOpenPool_SetsItsConnectionsOverTheDSN`, `TestOpen_HoldsItsSettingsInASpellingItDoesNotKnow`, `TestOpen_RefusesASecondStatementInAPragma` and `TestOpen_SharedInMemoryOnSeveralConnections`.
 
 ### Journal mode
 
@@ -60,7 +77,7 @@ Held by:
 
 ### Connections
 
-Each connection to `:memory:` without `cache=shared` is a database of its own, so it takes one connection, and `Open` refuses more. A file database takes several: in WAL mode they read at once, and their writes take turns on the write lock. Every connection stays open (no lifetime or idle timeout): a connection is an in-process handle with nothing to refresh.
+Each connection to `:memory:` is a database of its own, so it takes one connection, and `Open` refuses more; `file::memory:?cache=shared` and `file:<name>?mode=memory&cache=shared` are one database on several. A file database takes several: in WAL mode they read at once, and their writes take turns on the write lock. Every connection stays open (no lifetime or idle timeout): a connection is an in-process handle with nothing to refresh.
 
 ### Reader pool
 

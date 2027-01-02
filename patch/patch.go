@@ -86,27 +86,6 @@ func (p *Parser) ParseMembers(ops []RawPatchOp) (*ParsedPatch, error) {
 	return members, err
 }
 
-// ParseCreateMembers validates raw as the members of a new row's document,
-// a create body's, each written whole into its field: as Parser.ParseMembers
-// validates a replace's members, each a replace of its field with the
-// member's value, so a document is stored as its type writes it, and a
-// relation's memberships are exactly the keys given. A null clears
-// nothing stored, so it needs no remove. A refusal names its member's path
-// alone, and MaxOperations does not bound the members, since the document
-// holds no operations a client could count: its members are the schema's.
-func ParseCreateMembers(raw map[string]any, schema *PatchSchema, config *core.ParserConfig) (*ParsedPatch, error) {
-	if schema == nil {
-		return nil, errNoSchema
-	}
-	if raw == nil {
-		err := quarryerr.NewError(quarryerr.CodeInvalidJSON, "a document's members are an object")
-		return nil, err
-	}
-	ops := memberReplaces(raw)
-	members, err := NewParser(schema, config).validateOps(ops, operationCreate, false)
-	return members, err
-}
-
 // ParsePatchMembers validates raw as the members a patch writes, each whole:
 // a replace of its field with the member's value, so an object replaces the
 // document the field holds, where a merge patch's merges into it
@@ -1173,12 +1152,19 @@ func normalizeTyped(t reflect.Type, v any) (any, error) {
 		}
 		typed, err := documentValue(v)
 		return typed, err
-	case reflect.Map:
-		written, ok := asWritten(t, v, 0)
+	case reflect.Map, reflect.Struct:
+		written, ok := writtenByRules(t, v)
 		if ok {
 			return written, nil
 		}
 	}
+	coded, err := codedAs(t, v)
+	return coded, err
+}
+
+// codedAs is v decoded as t and encoded again, or as the driver writes it
+// where t is a database value.
+func codedAs(t reflect.Type, v any) (any, error) {
 	dst, err := decodeTyped(t, v)
 	if err != nil {
 		return nil, err
@@ -1240,6 +1226,12 @@ func databaseValue(ptr reflect.Value) (any, bool) {
 		return value, true
 	}
 	return nil, false
+}
+
+// isDatabaseValue reports a type whose values databaseValue gives the driver.
+func isDatabaseValue(t reflect.Type) bool {
+	_, writes := databaseValue(reflect.New(t))
+	return writes
 }
 
 // writingItself is value, a document or a list of elements, as the

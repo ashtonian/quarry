@@ -12,7 +12,7 @@ Each table names the entry points for a need and the guide that covers it. The [
 | Declare a resource without a database | `Define`, `MustDefine`, `Definition.Bind` with its `BindOption`s (`WithKeyGenerator`, `WithDefaultFunc`, `WithClock`) | [Rules for writes](../guides/write-rules.md) |
 | Read back the column of each role | `Definition.Declaration` with its `Declaration.Schema`, `Declaration.UpdatedAtColumnName` and the other role columns | [Rules for writes](../guides/write-rules.md) |
 | Declare who writes each field | The `patch`, `create`, `server` and `required` tag words | [Rules for writes](../guides/write-rules.md) |
-| Declare created rows' keys | `ClientKeys`, `GeneratedKeys` with `quarrybind.UUIDv7`, `DatabaseKeys` | [Rules for writes](../guides/write-rules.md) |
+| Declare created rows' keys | `ClientKeys`, `GeneratedKeys` with `quarrybind.UUIDv7` or `quarrybind.UUIDv4`, `DatabaseKeys` | [Rules for writes](../guides/write-rules.md) |
 | Declare lifecycle columns | `CreatedAt`, `UpdatedAt`, `VersionColumn` | [Rules for writes](../guides/write-rules.md) |
 | Declare defaults | `Default`, `GeneratedDefault` with `quarrybind.WriteTime`, `DatabaseDefault` | [Rules for writes](../guides/write-rules.md) |
 | Declare unique constraints | `Unique` | [Rules for writes](../guides/write-rules.md) |

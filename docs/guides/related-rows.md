@@ -312,6 +312,6 @@ Every statement that reaches related rows takes one `filtersql.RelationScope` th
 | `RowTenant` | string | "" | Hold each tenant-scoped related row to the tenant of the owner row it hangs from, this column of the owner's table, for rows of several tenants ([governed lists](relations.md#governed-lists)); excludes `Tenant` and `Unscoped` |
 | `Unscoped` | bool | false | Reach tenant-scoped relations without a tenant predicate — platform tooling only |
 | `Related` | `map[string]*PolicyConstraints` | nil | The server's policy for each policy-scoped relation's target table, by table; a predicate on one without it is `ErrRelatedPolicyRequired` |
-| `Now` | `time.Time` | zero | The instant `Related`'s relative tokens resolve against, the request's (`quarryplan.List` sets it); zero is the list's own instant in `ListQuery.Build`, one wall-clock reading per statement in the other builders |
+| `Now` | `time.Time` | zero | The instant `Related`'s relative tokens resolve against, the request's (`quarryplan.List` sets it). Zero is the list's own instant in `ListQuery.Build` (`ListNow`, or its configuration's clock); the other builders refuse `Related` without it |
 
 The zero value scopes no tenant, nor does an empty `Tenant`: a relation declaring a tenant column fails closed.

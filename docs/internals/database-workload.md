@@ -116,7 +116,7 @@ Each case names, for PostgreSQL and CockroachDB, the round trips quarry's reques
 
 `update/tags-filter` makes two updates a run, and its budgets are for both.
 
-A case's pool is counted because the workload asks for it: `kit.Metered` puts a `kit.TrafficMeter` in the `kit.Variant` the provider's tests open a database from, and they dial the pool through it. Every other corpus case leaves it nil and runs on the pool as it was.
+A case's pool is counted because the workload asks for it: `kit.Metered` puts a `kit.TrafficMeter` in the `kit.Variant` the provider's tests open a database from, and they dial the pool through its wire (`dbtest.Wire`). Every other corpus case leaves it nil and runs on the pool as it was.
 
 Every run logs each case's count (`<case>: N round trips and N acquires a request on <engine>`), with `-v` or on failure.
 

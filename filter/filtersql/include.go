@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
@@ -1045,8 +1044,11 @@ func includeConfig(field *filter.FieldSchema, opts ...IncludeQueryOption) (*incl
 	for _, opt := range opts {
 		opt(cfg)
 	}
-	cfg.related = cfg.related.at(time.Now().UTC())
 	err = cfg.scope.check()
+	if err != nil {
+		return nil, err
+	}
+	err = cfg.related.check()
 	if err != nil {
 		return nil, err
 	}
@@ -1170,7 +1172,7 @@ func policyScope(field *filter.FieldSchema, exprs columnExprs, dialect Dialect, 
 // statement another package numbers, such as a membership patch's guarded
 // insert. scope's Tenant, Related and Now are read: the request's tenant,
 // the targets' policies and the instant their relative-time tokens resolve
-// against (the wall clock when zero).
+// against.
 func VisibleRelated(field *filter.FieldSchema, dialect Dialect, alias string, scope RelationScope, bind func(any) string) (string, error) {
 	if field == nil || field.Relation == nil || field.Relation.TargetTable == "" {
 		err := fmt.Errorf("VisibleRelated: field is not a many-to-many with a target")
@@ -1182,11 +1184,11 @@ func VisibleRelated(field *filter.FieldSchema, dialect Dialect, alias string, sc
 	if err != nil {
 		return "", err
 	}
-	now := scope.Now
-	if now.IsZero() {
-		now = time.Now().UTC()
+	policies := scope.policies()
+	err = policies.check()
+	if err != nil {
+		return "", err
 	}
-	policies := relatedPolicies{byTable: scope.Related, now: now}
 	pc, err := policyScope(field, exprs, dialect, tenancy, policies, &buildState{bind: bind}, alias)
 	if err != nil {
 		return "", err

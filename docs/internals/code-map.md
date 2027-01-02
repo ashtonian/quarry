@@ -95,7 +95,7 @@ Where each thing is declared: the root package's files, then every package under
   - Their plans (`ListPlan`, `GetPlan`, `CreatePlan`, `ReplacePlan`, `UpdatePlan`, `UpdateBatchPlan`, `DeletePlan`), each with `Describe`.
   - `Page`, `PagePointers`, `IncludeQueries`, `Predicate` (`PredicateStartParam`, `PredicateAlias`) and `ListQuery`.
   - The row scanners (`RowScanner`, `KeyScanner`, `ScanJSON`), the columns a statement selects (`Columns`, `ColumnNames`, `ColumnSQLType`) and `QueryStatement`.
-- **`quarrybind`**: `UUIDv7`, a `KeyGenerator` over the write's instant and injected entropy, and `WriteTime`, a `DefaultFunc` of that instant.
+- **`quarrybind`**: `UUIDv7`, a `KeyGenerator` over the write's instant and injected entropy, `UUIDv4`, one over the entropy alone, and `WriteTime`, a `DefaultFunc` of that instant.
 - **`exchange`**
   - `Routes` is a resource's route table, one route per verb it declares.
   - `SchemaRoutes` is the discovery routes, and `SchemaRegistry` what they serve (`RegisterResource`, `RegisterResources`, `RegisterResourceViews`).

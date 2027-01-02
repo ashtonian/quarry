@@ -81,7 +81,7 @@ func Clock(now func() time.Time) Option {
 
 // New is an observer that writes to logger, with the context the stage ran
 // under, so a handler that adds a request's ids or a trace's finds them. A nil
-// logger panics.
+// logger panics, as a nil Clock does.
 func New(logger *slog.Logger, opts ...Option) *Observer {
 	if logger == nil {
 		panic("quarryslog: nil logger")
@@ -89,6 +89,9 @@ func New(logger *slog.Logger, opts ...Option) *Observer {
 	o := &Observer{logger: logger, success: slog.LevelDebug, failure: slog.LevelWarn, now: time.Now}
 	for _, opt := range opts {
 		opt(o)
+	}
+	if o.now == nil {
+		panic("quarryslog: nil clock")
 	}
 	return o
 }

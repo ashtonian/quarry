@@ -403,14 +403,10 @@ func TestUpdate_DeadlineInAPolicySubquery(t *testing.T) {
 	assert.Equal(t, []string{"after"}, labels(t, c, "a", c.tenantA))
 }
 
-// A COMMIT cancelled while its deferred triggers run fails with 57014,
-// and PostgreSQL rolls the transaction back before it commits: the
-// caller's transaction gets that refusal as it is, not
-// quarry.ErrCommitUnknown, and the update is not kept.
-func TestTx_CommitCancelledInADeferredTriggerIsRefused(t *testing.T) {
-	c := newCatalog(t)
-	ctx := testContext(t)
-	o := c.observed(t, 1)
+// sleepAtCommit has the COMMIT of a transaction that updated a product sleep,
+// in a deferred trigger.
+func sleepAtCommit(t *testing.T, ctx context.Context, c *catalog) {
+	t.Helper()
 	for _, stmt := range []string{
 		`CREATE FUNCTION sleep_at_commit() RETURNS trigger LANGUAGE plpgsql AS $$
 			BEGIN
@@ -422,6 +418,47 @@ func TestTx_CommitCancelledInADeferredTriggerIsRefused(t *testing.T) {
 		_, err := c.pool.Exec(ctx, stmt)
 		require.NoError(t, err, stmt)
 	}
+}
+
+// A caller whose context ends while the COMMIT sent with its update's statement
+// still runs deferred triggers gets its context's error: PostgreSQL cancels the
+// COMMIT before it commits and rolls the transaction back, so the outcome is
+// known and the update is not kept.
+func TestUpdate_CanceledInADeferredTriggerOfItsCommit(t *testing.T) {
+	c := newCatalog(t)
+	ctx := testContext(t)
+	o := c.observed(t, 1)
+	sleepAtCommit(t, ctx, c)
+	o.checked(t, ctx)
+	updateCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	renaming := mergePatch(t, o.products, `{"name":"renamed"}`)
+	done := make(chan error, 1)
+	go func() {
+		_, err := o.products.Update(updateCtx, renaming, quarry.ByID(c.ids["a"]), c.scopeA)
+		done <- err
+	}()
+	o.await(t, ctx, c, "wait_event = 'PgSleep' AND query = 'COMMIT'", 1)
+	cancel()
+	err := result(t, ctx, done)
+	require.ErrorIs(t, err, context.Canceled)
+	require.NotErrorIs(t, err, quarry.ErrCommitUnknown)
+	failed, ok := errors.AsType[*quarryerr.StatementError](err)
+	require.True(t, ok, "%v", err)
+	assert.Equal(t, "commit", failed.Statement)
+	o.ended(t, ctx, c)
+	assert.Equal(t, "a", c.name(t, ctx, "a"), "the update is not kept")
+}
+
+// A COMMIT cancelled while its deferred triggers run fails with 57014,
+// and PostgreSQL rolls the transaction back before it commits: the
+// caller's transaction gets that refusal as it is, not
+// quarry.ErrCommitUnknown, and the update is not kept.
+func TestTx_CommitCancelledInADeferredTriggerIsRefused(t *testing.T) {
+	c := newCatalog(t)
+	ctx := testContext(t)
+	o := c.observed(t, 1)
+	sleepAtCommit(t, ctx, c)
 	o.checked(t, ctx)
 	appTx, err := o.pool.Begin(ctx)
 	require.NoError(t, err)

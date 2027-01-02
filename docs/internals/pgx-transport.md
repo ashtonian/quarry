@@ -10,7 +10,7 @@ The statements of one step go in one pgx batch, one round trip, and every result
 
 Every statement is a stage of the request it serves, reported to the provider's observer (`backend.Request`).
 
-- Each step's stage starts as its batch is sent and ends as its result is read.
+- Each step's stage starts as its batch is sent and ends as its result is read. The `COMMIT` that ends a write's last batch is the exception: its stage starts once every statement ahead of it has been answered, and a write that fails before then reports no `commit`.
 - A step whose result was never read, because another of its batch failed or pgx refused the batch before sending it, ends with `observe.ErrStageNotRun`, and one a panic ran in with `observe.ErrStagePanicked`.
 - A batch of one step is sent under its stage's context, so a span the observer starts there parents pgx's tracer's.
 
@@ -40,12 +40,31 @@ An interval is selected as the column itself where its field is a `rowtype.Inter
 
 ## Writes
 
-A write (a create, replace, update, delete or restore, or a batch) runs in a transaction of its own (`pgxconn.DB.Transact`): `BEGIN` leads its first batch, and `COMMIT` is sent alone once every returned row has scanned.
+A write (a create, replace, update, delete or restore, or a batch) runs in a transaction of its own (`pgxconn.DB.Transact`): `BEGIN` leads its first batch and `COMMIT` ends its last, so neither takes a round trip, and a write of one statement takes one in all.
 
+- The executor names the last batch, since it alone knows that nothing it reads afterwards can refuse a row the write wrote (`send`, in `internal/sqlexec`). The transaction takes it through `sqlexec.LastSender`, which `pgxconn`'s write transaction implements. SQLite's, a savepoint's and a composition's (`Executor.Atomic`) do not, and take the batch as any other.
+- The `COMMIT` is sent alone where Go decides after the last statement (`writeTx.commit`): a create under a policy, whose rows are read back through it, and one that skips existing rows; an upsert, which is a composition; an update of several rows that each have a precondition to meet; a hard delete that removes relation pairs, or that must reach every one of several keys; and a write whose last statement turned out to need no further one.
+- `BEGIN`, the statement and `COMMIT` are sent for a write of one statement too, though PostgreSQL would commit the statement by itself. An observer is told the same stages whatever a write sends, and the `COMMIT`'s own answer says whether a failure was the statement's or the commit's, which on CockroachDB decides whether the outcome is known.
 - Behind PgBouncer in statement pooling mode it is refused before anything is sent (`refuseStatementPooled`).
 
 - In a transaction the caller began, it runs under a savepoint the provider names, released once the write succeeds and rolled back to otherwise (`transaction.Transact`).
-- Each settling statement runs under `sqlexec.Settle`, past the caller's cancellation and bounded by the provider's settle timeout, as a settle stage of the request (`backend.Request.Settle`).
+- Each settling statement sent alone runs under `sqlexec.Settle`, past the caller's cancellation and bounded by the provider's settle timeout, as a settle stage of the request (`backend.Request.Settle`).
+
+### The last batch
+
+With its `COMMIT` on the way before a row is read, a write's last batch cannot be undone from Go, nor ended by closing its connection without losing its outcome. `writeTx.SendLast` and `lastBatch` keep what a write promises:
+
+- **The caller's context ends.** The batch does not run under it. The database is asked to cancel the statement it is running, again every 500 ms until the batch ends, and the settle timeout bounds the wait. The write's error is the context's, over the database's `57014`, and nothing is kept.
+  - Once only the `COMMIT` is left to answer, no cancel is sent and the settle timeout alone bounds it.
+  - The server sends a short batch's answers together, so a cancel can still reach a `COMMIT` that is running. PostgreSQL rolls back one it cancels in a deferred trigger, and the outcome is known. One it cancels while the commit waits for a synchronous standby has committed here, and the write succeeds without the standby's confirmation. CockroachDB's answer to a canceled `COMMIT` does not say which, so the write is `quarry.ErrCommitUnknown`.
+  - The connection is closed after a cancel, since a late one would end the next statement on it.
+- **A statement fails.** The server skips the rest of the batch, its `COMMIT` included, and the transaction is rolled back in a round trip of its own, as any failed write's is.
+- **The connection is lost, or a `FATAL` ends it, before the `COMMIT`'s answer.** The write is `quarry.ErrCommitUnknown` whichever statement it was waiting for, as the server may have run them all.
+- **A returned row cannot be read.** The `COMMIT` has run behind it, so the error is `quarry.ErrCommitUnknown` over the read's. A panic as a row is read leaves the write committed as it unwinds.
+- **The write is refused afterwards**, by what the returned rows hold. The error stands as it is when the transaction wrote no row, as of a key that reached none, and is `quarry.ErrCommitUnknown` otherwise (`writeTx.kept`).
+- **The write has a question left**, such as which of an absent row and an unmet `quarry.ExpectVersion` stopped it, or how the database compares two keys. It is asked on the same connection, after the transaction.
+
+CockroachDB runs an aborted transaction again itself while it holds all of its results, which a write of one batch lets it do: such a write seldom reaches the provider's own retry.
 
 ## One-snapshot lists
 

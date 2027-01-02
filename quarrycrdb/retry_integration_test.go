@@ -137,12 +137,28 @@ func (i *injector) prepare(ctx context.Context, conn *pgx.Conn) (bool, error) {
 	return prepare, err
 }
 
+// resultsBuffer is the session variable of how many bytes of a batch's results
+// CockroachDB holds before it sends any. While it holds them all it runs an
+// aborted transaction again itself, so a session that holds none tells the
+// client of every abort.
+const resultsBuffer = "results_buffer_size"
+
 // injecting is a pool on l's schema whose connections inj prepares, and
-// whose statements it counts.
+// whose statements it counts, in sessions that tell of every abort
+// (resultsBuffer).
 func (l *ledger) injecting(t *testing.T, setting string) (*pgxpool.Pool, *injector) {
+	t.Helper()
+	pool, inj := l.injectingHeld(t, setting, "0")
+	return pool, inj
+}
+
+// injectingHeld is injecting in sessions that hold held bytes of results
+// (resultsBuffer).
+func (l *ledger) injectingHeld(t *testing.T, setting, held string) (*pgxpool.Pool, *injector) {
 	t.Helper()
 	inj := &injector{setting: setting, sent: &statements{}}
 	config := l.config.Copy()
+	config.ConnConfig.RuntimeParams[resultsBuffer] = held
 	config.PrepareConn = inj.prepare
 	config.ConnConfig.Tracer = inj.sent
 	pool, err := pgxpool.NewWithConfig(crdbtest.Context(t), config)
@@ -481,6 +497,25 @@ func TestUpdate_RetriesSerializationFailuresToSuccess(t *testing.T) {
 			assert.Equal(t, int64(2), version, "the aborted attempts kept nothing")
 		})
 	}
+}
+
+// CockroachDB runs an aborted transaction again itself while it holds all its
+// results, as it does a write of one batch's, its COMMIT in it: the provider
+// sees no abort and sends the write once.
+func TestUpdate_OfOneBatchIsRetriedByCockroachDB(t *testing.T) {
+	l := newLedger(t)
+	pool, injected := l.injectingHeld(t, "inject_retry_errors_on_commit_enabled", "16384")
+	r := accounts(t, pool, retries(3))
+	injected.arm(1)
+
+	res, err := r.Update(t.Context(), balancePatch(t, r, 5).Patch, quarry.ByID("a"), quarry.Scope{}, quarry.Increment("version"))
+	require.NoError(t, err)
+	require.Len(t, res.Changed, 1)
+	assert.Equal(t, account{ID: "a", Balance: 5, Version: 2}, res.Changed[0])
+	assert.Equal(t, int64(1), injected.sent.begins.Load())
+	balance, version := l.balance(t, "a")
+	assert.Equal(t, int64(5), balance)
+	assert.Equal(t, int64(2), version, "the aborted run kept nothing")
 }
 
 // An insert and a delete in a transaction of their own that CockroachDB

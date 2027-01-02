@@ -90,8 +90,8 @@ func openCorpusDB(t testing.TB, v kit.Variant) (sqlexec.Config, *sql.DB) {
 	if v.MaxConns > 0 {
 		config.MaxConns = v.MaxConns
 	}
-	if v.Meter != nil {
-		config.ConnConfig.DialFunc = v.Meter.Dial(config.ConnConfig.DialFunc)
+	if v.Wire != nil {
+		config.ConnConfig.DialFunc = v.Wire.Dial(config.ConnConfig.DialFunc)
 	}
 	pool, err := pgxpool.NewWithConfig(pgtest.Context(t), config)
 	require.NoError(t, err)

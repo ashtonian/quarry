@@ -94,7 +94,7 @@ SQLite has no row lock, so a write that reads before it writes holds its targets
 - The provider begins the transactions it settles itself with `BEGIN IMMEDIATE`.
 - `database/sql` begins the application's own in the mode the connection string names.
 
-`quarrysql.Open` opens the database with `_txlock=immediate` and a busy timeout, so a second writer waits for the first rather than failing with `SQLITE_BUSY`. It also opens it with foreign keys enforced (`_pragma=foreign_keys(1)`), which carry out a has-many's `OnDelete` and which SQLite leaves off.
+`quarrysql.Open` opens the database with `_txlock=immediate` and a busy timeout, so a second writer waits for the first rather than failing with `SQLITE_BUSY`. It also has every connection enforce foreign keys (`PRAGMA foreign_keys`), which carry out a has-many's `OnDelete` and which SQLite leaves off.
 
 A database opened by hand needs all three. It also needs:
 

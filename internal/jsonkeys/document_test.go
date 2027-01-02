@@ -44,6 +44,35 @@ func TestKeyValidator_ReleasesItsDocument(t *testing.T) {
 	runtime.KeepAlive(v)
 }
 
+// The scratch a pooled validator keeps is bounded whatever the document it
+// read held: a name unquoted into it, or a map's names and where each lies.
+func TestKeyValidator_PoolsNoOutsizedScratch(t *testing.T) {
+	long := strings.Repeat("a", 1<<20)
+	members := strings.Repeat(`"":"",`, 1<<16)
+	for _, tc := range []struct {
+		name     string
+		decoded  reflect.Type
+		document string
+	}{
+		{"an escaped member name", reflect.TypeFor[cycleDoc](), `{"\u0061` + long + `":1}`},
+		{"a long map key", reflect.TypeFor[map[string]string](), `{"` + long + `":""}`},
+		{"a map key repeated", reflect.TypeFor[map[string]string](), `{` + strings.TrimSuffix(members, ",") + `}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			shape, err := shapes.Document(tc.decoded)
+			require.NoError(t, err)
+			v, ok := keyValidators.New().(*keyValidator)
+			require.True(t, ok)
+			_ = v.validate([]byte(tc.document), shape, false)
+			v.release()
+			spanSize := int(reflect.TypeFor[nameSpan]().Size())
+			assert.LessOrEqual(t, cap(v.name), maxPooledScratch)
+			assert.LessOrEqual(t, cap(v.mapNames), maxPooledScratch)
+			assert.LessOrEqual(t, cap(v.mapSpans)*spanSize, maxPooledScratch)
+		})
+	}
+}
+
 // A pointer type that leads back to itself holds no member, so a document
 // of it, or one holding it, is checked without following it forever.
 func TestValidate_PointerTypeCycle(t *testing.T) {

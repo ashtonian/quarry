@@ -336,6 +336,17 @@ func (SQLite) FoldIdent(name string) string {
 	return ident
 }
 
+// CheckStartParam refuses n as the offset a builder's caller numbers its
+// placeholders from, when it is negative: the first placeholder, n+1, would be
+// one no dialect numbers.
+func CheckStartParam(n int) error {
+	if n < 0 {
+		err := fmt.Errorf("quarry: start parameter %d is negative: the first placeholder is the offset plus one", n)
+		return err
+	}
+	return nil
+}
+
 func placeholder(sigil byte, n int) string {
 	if n < 1 {
 		panic("quarry: placeholder index must be >= 1, got " + strconv.Itoa(n))

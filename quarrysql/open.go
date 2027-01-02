@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -23,17 +22,18 @@ import (
 // code, so Config{DSN: "./app.db"} opens with every default and Config{}
 // opens an in-memory database. BusyTimeout and StatementCacheSize, whose
 // defaults are not zero, take a negative value for none. Open checks every
-// setting. Open sets the busy timeout and begins every transaction
-// IMMEDIATE (_txlock=immediate), the application's own on DB() included,
-// the write transaction an update that reads before it writes needs, and
-// has every connection enforce the schema's foreign keys (PRAGMA
-// foreign_keys), which carry out a has-many's OnDelete, so the DSN sets
-// none of them. ReaderMaxOpenConns above 0 opens a read-only pool of the
-// same file beside the database (Reader), whose connections take the DSN's
-// parameters and the busy timeout, begin their transactions DEFERRED and
-// write nothing (PRAGMA query_only). Each connection of either pool keeps
-// up to StatementCacheSize of the statements it prepares for the next run
-// of the same SQL (Connector).
+// setting. Open begins every transaction IMMEDIATE (_txlock=immediate),
+// the application's own on DB() included, the write transaction an update
+// that reads before it writes needs, and sets the busy timeout and the
+// enforcement of the schema's foreign keys (PRAGMA foreign_keys), which
+// carry out a has-many's OnDelete, on every connection. ReaderMaxOpenConns
+// above 0 opens a read-only pool of the same file beside the database
+// (Reader), whose connections take the DSN's parameters, begin their
+// transactions DEFERRED and write nothing (PRAGMA query_only). The DSN sets
+// none of these: Open refuses one that does, and sets them on a connection
+// after the DSN's parameters, so they hold in any spelling the driver
+// takes. Each connection of either pool keeps up to StatementCacheSize of
+// the statements it prepares for the next run of the same SQL (Connector).
 type Config struct {
 	DSN              string        `config:"dsn" default:":memory:" validate:"required" sensitive:"true" desc:"SQLite database: a file path (absolute, ./ or ../, ending .db, .sqlite or .sqlite3), a file: URI or :memory:"`
 	MaxOpenConns     int           `config:"max_open_conns" default:"1" validate:"min=1" desc:"Connections the database holds open, all kept idle and never recycled; an in-memory database without cache=shared is one database per connection and needs 1"`
@@ -192,21 +192,83 @@ func Choice(cfg Config, opts ...Option) quarryprovider.Choice {
 	return choice
 }
 
-// ownedParam is a DSN parameter Open sets, and what sets it.
-type ownedParam struct {
-	name  string
-	setBy string
+// ownedSetting is what Open sets and a DSN may not: the driver's parameters
+// that set it, the PRAGMA a _pragma parameter sets it by, "" for none, and
+// what sets it instead.
+type ownedSetting struct {
+	params []string
+	pragma string
+	setBy  string
 }
 
-// ownedParams are the DSN parameters Open sets, in the order it refuses
-// them.
-func ownedParams() []ownedParam {
-	params := []ownedParam{
-		{"_txlock", "every transaction begins IMMEDIATE"},
-		{"_busy_timeout", "the busy_timeout setting"},
-		{"_timeout", "the busy_timeout setting"},
+// ownedSettings are what Open sets, in the order it refuses them.
+func ownedSettings() []ownedSetting {
+	settings := []ownedSetting{
+		{params: []string{"_txlock"}, setBy: "every transaction begins IMMEDIATE"},
+		{params: []string{"_busy_timeout", "_timeout"}, pragma: "busy_timeout", setBy: "the busy_timeout setting"},
+		{params: []string{"_foreign_keys", "_fk"}, pragma: "foreign_keys", setBy: "the no_foreign_keys setting"},
+		{params: []string{"_query_only"}, pragma: "query_only", setBy: "reader_max_open_conns opens the connections that write nothing"},
 	}
-	return params
+	return settings
+}
+
+// refuseOwned refuses a DSN's parameters that set what Open sets, and a
+// _pragma value that is more than one PRAGMA, for the operator to be told
+// rather than overridden: a spelling it does not know is overridden all the
+// same (connectionPragmas).
+func refuseOwned(params url.Values) error {
+	settings := ownedSettings()
+	for _, setting := range settings {
+		for _, param := range setting.params {
+			if params.Has(param) {
+				err := fmt.Errorf("quarrysql: dsn: %s: Open sets it (%s)", param, setting.setBy)
+				return err
+			}
+		}
+	}
+	for _, value := range params["_pragma"] {
+		// The driver runs the value as SQL text, and only a ; starts
+		// another statement in it. No PRAGMA worth setting holds one.
+		if strings.Contains(value, ";") {
+			err := errors.New("quarrysql: dsn: _pragma: a value holds a ;, after which the SQLite driver would run another statement; write one PRAGMA in each _pragma, without a ;")
+			return err
+		}
+		name := pragmaName(value)
+		for _, setting := range settings {
+			if setting.pragma != "" && setting.pragma == name {
+				err := fmt.Errorf("quarrysql: dsn: _pragma=%s: Open sets it (%s)", name, setting.setBy)
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// pragmaName is the PRAGMA a _pragma value names, in lower case: what
+// precedes its (value) or =value, without the schema or the quotes SQLite
+// takes around it.
+func pragmaName(value string) string {
+	end := strings.IndexAny(value, "(=")
+	if end >= 0 {
+		value = value[:end]
+	}
+	schemaEnd := strings.LastIndex(value, ".")
+	name := value[schemaEnd+1:]
+	name = strings.TrimSpace(name)
+	name = strings.Trim(name, "\"'`[]")
+	name = strings.ToLower(name)
+	return name
+}
+
+// connectionPragmas are the statements that set what Open sets on a
+// connection, a reader's writing nothing. A Connector runs them once the
+// driver has applied the DSN, whose parameters therefore override none.
+func (cfg Config) connectionPragmas(reader bool) []string {
+	busyTimeout := fmt.Sprintf("PRAGMA busy_timeout = %d", cfg.busyWait().Milliseconds())
+	foreignKeys := fmt.Sprintf("PRAGMA foreign_keys = %t", !cfg.NoForeignKeys)
+	queryOnly := fmt.Sprintf("PRAGMA query_only = %t", reader)
+	pragmas := []string{busyTimeout, foreignKeys, queryOnly}
+	return pragmas
 }
 
 // Open opens the SQLite database cfg.DSN names through a Connector, with
@@ -215,12 +277,13 @@ func ownedParams() []ownedParam {
 // cfg.ReaderMaxOpenConns is above 0, and the provider on them (New,
 // Reader) under ctx, configured by cfg and then by opts, such as
 // Observer. It refuses, naming the setting, a DSN of another database or
-// of a form the driver does not open, a DSN that sets what a setting
-// owns, a reader of an in-memory database, and a setting out of its
-// range. A zero setting is its default (Config). Errors never quote the
-// DSN. A failure closes what Open opened. An explicit Reader takes
-// precedence over ReaderMaxOpenConns. Open validates the configuration
-// but opens no additional reader and leaves the supplied pool to the caller.
+// of a form the driver does not open, a DSN that sets what Open sets or
+// whose _pragma holds more than one statement, a reader of an in-memory
+// database, and a setting out of its range. A zero setting is its default
+// (Config). Errors never quote the DSN. A failure closes what Open opened.
+// An explicit Reader takes precedence over ReaderMaxOpenConns. Open
+// validates the configuration but opens no additional reader and leaves the
+// supplied pool to the caller.
 func Open(ctx context.Context, cfg Config, opts ...Option) (*Database, error) {
 	cfg = cfg.withDefaults()
 	dsns, err := cfg.dsn()
@@ -231,7 +294,7 @@ func Open(ctx context.Context, cfg Config, opts ...Option) (*Database, error) {
 	if err != nil {
 		return nil, err
 	}
-	db, connector, err := openPool(dsns.writer, cfg.MaxOpenConns, cfg.statementCache())
+	db, connector, err := openPool(dsns.writer, cfg.MaxOpenConns, cfg.statementCache(), cfg.connectionPragmas(false))
 	if err != nil {
 		err = fmt.Errorf("quarrysql: opening the database: %w", err)
 		return nil, err
@@ -244,7 +307,7 @@ func Open(ctx context.Context, cfg Config, opts ...Option) (*Database, error) {
 	var reader *sql.DB
 	var readerConnector *Connector
 	if dsns.reader != "" && !resolved.readerSet {
-		reader, readerConnector, err = openPool(dsns.reader, cfg.ReaderMaxOpenConns, cfg.statementCache())
+		reader, readerConnector, err = openPool(dsns.reader, cfg.ReaderMaxOpenConns, cfg.statementCache(), cfg.connectionPragmas(true))
 		if err != nil {
 			err = fmt.Errorf("quarrysql: opening the reader: %w", err)
 			err = errors.Join(err, closeAll(db, nil))
@@ -261,13 +324,13 @@ func Open(ctx context.Context, cfg Config, opts ...Option) (*Database, error) {
 	return opened, nil
 }
 
-// openPool opens dsn through a Connector with conns connections, each
-// keeping up to cacheSize statements. SQLite's connections are in-process
-// handles on a file, with no server session or network path to refresh,
-// and an in-memory database lives only while a connection to it is open:
-// every connection stays.
-func openPool(dsn string, conns, cacheSize int) (*sql.DB, *Connector, error) {
-	connector, err := NewConnector(dsn, cacheSize)
+// openPool opens dsn through a Connector with conns connections, each set
+// up by pragmas and keeping up to cacheSize statements. SQLite's
+// connections are in-process handles on a file, with no server session or
+// network path to refresh, and an in-memory database lives only while a
+// connection to it is open: every connection stays.
+func openPool(dsn string, conns, cacheSize int, pragmas []string) (*sql.DB, *Connector, error) {
+	connector, err := newConnector(dsn, cacheSize, pragmas)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -286,10 +349,9 @@ type openDSNs struct {
 }
 
 // dsn checks cfg, whose zero settings hold their defaults (withDefaults),
-// and returns the DSNs the driver opens: cfg.DSN with the
-// transaction mode, busy timeout and foreign key enforcement Open sets,
-// and, when cfg.ReaderMaxOpenConns is above 0, cfg.DSN with the busy
-// timeout, DEFERRED transactions and no write (query_only).
+// and returns the DSNs the driver opens: cfg.DSN with the busy timeout and
+// IMMEDIATE transactions, and, when cfg.ReaderMaxOpenConns is above 0,
+// cfg.DSN with the busy timeout and DEFERRED transactions.
 func (cfg Config) dsn() (openDSNs, error) {
 	switch {
 	case cfg.MaxOpenConns < 1:
@@ -331,22 +393,19 @@ func (cfg Config) dsn() (openDSNs, error) {
 		err = errors.New("quarrysql: dsn: its parameters are no URL query")
 		return openDSNs{}, err
 	}
-	for _, owned := range ownedParams() {
-		if params.Has(owned.name) {
-			err = fmt.Errorf("quarrysql: dsn: %s: Open sets it (%s)", owned.name, owned.setBy)
-			return openDSNs{}, err
-		}
-	}
-	for _, pragma := range params["_pragma"] {
-		pragmaCall, _, _ := strings.Cut(pragma, "(")
-		pragmaName := strings.TrimSpace(pragmaCall)
-		if strings.EqualFold(pragmaName, "foreign_keys") {
-			err = errors.New("quarrysql: dsn: _pragma=foreign_keys: Open sets it (the no_foreign_keys setting)")
-			return openDSNs{}, err
-		}
+	err = refuseOwned(params)
+	if err != nil {
+		return openDSNs{}, err
 	}
 	memory := inMemory(name, params)
 	sharedCache := params.Get("cache") == "shared"
+	// The driver cuts the parameters off any other name before SQLite, whose
+	// own cache=shared is, reads it.
+	isURI := strings.HasPrefix(name, "file:")
+	if cfg.MaxOpenConns > 1 && sharedCache && !isURI {
+		err = fmt.Errorf("quarrysql: max_open_conns: %d: the DSN's cache=shared takes effect only in a file: URI; write file::memory:?cache=shared, or file:<path>?cache=shared for a file", cfg.MaxOpenConns)
+		return openDSNs{}, err
+	}
 	if cfg.MaxOpenConns > 1 && memory && !sharedCache {
 		err = fmt.Errorf("quarrysql: max_open_conns: %d: the DSN names an in-memory database without cache=shared, a database per connection; keep 1", cfg.MaxOpenConns)
 		return openDSNs{}, err
@@ -355,25 +414,17 @@ func (cfg Config) dsn() (openDSNs, error) {
 		err = fmt.Errorf("quarrysql: reader_max_open_conns: %d: the DSN names an in-memory database, which no other pool shares as a file; keep 0", cfg.ReaderMaxOpenConns)
 		return openDSNs{}, err
 	}
+	// The busy timeout is a connection's PRAGMA too (connectionPragmas). The
+	// DSN carries it for the DSN's own PRAGMAs, which the driver runs first
+	// and which can wait for a lock, as a change of journal mode does.
 	busyTimeout := strconv.FormatInt(cfg.busyWait().Milliseconds(), 10)
+	params.Set("_busy_timeout", busyTimeout)
 	var dsns openDSNs
 	if cfg.ReaderMaxOpenConns > 0 {
-		readerParams := url.Values{}
-		for key, values := range params {
-			readerParams[key] = slices.Clone(values)
-		}
-		readerParams.Set("_txlock", "deferred")
-		readerParams.Set("_busy_timeout", busyTimeout)
-		readerParams.Add("_pragma", "query_only(1)")
-		dsns.reader = name + "?" + readerParams.Encode()
+		params.Set("_txlock", "deferred")
+		dsns.reader = name + "?" + params.Encode()
 	}
 	params.Set("_txlock", "immediate")
-	params.Set("_busy_timeout", busyTimeout)
-	foreignKeys := "foreign_keys(1)"
-	if cfg.NoForeignKeys {
-		foreignKeys = "foreign_keys(0)"
-	}
-	params.Add("_pragma", foreignKeys)
 	dsns.writer = name + "?" + params.Encode()
 	return dsns, nil
 }

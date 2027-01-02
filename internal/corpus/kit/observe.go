@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/observe"
 )
 
@@ -92,15 +93,14 @@ func (r *StageRecorder) StageEnd(ctx context.Context, s observe.Stage, end obser
 }
 
 // RetryInjector records stages as StageRecorder does, for a provider on a
-// CockroachDB pool of one connection that opens with setting, one of
-// CockroachDB's retry-error injections, on: every explicit transaction on
-// it then fails with 40001, at its first statement after BEGIN
-// (inject_retry_errors_enabled) or at its COMMIT
-// (inject_retry_errors_on_commit_enabled). Armed with the database's
-// handle on that pool, it turns setting off as the attempt after the first
-// failing ones starts, at its acquire, when the connection is back in the
-// pool, and then commits between, statements that change what the next
-// attempt reads; with failing 0 it never does, and every attempt fails.
+// CockroachDB pool of one connection (Injected). Armed with the database's
+// handle on that pool, it turns setting on, one of CockroachDB's retry-error
+// injections: every transaction then fails with 40001, at its first statement
+// after BEGIN (inject_retry_errors_enabled) or at its COMMIT
+// (inject_retry_errors_on_commit_enabled). It turns setting off as the attempt
+// after the first failing ones starts, at its acquire, when the connection is
+// back in the pool, and then commits between, statements that change what the
+// next attempt reads; with failing 0 every attempt fails until it is disarmed.
 type RetryInjector struct {
 	StageRecorder
 	Setting string
@@ -116,6 +116,14 @@ func (r *RetryInjector) Arm(t *testing.T, db *sql.DB, failing int) {
 	t.Helper()
 	r.Take(t)
 	r.db, r.failing = db, failing
+	dbtest.Exec(t, db, "SET "+r.Setting+" = true")
+}
+
+// Disarm turns setting off, for the statements that read what the aborted
+// attempts left.
+func (r *RetryInjector) Disarm(t *testing.T) {
+	t.Helper()
+	dbtest.Exec(t, r.db, "SET "+r.Setting+" = false")
 }
 
 func (r *RetryInjector) StageStart(ctx context.Context, s observe.Stage) context.Context {

@@ -19,7 +19,7 @@ Drain the HTTP server, then call `Database.Close`. It waits for checked-out conn
 
 Every statement of a list, and of a write up to its settle, takes the caller's context, as does `Begin`'s wait for a pool's connection and, under a retry policy, each wait between attempts; give the request a deadline that covers `max_attempts` attempts.
 
-- The settle, and the `COMMIT` or `ROLLBACK` of a transaction the provider began, run past the caller's cancellation, each statement bounded by `SettleTimeout` (default `10s`).
+- The settle, and the `COMMIT` or `ROLLBACK` of a transaction the provider began, run past the caller's cancellation, each statement bounded by `SettleTimeout` (default `10s`). A `COMMIT` sent with a write's last statement is bounded by it from the moment only the `COMMIT` is left, or the caller's context ends.
 - The application's transaction (`Tx`) settles under the context it gives.
 - Pool limits and lifetimes are `Config`'s, or with `quarrypgx.New` the application's `pgxpool.Config`'s.
 
@@ -27,12 +27,15 @@ Every statement of a list, and of a write up to its settle, takes the caller's c
 
 A call whose context is cancelled, or whose deadline passes, mid-statement returns an error that `errors.Is` matches to `context.Canceled` or `context.DeadlineExceeded`. Under pgx's default context handling the connection is closed, once pgx has sent the server a cancel request for its statement, so an update's transaction rolls back and writes none of its rows or memberships; the pool opens a new connection for the next call.
 
+A write's last batch holds its `COMMIT`, so it is not cut off with its connection: the provider sends the cancel requests itself, waits up to `SettleTimeout` for the server to say what became of the write, and then closes the connection.
+
 ## Server-side bounds
 
 A request's deadline bounds the client, not the server.
 
 - The cancel request is best effort, and a server it never reaches runs the statement on, and keeps an idle transaction's locks, until it notices the connection is gone.
-- Set `StatementTimeout` and `IdleInTransactionSessionTimeout`, which each connection sets as it starts, and `client_connection_check_interval` in the DSN (`postgres://…?client_connection_check_interval=2s`), so the server ends what the client gave up on: `StatementTimeout` at or just above the longest request deadline. Behind PgBouncer set all three on the role.
+- Set `StatementTimeout` and `IdleInTransactionSessionTimeout`, which each connection sets as it starts, and `client_connection_check_interval` in the DSN (`postgres://…?client_connection_check_interval=2s`), so the server ends what the client gave up on: `StatementTimeout` at or just above the longest request deadline. Behind PgBouncer set each on the role.
+- Set `LockTimeout` below `StatementTimeout` where requests queue behind each other's row locks, and `TransactionTimeout` above the longest transaction a handler holds ([what each does](limits.md#server-side-bounds)).
 - PostgreSQL disables `statement_timeout` before it commits, so a `COMMIT` is bounded by `SettleTimeout` alone ([server-side bounds](limits.md#server-side-bounds)).
 
 ## Concurrent updates

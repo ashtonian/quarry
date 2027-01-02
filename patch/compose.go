@@ -234,11 +234,12 @@ func compose(p *ParsedPatch, cfg *composeConfig) (*ComposedPatch, error) {
 		}
 	}
 	c := &ComposedPatch{sets: slices.Clone(cfg.sets)}
+	operations := p.inOrder()
 	var (
-		columns   = make([]string, 0, len(p.operations)) // first-touched order
-		columnOps = make(map[string][]*PatchOperation, len(p.operations))
+		columns   = make([]string, 0, len(operations)) // first-touched order
+		columnOps = make(map[string][]*PatchOperation, len(operations))
 	)
-	for i, op := range p.operations {
+	for i, op := range operations {
 		if op.Schema != nil && op.Schema.Relation != nil {
 			rop, err := buildRelationPatchOp(op)
 			if err != nil {
@@ -270,12 +271,12 @@ func compose(p *ParsedPatch, cfg *composeConfig) (*ComposedPatch, error) {
 			columns = append(columns, col)
 			// Most columns have one operation: a slice of the patch's own,
 			// at its capacity, so that a second one is appended to a copy.
-			columnOps[col] = p.operations[i : i+1 : i+1]
+			columnOps[col] = operations[i : i+1 : i+1]
 			continue
 		}
 		columnOps[col] = append(ops, op)
 	}
-	f := &folder{operations: p.operations, catalog: cfg.catalog}
+	f := &folder{operations: operations, catalog: cfg.catalog}
 	c.columns = make([]*columnChange, 0, len(columns))
 	for _, col := range columns {
 		ch, err := f.column(col, columnOps[col])
@@ -554,16 +555,24 @@ func (f *folder) setChange(col string, ops []*PatchOperation, base *PatchOperati
 	if value == nil {
 		return ch, nil
 	}
-	if ch.Type.WritesItself() {
-		var err error
-		value, err = writingItself(columnType(base.Schema.GoType), value)
-		if err != nil {
-			refused := operationFailures(invalidValue(err), base.Op, base.Path, position{})
-			return nil, refused
-		}
+	value, err := typeWritten(ch.Type, base.Schema, value)
+	if err != nil {
+		refused := operationFailures(invalidValue(err), base.Op, base.Path, position{})
+		return nil, refused
 	}
 	ch.Value, ch.Base = value, named(base)
 	return ch, nil
+}
+
+// typeWritten is value, what a write sets the field schema declares to whole,
+// as its type's driver.Valuer writes it where its column, of type t, holds
+// that (core.TypeInfo.WritesItself), and value itself elsewhere.
+func typeWritten(t core.TypeInfo, schema *PathSchema, value any) (any, error) {
+	if !t.WritesItself() {
+		return value, nil
+	}
+	written, err := writingItself(columnType(schema.GoType), value)
+	return written, err
 }
 
 // pathType is the column type a path schema declares: its field type and

@@ -6,7 +6,7 @@ Errors and symptoms of the PostgreSQL provider, each with its cause and what to 
 
 - `quarrypgx: dsn: a sqlite connection string` or `quarrypgx: dsn: a cockroachdb connection string; open CockroachDB with quarrycrdb` names a DSN of another database, and `quarrypgx: the server is CockroachDB, not PostgreSQL; open it with quarrycrdb` a `postgres://` DSN that reaches a CockroachDB cluster: configure [`quarrycrdb`](../../quarrycrdb/README.md) for it.
 - `quarrypgx: dsn: not a PostgreSQL connection string pgx reads` is a malformed DSN (a port that is no number, an unclosed quote), which the error does not quote: check it by hand.
-- `quarrypgx: dsn: pool_max_conns: the pool is set by …`: remove the parameter and use the setting.
+- `quarrypgx: dsn: pool_max_conns: set it with the max_conns setting`, or another key: remove it from the DSN and use the setting it names ([DSN keys](../../quarrypgx/README.md#dsn-keys)). `quarrypgx: dsn: connect_timeout: …` may come from a service file or `PGCONNECT_TIMEOUT` instead.
 - `quarrypgx: collation pg_c_utf8: …`: the database lacks the collation. Check `SHOW server_encoding`, which must be `UTF8`, and `SHOW server_version`: the provider runs on PostgreSQL 19, and a release before 17 has no `pg_c_utf8`.
 - `quarrypgx: reading the server's version: failed to connect to …`: the server is unreachable within `connect_timeout`, or refused the credentials; `quarrypgx: reader: …` is the same of the reader's server (`reader.dsn`, `reader.connect_timeout`), and `quarrypgx: reader: the server is CockroachDB, …` a reader DSN that reaches a CockroachDB cluster.
 - `quarrypgx: reader.dsn: …` and `quarrypgx: reader.max_conns: …` name the reader's settings as the pool's are named.
@@ -30,7 +30,7 @@ Errors and symptoms of the PostgreSQL provider, each with its cause and what to 
 ### Open and New refusals
 
 - `quarrypgx.Open`:
-  - A setting out of its range, an empty DSN, one of another database (a `cockroach://`, `cockroachdb://` or `crdb://` URL is refused naming [`quarrycrdb`](../../quarrycrdb/README.md), CockroachDB's provider), one pgx does not read, and one that sets the pool's limits (`pool_*`) are refused before connecting. The refusal names the setting and never quotes the DSN: `quarrypgx: dsn: empty`, `quarrypgx: max_conns: 0: must be at least 1`.
+  - A setting out of its range, an empty DSN, one of another database (a `cockroach://`, `cockroachdb://` or `crdb://` URL is refused naming [`quarrycrdb`](../../quarrycrdb/README.md), CockroachDB's provider), one pgx does not read, one that carries a key a setting holds ([DSN keys](../../quarrypgx/README.md#dsn-keys)), and `sslmode=disable` beside `quarrypgx.TLSConfig` are refused before connecting. The refusal names the setting and never quotes the DSN: `quarrypgx: dsn: empty`, `quarrypgx: max_conns: 0: must be at least 1`.
   - A pool configuration pgx refuses is `quarrypgx: opening the pool: …`, which the checks before it leave for a rule a later pgx adds; pgx opens connections lazily, so an unreachable server is `quarrypgx.New`'s.
   - Then whatever `New` refuses, with the pool closed.
 - `New`:
@@ -53,7 +53,7 @@ Errors and symptoms of the PostgreSQL provider, each with its cause and what to 
 
 - A statement error: a `*quarryerr.StatementError` naming the table and the statement (`quarry: devices: owner: …`); `errors.As` reaches it and the pgx/PostgreSQL error under it (`*pgconn.PgError`). In pgx's default mode a batch prepares every statement first, so a bad column fails there. The statement's name is the failed stage's ([stage names](observability.md#stage-names)).
 - Invalid or lossy stored JSON: the decoding or key-validation error, inside the statement's `quarryerr.StatementError` with the column it names.
-  - No partial page or returned row slice is exposed, and a write whose returned row fails to scan is rolled back: a write's error means nothing it wrote is kept, unless it is `quarry.ErrCommitUnknown`.
+  - No partial page or returned row slice is exposed, and a write's error means nothing it wrote is kept, unless it is `quarry.ErrCommitUnknown`. A write whose returned row fails to scan is one: its `COMMIT` was sent with its last statement. Under a savepoint it is rolled back.
   - A document's `json` or `text` column holding text that is not JSON also fails an update's change predicate (`SkipUnchanged`), which reads the column as `jsonb`, with `invalid input syntax for type json` (`22P02`), and so does a merge or member write into it. An update that writes the document whole without skipping unchanged rows replaces it.
   - A document number outside `numeric`'s range in such a column, stored or written (`1e200000`), fails the same way with `value overflows numeric format` (`22003`), as a value its column cannot hold, below.
 - A write a constraint refuses: a `*quarryerr.ConstraintError` under the statement's `*quarryerr.StatementError`. PostgreSQL reports no row of a statement of several: a create's is found by a read after the rollback for a unique constraint ([what a conflict returns](../guides/write-rules.md#what-a-conflict-returns)) and by its values for one its column cannot hold, and `Index` is `-1` otherwise. Nothing the write wrote is kept, and a transaction it runs in stays usable. It is classified by SQLSTATE:
@@ -75,8 +75,9 @@ Errors and symptoms of the PostgreSQL provider, each with its cause and what to 
 ### Unknown commits and serialization
 
 - A `COMMIT` whose outcome is unknown is `quarry: devices: commit: commit outcome unknown: …`, which matches `quarry.ErrCommitUnknown` (`errors.Is`), and the update may have been applied. Read the rows back before retrying a write that is not idempotent. The cases:
-  - The connection lost, or the settle timeout run out (or, for the application's transaction, `Tx`, the context of its `Commit` ended), while it was in flight.
+  - The connection lost, or the settle timeout run out (or, for the application's transaction, `Tx`, the context of its `Commit` ended), while it was in flight. A write's `COMMIT` is sent with its last statement, so that covers a connection lost while the statement runs.
   - A `FATAL` that ended the session.
+  - A row the write returned that could not be read, its `COMMIT` already sent: the write is most likely applied, and the read's error is under `quarry.ErrCommitUnknown`.
   - An answer of `40003` (statement completion unknown).
 - A one-snapshot list's (`quarry.OneSnapshot`) `COMMIT`, which ends its last batch, is marked the same way, but the list wrote nothing: only its reads went unconfirmed, and running it again as it is is sound.
 - A `COMMIT` PostgreSQL refused with any other `ERROR`, or one pgx never sent, rolled back and kept nothing:
@@ -89,9 +90,10 @@ Errors and symptoms of the PostgreSQL provider, each with its cause and what to 
 
 ### Panics and cancelled contexts
 
-- A panic while the update runs — a type's own `UnmarshalJSON` as a row is read: the rest of the batch is read, the transaction (or savepoint) rolls back, and the panic goes on to the caller, leaving the connection idle and a transaction the resource runs in usable.
+- A panic while the update runs — a type's own `UnmarshalJSON` as a row is read: the rest of the batch is read and the panic goes on to the caller, leaving the connection idle and a transaction the resource runs in usable. The transaction (or savepoint) rolls back, unless the batch was the write's last and held its `COMMIT`, which then ran.
 - A batch chunk whose targets are not exactly its keys: `quarry.ErrUpdateBatchTargets`, before any owner statement; the transaction rolls back.
 - Context cancelled or past its deadline: pgx's context error; nothing is retried.
-  - Once every statement of a write has run and its rows have scanned, the write commits (or releases its savepoint) whatever the context does since, and reports success: a write's error never hides an applied one, so a retry never applies it twice.
-  - Each settling statement — `COMMIT`, `ROLLBACK`, `RELEASE SAVEPOINT`, `ROLLBACK TO SAVEPOINT` — runs under the context's values without its cancellation, bounded by the settle timeout. So do the `COMMIT` and `ROLLBACK` of a transaction the provider began (`Provider.Begin`, `Provider.Transact`): once its `Commit` is called, or its `Transact` function returns, it commits whatever the context does since.
+  - A write whose context ends while its last batch runs has the database cancel the statement, and fails with the context's error and nothing kept. Once its statements have been answered, the write commits (or releases its savepoint) whatever the context does since, and reports success.
+  - A cancel can also reach a `COMMIT` that is already running ([the last batch](../internals/pgx-transport.md#the-last-batch)): PostgreSQL rolls the write back and says so, and CockroachDB's answer leaves it `quarry.ErrCommitUnknown`.
+  - Each settling statement sent alone — `COMMIT`, `ROLLBACK`, `RELEASE SAVEPOINT`, `ROLLBACK TO SAVEPOINT` — runs under the context's values without its cancellation, bounded by the settle timeout. So do the `COMMIT` and `ROLLBACK` of a transaction the provider began (`Provider.Begin`, `Provider.Transact`): once its `Commit` is called, or its `Transact` function returns, it commits whatever the context does since.
   - The application's transaction (`Tx`) commits and rolls back under the context its call is given.

@@ -220,20 +220,21 @@ func snapshotAgain(err error) bool {
 }
 
 // Transact runs apply in a transaction of its own on a connection it takes
-// (acquire), begun by the first batch apply sends (writeTx) and settled only
-// once apply has returned, every row read and scanned: an error means
-// nothing apply wrote is kept, but for quarry.ErrCommitUnknown
-// (commitOutcome). Once apply succeeds the update is finished whatever ctx
-// does since, so a reported error never hides an applied update; each
-// settling statement therefore runs under its own settle context
-// (sqlexec.Settle), as pgx sends nothing on a done context. A panic, in
-// apply or in the observer at any stage, rolls the transaction back on its
-// way out, and a connection still in it (a rollback that failed) goes back
-// to the pool, which discards it, so no transaction stays open. Behind
-// PgBouncer in statement pooling mode it is refused before anything is sent
-// (refuseStatementPooled). The retry (Config.Retry) runs apply again after a
-// serialization failure alone (writeAgain), each attempt on a connection and
-// in a transaction of its own, released before the next.
+// (acquire), begun by the first batch apply sends and committed by the one it
+// says is its last (writeTx), or once apply has returned when it names none: an
+// error means nothing apply wrote is kept, but for quarry.ErrCommitUnknown
+// (commitOutcome, writeTx.SendLast). Once the last statement has been answered
+// the update is finished whatever ctx does since, so a reported error never
+// hides an applied update; each settling statement sent alone therefore runs
+// under its own settle context (sqlexec.Settle), as pgx sends nothing on a done
+// context. A panic, in apply or in the observer at any stage, rolls back a
+// transaction not yet sent its COMMIT on its way out, and a connection still in
+// it (a rollback that failed) goes back to the pool, which discards it, so no
+// transaction stays open. Behind PgBouncer in statement pooling mode it is
+// refused before anything is sent (refuseStatementPooled). The retry
+// (Config.Retry) runs apply again after a serialization failure alone
+// (writeAgain), each attempt on a connection and in a transaction of its own,
+// released before the next.
 func (d DB) Transact(ctx context.Context, op backend.Request, settle time.Duration, violated func(backend.Violation) error, apply func(sqlexec.Conn, backend.Request) error) error {
 	err := d.attempts(ctx, op, writeAgain, func(op backend.Request) error {
 		err := d.transact(ctx, op, settle, violated, apply)
@@ -258,8 +259,12 @@ func (d DB) transact(ctx context.Context, op backend.Request, settle time.Durati
 			err = backend.Undone(err, endOpen(ctx, op, settle, conn.Conn()))
 		}
 	}()
-	tx := &writeTx{conn: conn, savepoint: d.cfg.Savepoint, commitUnknown: d.cfg.CommitUnknown}
+	tx := &writeTx{conn: conn, settle: settle, violated: violated, savepoint: d.cfg.Savepoint, commitUnknown: d.cfg.CommitUnknown}
 	err = apply(tx, op)
+	if tx.committed {
+		err = tx.kept(err)
+		return err
+	}
 	if err != nil || !tx.begun {
 		return err
 	}
@@ -278,26 +283,53 @@ func (d DB) transact(ctx context.Context, op backend.Request, settle time.Durati
 }
 
 // writeTx is the transaction a write runs in, on a connection the write
-// holds. Its BEGIN leads the first batch sent in it, so it takes no round
-// trip of its own, and one that sends nothing begins nothing.
+// holds. Its BEGIN leads the first batch sent in it and its COMMIT ends the one
+// the write says is its last (SendLast), so neither takes a round trip of its
+// own; one that sends nothing begins nothing, and one that does not say which
+// batch is its last has its COMMIT sent alone (commit).
 type writeTx struct {
 	conn          *pgxpool.Conn
+	settle        time.Duration
+	violated      func(backend.Violation) error
 	savepoint     string
 	commitUnknown []string
 	begun         bool
+	// committed is set once SendLast's COMMIT has succeeded: what is sent after
+	// it runs on the connection outside any transaction.
+	committed bool
+	// written counts the rows the transaction's statements wrote.
+	written int64
 }
 
+// Send runs steps in the transaction, or after its COMMIT, as a statement that
+// asks how the database compares what the write returned does.
 func (t *writeTx) Send(ctx context.Context, op backend.Request, steps ...sqlexec.Step) error {
-	if !t.begun {
-		t.begun = true
-		begin := []sqlexec.Step{{Name: observe.StageBegin, SQL: "BEGIN"}}
-		steps = slices.Concat(begin, steps)
-	}
-	err := send(ctx, op, t.conn, steps, t.commitUnknown)
+	steps = t.led(steps)
+	err := t.send(ctx, op, steps, nil)
 	return err
 }
 
-// Transact runs apply under a savepoint, as transaction.Transact does.
+// led is steps with the transaction's BEGIN ahead of them when they are the
+// first it sends.
+func (t *writeTx) led(steps []sqlexec.Step) []sqlexec.Step {
+	if t.begun {
+		return steps
+	}
+	t.begun = true
+	begin := []sqlexec.Step{{Name: observe.StageBegin, SQL: "BEGIN"}}
+	led := slices.Concat(begin, steps)
+	return led
+}
+
+func (t *writeTx) send(ctx context.Context, op backend.Request, steps []sqlexec.Step, last *lastBatch) error {
+	r := &batchRead{last: last}
+	err := r.send(ctx, op, t.conn, steps, t.commitUnknown)
+	t.written += r.written
+	return err
+}
+
+// Transact runs apply under a savepoint, as transaction.Transact does. Its
+// batches are the transaction's, whose COMMIT none of them may send.
 func (t *writeTx) Transact(ctx context.Context, op backend.Request, settle time.Duration, _ func(backend.Violation) error, apply func(sqlexec.Conn, backend.Request) error) error {
 	if !t.begun {
 		// The savepoint is taken by a statement sent alone.
@@ -306,7 +338,8 @@ func (t *writeTx) Transact(ctx context.Context, op backend.Request, settle time.
 			return err
 		}
 	}
-	err := underSavepoint(ctx, op, settle, t.savepoint, t.conn, t, apply)
+	inside := struct{ sqlexec.Conn }{t}
+	err := underSavepoint(ctx, op, settle, t.savepoint, t.conn, inside, apply)
 	return err
 }
 
@@ -781,7 +814,9 @@ type batcher interface {
 // marked as classify marks it, or a COMMIT's as commitOutcome does, and a
 // constraint violation reported as the step's (mark).
 // Each step is a stage of op that starts as the batch is sent and ends as
-// its result is read; a batch of one step is sent under its stage's
+// its result is read, but for the COMMIT of a write's last batch (lastBatch),
+// whose stage starts once the statements ahead of it have succeeded, since the
+// server skips it otherwise. A batch of one step is sent under its stage's
 // context, as a statement sent alone is (observe.Observer), and a batch of
 // several under ctx. A failure ends the
 // failed step's stage with its cause and every other stage not yet ended
@@ -790,7 +825,14 @@ type batcher interface {
 // read off it as the panic unwinds (unwind), so it is free for the settle
 // that follows.
 func send(ctx context.Context, op backend.Request, db batcher, steps []sqlexec.Step, commitUnknown []string) error {
-	r := &batchRead{table: op.Table, running: -1}
+	r := &batchRead{}
+	err := r.send(ctx, op, db, steps, commitUnknown)
+	return err
+}
+
+// send is send, r its read.
+func (r *batchRead) send(ctx context.Context, op backend.Request, db batcher, steps []sqlexec.Step, commitUnknown []string) error {
+	r.table, r.running = op.Table, -1
 	if op.Observed() {
 		r.spans = make([]backend.StageSpan, len(steps))
 	}
@@ -804,8 +846,20 @@ func send(ctx context.Context, op backend.Request, db batcher, steps []sqlexec.S
 		}
 	}()
 	sendCtx := ctx
+	started := steps
+	if r.last != nil {
+		commit := len(steps) - 1
+		started = steps[:commit]
+		r.ahead = commit
+		r.commitLeft = func() {
+			r.last.commitLeft()
+			if r.spans != nil {
+				_, r.spans[commit] = op.Start(ctx, observe.StageCommit, "", nil)
+			}
+		}
+	}
 	if r.spans != nil {
-		sendCtx = startSpans(ctx, op, steps, r.spans)
+		sendCtx = startSpans(ctx, op, started, r.spans)
 	}
 	b := &pgx.Batch{}
 	for i, step := range steps {
@@ -823,6 +877,7 @@ func send(ctx context.Context, op backend.Request, db batcher, steps []sqlexec.S
 	failed := failedAt(steps, r.done, err)
 	if !named {
 		err = mark(steps, failed, err, commitUnknown)
+		err = r.cause(err)
 	}
 	r.endSpans(failed, err, observe.ErrStageNotRun)
 	if named || failed >= len(steps) {
@@ -854,6 +909,35 @@ type batchRead struct {
 	// steps left as the batch is closed, and each returns errUnwinding
 	// before its read runs or its rows reach a sink.
 	unwinding bool
+	// written counts the rows the batch's statements wrote.
+	written int64
+	// last is the batch as a write's last, whose final step is the write's
+	// COMMIT; nil for any other.
+	last *lastBatch
+	// commitLeft is called once the ahead steps before that COMMIT are read.
+	commitLeft func()
+	ahead      int
+}
+
+// stepRead counts a step read through, whose statement tag describes.
+func (r *batchRead) stepRead(tag pgconn.CommandTag) {
+	r.done++
+	if !tag.Select() {
+		r.written += tag.RowsAffected()
+	}
+	if r.commitLeft != nil && r.done == r.ahead {
+		r.commitLeft()
+	}
+}
+
+// cause is err, a statement's failure, with what had the database end it
+// (lastBatch.cause).
+func (r *batchRead) cause(err error) error {
+	if r.last == nil {
+		return err
+	}
+	err = r.last.cause(err)
+	return err
 }
 
 // pgxArgs are args as pgx writes them in binary, in every query mode that
@@ -934,6 +1018,10 @@ func (r *batchRead) queue(b *pgx.Batch, i int, step sqlexec.Step) {
 				return errUnwinding
 			}
 			r.running = i
+			aborted := r.last != nil && i == r.ahead && tag.String() == "ROLLBACK"
+			if aborted {
+				return pgx.ErrTxCommitRollback
+			}
 			n := tag.RowsAffected()
 			if changed != nil {
 				changed(n)
@@ -941,7 +1029,7 @@ func (r *batchRead) queue(b *pgx.Batch, i int, step sqlexec.Step) {
 			span := r.span(i)
 			span.SetRows(n)
 			span.End(nil)
-			r.done++
+			r.stepRead(tag)
 			return nil
 		})
 		return
@@ -956,13 +1044,17 @@ func (r *batchRead) queue(b *pgx.Batch, i int, step sqlexec.Step) {
 		err := read(span.Rows(&rows{Rows: rs}))
 		rs.Close()
 		err = classify(errors.Join(err, rs.Err()))
+		err = r.cause(err)
 		err = sqlexec.Violated(report, err, violation)
 		span.End(err)
 		if err != nil {
+			if r.last != nil {
+				r.last.failing()
+			}
 			err = backend.StatementFailed(r.table, name, relation, err)
 			return err
 		}
-		r.done++
+		r.stepRead(rs.CommandTag())
 		return nil
 	})
 }
@@ -986,6 +1078,9 @@ func (r *batchRead) span(i int) backend.StageSpan {
 // panicked, which leaves the connection busy, so the pool discards it.
 func (r *batchRead) unwind(results pgx.BatchResults) {
 	r.unwinding = true
+	if r.last != nil {
+		r.last.failing()
+	}
 	if results != nil {
 		_ = results.Close()
 	}

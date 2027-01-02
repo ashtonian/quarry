@@ -69,7 +69,10 @@ type Observer struct {
 
 var _ observe.Observer = (*Observer)(nil)
 
-var errNoRegisterer = errors.New("quarryprom: nil registerer")
+var (
+	errNoRegisterer = errors.New("quarryprom: nil registerer")
+	errNoClock      = errors.New("quarryprom: nil clock")
+)
 
 // config is what New's options set.
 type config struct {
@@ -93,12 +96,13 @@ func Clock(now func() time.Time) Option {
 	return option
 }
 
-// New is an observer whose metrics are registered on reg. An application's
-// providers share one: a second on the same registerer is refused, as
+// New is an observer whose metrics are registered on reg. Providers of
+// different kinds share one: a second on the same registerer is refused, as
 // prometheus refuses the metrics' second registration. A registerer that wraps
 // another (prometheus.WrapRegistererWithPrefix, WrapRegistererWith) gives the
-// metrics a prefix or labels of the application's own. A nil registerer and
-// Buckets that do not ascend are refused.
+// metrics a prefix or labels of the application's own, and so tells apart two
+// databases of one kind, each with an observer of its own. A nil registerer, a
+// nil Clock and Buckets that do not ascend are refused.
 func New(reg prometheus.Registerer, opts ...Option) (*Observer, error) {
 	if reg == nil {
 		return nil, errNoRegisterer
@@ -106,6 +110,9 @@ func New(reg prometheus.Registerer, opts ...Option) (*Observer, error) {
 	c := config{buckets: DefaultBuckets(), now: time.Now}
 	for _, opt := range opts {
 		opt(&c)
+	}
+	if c.now == nil {
+		return nil, errNoClock
 	}
 	if len(c.buckets) == 0 {
 		c.buckets = DefaultBuckets()

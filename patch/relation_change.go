@@ -69,9 +69,7 @@ type RelationPairs struct {
 
 // buildRelationPatchOp turns a parsed relation op into a RelationPatchOp.
 // The parser decided its value: a list of keys, at least one for an add or
-// remove (relationValue). A key no store holds
-// (corevalue.ErrIntegerBeyondStorage) is the request's E2077 naming the op's
-// path, on every provider before any pair changes.
+// remove (relationValue).
 func buildRelationPatchOp(op *PatchOperation) (RelationPatchOp, error) {
 	verb, err := relationVerbFromOp(op.Op)
 	if err != nil {
@@ -79,22 +77,26 @@ func buildRelationPatchOp(op *PatchOperation) (RelationPatchOp, error) {
 			quarryerr.WithPath(op.Path))
 		return RelationPatchOp{}, err
 	}
-	values, _ := corevalue.AnySlice(op.Value)
-	relationPatchOp := RelationPatchOp{
-		Field:  strings.TrimPrefix(op.Path, "/"),
-		Schema: op.Schema.Relation,
-		Verb:   verb,
-		Values: values,
-	}
-	err = relationPatchOp.checkStored()
+	change, err := relationChange(strings.TrimPrefix(op.Path, "/"), op.Schema.Relation, verb, op.Value)
+	return change, err
+}
+
+// relationChange is verb with value, a list of keys, on the relation of
+// field, whose path is field below the root. A key no store holds
+// (corevalue.ErrIntegerBeyondStorage) is the request's E2077 naming that
+// path, on every provider before any pair changes.
+func relationChange(field string, relation *core.RelationSchema, verb RelationVerb, value any) (RelationPatchOp, error) {
+	values, _ := corevalue.AnySlice(value)
+	change := RelationPatchOp{Field: field, Schema: relation, Verb: verb, Values: values}
+	err := change.checkStored()
 	if errors.Is(err, corevalue.ErrIntegerBeyondStorage) {
-		err = patchplan.StorageError(op.Path, err)
+		err = patchplan.StorageError("/"+field, err)
 		return RelationPatchOp{}, err
 	}
 	if err != nil {
 		return RelationPatchOp{}, err
 	}
-	return relationPatchOp, nil
+	return change, nil
 }
 
 func relationVerbFromOp(op PatchOp) (RelationVerb, error) {

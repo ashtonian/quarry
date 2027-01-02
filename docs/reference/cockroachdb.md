@@ -57,6 +57,8 @@ Tested by [`TestUpdate_ReadCommittedKeepsEveryWrite`](../../quarrycrdb/isolation
 
 When CockroachDB cannot order a transaction among concurrent ones it aborts it with `40001` (`restart transaction`), at a statement or at `COMMIT`, and running the whole transaction again usually succeeds. Under `READ COMMITTED` it retries a conflicting statement itself, up to `max_retries_for_read_committed` times (100 by default), so `40001` reaches the provider rarely.
 
+CockroachDB also runs a whole transaction again itself while it still holds all of its results. A write that quarry sends as one batch, its `BEGIN` and `COMMIT` in it, lets it do so as long as what the write returns fits `results_buffer_size` (16 KiB by default), and no abort reaches the provider ([`TestUpdate_OfOneBatchIsRetriedByCockroachDB`](../../quarrycrdb/retry_integration_test.go)).
+
 quarry marks that failure `quarry.ErrSerialization`, on both pgx providers (PostgreSQL's `40001` and `40P01` too), and this provider retries on it alone, but for a one-snapshot list's `COMMIT` whose outcome is unknown, which it retries too.
 
 | Where the write runs | On `40001` | What is kept | Tested by |
@@ -76,6 +78,22 @@ On both rows the caller owns its transaction, so only the caller can run it agai
 A `40003` at a write's `COMMIT` (`result is ambiguous`) is `quarry.ErrCommitUnknown` and never retried, on any row: the write may have been applied, so read the rows back before running a write that is not idempotent again. A one-snapshot list's unknown `COMMIT` is the exception, retried on the second row: a read-only transaction has nothing to apply twice. A `40003` before `COMMIT` leaves nothing kept, since the rollback that follows settles it.
 
 The retry runs the whole composed write again, its locking reads (`Current`, `Lock`) and membership changes included, so its result describes the attempt that committed: an update's `Changed` and `Unchanged`, a create's or a delete's rows. A `StampSQL` stamp and an `Increment` counter are evaluated by the committed attempt alone. A list in a transaction the resource runs in is never retried, as a write there is not.
+
+### The results buffer
+
+CockroachDB holds a connection's results back in a buffer until it fills, and retries a statement, or a transaction sent as one batch, by itself only while none of its results have left it ([automatic retries](https://www.cockroachlabs.com/docs/stable/transactions#automatic-retries)). Past that size a conflict reaches the provider as `40001`, and costs an attempt of its own where the provider retries at all.
+
+`results_buffer_size` sets it for a connection, in the DSN alone: `results_buffer_size=1MiB` in `dsn` or `reader.dsn`, each pool its own. The cluster reads it as a connection opens, and refuses a `SET` and an `ALTER ROLE … SET` of it with `55P02`. Without one a connection takes the cluster setting `sql.defaults.results_buffer.size`, 512 KiB on v26.4.3.
+
+Measured on v26.4.3, a transaction sent as one batch with a retry forced after its result (`crdb_internal.force_retry`):
+
+| `results_buffer_size` | 1 KB result | 200 KB result | 700 KB result |
+|---|---|---|---|
+| `16KiB` | Retried by the cluster | `40001` | `40001` |
+| unset (512 KiB) | Retried by the cluster | Retried by the cluster | `40001` |
+| `1MiB` | Retried by the cluster | Retried by the cluster | Retried by the cluster |
+
+Raise it where pages larger than the buffer meet contention. Each connection's gateway node can hold that much for it, and the first row of a larger result waits until the buffer fills.
 
 ### One snapshot per list
 

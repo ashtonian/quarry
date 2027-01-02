@@ -249,11 +249,11 @@ func (c catalogReader) ReadCatalog(ctx context.Context, table string, tables []s
 // and otherwise it is refused with quarry.ErrSnapshotIsolation before any
 // of its rows reach the sink. An update or a batch runs in one
 // transaction, or under a savepoint of the transaction the executor runs
-// in, settled only once every row has scanned: an error means nothing it
-// wrote is kept, unless errors.Is(err, quarry.ErrCommitUnknown). An insert
-// and a delete run alike. A write the database refuses for violating a
-// constraint fails with a *quarryerr.ConstraintError under the failed stage's
-// error (backend.Resource.ConstraintError). Under a savepoint the
+// in: an error means nothing it wrote is kept, unless errors.Is(err,
+// quarry.ErrCommitUnknown). An insert and a delete run alike. A write the
+// database refuses for violating a constraint fails with a
+// *quarryerr.ConstraintError under the failed stage's error
+// (backend.Resource.ConstraintError). Under a savepoint the
 // transaction keeps what it wrote before, unless the database aborted it
 // whole, as CockroachDB's 40001 does once it has read or written.
 type Executor struct {

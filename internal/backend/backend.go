@@ -669,8 +669,12 @@ type UpdateBatchRequest struct {
 	// Rows are the batch's rows in key order, their keys distinct as the
 	// provider's database holds them.
 	Rows []BatchRow
-	// Relations is the scope every row's Where reaches related rows under.
+	// Relations is the scope every row's Where reaches related rows under, and its
+	// relation changes write pairs under.
 	Relations filtersql.RelationScope
+	// ReplacesPairs admits rows whose patches replace a relation's pairs
+	// (Resource.CheckBatchRow).
+	ReplacesPairs bool
 	// MaxParameters bounds the parameters of each statement an executor
 	// that binds parameters sends; zero is its own default.
 	MaxParameters int
@@ -1076,9 +1080,19 @@ type BatchSink interface {
 	// Changed scans rows the batch wrote, as it left them: once per
 	// statement that writes, in any order.
 	Changed(rows Rows) error
+	// Paired is UpdateSink.Paired, of the rows whose pairs the batch replaces.
+	Paired(relation *core.RelationSchema, rows Rows) error
+	// Moved makes the targets whose keys Paired scanned changed rows, as
+	// UpdateSink.Moved does, and returns the keys of those Changed scanned none
+	// of. The executor calls it once, before Split, for a batch that replaces
+	// pairs.
+	Moved(compare func(table string) CompareTexts) ([]core.Key, error)
 	// Split ends the batch's reads: the unchanged rows are the targets whose
-	// keys none of the changed rows hold.
+	// keys none of the changed rows hold and whose pairs did not move.
 	Split() error
+	// Reread and Settle are UpdateSink's.
+	Reread(Rows) error
+	Settle() error
 	// Reset discards every part the sink kept, for an executor that runs
 	// the batch again from its start (UpdateSink.Reset).
 	Reset()
@@ -1140,17 +1154,27 @@ func (r *Resource) CheckUpdate(update *patch.ComposedPatch) error {
 }
 
 // CheckBatchRow refuses a row of an update batch that the batch cannot
-// write as one keyed row: one that changes relations, one whose JSON
-// document the stored row must decide (patch.Precondition: a member write,
+// write as one keyed row: one that changes relations, unless it replaces their
+// pairs and the batch admits that (UpdateBatchRequest.ReplacesPairs), one whose
+// JSON document the stored row must decide (patch.Precondition: a member write,
 // or a merge whose object a whole write refuses where the column holds no
 // document; a batch locks and checks its rows by key alone, and which
 // operation a row's document fails is a single update's to report), and
 // one that assigns an identity column (CheckUpdate).
-func (r *Resource) CheckBatchRow(key core.Key, update *patch.ComposedPatch) error {
+func (r *Resource) CheckBatchRow(key core.Key, update *patch.ComposedPatch, replacesPairs bool) error {
 	relationOps := update.RelationOps()
-	if len(relationOps) != 0 {
-		err := fmt.Errorf("quarry: %s: update batch relation mutations are unsupported", r.Table)
-		return err
+	for _, op := range relationOps {
+		if !replacesPairs || op.Verb != patch.RelationVerbReplace {
+			err := fmt.Errorf("quarry: %s: update batch relation mutations are unsupported", r.Table)
+			return err
+		}
+	}
+	if len(relationOps) > 0 {
+		// A row whose memberships the batch moves is written by its touch.
+		err := r.checkIdentity(update.Touch(), "update batch")
+		if err != nil {
+			return err
+		}
 	}
 	preconditions := update.Preconditions()
 	if len(preconditions) != 0 {

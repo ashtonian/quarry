@@ -135,19 +135,47 @@ func OfUpdate(r backend.UpdateRequest) Written {
 // OfUpdateRelations is what r's statements of its membership changes sent, and
 // the touch that stamps and counts the rows they moved.
 func OfUpdateRelations(r backend.UpdateRequest) Written {
+	w := Written{Constraints: r.Constraints, Index: -1, Rows: pairRows(r.Patch, -1, r.Catalog)}
+	touched := Row{Table: r.Resource.Table, Index: -1, Values: countedValues(r.Resource, r.Options, r.Catalog)}
+	w.Rows = append(w.Rows, touched)
+	return w
+}
+
+// OfBatchRelations is what r's statements of its rows' pairs sent, and the touch
+// that stamps and counts the rows they moved.
+func OfBatchRelations(r backend.UpdateBatchRequest) Written {
 	w := Written{Constraints: r.Constraints, Index: -1}
-	for _, op := range r.Patch.Operations() {
+	related := 0
+	for _, row := range r.Rows {
+		pairs := pairRows(row.Patch, row.At, r.Catalog)
+		if len(pairs) == 0 {
+			continue
+		}
+		related++
+		w.Index, w.Rows = row.At, append(w.Rows, pairs...)
+	}
+	if related != 1 {
+		w.Index = -1
+	}
+	touched := Row{Table: r.Resource.Table, Index: -1, Values: countedValues(r.Resource, r.Options, r.Catalog)}
+	w.Rows = append(w.Rows, touched)
+	return w
+}
+
+// pairRows are the pairs p's relation changes name, a row of each pair table, of
+// the request's row index.
+func pairRows(p *patch.ParsedPatch, index int, catalog core.Catalog) []Row {
+	var rows []Row
+	for _, op := range p.Operations() {
 		rel := op.Schema.Relation
 		if rel == nil {
 			continue
 		}
 		targets, _ := corevalue.AnySlice(op.Value)
-		values := targetValues(memberOf(op), rel, targets, r.Catalog)
-		w.Rows = append(w.Rows, Row{Table: rel.JoinTable, Index: -1, Values: values})
+		values := targetValues(memberOf(op), rel, targets, catalog)
+		rows = append(rows, Row{Table: rel.JoinTable, Index: index, Values: values})
 	}
-	touched := Row{Table: r.Resource.Table, Index: -1, Values: countedValues(r.Resource, r.Options, r.Catalog)}
-	w.Rows = append(w.Rows, touched)
-	return w
+	return rows
 }
 
 // OfUpdateBatch is what r's owner statements sent.

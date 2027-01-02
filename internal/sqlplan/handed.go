@@ -110,11 +110,10 @@ func (u *HandedUpdate) target(res *backend.Resource, plan *Update, keys *filters
 	if u.Related {
 		// The owners of the relation changes are the rows Owner returns and, for an
 		// update that skips unchanged rows, those Current read.
-		moved := keys.Named(movedKeys)
 		if u.First != nil && u.Splits {
-			owner.SQL = keys.Named(writtenKeys).Hand(owner.SQL, res.Columns, 0, moved)
+			owner.SQL = keys.Named(writtenKeys).Hand(owner.SQL, res.Columns, 0)
 		} else {
-			owner.SQL = keys.Hand(owner.SQL, res.Columns, plan.MaxRows, moved)
+			owner.SQL = keys.Hand(owner.SQL, res.Columns, plan.MaxRows)
 		}
 	}
 	u.Owner = owner
@@ -140,12 +139,10 @@ func (u *HandedUpdate) relate(d filtersql.Dialect, req backend.UpdateRequest, pl
 		if err != nil {
 			return err
 		}
-		for _, change := range changes {
-			if u.Splits {
-				change.SQL = moved.Gather(change.SQL, res.Key)
-			}
-			relations = append(relations, change)
-		}
+		relations = append(relations, changes...)
+	}
+	if u.Splits {
+		handMoved(relations, moved, res.Key)
 	}
 	u.Related, u.Relations = true, relations
 	if u.Splits && plan.touch != nil {
@@ -153,7 +150,7 @@ func (u *HandedUpdate) relate(d filtersql.Dialect, req backend.UpdateRequest, pl
 		if plan.Assigns {
 			unwritten = " AND NOT (" + keys.Named(writtenKeys).Condition(res.Table) + ")"
 		}
-		touches, err := touchStatement(d, req, plan, unwritten)
+		touches, err := touchStatement(d, res, req.Relations.Tenant, plan.touch, unwritten)
 		if err != nil {
 			return err
 		}
@@ -171,6 +168,18 @@ func (u *HandedUpdate) relate(d filtersql.Dialect, req backend.UpdateRequest, pl
 		u.Reread = &reread
 	}
 	return nil
+}
+
+// handMoved has relations, statements that each return the owners, by the columns
+// key, of the pairs they change, hand those on as moved.
+func handMoved(relations []RelationStatement, moved *filtersql.HandedKeys, key []string) {
+	for i, change := range relations {
+		if i == 0 {
+			relations[i].SQL = moved.Hand(change.SQL, key, 0)
+			continue
+		}
+		relations[i].SQL = moved.Gather(change.SQL, key)
+	}
 }
 
 // HandedDelete are a delete's statements, each of Delete's own name, in a form

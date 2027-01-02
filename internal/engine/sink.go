@@ -216,12 +216,8 @@ type updateSink struct {
 	// ownerRead reports that the owner statement has run: the rows it
 	// returned are changed's or unchanged's.
 	ownerRead bool
-	relations int64
-	// paired are the owners of the pairs the update's relation changes moved,
-	// by relation (Paired).
-	paired []*pairedOwners
-	// reread are the rows Reread scanned, in the order it did.
-	reread RowSlice
+	// moved are what the update's relation changes moved.
+	moved movedRows
 	// pairs are the target's keys, nil for a filter's target, and match the
 	// rows they selected (Pair).
 	pairs *keyPairs
@@ -305,7 +301,7 @@ func (s *updateSink) Keys() (changed, unchanged []core.Key, err error) {
 	return changed, unchanged, nil
 }
 
-func (s *updateSink) RelationRows(n int64) { s.relations += n }
+func (s *updateSink) RelationRows(n int64) { s.moved.pairs += n }
 
 // Pair pairs the target's keys with the rows the update reached
 // (reachedKeys).
@@ -360,19 +356,8 @@ func (s *updateSink) Judge() error {
 	return err
 }
 
-// Paired keeps the owner key of each pair rows holds (pairedOwners) and counts
-// the pairs.
 func (s *updateSink) Paired(relation *core.RelationSchema, rows backend.Rows) error {
-	i := slices.IndexFunc(s.paired, func(p *pairedOwners) bool {
-		same := p.relation == relation
-		return same
-	})
-	if i < 0 {
-		i = len(s.paired)
-		s.paired = append(s.paired, newPairedOwners(s.r, relation))
-	}
-	n, err := s.paired[i].scan(rows)
-	s.relations += n
+	err := s.moved.scanPaired(s.r, relation, rows)
 	return err
 }
 
@@ -387,13 +372,11 @@ func (s *updateSink) Moved(compare func(table string) backend.CompareTexts) (mov
 	owners := slices.Concat(changed, unchanged)
 	paired := make([]bool, len(owners))
 	if len(owners) == 1 {
-		paired[0] = s.relations > 0
+		paired[0] = s.moved.pairs > 0
 	}
-	for _, p := range s.paired {
-		err = p.mark(owners, paired, compare)
-		if err != nil {
-			return nil, nil, err
-		}
+	err = s.moved.mark(owners, paired, compare)
+	if err != nil {
+		return nil, nil, err
 	}
 	paired = paired[len(changed):]
 	for i, owner := range unchanged {
@@ -419,43 +402,13 @@ func (s *updateSink) Moved(compare func(table string) backend.CompareTexts) (mov
 }
 
 func (s *updateSink) Reread(rows backend.Rows) error {
-	items, err := s.r.scanRowsOver(rows, nil, s.most())
-	held := s.reread.Len()
-	if held == 0 {
-		s.reread = items
-		return err
-	}
-	s.reread.pushAll(items)
+	err := s.moved.scanReread(s.r, rows, s.most())
 	return err
 }
 
 func (s *updateSink) Settle() error {
-	held := s.reread.Len()
-	if held == 0 {
-		return nil
-	}
-	last := make(map[string]int, held)
-	for i := range held {
-		id, err := s.r.rowKey(s.reread.at(i))
-		if err != nil {
-			return err
-		}
-		last[id] = i
-	}
-	for _, side := range []RowSlice{s.changed, s.unchanged} {
-		for i := range side.Len() {
-			row := side.at(i)
-			id, err := s.r.rowKey(row)
-			if err != nil {
-				return err
-			}
-			at, ok := last[id]
-			if ok {
-				row.Set(s.reread.at(at))
-			}
-		}
-	}
-	return nil
+	err := s.moved.settle(s.r, s.changed, s.unchanged)
+	return err
 }
 
 func (s *updateSink) Reset() {
@@ -463,7 +416,7 @@ func (s *updateSink) Reset() {
 }
 
 func (s *updateSink) result() RowsUpdate {
-	res := RowsUpdate{Changed: s.changed, Unchanged: s.unchanged, RelationRows: s.relations}
+	res := RowsUpdate{Changed: s.changed, Unchanged: s.unchanged, RelationRows: s.moved.pairs}
 	if s.pairs != nil {
 		res.Reached, res.Missing = s.match.reached(s.pairs.target), s.match.missed(s.pairs.target)
 	}
@@ -498,6 +451,10 @@ type batchSink struct {
 	// changed those the batch wrote, in the order its statements returned them.
 	targets RowSlice
 	changed RowSlice
+	// moved are what the batch's relation changes moved, and stirred reports the
+	// targets whose pairs they did, once Moved has run.
+	moved   movedRows
+	stirred []bool
 	res     RowsUpdate
 	// pairs are the batch's keys, at each one's position among the rows the
 	// call gave, and match the rows they selected (Pair).
@@ -577,21 +534,78 @@ func (s *batchSink) Changed(rows backend.Rows) error {
 
 func (s *batchSink) Reset() { *s = batchSink{r: s.r, pairs: s.pairs, at: s.at, judge: s.judge} }
 
-// Split builds the result in the targets' order, which is their keys': as
-// Changed each target the batch wrote, as it wrote it, and as Unchanged the
-// others as they stood, each at the position of the batch row that named it.
-func (s *batchSink) Split() error {
+func (s *batchSink) Paired(relation *core.RelationSchema, rows backend.Rows) error {
+	err := s.moved.scanPaired(s.r, relation, rows)
+	return err
+}
+
+func (s *batchSink) Moved(compare func(table string) backend.CompareTexts) ([]core.Key, error) {
+	owners, err := s.r.normalizedKeys(s.targets)
+	if err != nil {
+		return nil, err
+	}
+	stirred := make([]bool, len(owners))
+	err = s.moved.mark(owners, stirred, compare)
+	if err != nil {
+		return nil, err
+	}
+	s.stirred = stirred
+	written, err := s.written()
+	if err != nil {
+		return nil, err
+	}
+	var moved []core.Key
+	for i, owner := range owners {
+		if !stirred[i] {
+			continue
+		}
+		id, err := s.r.rowKey(s.targets.at(i))
+		if err != nil {
+			return nil, err
+		}
+		_, wrote := written[id]
+		if !wrote {
+			moved = append(moved, owner)
+		}
+	}
+	return moved, nil
+}
+
+func (s *batchSink) Reread(rows backend.Rows) error {
+	err := s.moved.scanReread(s.r, rows, s.targets.Len())
+	return err
+}
+
+func (s *batchSink) Settle() error {
+	err := s.moved.settle(s.r, s.res.Changed, s.res.Unchanged)
+	return err
+}
+
+// written are the rows Changed scanned, by their keys.
+func (s *batchSink) written() (map[string]int, error) {
 	written := make(map[string]int, s.changed.Len())
 	for i := range s.changed.Len() {
 		id, err := s.r.rowKey(s.changed.at(i))
 		if err != nil {
-			return err
+			return nil, err
 		}
 		written[id] = i
 	}
+	return written, nil
+}
+
+// Split builds the result in the targets' order, which is their keys': as
+// Changed each target the batch wrote, as it wrote it, and each whose pairs it
+// moved, as it stood, and as Unchanged the others, each at the position of the
+// batch row that named it.
+func (s *batchSink) Split() error {
+	written, err := s.written()
+	if err != nil {
+		return err
+	}
 	positions := s.positions()
 	indexes := &UpdateIndexes{}
-	res := RowsUpdate{Indexes: indexes}
+	res := RowsUpdate{Indexes: indexes, RelationRows: s.moved.pairs}
 	for i := range s.targets.Len() {
 		target := s.targets.at(i)
 		id, err := s.r.rowKey(target)
@@ -600,6 +614,11 @@ func (s *batchSink) Split() error {
 		}
 		position := positions[i]
 		row, changed := written[id]
+		if !changed && s.stirred != nil && s.stirred[i] {
+			res.Changed.push(target)
+			indexes.Changed = append(indexes.Changed, position)
+			continue
+		}
 		if !changed {
 			res.Unchanged.push(target)
 			indexes.Unchanged = append(indexes.Unchanged, position)

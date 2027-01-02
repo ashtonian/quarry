@@ -107,10 +107,9 @@ func (k *HandedKeys) setting(i int) string {
 
 // Hand is query, a statement that returns columns, the key's among them, handing
 // on the keys of the rows it returns in place of any handed before: none of more than
-// max rows, where max is not 0. It leaves each of empties without a key. Its rows
-// and its parameters are query's.
-func (k *HandedKeys) Hand(query string, columns []string, max int, empties ...*HandedKeys) string {
-	sets := make([]string, len(k.key), len(k.key)*(1+len(empties)))
+// max rows, where max is not 0. Its rows and its parameters are query's.
+func (k *HandedKeys) Hand(query string, columns []string, max int) string {
+	sets := make([]string, len(k.key))
 	for i, c := range k.key {
 		// An array of text, as CockroachDB aggregates no citext.
 		array := "array_agg(" + qualified(k.d, handedName, c) + "::text)::text"
@@ -118,9 +117,6 @@ func (k *HandedKeys) Hand(query string, columns []string, max int, empties ...*H
 			array = "CASE WHEN count(*) <= " + strconv.Itoa(max) + " THEN " + array + " END"
 		}
 		sets[i] = "set_config(" + k.setting(i) + ", COALESCE(" + array + ", '{}'), true)"
-	}
-	for _, empty := range empties {
-		sets = append(sets, empty.emptied()...)
 	}
 	handing := k.over(query, columns, "(SELECT "+strings.Join(sets, " || ")+" FROM "+k.d.QuoteIdent(handedName)+")")
 	return handing
@@ -141,17 +137,12 @@ func (k *HandedKeys) Gather(query string, columns []string) string {
 // Withhold is query, a statement that returns columns, taking the handed keys back
 // once it returns a row, so that the statements after it reach none.
 func (k *HandedKeys) Withhold(query string, columns []string) string {
-	withholding := k.over(query, columns, strings.Join(k.emptied(), " || "))
-	return withholding
-}
-
-// emptied are the calls that leave no key handed.
-func (k *HandedKeys) emptied() []string {
-	emptied := make([]string, len(k.key))
+	sets := make([]string, len(k.key))
 	for i := range k.key {
-		emptied[i] = "set_config(" + k.setting(i) + ", '{}', true)"
+		sets[i] = "set_config(" + k.setting(i) + ", '{}', true)"
 	}
-	return emptied
+	withholding := k.over(query, columns, strings.Join(sets, " || "))
+	return withholding
 }
 
 // over is query, a statement that returns columns, whose rows are read where

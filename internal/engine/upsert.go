@@ -239,9 +239,9 @@ type composedUpsert struct {
 // rowMerge is what a merge writes of one row: patch, the members it writes,
 // each whole, nil for none, and held, the members it does not
 // write, each of which must hold the stored value (E2092). alone marks a
-// patch no update batch writes (backend.Resource.CheckBatchRow): one that
-// changes a relation's pairs, or a member of a JSON document the stored
-// row decides, which an update of its own writes as Update does.
+// patch no update batch writes (backend.Resource.CheckBatchRow): one of a member
+// of a JSON document the stored row decides, which an update of its own writes as
+// Update does.
 type rowMerge struct {
 	patch *patch.ParsedPatch
 	held  []HeldMember
@@ -432,7 +432,7 @@ func (r *Core) composeMerge(row *CreateRequest, target conflictTarget, resolutio
 	if err != nil {
 		return rowMerge{}, err
 	}
-	merge.alone = len(composed.RelationOps()) > 0 || len(composed.Preconditions()) > 0
+	merge.alone = len(composed.Preconditions()) > 0
 	return merge, nil
 }
 
@@ -823,7 +823,7 @@ func (u *upsertRun) merge(ctx context.Context, exec sqlexec.Executor) error {
 		}
 	}
 	var batch []RowUpdate
-	var alone []int
+	var together, alone []int
 	for i, at := range positions {
 		m := upsert.merges[at]
 		switch {
@@ -831,11 +831,12 @@ func (u *upsertRun) merge(ctx context.Context, exec sqlexec.Executor) error {
 		case m.alone:
 			alone = append(alone, i)
 		default:
-			batch = append(batch, RowUpdate{Key: keys[i], Patch: m.patch})
+			batch, together = append(batch, RowUpdate{Key: keys[i], Patch: m.patch}), append(together, at)
 		}
 	}
 	err := u.mergeBatch(ctx, exec, batch, byKey)
 	if err != nil {
+		reindex(err, together)
 		return err
 	}
 	for _, i := range alone {
@@ -857,6 +858,7 @@ func (u *upsertRun) mergeBatch(ctx context.Context, exec sqlexec.Executor, batch
 	if err != nil {
 		return err
 	}
+	req.ReplacesPairs = true
 	sink, err := u.r.newBatchSink(req)
 	if err != nil {
 		return err

@@ -419,7 +419,7 @@ func (e Executor) Update(ctx context.Context, req backend.UpdateRequest, sink ba
 			return attemptErr
 		}
 		if handed.Splits {
-			_, _, attemptErr = sink.Moved(e.comparePairs(ctx, tx, op, req))
+			_, _, attemptErr = sink.Moved(e.comparePairs(ctx, tx, op, req.Resource, req.Catalog))
 			if attemptErr != nil {
 				return attemptErr
 			}
@@ -846,7 +846,7 @@ func (e Executor) relate(ctx context.Context, tx Conn, op backend.Request, req b
 			return err
 		}
 		if len(unchanged) > 0 {
-			_, _, err = sink.Moved(e.comparePairs(ctx, tx, op, req))
+			_, _, err = sink.Moved(e.comparePairs(ctx, tx, op, req.Resource, req.Catalog))
 			if err != nil {
 				return err
 			}
@@ -858,7 +858,7 @@ func (e Executor) relate(ctx context.Context, tx Conn, op backend.Request, req b
 	if err != nil {
 		return err
 	}
-	moved, _, err := sink.Moved(e.comparePairs(ctx, tx, op, req))
+	moved, _, err := sink.Moved(e.comparePairs(ctx, tx, op, req.Resource, req.Catalog))
 	if err != nil {
 		return err
 	}
@@ -884,11 +884,11 @@ func (e Executor) relate(ctx context.Context, tx Conn, op backend.Request, req b
 	return err
 }
 
-// comparePairs is how each pair table of req's relations compares texts
+// comparePairs is how each pair table of res's relations compares texts
 // (backend.UpdateSink.Moved), asked in tx.
-func (e Executor) comparePairs(ctx context.Context, tx Conn, op backend.Request, req backend.UpdateRequest) func(table string) backend.CompareTexts {
+func (e Executor) comparePairs(ctx context.Context, tx Conn, op backend.Request, res *backend.Resource, catalog core.Catalog) func(table string) backend.CompareTexts {
 	compared := func(table string) backend.CompareTexts {
-		compare := e.compareTexts(ctx, tx, op, req.Resource, req.Catalog, table)
+		compare := e.compareTexts(ctx, tx, op, res, catalog, table)
 		return compare
 	}
 	return compared
@@ -914,6 +914,10 @@ func (e Executor) UpdateBatch(ctx context.Context, req backend.UpdateBatchReques
 		overflow := o.UpdateBatch(req)
 		return overflow
 	})
+	if err != nil {
+		return err
+	}
+	related, err := sqlplan.RelateBatch(e.dialect, req, plan)
 	if err != nil {
 		return err
 	}
@@ -951,21 +955,87 @@ func (e Executor) UpdateBatch(ctx context.Context, req backend.UpdateBatchReques
 		if err != nil {
 			return err
 		}
-		steps = make([]Step, len(plan.Owners))
-		for i, owner := range plan.Owners {
-			steps[i] = rowsStep(observe.StageOwner, owner.Statement, sink.Changed)
-			steps[i].Violation = violated
+		err = e.writeBatch(ctx, tx, op, req, plan, related, sink, violated)
+		if err != nil {
+			return err
 		}
-		if len(steps) > 0 {
-			err := send(ctx, tx, op, true, steps...)
-			if err != nil {
-				return err
-			}
+		err = sink.Split()
+		if err != nil {
+			return err
 		}
-		splitErr := sink.Split()
-		return splitErr
+		err = sink.Settle()
+		return err
 	})
 	return transactErr
+}
+
+// writeBatch sends what writes a batch's rows once they are judged: its owner
+// statements, then those that replace its rows' pairs (sqlplan.RelatedBatch), the
+// touch of the rows they moved, and the reread of those that replace any. The touch
+// waits for the keys of the rows that moved where the database does not hand them
+// on.
+func (e Executor) writeBatch(ctx context.Context, tx Conn, op backend.Request, req backend.UpdateBatchRequest, plan *sqlplan.Batch, related sqlplan.RelatedBatch, sink backend.BatchSink, violated func(backend.Violation) error) error {
+	steps := make([]Step, 0, len(related.Owners)+len(related.Relations)+2)
+	for _, owner := range related.Owners {
+		step := rowsStep(observe.StageOwner, owner, sink.Changed)
+		step.Violation, step.Writes = violated, true
+		steps = append(steps, step)
+	}
+	paired := e.violation(req.Resource, func() violation.Written {
+		w := violation.OfBatchRelations(req)
+		return w
+	})
+	for _, stmt := range related.Relations {
+		step := rowsStep(observe.StageRelations, stmt.Statement, func(rows backend.Rows) error {
+			pairedErr := sink.Paired(stmt.Relation, rows)
+			return pairedErr
+		})
+		step.Violation, step.Writes = paired, true
+		steps = append(steps, step)
+	}
+	var rereads []Step
+	if related.Reread != nil {
+		rereads = []Step{rowsStep(observe.StageReread, *related.Reread, sink.Reread)}
+	}
+	touched := func(stmt sqlplan.Statement) Step {
+		step := rowsStep(observe.StageTouch, stmt, sink.Reread)
+		step.Violation = violated
+		return step
+	}
+	if related.Touch != nil {
+		steps = append(steps, touched(*related.Touch))
+	}
+	waits := !related.Handed && plan.Touches()
+	if !waits {
+		steps = append(steps, rereads...)
+	}
+	if len(steps) > 0 {
+		err := send(ctx, tx, op, !waits, steps...)
+		if err != nil {
+			return err
+		}
+	}
+	if !plan.ReplacesPairs() {
+		return nil
+	}
+	moved, err := sink.Moved(e.comparePairs(ctx, tx, op, req.Resource, req.Catalog))
+	if err != nil || !waits {
+		return err
+	}
+	var after []Step
+	touch, err := sqlplan.TouchBatch(e.dialect, req, plan, moved)
+	if err != nil {
+		return err
+	}
+	if touch != nil {
+		after = append(after, touched(*touch))
+	}
+	after = append(after, rereads...)
+	if len(after) == 0 {
+		return nil
+	}
+	err = send(ctx, tx, op, true, after...)
+	return err
 }
 
 // refuseStaleRows fails a batch whose rows at missed, positions among req's,

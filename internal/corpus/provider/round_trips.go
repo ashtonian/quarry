@@ -5,8 +5,12 @@ package provider
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -161,6 +165,106 @@ func writesTakeTheRoundTripsOfTheirStatements(t *testing.T, engine kit.Engine) {
 				})
 			}
 			assert.Equal(t, 1, trips)
+		})
+	})
+}
+
+// upsertsOfRelations: an upsert whose rows each set a relation writes the pairs of
+// those that are there in statements of them all, so neither its statements nor,
+// on the providers over a wire, its round trips grow with its rows. It stamps the
+// rows whose pairs moved and no other, and names the row of a pair the database
+// refuses.
+func upsertsOfRelations(t *testing.T, engine kit.Engine) {
+	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
+		wire, recorder := &dbtest.Wire{}, &kit.StageRecorder{}
+		if b.PostgresFamily() {
+			b = b.With(kit.Wired(wire), kit.OnePooledConnection())
+		}
+		seeded, db := kit.OpenExec(t, b.With(kit.Observing(recorder)))
+		dbtest.Exec(t, db, "CREATE UNIQUE INDEX exec_items_name ON exec_items (tenant_id, name)")
+		p := seeded.Table().Provider()
+		r := quarry.MustNew[quarrytest.ExecItem](p, "exec_items", quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"), quarry.VersionColumn("version"), quarry.ClientKeys(), quarry.Unique("exec_items_name", "tenant_id", "name"))
+		require.NoError(t, p.Check(t.Context()))
+		scope := kit.ExecScope()
+		merge := quarry.OnConflict("exec_items_name", quarry.MergeExisting())
+		// rows are n create bodies, each of a key and name of its own and the tags of
+		// its place.
+		rows := func(t *testing.T, prefix string, n int, tags func(i int) []string) []*quarry.CreateRequest {
+			t.Helper()
+			bodies := make([]string, n)
+			for i := range bodies {
+				held, err := json.Marshal(tags(i))
+				require.NoError(t, err)
+				id := fmt.Sprintf("%s%03d", prefix, i)
+				bodies[i] = fmt.Sprintf(`{"id":%q,"name":%q,"tags":%s}`, id, id, held)
+			}
+			reqs, err := r.Table().ParseCreateBatch([]byte("[" + strings.Join(bodies, ",") + "]"))
+			require.NoError(t, err)
+			return reqs
+		}
+		all := func(tags ...string) func(int) []string {
+			held := func(int) []string { return tags }
+			return held
+		}
+
+		t.Run("statements and round trips", func(t *testing.T) {
+			type cost struct {
+				statements, trips int
+			}
+			costs := map[int]cost{}
+			for _, n := range []int{1, 100} {
+				prefix := "grows" + strconv.Itoa(n) + "-"
+				_, err := r.Create(t.Context(), rows(t, prefix, n, all("red")), scope)
+				require.NoError(t, err)
+				// The first has the connection prepare the statements.
+				for _, tag := range []string{"blue", "red"} {
+					recorder.Take(t)
+					var res quarry.CreateResult[quarrytest.ExecItem]
+					trips := wire.Trips(func() { res, err = r.Create(t.Context(), rows(t, prefix, n, all(tag)), scope, merge) })
+					require.NoError(t, err)
+					require.Len(t, res.Updated, n)
+					require.Equal(t, int64(2*n), res.RelationRows, "a pair removed and one written for each row")
+					costs[n] = cost{statements: len(recorder.Take(t)), trips: trips}
+				}
+			}
+			assert.Equal(t, costs[1], costs[100])
+		})
+
+		t.Run("each row has its own pairs, and is stamped once they move", func(t *testing.T) {
+			tags := [][]string{{"red"}, {"red", "blue"}, {}, {"blue"}}
+			_, err := r.Create(t.Context(), rows(t, "own", len(tags), all("red")), scope)
+			require.NoError(t, err)
+			each := func(i int) []string {
+				held := tags[i]
+				return held
+			}
+			res, err := r.Create(t.Context(), rows(t, "own", len(tags), each), scope, merge)
+			require.NoError(t, err)
+			assert.Equal(t, []int{1, 2, 3}, res.Indexes.Updated)
+			assert.Equal(t, []int{0}, res.Indexes.Existing, "its pairs are as they were")
+			for i, want := range tags {
+				id := fmt.Sprintf("own%03d", i)
+				assert.ElementsMatch(t, want, kit.ColumnOf(t, b, db, "exec_tags", "tag_id", "item_id", id), id)
+				row, err := r.Get(t.Context(), nil, quarry.Key{id}, scope)
+				require.NoError(t, err)
+				stamped := int64(1)
+				if i > 0 {
+					stamped = 2
+				}
+				assert.Equal(t, stamped, row.Item.Version, id)
+			}
+		})
+
+		t.Run("a pair the database refuses", func(t *testing.T) {
+			_, err := r.Create(t.Context(), rows(t, "bad", 1, all("red")), scope)
+			require.NoError(t, err)
+			mixed := slices.Concat(rows(t, "new", 2, all("blue")), rows(t, "bad", 1, all("forbidden")))
+			_, err = r.Create(t.Context(), mixed, scope, merge)
+			failed, ok := errors.AsType[*quarryerr.ConstraintError](err)
+			require.True(t, ok, "%v", err)
+			assert.Equal(t, 2, failed.Index, "the row among those given, two of them new")
+			assert.Equal(t, []string{"red"}, kit.ColumnOf(t, b, db, "exec_tags", "tag_id", "item_id", "bad000"), "nothing is kept")
+			assert.Empty(t, kit.ColumnOf(t, b, db, "exec_tags", "tag_id", "item_id", "new000"))
 		})
 	})
 }

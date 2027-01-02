@@ -52,7 +52,7 @@ func BenchmarkTypedReads(b *testing.B) {
 // test server with a network's delay added to each round trip
 // (quarrytest.BenchDistantWrites).
 func BenchmarkDistantWrites(b *testing.B) {
-	p, wire := distantProvider(b, quarrytest.DistantTable)
+	p, wire := distantProvider(b, quarrytest.DistantTables)
 	quarrytest.BenchDistantWrites(b, p, wire)
 }
 

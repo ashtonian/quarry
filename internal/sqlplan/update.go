@@ -471,7 +471,7 @@ func Touch(untyped filtersql.Dialect, req backend.UpdateRequest, plan *Update, o
 	if err != nil {
 		return nil, err
 	}
-	touches, err := touchStatement(d, req, plan, "")
+	touches, err := touchStatement(d, res, req.Relations.Tenant, plan.touch, "")
 	if err != nil {
 		return nil, err
 	}
@@ -484,17 +484,17 @@ func Touch(untyped filtersql.Dialect, req backend.UpdateRequest, plan *Update, o
 	return touch, nil
 }
 
-// touchStatement writes the rows of the update's tenant, by their keys, as Touch
-// does, but for those guard, a condition that follows the keys', leaves out.
-func touchStatement(d filtersql.Dialect, req backend.UpdateRequest, plan *Update, guard string) (Bound, error) {
-	res := req.Resource
-	set, err := patchsql.Render(plan.touch, d, patchsql.WithTable(res.Table))
+// touchStatement writes touch, the stamps and counters of a write of res
+// (patch.ComposedPatch.Touch), into the rows of tenant's, by their keys, but for
+// those guard, a condition that follows the keys', leaves out.
+func touchStatement(d filtersql.Dialect, res *backend.Resource, tenant any, touch *patch.ComposedPatch, guard string) (Bound, error) {
+	set, err := patchsql.Render(touch, d, patchsql.WithTable(res.Table))
 	if err != nil {
 		err = fmt.Errorf("quarry: %s: touch: %w", res.Table, err)
 		return Bound{}, err
 	}
 	head := "UPDATE " + d.QuoteIdent(res.Table) + " SET " + set.SetClause + " WHERE "
-	b := lockedRows(d, res, req.Relations.Tenant, head, guard+" RETURNING "+res.SQL.Projection, set.Args)
+	b := lockedRows(d, res, tenant, head, guard+" RETURNING "+res.SQL.Projection, set.Args)
 	return b, nil
 }
 

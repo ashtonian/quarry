@@ -141,20 +141,15 @@ func runCodedWalks(t *testing.T, b kit.SQLBackend) {
 
 func queryCoded(t *testing.T, db *sql.DB, table string, res *filtersql.ListResult) []codedItem {
 	t.Helper()
-	rows, err := db.QueryContext(t.Context(), "SELECT "+table+".id, "+table+".code FROM "+table+" "+res.Fragment, res.Args...)
-	require.NoError(t, err, res.Fragment)
-	defer func() { require.NoError(t, rows.Close()) }()
-	var items []codedItem
-	for rows.Next() {
+	items := readPage(t, db, table+".id, "+table+".code", table, res, func(r codedItem) int64 { return r.ID }, func(rows *sql.Rows) (codedItem, error) {
 		var (
 			r    codedItem
 			text string
 		)
-		require.NoError(t, rows.Scan(&r.ID, &text))
+		err := rows.Scan(&r.ID, &text)
 		r.Code = sortCode{text}
-		items = append(items, r)
-	}
-	require.NoError(t, rows.Err())
+		return r, err
+	})
 	return items
 }
 
@@ -438,7 +433,7 @@ func runNonFiniteFilters(t *testing.T, s scoreDB) {
 	t.Helper()
 	lq := scoreList(t, s, true, allIDs(s))
 	field := s.scoreField()
-	stored := queryScores(t, s.db, &filtersql.ListResult{Fragment: "ORDER BY scores.id"})
+	stored := queryScores(t, s.db, everyRow("scores"))
 	for _, node := range []*filter.FilterNode{
 		{Field: field, Op: filter.OpEq, Value: s.operand(1.5)},
 		{Field: field, Op: filter.OpNe, Value: s.operand(1.5)},
@@ -487,7 +482,7 @@ func runNonFiniteFacets(t *testing.T, s scoreDB, want []filter.FacetBucket) {
 	assert.Equal(t, want, results[0].Buckets, "the statement's facet")
 
 	counts := map[string]int64{}
-	for _, r := range queryScores(t, s.db, &filtersql.ListResult{Fragment: "ORDER BY scores.id"}) {
+	for _, r := range queryScores(t, s.db, everyRow("scores")) {
 		keys, err := filtermem.FacetKeys(r.Score, field)
 		require.NoError(t, err, "row %d", r.ID)
 		for _, k := range keys {
@@ -499,16 +494,11 @@ func runNonFiniteFacets(t *testing.T, s scoreDB, want []filter.FacetBucket) {
 
 func queryScores(t *testing.T, db *sql.DB, res *filtersql.ListResult) []scoreRow {
 	t.Helper()
-	rows, err := db.QueryContext(t.Context(), "SELECT scores.id, scores.score FROM scores "+res.Fragment, res.Args...)
-	require.NoError(t, err, res.Fragment)
-	defer func() { require.NoError(t, rows.Close()) }()
-	var items []scoreRow
-	for rows.Next() {
+	items := readPage(t, db, "scores.id, scores.score", "scores", res, func(r scoreRow) int64 { return r.ID }, func(rows *sql.Rows) (scoreRow, error) {
 		var r scoreRow
-		require.NoError(t, rows.Scan(&r.ID, &r.Score))
-		items = append(items, r)
-	}
-	require.NoError(t, rows.Err())
+		err := rows.Scan(&r.ID, &r.Score)
+		return r, err
+	})
 	return items
 }
 
@@ -595,7 +585,7 @@ func measureWalk(t *testing.T, m measureDB) kit.ListWalk[quarrytest.MeasureRow] 
 // storedMeasures are the measures as the database reads them back.
 func storedMeasures(t *testing.T, m measureDB) []quarrytest.MeasureRow {
 	t.Helper()
-	measures := queryMeasures(t, m.db, &filtersql.ListResult{Fragment: "ORDER BY measures.id"})
+	measures := queryMeasures(t, m.db, everyRow("measures"))
 	return measures
 }
 
@@ -646,16 +636,11 @@ func measureSchema() *filter.ResourceSchema {
 
 func queryMeasures(t *testing.T, db *sql.DB, res *filtersql.ListResult) []quarrytest.MeasureRow {
 	t.Helper()
-	rows, err := db.QueryContext(t.Context(), "SELECT measures.id, measures.doc FROM measures "+res.Fragment, res.Args...)
-	require.NoError(t, err, res.Fragment)
-	defer func() { require.NoError(t, rows.Close()) }()
-	var items []quarrytest.MeasureRow
-	for rows.Next() {
+	items := readPage(t, db, "measures.id, measures.doc", "measures", res, func(r quarrytest.MeasureRow) int64 { return r.ID }, func(rows *sql.Rows) (quarrytest.MeasureRow, error) {
 		var r quarrytest.MeasureRow
-		require.NoError(t, rows.Scan(&r.ID, &r.Doc))
-		items = append(items, r)
-	}
-	require.NoError(t, rows.Err())
+		err := rows.Scan(&r.ID, &r.Doc)
+		return r, err
+	})
 	return items
 }
 
@@ -900,17 +885,12 @@ func visitLists(t *testing.T, b kit.SQLBackend, db *sql.DB, fs *filter.ResourceS
 // selectVisits runs res over the visits table.
 func selectVisits(t *testing.T, db *sql.DB, res *filtersql.ListResult) []visit {
 	t.Helper()
-	rows, err := db.QueryContext(t.Context(), "SELECT id, score, seen_at, deleted_at FROM visits "+res.Fragment, res.Args...)
-	require.NoError(t, err)
-	defer func() { _ = rows.Close() }()
-	var out []visit
-	for rows.Next() {
+	visits := readPage(t, db, "id, score, seen_at, deleted_at", "visits", res, func(v visit) string { return v.ID }, func(rows *sql.Rows) (visit, error) {
 		var v visit
-		require.NoError(t, rows.Scan(&v.ID, &v.Score, &v.SeenAt, &v.DeletedAt))
-		out = append(out, v)
-	}
-	require.NoError(t, rows.Err())
-	return out
+		err := rows.Scan(&v.ID, &v.Score, &v.SeenAt, &v.DeletedAt)
+		return v, err
+	})
+	return visits
 }
 
 // visitRow is v as an in-memory store holds it: its Go values by column.

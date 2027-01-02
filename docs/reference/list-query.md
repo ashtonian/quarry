@@ -8,8 +8,9 @@
 
 | Field | Content |
 |---|---|
-| `Fragment` | `WHERE … ORDER BY … LIMIT n` to append to `SELECT … FROM <table>`, the schema's `Name` |
-| `Where`, `OrderBy`, `Args` | The parts, for custom composition: the page's predicate and order alone, on every dialect, so on CockroachDB a statement composed from them sorts every row `Where` selects where `Fragment` reads segments. `Args` bind both |
+| `Fragment` | `WHERE … ORDER BY … LIMIT n` to append to `SELECT … FROM <table>`, the schema's `Name`, which may join other tables or lock its rows |
+| `From` | `FROM … ORDER BY … LIMIT n` to append to a SELECT list of the table's own columns. It answers as `Fragment` does, and on SQLite and PostgreSQL reads each row once |
+| `Where`, `OrderBy`, `Args` | The parts, for custom composition: the page's predicate and order alone, on every dialect, so a statement composed from them reads more rows than the page where `Fragment` and `From` read segments. `Args` bind them all |
 | `FetchLimit` / `Limit` | Rows to fetch (limit + 1) / the requested page size |
 | `Cursor` | The keyset plan `NewPage` needs |
 | `CountSQL`, `CountArgs` | `SELECT COUNT(*)` with the same WHERE (`ListWithTotal`); under `ListCountUpTo(n)`, `SELECT COUNT(*) FROM (SELECT 1 … LIMIT n) AS bounded` |
@@ -17,7 +18,12 @@
 | `Facets` | One `WITH quarry__base AS … UNION ALL` facet query (`ListFacets`); scan with `ScanFacetUnion` |
 | `Sort` | The parsed sort |
 
-On CockroachDB, for a sort no index orders as the walk does (a nullable, float or decimal key), `Fragment` also selects the rows whose key is among the first page of each segment an index does order ([sort indexes](cockroachdb.md#differences-from-postgresql)). So the page reads a page of rows per segment rather than every row the filter selects.
+Where no one index range holds the page in order, `Fragment` and `From` read it as segments that each are one, at most a page of rows from each:
+
+- **Past a cursor**, in a sort of mixed directions or with a nullable key, on SQLite and PostgreSQL ([keyset and sort indexes](../operations/indexes.md#keyset-and-sort-indexes)).
+- **On every page on CockroachDB**, in a sort by a nullable, float or decimal key ([sort indexes](cockroachdb.md#differences-from-postgresql)).
+
+`From` names the segments' rows as the table, with the table's columns and no others. A SELECT list that reads a system column (`xmin`, `rowid`) or passes the whole row to a function appends `Fragment`.
 
 ## List query options
 

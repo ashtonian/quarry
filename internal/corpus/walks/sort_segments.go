@@ -168,16 +168,14 @@ func tenantedWalks(t *testing.T, b kit.SQLBackend) {
 	}}
 	query := func(t *testing.T, res *filtersql.ListResult) []tenantedRow {
 		t.Helper()
-		rows, err := s.db.QueryContext(t.Context(), "SELECT tenanted.tenant_id, tenanted.id, tenanted.score FROM tenanted "+res.Fragment, res.Args...)
-		require.NoError(t, err, res.Fragment)
-		defer func() { require.NoError(t, rows.Close()) }()
-		var items []tenantedRow
-		for rows.Next() {
+		items := readPage(t, s.db, "tenanted.tenant_id, tenanted.id, tenanted.score", "tenanted", res, func(r tenantedRow) int64 {
+			id := tenantedID(r.TenantID, r.ID)
+			return id
+		}, func(rows *sql.Rows) (tenantedRow, error) {
 			var r tenantedRow
-			require.NoError(t, rows.Scan(&r.TenantID, &r.ID, &r.Score))
-			items = append(items, r)
-		}
-		require.NoError(t, rows.Err())
+			err := rows.Scan(&r.TenantID, &r.ID, &r.Score)
+			return r, err
+		})
 		return items
 	}
 	holds := func(t *testing.T, row tenantedRow, token *filter.PageToken) {
@@ -281,20 +279,17 @@ func (s segmentedDB) list(t *testing.T) *filtersql.ListQuery {
 
 func (s segmentedDB) query(t *testing.T, res *filtersql.ListResult) []segmentedRow {
 	t.Helper()
-	rows, err := s.db.QueryContext(t.Context(), "SELECT segmented.id, segmented.score, segmented.label FROM segmented "+res.Fragment, res.Args...)
-	require.NoError(t, err, res.Fragment)
-	defer func() { require.NoError(t, rows.Close()) }()
-	var items []segmentedRow
-	for rows.Next() {
-		var r segmentedRow
-		var label sql.NullString
-		require.NoError(t, rows.Scan(&r.ID, &r.Score, &label))
+	items := readPage(t, s.db, "segmented.id, segmented.score, segmented.label", "segmented", res, func(r segmentedRow) int64 { return r.ID }, func(rows *sql.Rows) (segmentedRow, error) {
+		var (
+			r     segmentedRow
+			label sql.NullString
+		)
+		err := rows.Scan(&r.ID, &r.Score, &label)
 		if label.Valid {
 			r.Label = &label.String
 		}
-		items = append(items, r)
-	}
-	require.NoError(t, rows.Err())
+		return r, err
+	})
 	return items
 }
 

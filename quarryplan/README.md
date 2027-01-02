@@ -69,7 +69,7 @@ Each function takes the resource first, after `ctx` where there is one: `quarryp
 
 ### Reads
 
-- **`*ListPlan`** holds `Page`, its `WHERE … ORDER BY … LIMIT` alone (`Fragment`), `Count`, `Estimate` and `EstimateThreshold`, `Facets`, `Groups`, `Include`, `NoRows`, `Keyset` and `Limit`. `Page` and `PagePointers` turn the rows `Page` fetched into a `*filter.Page`.
+- **`*ListPlan`** holds `Page`, the `WHERE … ORDER BY … LIMIT` that selects its rows (`Fragment`), `Count`, `Estimate` and `EstimateThreshold`, `Facets`, `Groups`, `Include`, `NoRows`, `Keyset` and `Limit`. `Page` and `PagePointers` turn the rows `Page` fetched into a `*filter.Page`.
 - **`*GetPlan`** holds `Rows`, `Keys` and `Include`.
 - **`IncludeQueries`** returns the statements that read the related keys a `ReadPlan` (a `*ListPlan` or a `*GetPlan`) includes, for the owner keys of its rows. A nil plan is an error.
 - **`Facets`** compiles a facets request into its `*filter.FacetQuery`.

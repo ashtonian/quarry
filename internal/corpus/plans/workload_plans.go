@@ -55,9 +55,12 @@ type wlPlan struct {
 // join probing it) is no full read. A read is repeated where the plan runs
 // it again for each row of a loop around it.
 type wlScan struct {
-	table    string
-	alias    string
-	index    string
+	table string
+	alias string
+	index string
+	// bounds are the terms that bound the read of index, as SQLite prints
+	// them, `tenant_id=? AND rating>?`; "" on the other engines.
+	bounds   string
 	full     bool
 	repeated bool
 }
@@ -82,6 +85,11 @@ const (
 type wlBudget struct {
 	// indexes are the indexes the plan must read through.
 	indexes []string
+	// seeks are the reads the plan must make on SQLite, which reports no rows:
+	// each an index and the terms that bound its read,
+	// `wl_products_rating (tenant_id=? AND rating>?)`. A seek the planner does
+	// not read as a bound reads through the same index, from its start.
+	seeks []string
 	// full are the tables (or the aliases a statement reads them under) the
 	// plan may read whole, each with why. Each of the catalog's lookup
 	// tables (wlLookupTables) may be read whole once.
@@ -113,18 +121,19 @@ func wlLookupTable(table string) bool {
 	return contains
 }
 
-// judge checks plan against the budget: every index named is read, no
-// table but those allowed and one read of each lookup table is read whole,
+// judge checks plan against the budget: every index named is read, and every
+// seek made, no table but those allowed and one read of each lookup table is read whole,
 // no sort unless allowed, at most rows read, every estimate of a plan not
 // generic within the factor.
 func (bud wlBudget) judge(t testing.TB, label string, plan wlPlan) {
 	t.Helper()
-	used := map[string]bool{}
+	used, seeks := map[string]bool{}, map[string]bool{}
 	// once are the lookup tables a read has read whole, the one whole read
 	// of each the budget need not name.
 	once := map[string]bool{}
 	for _, s := range plan.scans {
 		used[s.index] = true
+		seeks[s.index+" ("+s.bounds+")"] = true
 		if !s.full {
 			continue
 		}
@@ -139,6 +148,9 @@ func (bud wlBudget) judge(t testing.TB, label string, plan wlPlan) {
 	}
 	for _, index := range bud.indexes {
 		assert.True(t, used[index], "%s: reads no row through %s\n%s", label, index, plan.text)
+	}
+	for _, seek := range bud.seeks {
+		assert.True(t, seeks[seek], "%s: does not seek %s\n%s", label, seek, plan.text)
 	}
 	if bud.sorted == "" {
 		assert.Empty(t, plan.sorts, "%s: sorts its rows\n%s", label, plan.text)
@@ -353,7 +365,7 @@ func (x wlExplainer) keep(t testing.TB, name, statement, kind string, plan wlPla
 // patterns do not read fails the test rather than go unjudged.
 func sqlitePlan(t testing.TB, steps []sqlitePlanNode, aliases map[string]string) wlPlan {
 	t.Helper()
-	search := regexp.MustCompile(`^SEARCH (\S+)(?: EXISTS)? USING (?:COVERING INDEX (\S+)|INDEX (\S+)|(INTEGER PRIMARY KEY))`)
+	search := regexp.MustCompile(`^SEARCH (\S+)(?: EXISTS)? USING (?:COVERING INDEX (\S+)|INDEX (\S+)|(INTEGER PRIMARY KEY))(?: \((.*)\))?`)
 	scan := regexp.MustCompile(`^SCAN (\S+)(?: USING (?:COVERING )?INDEX (\S+))?$`)
 	virtual := regexp.MustCompile(`^SCAN \S+(?: EXISTS)? VIRTUAL TABLE`)
 	built := regexp.MustCompile(`^(?:CO-ROUTINE|MATERIALIZE) (\S+)`)
@@ -402,7 +414,7 @@ func sqlitePlan(t testing.TB, steps []sqlitePlanNode, aliases map[string]string)
 		looped[s.parent] = true
 		m := search.FindStringSubmatch(d)
 		if m != nil {
-			read := wlScan{table: tableOf(m[1]), alias: m[1], index: m[2] + m[3] + m[4], repeated: repeated}
+			read := wlScan{table: tableOf(m[1]), alias: m[1], index: m[2] + m[3] + m[4], bounds: m[5], repeated: repeated}
 			plan.scans = append(plan.scans, read)
 			continue
 		}

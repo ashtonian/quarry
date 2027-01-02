@@ -708,8 +708,15 @@ func (sqliteDialect) nanOrdered(_ *filter.FieldSchema, _ string, _ bool, compari
 	return comparison
 }
 
-// sortClasses is nil: SQLite's lists read no segments.
+// sortClasses is nil: SQLite reads an index's NULLs after its values for
+// NULLS LAST, as the keyset walks, and stores no NaN.
 func (sqliteDialect) sortClasses(filter.CursorKey) []keyClass { return nil }
+
+// spansRanges is false: SQLite reads an OR's ranges each on its own
+// (MULTI-INDEX OR) and sorts their rows, or walks the index.
+func (sqliteDialect) spansRanges() bool { return false }
+
+func (sqliteDialect) segmentsHoldRows() bool { return true }
 
 // numberKey reads a number member's JSON literal as written through
 // parse_decimal, which json_extract would round to a double, and a REAL

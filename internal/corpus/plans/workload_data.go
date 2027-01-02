@@ -306,7 +306,8 @@ func wlTables() (products, suppliers, tags, pairs kit.SQLTable) {
 // PostgreSQL a text sort's index takes the collation quarry compares under,
 // and a nullable key's the NULLS LAST its ascending order puts NULLs at. A
 // decimal on SQLite, and an interval there and on CockroachDB, is indexed by
-// the expression quarry compares it by.
+// the expression quarry compares it by. A sort of mixed directions takes an
+// index of the same directions.
 func wlIndexes(engine kit.Kind) []string {
 	common := []string{
 		"CREATE INDEX wl_products_tenant ON wl_products (tenant_id, id)",
@@ -327,14 +328,18 @@ func wlIndexes(engine kit.Kind) []string {
 	case kit.SQLite:
 		common = append(common,
 			"CREATE INDEX wl_products_name ON wl_products (tenant_id, name, id)",
+			"CREATE INDEX wl_products_name_created ON wl_products (tenant_id, name, created_at DESC, id)",
 			"CREATE INDEX wl_products_rating ON wl_products (tenant_id, rating, id)",
+			"CREATE INDEX wl_products_rating_created ON wl_products (tenant_id, rating, created_at DESC, id)",
 			"CREATE INDEX wl_products_cost ON wl_products (tenant_id, parse_decimal_key(cost), id)",
 			"CREATE INDEX wl_products_lead ON wl_products (tenant_id, parse_interval_key(lead_time), id)")
 		return common
 	case kit.Postgres:
 		common = append(common,
 			"CREATE INDEX wl_products_name ON wl_products (tenant_id, name COLLATE pg_c_utf8, id)",
+			"CREATE INDEX wl_products_name_created ON wl_products (tenant_id, name COLLATE pg_c_utf8, created_at DESC, id)",
 			"CREATE INDEX wl_products_rating ON wl_products (tenant_id, rating NULLS LAST, id)",
+			"CREATE INDEX wl_products_rating_created ON wl_products (tenant_id, rating NULLS LAST, created_at DESC, id)",
 			"CREATE INDEX wl_products_cost ON wl_products (tenant_id, cost, id)",
 			"CREATE INDEX wl_products_lead ON wl_products (tenant_id, lead_time, id)",
 			"CREATE INDEX wl_products_attrs ON wl_products USING gin (attrs jsonb_path_ops)")
@@ -342,7 +347,9 @@ func wlIndexes(engine kit.Kind) []string {
 	case kit.Cockroach:
 		common = append(common,
 			"CREATE INDEX wl_products_name ON wl_products (tenant_id, name, id)",
+			"CREATE INDEX wl_products_name_created ON wl_products (tenant_id, name, created_at DESC, id)",
 			"CREATE INDEX wl_products_rating ON wl_products (tenant_id, rating, id)",
+			"CREATE INDEX wl_products_rating_created ON wl_products (tenant_id, rating, created_at DESC, id)",
 			"CREATE INDEX wl_products_cost ON wl_products (tenant_id, cost, id)",
 			"CREATE INDEX wl_products_lead ON wl_products (tenant_id, (lead_time::DECIMAL), id)",
 			"CREATE INVERTED INDEX wl_products_attrs ON wl_products (attrs)")

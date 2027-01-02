@@ -1,6 +1,7 @@
 package coretext
 
 import (
+	"bytes"
 	"encoding/json"
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
@@ -30,10 +31,10 @@ func (e *MemberError) Error() string {
 
 func (e *MemberError) Unwrap() error { return e.Err }
 
-// maxAddressedDepth is how deep Addressed looks for values in a document
-// of maps and lists: past encoding/json's own depth for finding one that
-// holds itself, which it then refuses.
-const maxAddressedDepth = 1000
+// maxDocumentDepth is how deep a document of maps and lists is read here: to
+// encoding/json's own depth for finding one that holds itself, which it then
+// refuses.
+const maxDocumentDepth = 1000
 
 // Addressed is v as encoding/json writes a value it can address: it calls a
 // MarshalJSON or a MarshalText declared on a type's pointer only for a value
@@ -43,7 +44,7 @@ const maxAddressedDepth = 1000
 // itself is left as it was. What a map of another type holds stays as
 // encoding/json writes it, without the method.
 func Addressed(v any) any {
-	addressed, _, ok := addressedWithin(v, maxAddressedDepth)
+	addressed, _, ok := addressedWithin(v, maxDocumentDepth)
 	if !ok {
 		return v
 	}
@@ -118,8 +119,32 @@ func addressedWithin(v any, depth int) (addressed any, changed, ok bool) {
 
 // Marshal is v as encoding/json writes a value it can address (Addressed).
 func Marshal(v any) ([]byte, error) {
+	e := newDocumentEncoder(maxDocumentDepth, false)
+	defer e.release()
+	if e.document(v) {
+		data := bytes.Clone(e.text)
+		return data, nil
+	}
 	data, err := json.Marshal(Addressed(v))
 	return data, err
+}
+
+// MarshalWithin is Marshal's text, and whether it nests at most limit arrays
+// and objects deep.
+func MarshalWithin(v any, limit int) (text string, within bool, err error) {
+	e := newDocumentEncoder(limit, false)
+	defer e.release()
+	if e.document(v) {
+		text = string(e.text)
+		return text, true, nil
+	}
+	data, err := json.Marshal(Addressed(v))
+	if err != nil {
+		return "", false, err
+	}
+	within = nestedWithin(data, limit)
+	text = string(data)
+	return text, within, nil
 }
 
 // EncodeJSON is Marshal, but for text that is not valid UTF-8, at any depth,
@@ -127,6 +152,12 @@ func Marshal(v any) ([]byte, error) {
 // text's place, which no later check tells from what the caller meant. Every
 // other error is encoding/json's.
 func EncodeJSON(v any) ([]byte, error) {
+	e := newDocumentEncoder(maxDocumentDepth, true)
+	defer e.release()
+	if e.document(v) {
+		data := bytes.Clone(e.text)
+		return data, nil
+	}
 	v = Addressed(v)
 	strict := jsonv2.JoinOptions(json.DefaultOptionsV1(), jsontext.AllowInvalidUTF8(false))
 	data, strictErr := jsonv2.Marshal(v, strict)

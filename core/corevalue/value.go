@@ -603,7 +603,7 @@ func canonicalTimestamp(s string) bool {
 		return false
 	}
 	for i := range len(shape) {
-		if shape[i] == 'd' && !corebase.IsDigit(s[i]) || shape[i] != 'd' && s[i] != shape[i] {
+		if shape[i] == 'd' && !coretext.IsDigit(s[i]) || shape[i] != 'd' && s[i] != shape[i] {
 			return false
 		}
 	}
@@ -656,14 +656,14 @@ func rfc3339Text(s string) bool {
 		return false
 	}
 	for i := range len(shape) {
-		if shape[i] == 'd' && !corebase.IsDigit(s[i]) || shape[i] != 'd' && s[i] != shape[i] {
+		if shape[i] == 'd' && !coretext.IsDigit(s[i]) || shape[i] != 'd' && s[i] != shape[i] {
 			return false
 		}
 	}
 	rest := s[len(shape):]
 	if rest[0] == '.' {
 		n := 1
-		for n < len(rest) && corebase.IsDigit(rest[n]) {
+		for n < len(rest) && coretext.IsDigit(rest[n]) {
 			n++
 		}
 		if n == 1 || n > 10 {
@@ -675,7 +675,7 @@ func rfc3339Text(s string) bool {
 		return true
 	}
 	ok := len(rest) == 6 && (rest[0] == '+' || rest[0] == '-') && rest[3] == ':' &&
-		corebase.IsDigit(rest[1]) && corebase.IsDigit(rest[2]) && corebase.IsDigit(rest[4]) && corebase.IsDigit(rest[5]) &&
+		coretext.IsDigit(rest[1]) && coretext.IsDigit(rest[2]) && coretext.IsDigit(rest[4]) && coretext.IsDigit(rest[5]) &&
 		rest[1:3] <= "23" && rest[4:6] <= "59"
 	return ok
 }

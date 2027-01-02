@@ -9,6 +9,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/corebase"
+	"github.com/ashtonian/quarry/internal/coretext"
 	"github.com/ashtonian/quarry/internal/decimals"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -386,7 +387,7 @@ func documentFit(text string) fit {
 		if kind != '0' {
 			continue
 		}
-		literal, ok := corebase.ScanNumber(token.String())
+		literal, ok := coretext.ScanNumber(token.String())
 		if ok && !numberHeld(literal) {
 			return fitRefused
 		}
@@ -394,7 +395,7 @@ func documentFit(text string) fit {
 }
 
 // numberHeld reports whether a numeric holds number.
-func numberHeld(number corebase.NumberLiteral) bool {
+func numberHeld(number coretext.NumberLiteral) bool {
 	whole := strings.TrimLeft(number.IntDigits, "0")
 	significant := strings.TrimLeft(number.IntDigits+number.FracDigits, "0")
 	if significant == "" {

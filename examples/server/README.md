@@ -121,7 +121,7 @@ curl -sS -H "Authorization: Bearer $ACME_EDITOR" -H 'Content-Type: application/j
   "page_info": {
     "has_next_page": true,
     "has_prev_page": false,
-    "end_cursor": "gqFnzgAAAAOhcIGhZpKDoW6qY3JlYXRlZF9hdKF2vjIwMjYtMDEtMDFUMDQ6MDA6MDAuMDAwMDAwMDAwWqFkpGRlc2ODoW6iaWShdqNwMDWhZKRkZXNj",
+    "end_cursor": "gqFnzgAAAAShcIGhZpKDoW6qY3JlYXRlZF9hdKF2vjIwMjYtMDEtMDFUMDQ6MDA6MDAuMDAwMDAwMDAwWqFkpGRlc2ODoW6iaWShdqNwMDWhZKRkZXNj",
     "total_count": 4
   },
   "facets": {
@@ -138,7 +138,7 @@ curl -sS -H "Authorization: Bearer $ACME_EDITOR" -H 'Content-Type: application/j
 
 ```bash
 curl -sS -H "Authorization: Bearer $ACME_EDITOR" -H 'Content-Type: application/json' \
-  -d '{"filter":{"supplier":{"$is":{"country":"DE"}}},"page_size":2,"cursor":"gqFnzgAAAAOhcIGhZpKDoW6qY3JlYXRlZF9hdKF2vjIwMjYtMDEtMDFUMDQ6MDA6MDAuMDAwMDAwMDAwWqFkpGRlc2ODoW6iaWShdqNwMDWhZKRkZXNj"}' \
+  -d '{"filter":{"supplier":{"$is":{"country":"DE"}}},"page_size":2,"cursor":"gqFnzgAAAAShcIGhZpKDoW6qY3JlYXRlZF9hdKF2vjIwMjYtMDEtMDFUMDQ6MDA6MDAuMDAwMDAwMDAwWqFkpGRlc2ODoW6iaWShdqNwMDWhZKRkZXNj"}' \
   "$API/api/products/query" # 200
 ```
 
@@ -151,7 +151,7 @@ curl -sS -H "Authorization: Bearer $ACME_EDITOR" -H 'Content-Type: application/j
   "page_info": {
     "has_next_page": false,
     "has_prev_page": true,
-    "start_cursor": "gqFnzgAAAAOhcIKhZpKDoW6qY3JlYXRlZF9hdKF2vjIwMjYtMDEtMDFUMDI6MDA6MDAuMDAwMDAwMDAwWqFkpGRlc2ODoW6iaWShdqNwMDOhZKRkZXNjoXLD"
+    "start_cursor": "gqFnzgAAAAShcIKhZpKDoW6qY3JlYXRlZF9hdKF2vjIwMjYtMDEtMDFUMDI6MDA6MDAuMDAwMDAwMDAwWqFkpGRlc2ODoW6iaWShdqNwMDOhZKRkZXNjoXLD"
   }
 }
 ```

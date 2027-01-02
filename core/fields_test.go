@@ -525,9 +525,9 @@ type misspeltRow struct {
 
 // Schema generation refuses each walked field's tag key that misspells one
 // quarry reads, through embedded structs and on hidden fields, naming the
-// field, the key written and the key meant, and a key quarry reads no more,
-// naming what replaced it; the keys named as another library's, and the
-// configured tags, are left alone. The walk itself refuses nothing.
+// field, the key written and the key meant. A key near none of quarry's, the
+// keys named as another library's, and the configured tags are left alone. The
+// walk itself refuses nothing.
 func TestSchemaGenerator_RefusesMisspeltTagKeys(t *testing.T) {
 	typ := reflect.TypeFor[misspeltRow]()
 	_, err := core.NewSchemaGenerator().StructFields(typ)
@@ -539,19 +539,16 @@ func TestSchemaGenerator_RefusesMisspeltTagKeys(t *testing.T) {
 		`field hidden of core_test.misspeltRow has tag key "filter_opss"; did you mean "filter_ops"?`,
 		`field Route of core_test.misspeltRow has tag key "path"; did you mean "paths"?`,
 		`field Note of core_test.misspeltRow has tag key "requried"; did you mean "required"?`,
-		`field Code of core_test.misspeltRow has tag key "immutable", which quarry no longer reads: the schema document's writable lists the verbs that write a field; tag a field only a create sets quarry:"create"`,
-		`field Rank of core_test.misspeltRow has tag key "group", which quarry no longer reads: nothing in quarry reads a layout hint; an application that lays out its fields reads a key of its own`,
-		`field Rank of core_test.misspeltRow has tag key "order", which quarry no longer reads: nothing in quarry reads a layout hint; an application that lays out its fields reads a key of its own`,
 	} {
 		assert.Contains(t, err.Error(), want)
 	}
-	for _, foreign := range []string{`"bson"`, `"yaml"`, `"validate"`, `"db"`, `"json"`} {
+	for _, foreign := range []string{`"bson"`, `"yaml"`, `"validate"`, `"immutable"`, `"group"`, `"order"`, `"db"`, `"json"`} {
 		assert.NotContains(t, err.Error(), foreign)
 	}
 
-	_, err = core.NewSchemaGenerator(core.WithForeignTagKeys("filter_op"), core.WithForeignTagKeys("Patch_Ops", "minItems", "path", "immutable", "group", "order", "requried", "filter_opss")).StructFields(typ)
+	_, err = core.NewSchemaGenerator(core.WithForeignTagKeys("filter_op"), core.WithForeignTagKeys("Patch_Ops", "minItems", "path", "requried", "filter_opss")).StructFields(typ)
 	require.NoError(t, err)
-	_, err = core.NewSchemaGenerator(core.WithColumnTag("path"), core.WithForeignTagKeys("filter_op", "Patch_Ops", "minItems", "immutable", "group", "order", "requried", "filter_opss")).StructFields(typ)
+	_, err = core.NewSchemaGenerator(core.WithColumnTag("path"), core.WithForeignTagKeys("filter_op", "Patch_Ops", "minItems", "requried", "filter_opss")).StructFields(typ)
 	require.NoError(t, err, "path is the column tag")
 
 	_, err = core.StructFieldsOf(typ, "json", "db")

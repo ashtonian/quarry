@@ -160,16 +160,15 @@ func StorageValue(t core.TypeInfo, v any) (driver.Value, error) {
 				return nil, err
 			}
 		}
-		text, err := coretext.Marshal(v)
+		text, within, err := coretext.MarshalWithin(v, corebase.StoredDocumentDepth)
 		if err != nil {
 			return nil, err
 		}
-		if !nestedWithin(text, corebase.StoredDocumentDepth) {
+		if !within {
 			err = errBeyondStorageDepth()
 			return nil, err
 		}
-		storageValue := string(text)
-		return storageValue, nil
+		return text, nil
 	}
 	// The converter follows pointers and interfaces without a bound.
 	err := chainBounded(v)
@@ -178,39 +177,6 @@ func StorageValue(t core.TypeInfo, v any) (driver.Value, error) {
 	}
 	storageValue, err := driver.DefaultParameterConverter.ConvertValue(v)
 	return storageValue, err
-}
-
-// nestedWithin reports whether text, valid JSON, nests at most limit arrays
-// and objects deep.
-func nestedWithin(text []byte, limit int) bool {
-	depth := 0
-	inString := false
-	escaped := false
-	for _, c := range text {
-		if inString {
-			switch {
-			case escaped:
-				escaped = false
-			case c == '\\':
-				escaped = true
-			case c == '"':
-				inString = false
-			}
-			continue
-		}
-		switch c {
-		case '"':
-			inString = true
-		case '[', '{':
-			depth++
-			if depth > limit {
-				return false
-			}
-		case ']', '}':
-			depth--
-		}
-	}
-	return true
 }
 
 // nilSlice reports a nil slice.

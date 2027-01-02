@@ -402,7 +402,7 @@ func runListBodyTransport(t *testing.T, b kit.SQLBackend) {
 		require.NoError(t, err)
 		var req *quarry.ListRequest
 		if r.Method == http.MethodPost {
-			req, err = gizmos.Table().ParseListPost(q, r.Header.Get("Content-Type"), r.Body)
+			req, err = gizmos.Table().ParseListRequest(q, r.Header.Get("Content-Type"), r.Body)
 		} else {
 			req, err = gizmos.Table().ParseList(q)
 		}
@@ -532,11 +532,9 @@ func runListPageBounds(t *testing.T, gizmos *quarry.Resource[gizmo], bounds quar
 	}
 	get, err := gizmos.Table().ParseList(query, bounds)
 	require.NoError(t, err)
-	post, err := gizmos.Table().ParseListPost(nil, "application/json", strings.NewReader(body), bounds)
-	require.NoError(t, err)
 	sent, err := gizmos.Table().ParseListRequest(nil, "application/json", strings.NewReader(body), bounds)
 	require.NoError(t, err)
-	for parser, req := range map[string]*quarry.ListRequest{"ParseList": get, "ParseListPost": post, "ParseListRequest": sent} {
+	for parser, req := range map[string]*quarry.ListRequest{"ParseList": get, "ParseListRequest": sent} {
 		page := kit.ListPage(t, gizmos, req, quarry.Scope{})
 		assert.Len(t, page.Items, want, "%s, page_size %q", parser, size)
 	}

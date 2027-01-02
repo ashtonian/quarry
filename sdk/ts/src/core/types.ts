@@ -149,7 +149,7 @@ export interface ListRequestOptions extends RequestOptions {
    *  `{collection}/query`, and `"QUERY"` (RFC 10008) that body to the
    *  collection itself. quarry's routes serve all three (Go
    *  `exchange.Routes`; a server of its own reads the body with
-   *  `Table.ParseListPost`), and each answers the same page. Any other
+   *  `Table.ParseListRequest`), and each answers the same page. Any other
    *  method is a `RangeError` before sending. Unset, a list is a GET up to
    *  `ClientConfig.maxURLLength`, and past it a
    *  `ClientConfig.listBodyMethod`. */

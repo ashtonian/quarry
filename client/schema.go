@@ -371,10 +371,8 @@ type ListSchema struct {
 	ExpandPaths map[string]ExpandPathSchema `json:"expand_paths,omitempty"`
 	// DeletedRows reports a resource that keeps soft-deleted rows, which
 	// ListParams.IncludeDeleted lists; a list of one that keeps none is
-	// E2067 on include_deleted. A server always states it, false included;
-	// nil is a document from a server that predates the member, which says
-	// neither.
-	DeletedRows *bool `json:"deleted_rows,omitempty"`
+	// E2067 on include_deleted.
+	DeletedRows bool `json:"deleted_rows"`
 	// Totals are the ListParams.IncludeTotal values the resource answers:
 	// TotalExact and TotalEstimated, or TotalEstimated alone, where
 	// TotalExact is E2067 on include_total.
@@ -400,8 +398,7 @@ type ListSchema struct {
 	// (ListParams.Facets) and its groups (ListParams.GroupBy,
 	// ListParams.Aggregate) aggregate: a list that matches more is E2061,
 	// its details' limit this many, until its filter is narrower. Zero when
-	// no field is facetable, groupable or aggregatable, and from a server
-	// that predates the bound.
+	// no field is facetable, groupable or aggregatable.
 	MaxAggregatedRows int64 `json:"max_aggregated_rows,omitempty"`
 }
 

@@ -15,7 +15,7 @@ import type { FacetResult, Groups, IncludeTotal, ListOptions, ListResult, PageIn
 import type { FieldError, Problem } from "./index.js";
 import type { PatchInput, PatchResult } from "./patch/types.js";
 import type { CreateResult } from "./rows.js";
-import { KEY_CONFLICT, type ResourceSchema, SCHEMA_VERSION } from "./schema.js";
+import { KEY_CONFLICT, type ListSchema, type ResourceSchema, SCHEMA_VERSION } from "./schema.js";
 import { type Call, exchange, expandCases, expandSchema, fakeServer, isNoRows, json, noRows, page, related, replay, schema, wire, type WireCall, type WireItem, type WireNote, type WireStock } from "./wire.testing.js";
 
 interface Held {
@@ -23,6 +23,9 @@ interface Held {
   release: () => void;
   fail: () => void;
 }
+
+// The bounds a schema document states of a resource's lists.
+const listBounds: ListSchema = { default_page_size: 50, max_page_size: 1000, max_expand_rows: 500, deleted_rows: false, totals: ["exact", "estimated"] };
 
 // heldServer answers each request with the schema only when released, and
 // rejects one whose signal has aborted, or aborts first, with the signal's
@@ -1047,7 +1050,7 @@ describe("schema", () => {
   });
 
   it("refuses a document whose list bounds no page, without caching it", async () => {
-    const unbounded = { ...schema, list: { default_page_size: 0, max_page_size: 200, max_expand_rows: 500 } };
+    const unbounded = { ...schema, list: { ...listBounds, default_page_size: 0 } };
     const server = fakeServer(() => json(unbounded));
     const items = client(server.fetch, true).resource<WireItem>("items", { schema: "wire_items" });
 
@@ -1836,8 +1839,7 @@ describe("validation before sending", () => {
     { name: "on a resource that pages by cursor alone", max: undefined, opts: { offset: 1 }, refused: true },
   ];
   it.each(offsetCases)("checks offset against the document: $name", async (c) => {
-    const bounds = { default_page_size: 50, max_page_size: 1000, max_expand_rows: 500 };
-    const document: ResourceSchema = { ...schema, list: c.max === undefined ? bounds : { ...bounds, max_offset: c.max } };
+    const document: ResourceSchema = { ...schema, list: c.max === undefined ? listBounds : { ...listBounds, max_offset: c.max } };
     const server = fakeServer((call) => {
       if (call.url.pathname.includes("/schemas/")) return json(document);
       return json(page(0));
@@ -1854,17 +1856,13 @@ describe("validation before sending", () => {
   });
 
   // The document states whether a list may ask for deleted rows
-  // (list.deleted_rows); one from a server that predates the member says
-  // neither, and the client leaves include_deleted to the server.
+  // (list.deleted_rows).
   const deletedRowsCases = [
     { name: "a resource that keeps deleted rows", deletedRows: true, refused: false },
     { name: "a resource that keeps none", deletedRows: false, refused: true },
-    { name: "a document that predates deleted_rows", deletedRows: undefined, refused: false },
   ];
   it.each(deletedRowsCases)("checks includeDeleted against the document: $name", async (c) => {
-    const bounds = { default_page_size: 50, max_page_size: 1000, max_expand_rows: 500 };
-    const list = c.deletedRows === undefined ? bounds : { ...bounds, deleted_rows: c.deletedRows };
-    const document: ResourceSchema = { ...schema, list };
+    const document: ResourceSchema = { ...schema, list: { ...listBounds, deleted_rows: c.deletedRows } };
     const server = fakeServer((call) => {
       if (call.url.pathname.includes("/schemas/")) return json(document);
       return json(page(0));
@@ -1896,17 +1894,13 @@ describe("validation before sending", () => {
   });
 
   // The document states the include_total values a list may give
-  // (list.totals); one from a server that predates the member says
-  // neither, and the client leaves include_total to the server.
+  // (list.totals).
   const totalsCases = [
     { name: "a resource that answers every total", totals: ["exact", "estimated"] as IncludeTotal[], refused: false },
     { name: "a resource that answers estimated totals alone", totals: ["estimated"] as IncludeTotal[], refused: true },
-    { name: "a document that predates totals", totals: undefined, refused: false },
   ];
   it.each(totalsCases)("checks an exact includeTotal against the document: $name", async (c) => {
-    const bounds = { default_page_size: 50, max_page_size: 1000, max_expand_rows: 500 };
-    const list = c.totals === undefined ? bounds : { ...bounds, totals: c.totals };
-    const document: ResourceSchema = { ...schema, list };
+    const document: ResourceSchema = { ...schema, list: { ...listBounds, totals: c.totals } };
     const server = fakeServer((call) => {
       if (call.url.pathname.includes("/schemas/")) return json(document);
       return json(page(0));
@@ -1925,7 +1919,7 @@ describe("validation before sending", () => {
   // An empty includeTotal from an untyped caller is never sent, so the
   // server lists without a total and the client does not refuse it.
   it("leaves an empty includeTotal unchecked, as it is never sent", async () => {
-    const document: ResourceSchema = { ...schema, list: { default_page_size: 50, max_page_size: 1000, max_expand_rows: 500, totals: ["estimated"] } };
+    const document: ResourceSchema = { ...schema, list: { ...listBounds, totals: ["estimated"] } };
     const server = fakeServer((call) => {
       if (call.url.pathname.includes("/schemas/")) return json(document);
       return json(page(0));

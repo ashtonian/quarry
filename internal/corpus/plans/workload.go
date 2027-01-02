@@ -49,7 +49,7 @@ type wlCase struct {
 	hand func(t testing.TB, q wlSQL) wlRun
 	// statements are the statements quarry sends for the request, by role
 	// (page, count, facets, include, lock, owner), whose plans the budgets
-	// judge.
+	// judge. It is nil for a create, whose inserts read no table.
 	statements func(t testing.TB, c wlCatalog) map[string]quarryplan.Statement
 	// budgets are each statement's budget, by engine and role. CockroachDB
 	// takes PostgreSQL's unless it names its own, and a role without one
@@ -89,8 +89,9 @@ type wlRun func(ctx context.Context) (wlAnswer, error)
 
 // wlAnswer is what a request answers, in a form quarry's answer and the
 // hand-written statements' share: a page's product ids and whether more
-// follow, its total, its includes, a facet request's buckets, or an
-// update's rows.
+// follow, its total, its includes, a facet request's buckets, an update's
+// rows, or the products a create stored, each with its place among them for
+// its id.
 type wlAnswer struct {
 	IDs      []int64                         `json:"ids,omitempty"`
 	HasNext  bool                            `json:"has_next,omitempty"`
@@ -99,16 +100,25 @@ type wlAnswer struct {
 	Facets   map[string][]filter.FacetBucket `json:"facets,omitempty"`
 	Updated  []wlUpdated                     `json:"updated,omitempty"`
 	Retagged *wlRetagged                     `json:"retagged,omitempty"`
+	Created  []wlProduct                     `json:"created,omitempty"`
 }
 
 // canonical is a as the golden answers record it: JSON's, in which an
-// empty list or map is none.
+// empty list or map is none, and a document's members in one order, where
+// each engine keeps its own.
 func (a wlAnswer) canonical(t testing.TB) wlAnswer {
 	t.Helper()
 	data, err := json.Marshal(a)
 	require.NoError(t, err)
 	var out wlAnswer
 	require.NoError(t, json.Unmarshal(data, &out))
+	for i, p := range out.Created {
+		var attrs map[string]any
+		require.NoError(t, json.Unmarshal(p.Attrs, &attrs))
+		ordered, err := json.Marshal(attrs)
+		require.NoError(t, err)
+		out.Created[i].Attrs = ordered
+	}
 	return out
 }
 
@@ -207,7 +217,7 @@ func (w wlWorld) judge(t testing.TB, c wlCase, golden map[string]wlAnswer) wlAns
 	want, ok := golden[c.name]
 	if !kit.Updating() {
 		require.True(t, ok, "%s has no golden answer; record it with -update", c.name)
-		assert.Equal(t, want, got, "%s: quarry's answer", c.name)
+		assert.Equal(t, want.canonical(t), got, "%s: quarry's answer", c.name)
 	}
 	allocs := wlAllocations(t, run)
 	t.Logf("%s: %.0f allocations a request on %s", c.name, allocs, w.engine.Kind)
@@ -221,6 +231,9 @@ func (w wlWorld) judge(t testing.TB, c wlCase, golden map[string]wlAnswer) wlAns
 	require.NoError(t, err, "%s: hand-written", c.name)
 	assert.Equal(t, got, hand.canonical(t), "%s: the hand-written statements answer otherwise than quarry", c.name)
 
+	if c.statements == nil {
+		return got
+	}
 	x := newExplainer(t, w.engine, w.db)
 	budgets, _ := kit.OnEngine(c.budgets, w.engine.Kind)
 	statements := c.statements(t, w.catalog)

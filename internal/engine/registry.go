@@ -96,7 +96,7 @@ func (b listBounds) response(schema *filter.ResourceSchema) *client.ListSchema {
 	}
 	list := &client.ListSchema{
 		DefaultPageSize: b.pageSize, MaxPageSize: b.maxPageSize, MaxExpandRows: b.maxExpand,
-		DeletedRows: new(b.deletedRows), Totals: totals, TotalsUpTo: b.totals.upTo,
+		DeletedRows: b.deletedRows, Totals: totals, TotalsUpTo: b.totals.upTo,
 		MaxOffset: b.maxOffset,
 	}
 	grouped := groups(schema)

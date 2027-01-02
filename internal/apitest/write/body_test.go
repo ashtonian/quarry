@@ -339,20 +339,20 @@ func TestParseListBody_ReadErrorsAreNotRequestErrors(t *testing.T) {
 	}
 }
 
-// ParseListPost is a POST's list from its parts, for a framework that hands
-// a handler those rather than an *http.Request.
-func TestParseListPost(t *testing.T) {
+// ParseListRequest is a QUERY's or a POST's list from its parts, for a
+// framework that hands a handler those rather than an *http.Request.
+func TestParseListRequest(t *testing.T) {
 	res, err := quarry.New[gadgetRow](fixture.OnSQLite, "gadgets", quarry.AcceptParams("tenant"), fixture.AtOneInstant())
 	require.NoError(t, err)
 	want, err := res.Table().ParseListInput(quarry.ListInput{Sort: "-id"})
 	require.NoError(t, err)
 
-	got, err := res.Table().ParseListPost(url.Values{"tenant": {"t1"}}, "application/json; charset=utf-8", strings.NewReader(`{"sort":"-id"}`))
+	got, err := res.Table().ParseListRequest(url.Values{"tenant": {"t1"}}, "application/json; charset=utf-8", strings.NewReader(`{"sort":"-id"}`))
 	require.NoError(t, err)
 	assert.Equal(t, want, got, "the endpoint's own parameter stays in the query")
 }
 
-func TestParseListPost_Refusals(t *testing.T) {
+func TestParseListRequest_Refusals(t *testing.T) {
 	res, err := quarry.New[gadgetRow](fixture.OnSQLite, "gadgets", quarry.AcceptParams("tenant"))
 	require.NoError(t, err)
 	json := []string{"application/json"}
@@ -370,7 +370,7 @@ func TestParseListPost_Refusals(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := res.Table().ParseListPost(tt.query, tt.contentType, strings.NewReader(`{}`))
+			_, err := res.Table().ParseListRequest(tt.query, tt.contentType, strings.NewReader(`{}`))
 			require.ErrorIs(t, err, tt.code)
 			pe, ok := errors.AsType[*quarryerr.Error](err)
 			require.True(t, ok)

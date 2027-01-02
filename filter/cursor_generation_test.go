@@ -47,6 +47,7 @@ func TestDecodeCursorReportsGenerationBeforeMembers(t *testing.T) {
 		{"a newer generation with undefined members", extended, cursorGeneration + 1, "unsupported cursor version", cursor.ErrCursorGeneration},
 		{"an older generation with undefined members", extended, cursorGeneration - 1, "unsupported cursor version", cursor.ErrCursorGeneration},
 		{"a newer generation with the declared members", declared, cursorGeneration + 1, "unsupported cursor version", cursor.ErrCursorGeneration},
+		{"an older generation with the declared members", declared, cursorGeneration - 1, "unsupported cursor version", cursor.ErrCursorGeneration},
 		{"this generation with undefined members", extended, cursorGeneration, "invalid cursor data", cursor.ErrInvalidCursor},
 	}
 	for _, tt := range tests {

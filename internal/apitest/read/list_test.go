@@ -1088,7 +1088,7 @@ func TestSearchParam_GivenOnce(t *testing.T) {
 	pe := requireCodedError(t, err, quarryerr.CodeInvalidListParam.String())
 	assert.Equal(t, "q", pe.Details[quarryerr.DetailParameter], "the search parameter is a list parameter")
 
-	_, err = res.Table().ParseListPost(url.Values{"q": {"a"}}, "application/json", strings.NewReader(`{}`))
+	_, err = res.Table().ParseListRequest(url.Values{"q": {"a"}}, "application/json", strings.NewReader(`{}`))
 	pe = requireCodedError(t, err, quarryerr.CodeInvalidListParam.String())
 	assert.Equal(t, "q", pe.Details[quarryerr.DetailParameter])
 	assert.Contains(t, pe.Message, `"search"`, "the refusal names the body member")

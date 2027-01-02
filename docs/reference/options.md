@@ -95,7 +95,7 @@ An option that sets one value is given once: `Define` refuses a second, and name
 
 ## Parsing requests
 
-The list parsers (`ParseList`, `ParseListBody`, `ParseListInput`, `ParseListPost`, `ParseListRequest`) take `ListParseOption`s. The patch, create and replace parsers, `ApplyPatch` and `ValidateOperations` take `PatchOption`s.
+The list parsers (`ParseList`, `ParseListBody`, `ParseListInput`, `ParseListRequest`) take `ListParseOption`s. The patch, create and replace parsers, `ApplyPatch` and `ValidateOperations` take `PatchOption`s.
 
 <!-- BEGIN rendered options-parse: edit the code, then go test -tags=unit -run TestDocTables ./internal/apitest/wire -update -->
 

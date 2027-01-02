@@ -157,7 +157,7 @@ func TestLayout_PatchRendersNoSQL(t *testing.T) {
 
 // The type model's packages import downward only. rowtype, the types a row
 // field is declared with, and internal/coretext reach no package of quarry,
-// and internal/corebase reaches rowtype alone. quarryerr, the errors a
+// and internal/corebase reaches those two alone. quarryerr, the errors a
 // request fails with, reaches internal/coretext and observe alone, so a
 // program that only handles quarry's errors links no type model. core
 // reaches neither the errors nor core/corevalue, the rules for values, which
@@ -178,7 +178,7 @@ func TestLayout_TypeModelPackagesImportDownward(t *testing.T) {
 	reachable := map[string][]string{
 		coretext:  nil,
 		rowtype:   nil,
-		corebase:  {rowtype},
+		corebase:  {rowtype, coretext},
 		quarryerr: {coretext, observe},
 	}
 	for pkg, allowed := range reachable {

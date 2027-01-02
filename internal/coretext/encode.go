@@ -1,6 +1,7 @@
 package coretext
 
 import (
+	"bytes"
 	"encoding/json"
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
@@ -8,6 +9,8 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+
+	"github.com/ashtonian/quarry/internal/corebase"
 )
 
 // MemberError is the refusal of a text inside a Go value written as JSON.
@@ -118,8 +121,32 @@ func addressedWithin(v any, depth int) (addressed any, changed, ok bool) {
 
 // Marshal is v as encoding/json writes a value it can address (Addressed).
 func Marshal(v any) ([]byte, error) {
+	e := newDocumentEncoder(false)
+	defer e.release()
+	if e.document(v) {
+		data := bytes.Clone(e.text)
+		return data, nil
+	}
 	data, err := json.Marshal(Addressed(v))
 	return data, err
+}
+
+// MarshalStored is Marshal's text, and whether it nests no deeper than a
+// stored document may (corebase.StoredDocumentDepth).
+func MarshalStored(v any) (text string, within bool, err error) {
+	e := newDocumentEncoder(false)
+	defer e.release()
+	if e.document(v) {
+		text = string(e.text)
+		return text, true, nil
+	}
+	data, err := json.Marshal(Addressed(v))
+	if err != nil {
+		return "", false, err
+	}
+	within = nestedWithin(data, corebase.StoredDocumentDepth)
+	text = string(data)
+	return text, within, nil
 }
 
 // EncodeJSON is Marshal, but for text that is not valid UTF-8, at any depth,
@@ -127,6 +154,12 @@ func Marshal(v any) ([]byte, error) {
 // text's place, which no later check tells from what the caller meant. Every
 // other error is encoding/json's.
 func EncodeJSON(v any) ([]byte, error) {
+	e := newDocumentEncoder(true)
+	defer e.release()
+	if e.document(v) {
+		data := bytes.Clone(e.text)
+		return data, nil
+	}
 	v = Addressed(v)
 	strict := jsonv2.JoinOptions(json.DefaultOptionsV1(), jsontext.AllowInvalidUTF8(false))
 	data, strictErr := jsonv2.Marshal(v, strict)

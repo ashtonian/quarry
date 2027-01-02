@@ -40,15 +40,6 @@ func open(t *testing.T) *sql.DB {
 	return db
 }
 
-// constructedDriver is a sqlite.Driver of the test's own with the functions
-// registered on it alone. Package-level registrations never reach a
-// constructed driver, so its connections have only what RegisterOn installed.
-var constructedDriver = sync.OnceValues(func() (*sqlite.Driver, error) {
-	d := &sqlite.Driver{}
-	err := quarrysql.RegisterOn(d)
-	return d, err
-})
-
 func openOn(t *testing.T, d *sqlite.Driver) *sql.DB {
 	t.Helper()
 	db := sql.OpenDB(connector{driver: d, dsn: ":memory:"})
@@ -63,12 +54,18 @@ type database struct {
 }
 
 // databases opens one in-memory database per way of installing the
-// functions: Register on the "sqlite" driver, RegisterOn on a constructed one.
+// functions: Register on the "sqlite" driver, NewDriver on a constructed one,
+// which package-level registrations never reach.
 func databases(t *testing.T) []database {
 	t.Helper()
-	d, err := constructedDriver()
+	d, err := quarrysql.NewDriver(&sqlite.Driver{})
 	require.NoError(t, err)
-	values := []database{{"registered", open(t)}, {"constructed", openOn(t, d)}}
+	connector, err := d.NewConnector(":memory:", 0)
+	require.NoError(t, err)
+	constructed := sql.OpenDB(connector)
+	constructed.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = constructed.Close() })
+	values := []database{{"registered", open(t)}, {"constructed", constructed}}
 	return values
 }
 
@@ -132,8 +129,8 @@ func TestStamp(t *testing.T) {
 	}
 }
 
-// A constructed driver without RegisterOn has none of the functions.
-func TestConstructedDriverNeedsRegisterOn(t *testing.T) {
+// A constructed driver NewDriver was not given has none of the functions.
+func TestConstructedDriverNeedsNewDriver(t *testing.T) {
 	db := openOn(t, &sqlite.Driver{})
 	var got any
 	err := db.QueryRow("SELECT parse_decimal('1.50')").Scan(&got)
@@ -141,15 +138,16 @@ func TestConstructedDriverNeedsRegisterOn(t *testing.T) {
 	assert.Contains(t, err.Error(), "no such function: parse_decimal")
 }
 
-// When a name is already taken, RegisterOn names it and leaves the functions
+// When a name is already taken, NewDriver names it and leaves the functions
 // before it in the table registered and those after it not.
-func TestRegisterOnNameTaken(t *testing.T) {
+func TestNewDriver_ANameTaken(t *testing.T) {
 	d := &sqlite.Driver{}
 	require.NoError(t, d.RegisterDeterministicScalarFunction(quarrysql.DecimalFloat32Func, 1,
 		func(*sqlite.FunctionContext, []driver.Value) (driver.Value, error) { return "taken", nil }))
 
-	err := quarrysql.RegisterOn(d)
+	registered, err := quarrysql.NewDriver(d)
 	require.Error(t, err)
+	assert.Nil(t, registered)
 	assert.Contains(t, err.Error(), "quarrysql: registering "+quarrysql.DecimalFloat32Func)
 
 	db := openOn(t, d)

@@ -145,7 +145,25 @@ A [grouped list](../guides/groups-and-aggregates.md) calls these, since SQLite's
 | `quarry_average(total, count)` | The float64 quotient of `total` over `count` (`quarrysql.Average`); NULL for a NULL total or a zero count | `group_sort=<field>:avg`, the order alone: the average answered is divided exactly, in Go, from `quarry_sum` and the count |
 | `quarry_bucket(x, width)` | The greatest multiple of `width` not above `x` (`quarrysql.Bucket`); NULL for a value that holds no decimal | `group_by=<field>:<width>` |
 
-The first three are aggregate functions, which `Register` and `RegisterOn` register with the scalar ones.
+The first three are aggregate functions, which `Register` and `NewDriver` register with the scalar ones.
+
+## A driver of the application's own
+
+What an application registers on modernc.org/sqlite's package, a function, a collation or a connection hook, reaches every SQLite database its process opens. A `sqlite.Driver` of its own keeps them to the databases opened through it. `quarrysql.NewDriver` puts quarry's functions on one:
+
+```go
+d := &sqlite.Driver{} // modernc.org/sqlite
+d.RegisterConnectionHook(attachArchive)
+registered, err := quarrysql.NewDriver(d)
+db, err := quarrysql.Open(ctx, cfg, quarrysql.OnDriver(registered))
+```
+
+- **`Open` does all it does on the package's driver:** every setting of `Config`, the reader pool and the statement cache. The driver's connection hooks run first, as a connection opens, so a setting of `Open`'s holds over what a hook sets.
+- **One driver serves several databases.** Call `NewDriver` once for it, before it opens a connection, and give what it returns to each `Open`. A second call fails, since the names are taken.
+- **A database the application opens itself** takes its connector from `registered.NewConnector(dsn, size)`, for `sql.OpenDB` and then `New`.
+- **Virtual table modules** registered on modernc.org/sqlite's package still reach every driver.
+
+Held by `TestOnDriver_KeepsTwoDatabasesApart` and `TestOnDriver_TakesEverySettingAndKeepsStatements`.
 
 ## Another SQLite driver
 

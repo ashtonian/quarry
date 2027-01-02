@@ -3,7 +3,7 @@
 // quarry's SQLite plans call registered, and returns the provider on it
 // (Database). New opens a quarry.Provider over a *sql.DB the application
 // opened itself, on any SQLite driver that has the functions (Register,
-// RegisterOn, Functions). Every resource built on the provider
+// NewDriver, Functions). Every resource built on the provider
 // (quarry.New) compiles for filtersql.SQLite and runs its requests on
 // that database, and its reads outside a transaction on a read-only pool
 // of the same file when it was opened with one (Reader); Tx wraps a

@@ -109,7 +109,7 @@ func TestOpenPool_SetsItsConnectionsOverTheDSN(t *testing.T) {
 				cfg := Config{}.withDefaults()
 				dsn := filepath.Join(t.TempDir(), "app.db") + "?" + params
 				pragmas := cfg.connectionPragmas(pool.reader)
-				db, _, err := openPool(dsn, 1, pool.cacheSize, pragmas)
+				db, _, err := openPool(dsn, 1, pool.cacheSize, nil, pragmas)
 				require.NoError(t, err)
 				t.Cleanup(func() { require.NoError(t, db.Close()) })
 				got := readConnectionSettings(t, db)

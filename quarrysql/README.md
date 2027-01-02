@@ -66,6 +66,7 @@ p, err := quarrysql.New(ctx, sqlDB) // refuses a SQLite older than MinSQLiteVers
 | Let configuration choose the provider | `Choice`, `Name` | [`quarryprovider`](../quarryprovider/README.md) |
 | Read beside a writer | `Reader` | [Reader pool](../docs/operations/sqlite.md#reader-pool) |
 | Index, constrain or compute a decimal column | `DecimalCollation` | [Exact decimals](../docs/reference/sqlite-functions.md#exact-decimals) |
+| Keep functions, collations and connection hooks to one database of the process | `NewDriver`, `OnDriver` | [A driver of the application's own](../docs/reference/sqlite-functions.md#a-driver-of-the-applications-own) |
 | Register the functions on another driver | `Functions`, `AggregateFunctions`, `CompareDecimals` | [Another SQLite driver](../docs/reference/sqlite-functions.md#another-sqlite-driver) |
 | Check the SQLite release | `MinSQLiteVersion`, `CheckVersion`, `VersionError` | [Supported SQLite](../docs/reference/sqlite.md#supported-sqlite) |
 | Watch the statement cache | `Database.Statements`, `StatementStats` | [Statement cache](../docs/operations/sqlite.md#statement-cache) |
@@ -146,7 +147,13 @@ More on four of those options:
   - The `COMMIT` and `ROLLBACK` of a transaction the application began and wrapped (`Tx`) are the application's and are not reported; the requests run in it are.
   - `o`'s methods must not panic; a typed nil pointer is an observer whose methods are called.
 
-`Open` and `Choice` take the same options after `Config`, applied after the settle timeout, catalog timeout and catalog check `Config` sets. The connection, its pool limits, its journal mode, its transaction mode and its statement cache belong to the caller's `*sql.DB`, set as [SQLite configuration](../docs/operations/sqlite.md#database-settings) lists: `New` has no option for the cache, since only the connector a `*sql.DB` is opened through reaches its connections (`NewConnector(dsn, size)`). The functions take no configuration: they are pure and deterministic.
+`Open` and `Choice` take those (`OpenOption`), applied after the settle timeout, catalog timeout and catalog check `Config` sets, and this one of the pools they open (`PoolOption`), which `New` cannot, since its database is open:
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `OnDriver(d)` | `*Driver` | modernc.org/sqlite's package-level driver, which every database of the process shares | Opens both pools' connections on `d`, a driver of the application's own (`NewDriver`), so that its functions, collations and connection hooks reach this database alone ([a driver of the application's own](../docs/reference/sqlite-functions.md#a-driver-of-the-applications-own)). `Open` refuses a nil `d` |
+
+On a database given to `New`, the connection, its pool limits, its journal mode, its transaction mode and its statement cache belong to the caller's `*sql.DB`, set as [SQLite configuration](../docs/operations/sqlite.md#database-settings) lists: `New` has no option for the cache, since only the connector a `*sql.DB` is opened through reaches its connections (`NewConnector(dsn, size)`). The functions take no configuration: they are pure and deterministic.
 
 ## When it fails
 
@@ -173,12 +180,13 @@ More on four of those options:
 
 | File | Responsibility |
 |------|----------------|
-| [`open.go`](open.go) | `Config`, `Open`, `Database`, `Choice`: the database opened from configuration, its DSN checked (`refuseOwned`), its connection limits set, and the reader's pool and DSN, both through a `Connector` |
+| [`open.go`](open.go) | `Config`, `Open`, `Database`, `Choice`, and the options `Open` alone takes (`OpenOption`, `PoolOption`, `OnDriver`): the database opened from configuration, its DSN checked (`refuseOwned`), its connection limits set, and the reader's pool and DSN, both through a `Connector` |
 | [`pragmas.go`](pragmas.go) | `JournalMode`, `Synchronous`, `TempStore`: how SQLite keeps the file. The checks of those settings (`checkPragmas`) and the statements that set up each connection (`connectionPragmas`), the journal mode read back |
+| [`driver.go`](driver.go) | `Driver`, `NewDriver`: a modernc.org/sqlite driver of the application's own with quarry's functions on it, and its connector |
 | [`statements.go`](statements.go) | `Connector`, `NewConnector`, `StatementStats`, `DefaultStatementCacheSize`: the connections that keep their prepared statements, a least-recently-run list per connection (`statementCache`), each statement's run from acquire to release, the statements that set up a connection of `Open`'s, and the driver's interfaces behind `Unwrap` |
 | [`quarrysql.go`](quarrysql.go) | `New`, `Tx`, `Name`, `SettleTimeout`, `Observer`, `Reader` and its checks of the reader's file; the database and transactions the SQL executor's steps run on (`internal/sqlexec`'s `Conn`, `DB` and `Tx`), each statement a stage of the request's operation |
 | [`statements_in.go`](statements_in.go) | `StatementsIn`, `Statements`: the application's own statements in a transaction of the provider |
-| [`functions.go`](functions.go) | `Function` and the `Functions` table, `Register`, `RegisterOn`, `Decimal`, `DecimalKey`, `DecimalFloat32`, `IntervalKey`, `GeoNear`, `GeoInBox`, `GeoCoveredBy`, `Canonical`, `Fold` and the function names |
+| [`functions.go`](functions.go) | `Function` and the `Functions` table, `Register`, `Decimal`, `DecimalKey`, `DecimalFloat32`, `IntervalKey`, `GeoNear`, `GeoInBox`, `GeoCoveredBy`, `Canonical`, `Fold` and the function names |
 | [`exact.go`](exact.go) | The [exact decimal](../docs/reference/sqlite-functions.md#exact-decimals) functions' names and argument checks, `DecimalCollation`, `CompareDecimals` |
 | [`catalog.go`](catalog.go) | The catalog the root package's check reads (`internal/sqlexec`'s `Catalog`): tables, columns, unique indexes and foreign keys from SQLite's pragma functions, and partial index predicates from the table schema's `sqlite_schema` |
 | [`violation.go`](violation.go) | A statement's constraint violation as the executor names it (`backend.Violation`): its kind by the extended result code, its columns or name by SQLite's message |

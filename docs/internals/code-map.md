@@ -116,7 +116,7 @@ Where each thing is declared: the root package's files, then every package under
   - `Config`, `Open`, `Choice`, `Database`, `New`, `Tx`, `FollowerRead`, `ContainmentMaxValues`, `SettleTimeout`, `Retries`, `DefaultMaxAttempts`, `Observer`.
   - It runs a write or a one-snapshot list in a transaction of its own again after a serialization failure, and the list after a `COMMIT` whose outcome is unknown too.
 - **`quarrysql`**
-  - `Config`, `Open`, `Choice`, `Database`, `New`, `Tx`, `SettleTimeout`, `Observer`, `MinSQLiteVersion`, `CheckVersion`, `Register`, `RegisterOn`, `Functions`.
+  - `Config`, `Open`, `Choice`, `Database`, `New`, `Tx`, `SettleTimeout`, `Observer`, `MinSQLiteVersion`, `CheckVersion`, `Register`, `NewDriver`, `OnDriver`, `Functions`.
   - It holds the SQL functions plans compare decimals, bound an int or float path's number members and decide geo predicates through, registered with `modernc.org/sqlite`.
 - **`quarryslog`**, **`quarryprom`**, **`quarryotel`**
   - `New` and an `Observer` each, for `log/slog`, Prometheus and OpenTelemetry. Each imports `observe` alone of quarry's packages.

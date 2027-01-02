@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.44.0](https://github.com/ashtonian/quarry/compare/quarryotel/v0.43.0...quarryotel/v0.44.0) (2027-01-02)
+
+
+### Miscellaneous Chores
+
+* **quarryotel:** Synchronize quarry versions
+
 ## [0.43.0](https://github.com/ashtonian/quarry/releases/tag/quarryotel/v0.43.0) (2026-12-31)
 
 

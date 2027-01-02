@@ -20,12 +20,12 @@ use (
 // module graph; the workspace's own copies answer for them. release-please moves
 // these pins with the group's version.
 replace (
-	github.com/ashtonian/quarry v0.43.0 => ./ // x-release-please-version
-	github.com/ashtonian/quarry/client v0.43.0 => ./client // x-release-please-version
-	github.com/ashtonian/quarry/internal/pgxconn v0.43.0 => ./internal/pgxconn // x-release-please-version
-	github.com/ashtonian/quarry/quarryotel v0.43.0 => ./quarryotel // x-release-please-version
-	github.com/ashtonian/quarry/quarrypgx v0.43.0 => ./quarrypgx // x-release-please-version
-	github.com/ashtonian/quarry/quarryprom v0.43.0 => ./quarryprom // x-release-please-version
-	github.com/ashtonian/quarry/quarryslog v0.43.0 => ./quarryslog // x-release-please-version
-	github.com/ashtonian/quarry/quarrysql v0.43.0 => ./quarrysql // x-release-please-version
+	github.com/ashtonian/quarry v0.44.0 => ./ // x-release-please-version
+	github.com/ashtonian/quarry/client v0.44.0 => ./client // x-release-please-version
+	github.com/ashtonian/quarry/internal/pgxconn v0.44.0 => ./internal/pgxconn // x-release-please-version
+	github.com/ashtonian/quarry/quarryotel v0.44.0 => ./quarryotel // x-release-please-version
+	github.com/ashtonian/quarry/quarrypgx v0.44.0 => ./quarrypgx // x-release-please-version
+	github.com/ashtonian/quarry/quarryprom v0.44.0 => ./quarryprom // x-release-please-version
+	github.com/ashtonian/quarry/quarryslog v0.44.0 => ./quarryslog // x-release-please-version
+	github.com/ashtonian/quarry/quarrysql v0.44.0 => ./quarrysql // x-release-please-version
 )

@@ -86,7 +86,9 @@ func (p *Provider) Transact(ctx context.Context, fn func(ctx context.Context, tx
 // runs under a savepoint, so a failed write leaves the transaction as it was
 // and usable, unless its failure ended the whole transaction: on SQLite
 // every later request in it and its Commit then fail with
-// ErrTransactionRolledBack. A Tx is used by one goroutine at a time, as the
+// ErrTransactionRolledBack. On PostgreSQL and CockroachDB a write that fails
+// as Go reads the rows it returned, or panics there, aborts the transaction,
+// which keeps nothing and can only be rolled back. A Tx is used by one goroutine at a time, as the
 // transaction under it is.
 type Tx engine.Tx
 

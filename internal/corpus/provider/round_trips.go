@@ -5,6 +5,7 @@ package provider
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strconv"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/ashtonian/quarry/internal/corpus/kit"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // writesTakeTheRoundTripsOfTheirStatements: outside a caller's transaction a
@@ -144,6 +146,118 @@ func writesTakeTheRoundTripsOfTheirStatements(t *testing.T, engine kit.Engine) {
 				})
 			}
 			assert.Equal(t, 1, trips)
+		})
+	})
+}
+
+// writesInACallersTransaction: on the providers over a wire, a write in a
+// transaction the application began takes the round trips of its own statements,
+// its savepoint and the release sent with them, once the connection has prepared
+// those. One the database refuses, as it prepares a statement or as it runs one,
+// leaves the transaction usable, holding what was written before it, and so does
+// one that is not as the write expects.
+func writesInACallersTransaction(t *testing.T, engine kit.Engine) {
+	kit.RunInExecModes(t, engine, func(t *testing.T, b kit.SQLBackend) {
+		ctx := t.Context()
+		wire := &dbtest.Wire{}
+		p, db := b.With(kit.Wired(wire)).Open(t)
+		dbtest.Exec(t, db, kit.ExecFixture(b.ColumnType(core.TypeInfo{Type: core.FieldTypeTimestamp}))...)
+		r := quarry.MustNew[quarrytest.ExecItem](p, "exec_items", quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"), quarry.VersionColumn("version"), quarry.ClientKeys())
+		require.NoError(t, p.Check(ctx))
+		scope := kit.ExecScope()
+		within := func(t *testing.T, run func(in *quarry.Resource[quarrytest.ExecItem])) {
+			t.Helper()
+			tx, err := p.Begin(ctx)
+			require.NoError(t, err)
+			defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+			in, err := r.In(tx)
+			require.NoError(t, err)
+			run(in)
+			require.NoError(t, tx.Commit(ctx), "the transaction is usable")
+		}
+		name := func(t *testing.T, id string) string {
+			t.Helper()
+			row, err := r.Get(ctx, nil, quarry.Key{id}, scope)
+			require.NoError(t, err)
+			return row.Item.Name
+		}
+		update := func(in *quarry.Resource[quarrytest.ExecItem], body, id string, opts ...quarry.UpdateOption) error {
+			parsed, err := r.Table().ParseMergePatch([]byte(body))
+			require.NoError(t, err)
+			_, err = in.Update(ctx, parsed, quarry.ByID(id), scope, opts...)
+			return err
+		}
+
+		t.Run("round trips", func(t *testing.T) {
+			within(t, func(in *quarry.Resource[quarrytest.ExecItem]) {
+				for range 2 { // has the connection prepare the statement, then the SAVEPOINT
+					require.NoError(t, update(in, `{"name":"first"}`, "e1"))
+				}
+				trips := wire.Trips(func() { require.NoError(t, update(in, `{"name":"second"}`, "e1")) })
+				if b.Variant.QueryExecMode == "describe_exec" {
+					assert.Equal(t, 3, trips, "the savepoint, the batch's descriptions and the batch")
+					return
+				}
+				assert.Equal(t, 1, trips)
+			})
+			assert.Equal(t, "second", name(t, "e1"))
+		})
+
+		t.Run("a write the database refuses", func(t *testing.T) {
+			within(t, func(in *quarry.Resource[quarrytest.ExecItem]) {
+				require.NoError(t, update(in, `{"name":"kept"}`, "e1"))
+				dup, err := r.ServerCreate(quarrytest.ExecItem{ID: "e1", Name: "taken"})
+				require.NoError(t, err)
+				for range 2 { // refused as it is prepared for the first time, and after
+					_, err = in.Create(ctx, []*quarry.CreateRequest{dup}, scope)
+					require.ErrorIs(t, err, quarry.ErrConflict)
+				}
+			})
+			assert.Equal(t, "kept", name(t, "e1"))
+		})
+
+		t.Run("a write of a row that is not as it expects", func(t *testing.T) {
+			within(t, func(in *quarry.Resource[quarrytest.ExecItem]) {
+				require.NoError(t, update(in, `{"name":"kept again"}`, "e1"))
+				for range 2 {
+					err := update(in, `{"name":"refused"}`, "e1", quarry.Expect("name", "another"), quarry.RequireAll())
+					refused, ok := errors.AsType[*quarryerr.Error](err)
+					require.True(t, ok, "%v", err)
+					assert.EqualValues(t, quarryerr.CodePreconditionFailed, refused.Code)
+				}
+			})
+			assert.Equal(t, "kept again", name(t, "e1"))
+		})
+
+		t.Run("a write in a transaction already aborted", func(t *testing.T) {
+			conn, err := db.Conn(ctx)
+			require.NoError(t, err)
+			defer func() { require.NoError(t, conn.Close()) }()
+			err = b.Opener.CallerTx(ctx, conn, func(tx *quarry.Tx, query func(stmt string) ([]string, error)) error {
+				in, err := r.In(tx)
+				require.NoError(t, err)
+				require.NoError(t, update(in, `{"name":"undone"}`, "e1"))
+				_, err = query("SELECT no_such_column FROM exec_items")
+				require.Error(t, err)
+				for _, body := range []string{`{"name":"refused"}`, `{"name":"refused","tags":["blue"]}`} { // one prepared already, one not
+					assert.Equal(t, "savepoint", statementOf(t, update(in, body, "e1")))
+				}
+				return nil
+			})
+			require.NoError(t, err)
+			assert.Equal(t, "kept again", name(t, "e1"))
+		})
+
+		t.Run("a statement the database refuses to prepare", func(t *testing.T) {
+			_, err := db.ExecContext(ctx, "ALTER TABLE exec_items RENAME COLUMN name TO renamed")
+			require.NoError(t, err)
+			tx, err := p.Begin(ctx)
+			require.NoError(t, err)
+			defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+			in, err := r.In(tx)
+			require.NoError(t, err)
+			require.Error(t, update(in, `{"name":"refused"}`, "e1"))
+			require.NoError(t, tx.Commit(ctx), "the transaction is usable")
 		})
 	})
 }

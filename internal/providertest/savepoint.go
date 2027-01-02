@@ -28,15 +28,14 @@ var errApplyFailed = errors.New("providertest: the write failed")
 // errStatementFailed is a savepoint's statement the database refused.
 var errStatementFailed = errors.New("providertest: the database refused the statement")
 
-// SavepointStages holds a transport's write in a transaction it holds open
-// (sqlexec.Conn.Transact) to the savepoint every transport takes there: the
-// statements it sends, in order, as the write succeeds, fails or panics,
-// as the database refuses the savepoint or its release, as the caller's
-// context ends during the write, and as an observer panics at the start or
-// the end of each of the savepoint's stages. Every transport runs these
-// cases and is held to the same statements. open is the transport's
-// transaction over exec, which every statement of its savepoint must run
-// through, and savepoint the savepoint's name.
+// SavepointStages holds a write in a transaction held open
+// (sqlexec.Conn.Transact), of a transport that takes the savepoint by a statement
+// of its own (sqlexec.UnderSavepoint), to the statements it sends, in order, as
+// the write succeeds, fails or panics, as the database refuses the savepoint or
+// its release, as the caller's context ends during the write, and as an observer
+// panics at the start or the end of each of the savepoint's stages. open is the
+// transport's transaction over exec, which every statement of its savepoint must
+// run through, and savepoint the savepoint's name.
 func SavepointStages(t *testing.T, savepoint string, open func(exec Exec) sqlexec.Conn) {
 	t.Helper()
 	take := "SAVEPOINT " + savepoint

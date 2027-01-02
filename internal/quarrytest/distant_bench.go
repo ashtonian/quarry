@@ -27,10 +27,14 @@ type distantRow struct {
 	Name string `json:"name" db:"name" quarry:"filter,patch"`
 }
 
-// BenchDistantWrites benchmarks, on p's empty distant_rows, a create, an update
-// and a delete of one row with distantDelay added to each round trip p's
-// connections take over wire, and reports the round trips of each: what a write
-// costs an application whose database is not beside it.
+// distantBatch is how many rows BenchDistantWrites' update of several keys
+// writes.
+const distantBatch = 20
+
+// BenchDistantWrites benchmarks, on p's empty distant_rows, a create, updates and
+// a delete with distantDelay added to each round trip p's connections take over
+// wire, and reports the round trips of each: what a write costs an application
+// whose database is not beside it.
 func BenchDistantWrites(b *testing.B, p *quarry.Provider, wire *dbtest.Wire) {
 	b.Helper()
 	ctx := b.Context()
@@ -65,46 +69,71 @@ func BenchDistantWrites(b *testing.B, p *quarry.Provider, wire *dbtest.Wire) {
 		}
 		renames[i] = rename
 	}
-	updated := create(b)
-	update := func(b *testing.B, i int) {
+	batch := make([]quarry.Key, distantBatch)
+	for i := range batch {
+		batch[i] = quarry.Key{create(b)}
+	}
+	one, several := quarry.ByKeys(batch[0]), quarry.ByKeys(batch...)
+	update := func(b *testing.B, in *quarry.Resource[distantRow], target quarry.Target, i int, opts ...quarry.UpdateOption) {
 		b.Helper()
-		_, err := rows.Update(ctx, renames[i%2], quarry.ByID(updated), quarry.Scope{})
+		_, err := in.Update(ctx, renames[i%2], target, quarry.Scope{}, opts...)
 		if err != nil {
 			b.Fatal(err)
 		}
 	}
-	// The connection prepares each statement before any is counted.
-	update(b, 1)
-	remove(b, create(b))
-	wire.Delay = distantDelay
-	b.Cleanup(func() { wire.Delay = 0 })
-
-	b.Run("create", func(b *testing.B) {
-		trips := wire.Trips(func() {
-			for b.Loop() {
-				create(b)
-			}
+	tx, err := p.Begin(ctx)
+	if err != nil {
+		b.Fatal(err)
+	}
+	within, err := rows.In(tx)
+	if err != nil {
+		b.Fatal(err)
+	}
+	inTransaction := func(b *testing.B, i int) { update(b, within, one, i) }
+	rollback := func() error {
+		err := tx.Rollback(ctx)
+		return err
+	}
+	writes := []struct {
+		name string
+		// run is the write, its i'th run, and settle what ends its runs, nil for
+		// nothing.
+		run    func(b *testing.B, i int)
+		settle func() error
+	}{
+		// First, as the pool holds one connection and the transaction is open.
+		{name: "update in a transaction", run: inTransaction, settle: rollback},
+		{name: "create", run: func(b *testing.B, _ int) { create(b) }},
+		{name: "update", run: func(b *testing.B, i int) { update(b, rows, one, i) }},
+		{name: "update of several keys", run: func(b *testing.B, i int) { update(b, rows, several, i) }},
+		{name: "update that skips unchanged", run: func(b *testing.B, i int) { update(b, rows, one, i, quarry.SkipUnchanged()) }},
+		{name: "create and delete", run: func(b *testing.B, _ int) { remove(b, create(b)) }},
+	}
+	for _, write := range writes {
+		// The connection prepares each statement before any is counted: a
+		// savepoint's the second time.
+		for i := range 2 {
+			write.run(b, i+1)
+		}
+		wire.Delay = distantDelay
+		b.Run(write.name, func(b *testing.B) {
+			i := 0
+			trips := wire.Trips(func() {
+				for b.Loop() {
+					write.run(b, i)
+					i++
+				}
+			})
+			b.ReportMetric(float64(trips)/float64(b.N), "trips/op")
 		})
-		b.ReportMetric(float64(trips)/float64(b.N), "trips/op")
-	})
-	b.Run("update", func(b *testing.B) {
-		i := 0
-		trips := wire.Trips(func() {
-			for b.Loop() {
-				update(b, i)
-				i++
+		wire.Delay = 0
+		if write.settle != nil {
+			err = write.settle()
+			if err != nil {
+				b.Fatal(err)
 			}
-		})
-		b.ReportMetric(float64(trips)/float64(b.N), "trips/op")
-	})
-	b.Run("create and delete", func(b *testing.B) {
-		trips := wire.Trips(func() {
-			for b.Loop() {
-				remove(b, create(b))
-			}
-		})
-		b.ReportMetric(float64(trips)/float64(b.N), "trips/op")
-	})
+		}
+	}
 }
 
 // DistantRelations creates the tables of BenchDistantReads, and their rows: 200

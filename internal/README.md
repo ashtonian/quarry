@@ -153,7 +153,7 @@ It holds:
 - A provider that compiles statements for a dialect and runs none (`Compile`; a statement it would send fails with `ErrNoDatabase`) and a transaction of it (`Tx`).
 - A provider whose database answers every statement with a verdict the test names (`Refusing`).
 - A configuration struct's tag defaults (`Defaults`).
-- The savepoint cases every transport's transaction is held to (`SavepointStages`).
+- The savepoint cases of a transport that takes the savepoint by a statement of its own (`SavepointStages`), which `quarrysql`'s is.
 
 ### `corpus/`
 

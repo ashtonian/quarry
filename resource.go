@@ -222,7 +222,8 @@ func (t *Table) Provider() *Provider {
 // that fails leaves tx as it was and usable, but for an ErrSerialization on
 // CockroachDB once tx has read or written, when the database has aborted tx
 // whole and refused the rollback to the savepoint, which the error joins:
-// roll tx back (quarrycrdb). The scoped resource is a view (as WithPaths
+// roll tx back (quarrycrdb). So it is for a write that fails as Go reads the
+// rows it returned (Tx). The scoped resource is a view (as WithPaths
 // is), a value for the transaction's life: it parses and builds as r does,
 // declares no relation and is no relation's target. A transaction another
 // provider began (Provider.Begin), or a wrapped one of another kind of

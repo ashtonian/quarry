@@ -95,7 +95,10 @@ type Conn interface {
 	// transaction and refuses the rollback to the savepoint (CockroachDB's
 	// 40001 once the transaction has read or written), whose failure the
 	// error joins, or ended it (SQLite), when the error is
-	// quarry.ErrTransactionRolledBack. Every settling statement runs past ctx's cancellation,
+	// quarry.ErrTransactionRolledBack. A savepoint released with the last
+	// statements (LastSender) is gone by the time apply fails on what they
+	// returned, so that failure aborts the caller's transaction
+	// (UnderSavepoint). Every settling statement runs past ctx's cancellation,
 	// under Settle with the settle timeout, but SQLite's COMMIT and
 	// ROLLBACK of a transaction of its own, which run in process and take
 	// no deadline. An error means nothing apply wrote is
@@ -148,8 +151,8 @@ type Holder interface {
 	Hold(ctx context.Context, op backend.Request, read func(Sender) error) error
 }
 
-// LastSender is a transaction that can end with the statements sent last in
-// it, in the round trip they take.
+// LastSender is a transaction, or a write's savepoint in one, that can end with
+// the statements sent last in it, in the round trip they take.
 type LastSender interface {
 	Conn
 	// SendLast runs steps as Send does and commits the transaction once they
@@ -159,14 +162,15 @@ type LastSender interface {
 	// reports it as quarry.ErrCommitUnknown when the transaction wrote a row.
 	// Send still runs a statement afterwards, outside the transaction. A
 	// failure is Send's, or quarry.ErrCommitUnknown when it leaves unknown
-	// whether the COMMIT took.
+	// whether the COMMIT took. A savepoint is released so in place of the
+	// COMMIT, and such an error aborts its transaction (UnderSavepoint).
 	SendLast(ctx context.Context, op backend.Request, steps ...Step) error
 }
 
 // send sends steps in tx. last says that they end the write: nothing read
-// after them can refuse a row the write wrote, so the transaction's COMMIT goes
-// with them where tx can send it (LastSender). A composition's transaction
-// (joined) and a savepoint's are not the write's own to end, and cannot.
+// after them can refuse a row the write wrote, so the transaction's COMMIT, or
+// the savepoint's release, goes with them where tx can send it (LastSender). A
+// composition's transaction (joined) is not the write's own to end, and cannot.
 func send(ctx context.Context, tx Conn, op backend.Request, last bool, steps ...Step) error {
 	ending, ends := tx.(LastSender)
 	if !last || !ends {

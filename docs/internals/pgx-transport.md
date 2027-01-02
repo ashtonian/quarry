@@ -57,12 +57,11 @@ An interval is selected as the column itself where its field is a `rowtype.Inter
 
 A write (a create, replace, update, delete or restore, or a batch) runs in a transaction of its own (`pgxconn.DB.Transact`): `BEGIN` leads its first batch and `COMMIT` ends its last, so neither takes a round trip, and a write of one statement takes one in all.
 
-- The executor names the last batch, since it alone knows that nothing it reads afterwards can refuse a row the write wrote (`send`, in `internal/sqlexec`). The transaction takes it through `sqlexec.LastSender`, which `pgxconn`'s write transaction implements. SQLite's, a savepoint's and a composition's (`Executor.Atomic`) do not, and take the batch as any other.
+- The executor names the last batch, since it alone knows that nothing it reads afterwards can refuse a row the write wrote (`send`, in `internal/sqlexec`). The transaction takes it through `sqlexec.LastSender`, which `pgxconn`'s write transaction implements. A savepoint's implements it too ([below](#a-write-in-a-callers-transaction)). SQLite's and a composition's (`Executor.Atomic`) do not, and take the batch as any other.
 - The `COMMIT` is sent alone where Go decides after the last statement (`writeTx.commit`): a create under a policy, whose rows are read back through it, and one that skips existing rows; an upsert, which is a composition; a hard delete that removes relation pairs, or that must reach every one of several keys; and a write whose last statement turned out to need no further one.
 - `BEGIN`, the statement and `COMMIT` are sent for a write of one statement too, though PostgreSQL would commit the statement by itself. An observer is told the same stages whatever a write sends, and the `COMMIT`'s own answer says whether a failure was the statement's or the commit's, which on CockroachDB decides whether the outcome is known.
 - Behind PgBouncer in statement pooling mode it is refused before anything is sent (`refuseStatementPooled`).
 
-- In a transaction the caller began, it runs under a savepoint the provider names, released once the write succeeds and rolled back to otherwise (`transaction.Transact`).
 - Each settling statement sent alone runs under `sqlexec.Settle`, past the caller's cancellation and bounded by the provider's settle timeout, as a settle stage of the request (`backend.Request.Settle`).
 
 ### Keys handed on in the database
@@ -80,6 +79,16 @@ These writes still wait for Go between two batches:
 - **A change to a relation's pairs.** Go decides nothing: the statements bind the keys of the rows written.
 - **A create under a policy, and one that skips existing rows.** Which rows were written, and whether the policy passes them.
 - **A hard delete that removes pairs.** Only its `COMMIT` waits, for whether a row took another pair meanwhile.
+
+### A write in a caller's transaction
+
+It runs under a savepoint the provider names, so that a write that fails is undone and leaves the transaction usable (`transaction.Transact`, `sqlexec.UnderSavepoint`). The `SAVEPOINT` leads the write's first batch and its release ends the last, so neither takes a round trip (`savepoint`).
+
+- **The `SAVEPOINT` goes alone ahead of a statement the connection has not prepared.** pgx prepares a batch's statements before it sends any of them. One the database refuses there aborts the transaction, and only a savepoint already taken brings it back. The transport keeps the statements each connection has run (`preparedOn`), as many as its statement cache holds. `describe_exec` prepares every time, so there the `SAVEPOINT` always goes alone.
+- **A statement fails.** The server skips the rest of the batch, the release included, and the savepoint is rolled back to.
+- **Go fails on what the last statements returned**, a row it cannot read or an observer that panics. The release has run by then and the savepoint is gone. The rollback to it is refused, which aborts the transaction: it keeps nothing, and can only be rolled back. A write that wrote no row has nothing to undo and leaves the transaction usable.
+- **The caller's context ends.** The release runs under it, as the statements it is sent with do. Sent alone, it has the settle timeout.
+- **A write within a write** takes a savepoint of another name, so undoing it never undoes the outer one's statements alone.
 
 ### The last batch
 

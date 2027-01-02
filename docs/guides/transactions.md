@@ -14,11 +14,13 @@ err = tx.Commit(ctx)
 
 `In` returns a view of the resource for the transaction's life: it parses and builds as the resource does, and declares no relation.
 
-A write in it runs under a savepoint, so a failed write leaves the transaction as it was and usable, with an exception on each of two databases.
+A write in it runs under a savepoint, so a failed write leaves the transaction as it was and usable, with an exception on each database.
 
 On SQLite, a statement can end the whole transaction as it fails: a trigger's `RAISE(ROLLBACK)`, a write its context cancels, or `SQLITE_FULL`. SQLite would then keep each later statement on its own. So the write, every later request in the transaction and its `Commit` fail with `quarry.ErrTransactionRolledBack`, the statement's failure its cause, and nothing the transaction wrote is kept. `Provider.Transact` returns it whether its function returns the write's error or nil. Give a write a deadline of its own only where losing the whole transaction to it is acceptable.
 
 On CockroachDB, `quarry.ErrSerialization` in a transaction that has read or written before the write means the database aborted the whole transaction, and refuses the rollback to the savepoint, which the error joins. So roll the transaction back and run it again from its start. A write that is the transaction's first statement leaves it usable there too ([`quarrycrdb` transactions](../reference/cockroachdb.md#transactions-and-retries)).
+
+On PostgreSQL and CockroachDB, a write that fails in Go once the database has run it leaves the transaction aborted: a stored value a field cannot hold, or a type's own decoder or an observer that panics. The savepoint was released in the same round trip as the write, so it cannot be rolled back to, and the error says so. Nothing the transaction wrote is kept: roll it back. A write the database refuses, or one that reached no row, leaves it usable.
 
 No provider runs a write in the application's transaction again itself. `Provider.Transact` runs the application's whole transaction again instead, under the provider's retry policy ([transactions run again](write-concurrency.md#transactions-run-again)).
 

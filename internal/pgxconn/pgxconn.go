@@ -354,7 +354,12 @@ func (t *writeTx) led(steps []sqlexec.Step) []sqlexec.Step {
 }
 
 func (t *writeTx) send(ctx context.Context, op backend.Request, steps []sqlexec.Step, last *lastBatch) error {
-	r := &batchRead{last: last}
+	err := t.sendThrough(ctx, op, steps, &batchRead{last: last, settles: last != nil})
+	return err
+}
+
+// sendThrough sends steps through r and counts the rows they wrote.
+func (t *writeTx) sendThrough(ctx context.Context, op backend.Request, steps []sqlexec.Step, r *batchRead) error {
 	err := r.send(ctx, op, t.conn, steps, t.commitUnknown)
 	t.written += r.written
 	return err
@@ -371,7 +376,7 @@ func (t *writeTx) Transact(ctx context.Context, op backend.Request, settle time.
 		}
 	}
 	inside := struct{ sqlexec.Conn }{t}
-	err := underSavepoint(ctx, op, settle, t.savepoint, t.conn, inside, apply)
+	err := underSavepoint(ctx, op, settle, t.savepoint, t.conn, inside, t.sendThrough, apply)
 	return err
 }
 
@@ -601,25 +606,17 @@ func (t transaction) Send(ctx context.Context, op backend.Request, steps ...sqle
 // caller's transaction must then be rolled back. It runs apply once,
 // whatever the database's retry: the transaction is the caller's.
 func (t transaction) Transact(ctx context.Context, op backend.Request, settle time.Duration, _ func(backend.Violation) error, apply func(sqlexec.Conn, backend.Request) error) error {
-	err := underSavepoint(ctx, op, settle, t.savepoint, t.tx, t, apply)
+	batch := func(ctx context.Context, op backend.Request, steps []sqlexec.Step, r *batchRead) error {
+		err := r.send(ctx, op, t.tx, steps, t.commitUnknown)
+		return err
+	}
+	err := underSavepoint(ctx, op, settle, t.savepoint, t.tx, t, batch, apply)
 	return err
 }
 
 // execer runs a statement alone: *pgxpool.Conn, *pgx.Conn and pgx.Tx.
 type execer interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
-}
-
-// underSavepoint runs apply in tx under the savepoint name, whose statements
-// db runs (sqlexec.UnderSavepoint).
-func underSavepoint(ctx context.Context, op backend.Request, settle time.Duration, name string, db execer, tx sqlexec.Conn, apply func(sqlexec.Conn, backend.Request) error) error {
-	exec := func(ctx context.Context, statement string) error {
-		_, err := db.Exec(ctx, statement)
-		return err
-	}
-	sp := sqlexec.Savepoint{Name: name, Exec: exec, Classify: classify, Failed: backend.StatementFailed}
-	err := sqlexec.UnderSavepoint(ctx, op, settle, sp, tx, apply)
-	return err
 }
 
 // Snapshot runs read in the transaction when its isolation holds one
@@ -879,14 +876,16 @@ func (r *batchRead) send(ctx context.Context, op backend.Request, db batcher, st
 	}()
 	sendCtx := ctx
 	started := steps
-	if r.last != nil {
-		commit := len(steps) - 1
-		started = steps[:commit]
-		r.ahead = commit
-		r.commitLeft = func() {
-			r.last.commitLeft()
+	if r.settles {
+		settling := len(steps) - 1
+		started = steps[:settling]
+		r.ahead = settling
+		r.settlingLeft = func() {
+			if r.last != nil {
+				r.last.commitLeft()
+			}
 			if r.spans != nil {
-				_, r.spans[commit] = op.Start(ctx, observe.StageCommit, "", nil)
+				_, r.spans[settling] = op.Start(ctx, steps[settling].Name, "", nil)
 			}
 		}
 	}
@@ -948,12 +947,13 @@ type batchRead struct {
 	unwinding bool
 	// written counts the rows the batch's statements wrote.
 	written int64
-	// last is the batch as a write's last, whose final step is the write's
-	// COMMIT; nil for any other.
-	last *lastBatch
-	// commitLeft is called once the ahead steps before that COMMIT are read.
-	commitLeft func()
-	ahead      int
+	// settles reports a batch whose final step settles the write it is the last
+	// of: its COMMIT, or the release of its savepoint. last is that of a COMMIT.
+	settles bool
+	last    *lastBatch
+	// settlingLeft is called once the ahead steps before that one are read.
+	settlingLeft func()
+	ahead        int
 }
 
 // stepRead counts a step read through, whose statement tag describes.
@@ -962,8 +962,8 @@ func (r *batchRead) stepRead(tag pgconn.CommandTag) {
 	if !tag.Select() {
 		r.written += tag.RowsAffected()
 	}
-	if r.commitLeft != nil && r.done == r.ahead {
-		r.commitLeft()
+	if r.settlingLeft != nil && r.done == r.ahead {
+		r.settlingLeft()
 	}
 }
 

@@ -71,7 +71,7 @@ quarry marks that failure `quarry.ErrSerialization`, on both pgx providers (Post
 
 On the first row the result is the committed attempt's, its `RelationRows` included, a create's or a delete's rows those the committed attempt wrote or removed, and an observer sees each attempt's stages under its number.
 
-The fourth row is where CockroachDB departs from the savepoint contract the other providers keep (a write's error leaves the transaction it ran in usable, its own changes undone): only `ErrSerialization` breaks it, and the error says so, joining the refused `ROLLBACK TO SAVEPOINT`. The fifth row shows the contract holding where CockroachDB can keep it; session settings (`SET`) before the write do not count as reads.
+The fourth row is where CockroachDB departs from the savepoint contract the other providers keep (a write's error leaves the transaction it ran in usable, its own changes undone). Of the errors the database gives, only `ErrSerialization` breaks it, and the error says so, joining the refused `ROLLBACK TO SAVEPOINT`. The fifth row shows the contract holding where CockroachDB can keep it; session settings (`SET`) before the write do not count as reads.
 
 On both rows the caller owns its transaction, so only the caller can run it again: roll it back and rerun it from its start, its reads included, under a bounded retry of its own. On the fifth, running the write again in the same transaction is also sound, since nothing in it was read before.
 

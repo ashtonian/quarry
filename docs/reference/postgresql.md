@@ -83,7 +83,7 @@ Emit a per-row event for `Changed` and a membership event when `RelationRows` is
 Every write runs:
 
 - In a transaction of its own on a pool or connection: `BEGIN` leads its first batch and `COMMIT` ends its last, so an update of columns alone is one round trip.
-- Under a savepoint (`quarrypgx_update`) in a transaction the resource runs in (`In`), so that transaction can still roll it back.
+- Under a savepoint (`quarrypgx_update`) in a transaction the resource runs in (`In`), so that transaction can still roll it back. The `SAVEPOINT` leads its first batch and the release ends its last, once the connection has prepared the write's statements.
 
 A write changes the relation memberships of the rows the owner statement returned only (changed, then unchanged), never the requested keys.
 

@@ -50,6 +50,16 @@ func GenerateFilterSchemaFor(g *core.SchemaGenerator, t reflect.Type) (*Resource
 	return filterSchema, err
 }
 
+// filterFields are the fields of one struct type's filter schema, gathered a
+// field at a time.
+type filterFields struct {
+	byName map[string]*FieldSchema
+	// candidates are the struct's fields as server policies may name them,
+	// in walk order.
+	candidates []policyCandidate
+	withheld   map[string]*filterbase.WrittenText
+}
+
 func generateFilterSchema(g *core.SchemaGenerator, t reflect.Type) (*ResourceSchema, error) {
 	kind := t.Kind()
 	if kind != reflect.Struct {
@@ -65,287 +75,326 @@ func generateFilterSchema(g *core.SchemaGenerator, t reflect.Type) (*ResourceSch
 	if err != nil {
 		return nil, err
 	}
-	fields := make(map[string]*FieldSchema)
-	// candidates are the walk's fields as server policies may name them, in
-	// walk order.
-	var candidates []policyCandidate
-	var withheld map[string]*filterbase.WrittenText
-
+	gathered := &filterFields{byName: make(map[string]*FieldSchema)}
 	for field := range walk.Fields() {
-		tags := field.Tags()
-		enum := field.Enum()
-		if len(enum) > 0 {
-			err = enumField(g, field)
-			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.Label(), err)
-				return nil, err
-			}
-		}
-		err = g.CheckDocument(field)
+		err = gathered.add(g, walk, tableName, field)
 		if err != nil {
 			err = fmt.Errorf("field %s: %w", field.Label(), err)
 			return nil, err
-		}
-		fieldName := field.External()
-		if tags.Relation != "" {
-			fieldName = field.RelationName()
-		}
-		if !tags.Quarry.Filter || fieldName == "" {
-			err = checkColumnTags(tags)
-			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.Label(), err)
-				return nil, err
-			}
-			c, ok := policyColumn(g, tableName, field)
-			if ok {
-				candidates = append(candidates, c)
-			}
-			continue
-		}
-		_, exists := fields[fieldName]
-		if exists {
-			err = fmt.Errorf("field %s: duplicate filter field name %q", field.Label(), fieldName)
-			return nil, err
-		}
-
-		info, err := g.FieldType(field)
-		if err != nil {
-			err = fmt.Errorf("field %s: %w", field.Label(), err)
-			return nil, err
-		}
-		fieldType := info.Type
-
-		// Geo tag overrides field type detection.
-		var geoConfig *GeoFieldConfig
-		if tags.Geo != "" {
-			fieldType = core.FieldTypeGeo
-			geoConfig, err = parseGeoTag(&tags)
-			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.Label(), err)
-				return nil, err
-			}
-		}
-
-		expr, err := g.MappedExpr(tableName, fieldName, fieldType, tags.Column)
-		if err != nil {
-			err = fmt.Errorf("field %s: %w", field.Label(), err)
-			return nil, err
-		}
-
-		var allowedOps []FilterOperator
-		opsTag := tags.FilterOps
-		if opsTag != "" {
-			allowedOps, err = parseOperatorList(strings.Split(opsTag, ","))
-			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.Label(), err)
-				return nil, err
-			}
-		} else {
-			defaults, err := defaultFilterOpsFor(g, fieldType)
-			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.Label(), err)
-				return nil, err
-			}
-			if info.Enum != nil {
-				defaults = enumOnly(defaults)
-			}
-			allowedOps = defaults
-		}
-
-		fs := &FieldSchema{
-			ExternalName:     fieldName,
-			Table:            tableName,
-			Expr:             expr,
-			DataType:         fieldType,
-			NumberKind:       info.NumberKind,
-			Wire:             field.Wire(),
-			Elem:             info.Elem,
-			AllowedOperators: allowedOps,
-			Indexed:          tags.Indexed,
-			EnumValues:       enum,
-			Enum:             info.Enum,
-			Label:            tags.Label,
-			Description:      tags.Description,
-			Facetable:        tags.Quarry.Facet,
-			Groupable:        tags.Quarry.Group,
-			Searchable:       tags.Quarry.Search,
-			Includable:       tags.Quarry.Include,
-		}
-
-		if tags.Relation == "" {
-			fs.Column, err = rowColumn(g, field, fieldName, expr)
-			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.Label(), err)
-				return nil, err
-			}
-		}
-
-		if tags.Facet != "" {
-			if !fs.Facetable {
-				err = fmt.Errorf("field %s: facet:%q on a field without the facet capability", field.Label(), tags.Facet)
-				return nil, err
-			}
-			facetSchema, err := parseFacetTag(tags.Facet)
-			if err != nil {
-				err = fmt.Errorf("field %s: facet:%q: %w", field.Label(), tags.Facet, err)
-				return nil, err
-			}
-			facetSchema.Field = fieldName
-			fs.FacetSchema = facetSchema
-		}
-
-		var declaredFuncs []AggregateFunc
-		if tags.Aggregate != "" {
-			if !tags.Quarry.Aggregate {
-				err = fmt.Errorf("field %s: aggregate:%q on a field without the aggregate capability", field.Label(), tags.Aggregate)
-				return nil, err
-			}
-			declaredFuncs, err = parseAggregateTag(tags.Aggregate)
-			if err != nil {
-				err = fmt.Errorf("field %s: aggregate:%q: %w", field.Label(), tags.Aggregate, err)
-				return nil, err
-			}
-		}
-
-		if tags.Relation != "" {
-			rel, err := g.RelationTag(walk, field)
-			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.Label(), err)
-				return nil, err
-			}
-			fs.Elem = ""
-			fs.Relation = rel
-			if len(rel.TargetColumns) == 1 {
-				// Relation operators compare target keys, so values
-				// normalize and advertise as the key's type, not "array".
-				fs.DataType = rel.TargetTypes[0].Type
-				fs.NumberKind = rel.TargetTypes[0].NumberKind
-				fs.Enum = rel.TargetTypes[0].Enum
-				if tags.FilterOps == "" {
-					fs.AllowedOperators = []FilterOperator{OpEq, OpNe, OpIn, OpNin, OpNull, OpNotNull}
-				}
-			} else {
-				// A key of several columns is no one value: the field
-				// compares none, as a declared relation's does, and only
-				// asks whether the owner has pairs.
-				fs.DataType, fs.NumberKind = core.FieldTypeArray, reflect.Invalid
-				if tags.FilterOps == "" {
-					fs.AllowedOperators = []FilterOperator{OpNull, OpNotNull}
-				}
-				for _, op := range fs.AllowedOperators {
-					if !op.IsNullTest() {
-						err = fmt.Errorf("field %s: relation target key %s has %d columns, which $%s cannot name; it takes $null", field.Label(), strings.Join(rel.TargetColumns, "+"), len(rel.TargetColumns), op)
-						return nil, err
-					}
-				}
-			}
-		}
-
-		if geoConfig != nil {
-			fs.GeoConfig = geoConfig
-		}
-
-		err = applyStorage(g, fs, field)
-		if err != nil {
-			err = fmt.Errorf("field %s: %w", field.Label(), err)
-			return nil, err
-		}
-		record := filterbase.OfField(fs)
-		record.Written, err = fieldWrittenText(g, field, fs.DataType)
-		if err != nil {
-			err = fmt.Errorf("field %s: %w", field.Label(), err)
-			return nil, err
-		}
-		if opsTag == "" {
-			// Of its type's defaults, a document whose column holds the text
-			// its type writes takes the NULL tests alone (FieldOperators): a
-			// request naming another is refused with why (operatorRefusal).
-			fs.AllowedOperators = slices.DeleteFunc(fs.AllowedOperators, fs.refuses)
-		}
-		err = CheckOperators(fs)
-		if err != nil {
-			err = fmt.Errorf("field %s: %w", field.Label(), err)
-			return nil, err
-		}
-		// After storage, which can make a document field a scalar.
-		if fs.Facetable {
-			err = CheckFacet(fs, fs.FacetConfig())
-			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.Label(), err)
-				return nil, err
-			}
-		}
-		if fs.Groupable {
-			err = CheckGroupable(fs)
-			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.Label(), err)
-				return nil, err
-			}
-		}
-		if tags.Quarry.Aggregate {
-			fs.Aggregates, err = aggregatesOf(fs.DataType, declaredFuncs)
-			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.Label(), err)
-				return nil, err
-			}
-			err = CheckAggregatable(fs)
-			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.Label(), err)
-				return nil, err
-			}
-		}
-		if fs.IsScalarArray() {
-			fs.Element = newElement(fs)
-		}
-		fields[fieldName] = fs
-		candidates = append(candidates, requestCandidate(field, fs))
-		if core.IsDocument(fs.DataType) {
-			err = declaresBelowWrittenText(record.Written, tags)
-			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.Label(), err)
-				return nil, err
-			}
-			paths, err := documentPathFields(g, field, fs)
-			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.Label(), err)
-				return nil, err
-			}
-			if record.Written.Settled() {
-				// The paths of its type's members tagged filter, which
-				// declaring the column JSON offers.
-				withheld = withhold(withheld, record.Written, pathNames(paths))
-				paths = nil
-			}
-			for _, p := range paths {
-				_, exists = fields[p.ExternalName]
-				if exists {
-					err = fmt.Errorf("field %s: path %q collides with another field", field.Label(), p.ExternalName)
-					return nil, err
-				}
-				fields[p.ExternalName] = p
-				candidates = append(candidates, policyCandidate{goName: field.GoName(), name: p.ExternalName, request: true, field: p})
-			}
-			elems, err := documentElements(g, field, fs)
-			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.Label(), err)
-				return nil, err
-			}
-			switch {
-			case elems != nil && record.Written.Settled():
-				record.Written.Elements = true
-			case elems != nil:
-				fs.Elements = elems
-				fs.AllowedOperators = append(fs.AllowedOperators, OpSome, OpNone, OpEvery)
-			}
-		} else if tags.Paths != "" || tags.Elements != "" {
-			fieldErr := fmt.Errorf("field %s: paths are declared on json or object fields, not %s", field.Label(), fs.DataType)
-			return nil, fieldErr
 		}
 	}
 
-	policyFields, refused := indexPolicyNames(candidates)
-	filterSchema := &ResourceSchema{Name: tableName, Fields: fields, PolicyFields: policyFields, policyRefused: refused, withheld: withheld}
+	policyFields, refused := indexPolicyNames(gathered.candidates)
+	filterSchema := &ResourceSchema{Name: tableName, Fields: gathered.byName, PolicyFields: policyFields, policyRefused: refused, withheld: gathered.withheld}
 	return filterSchema, nil
+}
+
+// add gathers field of table, one of walk: as the filter field its tags make
+// it, with its document's, or as a column policies alone may name.
+func (s *filterFields) add(g *core.SchemaGenerator, walk *core.StructFields, table string, field *core.Field) error {
+	tags := field.Tags()
+	enum := field.Enum()
+	if len(enum) > 0 {
+		err := enumField(g, field)
+		if err != nil {
+			return err
+		}
+	}
+	err := g.CheckDocument(field)
+	if err != nil {
+		return err
+	}
+	name := field.External()
+	if tags.Relation != "" {
+		name = field.RelationName()
+	}
+	if !tags.Quarry.Filter || name == "" {
+		err = checkColumnTags(tags)
+		if err != nil {
+			return err
+		}
+		column, ok := policyColumn(g, table, field)
+		if ok {
+			s.candidates = append(s.candidates, column)
+		}
+		return nil
+	}
+	_, exists := s.byName[name]
+	if exists {
+		err = fmt.Errorf("duplicate filter field name %q", name)
+		return err
+	}
+
+	fs, err := filterField(g, walk, table, name, field)
+	if err != nil {
+		return err
+	}
+	s.byName[name] = fs
+	s.candidates = append(s.candidates, requestCandidate(field, fs))
+	if core.IsDocument(fs.DataType) {
+		err = s.addDocument(g, field, fs)
+		return err
+	}
+	if tags.Paths != "" || tags.Elements != "" {
+		err = fmt.Errorf("paths are declared on json or object fields, not %s", fs.DataType)
+		return err
+	}
+	return nil
+}
+
+// addDocument gathers the paths document field fs declares as fields of their
+// own, and gives fs its elements. Where the column holds the text its type
+// writes, both are withheld.
+func (s *filterFields) addDocument(g *core.SchemaGenerator, field *core.Field, fs *FieldSchema) error {
+	record := filterbase.OfField(fs)
+	err := declaresBelowWrittenText(record.Written, field.Tags())
+	if err != nil {
+		return err
+	}
+	paths, err := documentPathFields(g, field, fs)
+	if err != nil {
+		return err
+	}
+	if record.Written.Settled() {
+		// The paths of its type's members tagged filter, which declaring
+		// the column JSON offers.
+		s.withheld = withhold(s.withheld, record.Written, pathNames(paths))
+		paths = nil
+	}
+	for _, p := range paths {
+		_, exists := s.byName[p.ExternalName]
+		if exists {
+			err = fmt.Errorf("path %q collides with another field", p.ExternalName)
+			return err
+		}
+		s.byName[p.ExternalName] = p
+		s.candidates = append(s.candidates, policyCandidate{goName: field.GoName(), name: p.ExternalName, request: true, field: p})
+	}
+	elems, err := documentElements(g, field, fs)
+	if err != nil {
+		return err
+	}
+	switch {
+	case elems != nil && record.Written.Settled():
+		record.Written.Elements = true
+	case elems != nil:
+		fs.Elements = elems
+		fs.AllowedOperators = append(fs.AllowedOperators, OpSome, OpNone, OpEvery)
+	}
+	return nil
+}
+
+// filterField is field, one of walk, as the filter field name of table: all
+// its tags declare but its document's paths and elements (addDocument).
+func filterField(g *core.SchemaGenerator, walk *core.StructFields, table, name string, field *core.Field) (*FieldSchema, error) {
+	tags := field.Tags()
+	info, err := g.FieldType(field)
+	if err != nil {
+		return nil, err
+	}
+	dataType := info.Type
+	// Geo tag overrides field type detection.
+	var geo *GeoFieldConfig
+	if tags.Geo != "" {
+		dataType = core.FieldTypeGeo
+		geo, err = parseGeoTag(&tags)
+		if err != nil {
+			return nil, err
+		}
+	}
+	expr, err := g.MappedExpr(table, name, dataType, tags.Column)
+	if err != nil {
+		return nil, err
+	}
+	operators, err := taggedOperators(g, tags, info, dataType)
+	if err != nil {
+		return nil, err
+	}
+
+	fs := &FieldSchema{
+		ExternalName:     name,
+		Table:            table,
+		Expr:             expr,
+		DataType:         dataType,
+		NumberKind:       info.NumberKind,
+		Wire:             field.Wire(),
+		Elem:             info.Elem,
+		AllowedOperators: operators,
+		Indexed:          tags.Indexed,
+		EnumValues:       field.Enum(),
+		Enum:             info.Enum,
+		Label:            tags.Label,
+		Description:      tags.Description,
+		Facetable:        tags.Quarry.Facet,
+		Groupable:        tags.Quarry.Group,
+		Searchable:       tags.Quarry.Search,
+		Includable:       tags.Quarry.Include,
+		GeoConfig:        geo,
+	}
+	if tags.Relation == "" {
+		fs.Column, err = rowColumn(g, field, name, expr)
+		if err != nil {
+			return nil, err
+		}
+	}
+	fs.FacetSchema, err = taggedFacet(tags, name)
+	if err != nil {
+		return nil, err
+	}
+	aggregates, err := taggedAggregates(tags)
+	if err != nil {
+		return nil, err
+	}
+	if tags.Relation != "" {
+		relation, err := g.RelationTag(walk, field)
+		if err != nil {
+			return nil, err
+		}
+		err = relate(fs, relation, tags.FilterOps == "")
+		if err != nil {
+			return nil, err
+		}
+	}
+	err = applyStorage(g, fs, field)
+	if err != nil {
+		return nil, err
+	}
+	record := filterbase.OfField(fs)
+	record.Written, err = fieldWrittenText(g, field, fs.DataType)
+	if err != nil {
+		return nil, err
+	}
+	if tags.FilterOps == "" {
+		// Of its type's defaults, a document whose column holds the text
+		// its type writes takes the NULL tests alone (FieldOperators): a
+		// request naming another is refused with why (operatorRefusal).
+		fs.AllowedOperators = slices.DeleteFunc(fs.AllowedOperators, fs.refuses)
+	}
+	err = holdCapabilities(fs, tags.Quarry.Aggregate, aggregates)
+	if err != nil {
+		return nil, err
+	}
+	if fs.IsScalarArray() {
+		fs.Element = newElement(fs)
+	}
+	return fs, nil
+}
+
+// taggedOperators are the operators a field of dataType takes: those its
+// filter_ops tag names, or its type's defaults, of which an enumerated type
+// takes those that compare it whole.
+func taggedOperators(g *core.SchemaGenerator, tags core.Tags, info core.TypeInfo, dataType core.FieldType) ([]FilterOperator, error) {
+	if tags.FilterOps != "" {
+		named, err := parseOperatorList(strings.Split(tags.FilterOps, ","))
+		return named, err
+	}
+	defaults, err := defaultFilterOpsFor(g, dataType)
+	if err != nil {
+		return nil, err
+	}
+	if info.Enum != nil {
+		defaults = enumOnly(defaults)
+	}
+	return defaults, nil
+}
+
+// taggedFacet is the facet a facet tag declares of the field name, nil where
+// there is none.
+func taggedFacet(tags core.Tags, name string) (*FacetSchema, error) {
+	if tags.Facet == "" {
+		return nil, nil
+	}
+	if !tags.Quarry.Facet {
+		err := fmt.Errorf("facet:%q on a field without the facet capability", tags.Facet)
+		return nil, err
+	}
+	facet, err := parseFacetTag(tags.Facet)
+	if err != nil {
+		err = fmt.Errorf("facet:%q: %w", tags.Facet, err)
+		return nil, err
+	}
+	facet.Field = name
+	return facet, nil
+}
+
+// taggedAggregates are the functions an aggregate tag declares, none where
+// there is no tag.
+func taggedAggregates(tags core.Tags) ([]AggregateFunc, error) {
+	if tags.Aggregate == "" {
+		return nil, nil
+	}
+	if !tags.Quarry.Aggregate {
+		err := fmt.Errorf("aggregate:%q on a field without the aggregate capability", tags.Aggregate)
+		return nil, err
+	}
+	declared, err := parseAggregateTag(tags.Aggregate)
+	if err != nil {
+		err = fmt.Errorf("aggregate:%q: %w", tags.Aggregate, err)
+		return nil, err
+	}
+	return declared, nil
+}
+
+// relate makes fs the field of relation, compared as its target's key, with
+// the operators such a key takes where byDefault has its tags name none.
+func relate(fs *FieldSchema, relation *core.RelationSchema, byDefault bool) error {
+	fs.Elem = ""
+	fs.Relation = relation
+	if len(relation.TargetColumns) == 1 {
+		// Relation operators compare target keys, so values normalize and
+		// advertise as the key's type, not "array".
+		key := relation.TargetTypes[0]
+		fs.DataType, fs.NumberKind, fs.Enum = key.Type, key.NumberKind, key.Enum
+		if byDefault {
+			fs.AllowedOperators = []FilterOperator{OpEq, OpNe, OpIn, OpNin, OpNull, OpNotNull}
+		}
+		return nil
+	}
+	// A key of several columns is no one value: the field compares none, as
+	// a declared relation's does, and only asks whether the owner has pairs.
+	fs.DataType, fs.NumberKind = core.FieldTypeArray, reflect.Invalid
+	if byDefault {
+		fs.AllowedOperators = []FilterOperator{OpNull, OpNotNull}
+	}
+	for _, op := range fs.AllowedOperators {
+		if !op.IsNullTest() {
+			err := fmt.Errorf("relation target key %s has %d columns, which $%s cannot name; it takes $null", strings.Join(relation.TargetColumns, "+"), len(relation.TargetColumns), op)
+			return err
+		}
+	}
+	return nil
+}
+
+// holdCapabilities holds fs to what its type takes of its operators and its
+// capabilities, and gives it its aggregates: those declared, or its type's,
+// where it has the capability. It is asked once storage has settled the
+// type, which can make a document field a scalar.
+func holdCapabilities(fs *FieldSchema, aggregatable bool, declared []AggregateFunc) error {
+	err := CheckOperators(fs)
+	if err != nil {
+		return err
+	}
+	if fs.Facetable {
+		err = CheckFacet(fs, fs.FacetConfig())
+		if err != nil {
+			return err
+		}
+	}
+	if fs.Groupable {
+		err = CheckGroupable(fs)
+		if err != nil {
+			return err
+		}
+	}
+	if !aggregatable {
+		return nil
+	}
+	fs.Aggregates, err = aggregatesOf(fs.DataType, declared)
+	if err != nil {
+		return err
+	}
+	err = CheckAggregatable(fs)
+	return err
 }
 
 // GenerateSortSchema generates a SortSchema from struct tags on type T.

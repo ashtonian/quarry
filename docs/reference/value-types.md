@@ -100,9 +100,9 @@ How the value types compare, sort and facet:
 - An interval, inet or cidr field cannot be a facet: PostgreSQL's text of those values is not the canonical text, so the backends would key its buckets differently. A time or macaddr field can.
 - A slice of a value type is a native array (`INET[]`); its element conditions take the element's operators.
 
-Each type's `Scan` reads the text drivers return: PostgreSQL's output, pgx's text (`10:30:00.500000`, an inet host as `/32`, an interval as `14 mon 3 day 04:05:06.500000`), the server's default `postgres` IntervalStyle and `abbrev()`'s IPv4-compatible dotted form, and the canonical text SQLite holds.
+Each type's `Scan` reads the text drivers return: PostgreSQL's output, pgx's text (`10:30:00.500000`, an inet host as `/32`, an interval as `14 mon 3 day 04:05:06.500000`), every IntervalStyle and `abbrev()`'s IPv4-compatible dotted form, and the canonical text SQLite holds.
 
-- An `Interval` column reads as its ISO 8601 text on PostgreSQL under any IntervalStyle: it implies `ColumnType(column, core.SQLInterval)`.
+- An `Interval` reads the same under any IntervalStyle, from the binary value and from every style's text, and it implies `ColumnType(column, core.SQLInterval)`. A `string` field whose column declares `core.SQLInterval` reads the ISO 8601 text, which quarry has PostgreSQL and CockroachDB write.
 - A column of a value type may declare only the storage that type reads through (`SQLInet` for an `Inet`, `SQLCIDR` for a `CIDR`, `SQLInterval` for an `Interval`, the array types for their slices) or a JSON type.
 - An infinite PostgreSQL interval has no ISO 8601 form and is refused on read.
 

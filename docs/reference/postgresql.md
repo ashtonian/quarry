@@ -150,11 +150,14 @@ So every pgx `QueryExecMode` runs them, and the column's own input reads each va
 - NaN and the infinities as `float8` spells them.
 - A timestamp at the microsecond PostgreSQL rounds its text to.
 
+A row reads the same in every mode too. Where the server sends binary values (`cache_statement`, the default, `cache_describe` and `describe_exec`), a UUID, a decimal, and a date, time, interval, network or MAC address of [`rowtype`](value-types.md#time-interval-and-network-values) is read from the binary value, without its text. In `exec` and `simple_protocol` the server sends text, which the field's `Scan` parses: several allocations a value more.
+
 Tested by:
 
 - `TestEveryExecMode` runs a list walk and an update in each.
 - `TestListPartial_WalksInEveryExecMode` runs a list under a field mask.
 - `TestBatchWrites_StoreTimesAsSingleWritesDo` holds a batch's dates, times, timestamps, intervals and lists to what single creates store.
+- `TestCorpus/TypedColumns_ReadAlike` reads a value of each type, NULL and what a field refuses among them.
 - `TestTypedValues_EveryExecMode` runs an update writing a column of each type, a date into a text column among them, which `$eq` and `$in` then find as they find an integer a text column holds, and a walk over a float key whose cursors carry NaN and the infinities. It sends every statement again through database/sql.
 
 ### Sets and key sets

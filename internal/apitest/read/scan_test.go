@@ -636,18 +636,16 @@ func TestSQLTextValueFilters(t *testing.T) {
 	}, types)
 }
 
-// TestSQLTextValueIntervalEquality checks that PostgreSQL compares an
-// interval's canonical text, field by field: its own equality would match
-// P1M against P30D, which SQLite's text comparison does not.
-func TestSQLTextValueIntervalEquality(t *testing.T) {
+// TestSQLTextValueInterval checks that an interval is read and compared as the
+// database's own value, which no IntervalStyle changes.
+func TestSQLTextValueInterval(t *testing.T) {
 	resource := quarry.MustNew[quarrytest.NetworkEvent](fixture.OnPostgres, "network_events")
 	query, err := resource.Table().ParseList(url.Values{"filter": {`{"retention":"P30D"}`}})
 	require.NoError(t, err)
 	plan, err := quarryplan.List(resource.Table(), query, quarry.Scope{})
 	require.NoError(t, err)
-	assert.Contains(t, plan.Page.SQL, `isfinite("network_events"."retention")`)
-	assert.Contains(t, strings.Join(quarryplan.Columns(resource.Table()), ","), `isfinite("network_events"."retention")`,
-		"an Interval column reads as ISO 8601 text under any IntervalStyle")
+	assert.Contains(t, plan.Page.SQL, `WHERE "network_events"."retention" = $1::interval`)
+	assert.Contains(t, quarryplan.Columns(resource.Table()), `"network_events"."retention"`)
 	declared, ok := quarryplan.ColumnSQLType(resource.Table(), "retention")
 	require.True(t, ok)
 	assert.Equal(t, core.SQLInterval, declared)

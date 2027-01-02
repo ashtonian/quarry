@@ -43,14 +43,15 @@ The tag table holds a catalog's vocabulary rather than the few tags in use becau
 - The tags included on a page.
 - A patch of one product and a patch of twenty.
 - A patch of the tags of five hundred products chosen by a filter, and of no column of theirs.
+- A create of one product and a create of ten, every column a client writes named in the body. The pgx providers bind one row and several each in a form of its own.
 
-Lists and facets read tenant 2, patches write tenant 3.
+Lists and facets read tenant 2, patches write tenant 3, creates add to tenant 4.
 
 For every case, on every provider:
 
-1. quarry's answer (page ids, whether more follow, the total, includes, facet buckets, the rows an update left) equals the one in [`testdata/workload.json`](../../testdata/workload.json): every provider answers alike.
+1. quarry's answer (page ids, whether more follow, the total, includes, facet buckets, the rows an update left, the rows a create stored) equals the one in [`testdata/workload.json`](../../testdata/workload.json): every provider answers alike.
 2. Hand-written statements for that engine, as a developer writes them against these indexes, answer the same.
-3. Every statement quarry sends for it (page, count, facets, include, lock, owner) has its plan read and judged against the case's budget on that engine.
+3. Every statement quarry sends for it (page, count, facets, include, lock, owner) has its plan read and judged against the case's budget on that engine. A create's inserts read no table, so they have no plan to judge.
 4. quarry's request makes no more allocations than the case's [allocation budget](#allocation-budgets) on that engine.
 5. On PostgreSQL and CockroachDB, quarry's request makes the round trips and the pool acquires of the case's [traffic budget](#round-trip-budgets).
 
@@ -167,5 +168,6 @@ Add it to `wlCases` with its quarry request, the hand-written statements for eac
 
 - A list or facet reads the reader tenant, which nothing writes.
 - An update writes the writer tenant's rows that no other case reads or writes, since the benchmark leaves a timed update's rows as its last run wrote them.
+- A create adds to the creator tenant, takes its ids from `wlNewIDs` and comes after every case with a plan budget, since each run leaves more rows in the table. Its inserts read no table, so it names no statements and no plan budget.
 
 Run `TestWorkload` on SQLite with `-update`, then on every other provider, and read each plan (`QUARRY_WORKLOAD_PLANS`) before writing its budget: a budget records a plan someone read and accepted, with the reason for anything it allows.

@@ -228,7 +228,7 @@ func (m *memberRule) leftOut(op core.WriteOperations) (leftOutMember, error) {
 	for _, failure := range r.failures {
 		refused = append(refused, stepFailure{cause: failure, below: failure.below})
 	}
-	written, kept, err := writtenMember(m.t, m.field.Tags().FieldNameOptions, value, present, false)
+	written, kept, err := m.written(value, present)
 	if err != nil && len(refused) == 0 {
 		return leftOutMember{}, err
 	}
@@ -260,7 +260,7 @@ func (m *memberRule) leftOut(op core.WriteOperations) (leftOutMember, error) {
 // refuses it.
 func (m *memberRule) refusesEmpty() bool {
 	pointer := m.t.Kind() == reflect.Pointer
-	if !pointer && rewritesNothing(m.field) {
+	if !pointer && m.zeroOmitted {
 		return false
 	}
 	list := derefType(m.t).Kind() == reflect.Slice

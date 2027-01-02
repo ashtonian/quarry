@@ -1152,12 +1152,19 @@ func normalizeTyped(t reflect.Type, v any) (any, error) {
 		}
 		typed, err := documentValue(v)
 		return typed, err
-	case reflect.Map:
-		written, ok := asWritten(t, v, 0)
+	case reflect.Map, reflect.Struct:
+		written, ok := writtenByRules(t, v)
 		if ok {
 			return written, nil
 		}
 	}
+	coded, err := codedAs(t, v)
+	return coded, err
+}
+
+// codedAs is v decoded as t and encoded again, or as the driver writes it
+// where t is a database value.
+func codedAs(t reflect.Type, v any) (any, error) {
 	dst, err := decodeTyped(t, v)
 	if err != nil {
 		return nil, err
@@ -1219,6 +1226,12 @@ func databaseValue(ptr reflect.Value) (any, bool) {
 		return value, true
 	}
 	return nil, false
+}
+
+// isDatabaseValue reports a type whose values databaseValue gives the driver.
+func isDatabaseValue(t reflect.Type) bool {
+	_, writes := databaseValue(reflect.New(t))
+	return writes
 }
 
 // writingItself is value, a document or a list of elements, as the

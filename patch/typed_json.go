@@ -447,15 +447,11 @@ func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at
 		}
 		return out, members, nil
 	case reflect.Struct:
-		fields, err := mergeStructFields(t)
-		if err != nil {
-			return nil, members, err
-		}
-		// Decode once to check the entire input, including unknown nested
-		// fields. Only the members the merge names are encoded again: one it
-		// leaves out keeps what the document stores, and its zero value may
-		// encode to nothing (rowtype.Date's).
-		decoded, err := decodeTyped(t, obj)
+		// The entire input is checked first, including unknown nested
+		// fields. Only the members the merge names are written: one it leaves
+		// out keeps what the document stores, and its zero value may encode
+		// to nothing (rowtype.Date's).
+		supplied, err := suppliedMembers(t, rules, obj)
 		if err != nil {
 			return nil, members, err
 		}
@@ -468,30 +464,24 @@ func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at
 		// depend on map order.
 		for _, name := range corebase.SortedKeys(obj) {
 			value := obj[name]
-			field, ok := fields[name]
+			member, ok := rules.members[name]
 			if !ok {
 				unfit := misnamedMember(rules, name)
 				return nil, members, unfit
 			}
+			field := member.field
 			if value == nil {
 				switch {
-				case rules.members[name].rules.Required.Has(core.WritePatch):
+				case member.rules.Required.Has(core.WritePatch):
 					members = append(members, &memberError{below: pathOf(name), named: pathOf(at...).member(name), reason: " is required on patch, so a merge cannot delete it"})
-				case rewritesRemovedMember(field):
+				case !member.zeroOmitted:
 					members = append(members, rewrittenMember(name, pathOf(at...).member(name), field))
 				}
 				out[name] = nil
 				continue
 			}
-			// The decode allocated any embedded struct the member is
-			// promoted from.
-			var decodedMember reflect.Value
-			decodedMember, err = field.Value(decoded.Elem())
-			if err != nil {
-				err = fmt.Errorf("member %q: %w", name, err)
-				return nil, members, err
-			}
-			if jsonFieldOmitted(field, decodedMember) {
+			whole := supplied[name]
+			if whole.omitted {
 				members = append(members, &memberError{below: pathOf(name), named: pathOf(at...).member(name), reason: " is left out when it is empty; use null to delete it"})
 				// The type's encoding holds no form of it: the client's stands.
 				out[name], err = documentValue(value)
@@ -513,7 +503,10 @@ func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at
 				n, below, err = m.member(field.Type(), value, present && !fieldOmits(field), append(slices.Clip(at), name))
 				members = append(members, membersOf(name, below)...)
 			} else {
-				n, _, err = writtenMember(field.Type(), field.Tags().FieldNameOptions, value, true, m.declared)
+				n, err = whole.document, whole.err
+				if m.declared { // what a type that codes itself was sent stays as sent
+					n, _, err = writtenMember(field.Type(), field.Tags().FieldNameOptions, value, true, m.declared)
+				}
 				_, array := corevalue.AnySlice(value)
 				if err == nil && array && !m.declared {
 					_, err = normalizeTyped(field.Type(), value)
@@ -530,7 +523,7 @@ func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at
 			return out, members, nil
 		}
 		if len(at) == 0 {
-			members = append(members, unsuppliedMembers(fields, decoded.Elem(), out)...)
+			members = append(members, unsuppliedMembers(rules, obj)...)
 			return out, members, nil
 		}
 		err = m.mayBeAbsent(t, sent, out, at)
@@ -609,25 +602,69 @@ func wholeObject(t reflect.Type, merge map[string]any, declared bool, at []strin
 	return absent, nil
 }
 
-// unsuppliedMembers are the failures of a merge into struct t, the field
-// itself of a type that writes its own column, which may be absent, of each
-// member of fields the type writes of decoded, the merge's object decoded,
-// that the merge, normalized as out, does not supply: merged into no
-// object, it would leave them out. A member the type leaves out, as it is
-// empty or behind an embedded struct's nil pointer, needs none.
-func unsuppliedMembers(fields map[string]*core.Field, decoded reflect.Value, out map[string]any) []*memberError {
+// suppliedMember is a member a merge supplies, as its struct writes it whole:
+// its document, left out where omitted, or why encoding it fails.
+type suppliedMember struct {
+	document any
+	omitted  bool
+	err      error
+}
+
+// suppliedMembers are the members of obj, an object a merge patch merges into
+// struct t, of rules, by name, each written whole. An error is of an object t
+// does not decode.
+func suppliedMembers(t reflect.Type, rules *documentRules, obj map[string]any) (map[string]suppliedMember, error) {
+	supplied := make(map[string]suppliedMember, len(obj))
+	fits := true
+	for name, v := range obj {
+		member, named := rules.members[name]
+		if !named {
+			fits = false
+			break
+		}
+		value, omitted, ok := member.write(v, 1)
+		if !ok {
+			fits = false
+			break
+		}
+		supplied[name] = suppliedMember{document: value.document, omitted: omitted}
+	}
+	if fits {
+		return supplied, nil
+	}
+	_, err := decodeTyped(t, obj)
+	if err != nil {
+		return nil, err
+	}
+	// t takes the object: it names a member in another case, which the
+	// merge refuses, or holds one that decodes and does not encode.
+	clear(supplied)
+	for name, v := range obj {
+		member, named := rules.members[name]
+		if !named {
+			continue
+		}
+		document, kept, err := member.written(v, true)
+		supplied[name] = suppliedMember{document: document, omitted: err == nil && !kept, err: err}
+	}
+	return supplied, nil
+}
+
+// unsuppliedMembers are the failures of obj, an object a merge patch merges
+// into the rules' struct, the field itself of a type that writes its own
+// column, which may be absent, of each member the struct writes that obj does
+// not supply: merged into no object, it would leave them out. A member the
+// type leaves out, as it is empty or behind an embedded struct's nil pointer,
+// needs none.
+func unsuppliedMembers(rules *documentRules, obj map[string]any) []*memberError {
+	allocated := rules.allocated(obj)
 	var members []*memberError
-	for _, name := range corebase.SortedKeys(fields) {
-		_, supplied := out[name]
-		if supplied {
+	for _, member := range rules.ordered {
+		_, supplied := obj[member.name]
+		if supplied || member.zeroOmitted || member.behindNil(allocated) {
 			continue
 		}
-		field := fields[name]
-		value, err := field.Value(decoded)
-		if err != nil || jsonFieldOmitted(field, value) {
-			continue
-		}
-		members = append(members, newMemberError(name, "an object merge into a field that may hold no document must supply member %q", name))
+		members = append(members, newMemberError(member.name, "an object merge into a field that may hold no document must supply member %q", member.name))
 	}
 	return members
 }
@@ -1284,7 +1321,7 @@ func (m *typedMember) write(value any) (any, bool, []*memberError, error) {
 		// is, for the constraints the rest breaks as its type writes it, zero
 		// values included. A member of a type that writes no zero value does
 		// not encode: what was sent is judged then.
-		encoded, kept, encodeErr := writtenMember(m.t, m.options(), member, present, m.declared)
+		encoded, kept, encodeErr := m.encoded(member, present)
 		_, unfit := unfitOf(encodeErr)
 		if unfit {
 			// What was sent does not decode, whatever it leaves out.
@@ -1294,6 +1331,10 @@ func (m *typedMember) write(value any) (any, bool, []*memberError, error) {
 			return member, true, members, nil
 		}
 		return encoded, true, members, nil
+	}
+	value, kept, ok := m.byRules(member, present)
+	if ok {
+		return value, kept, members, nil
 	}
 	if present {
 		err = checkMemberFits(m.parent, m.name, member)
@@ -1310,6 +1351,35 @@ func (m *typedMember) write(value any) (any, bool, []*memberError, error) {
 		return nil, false, members, err
 	}
 	return written, present, members, nil
+}
+
+// encoded is value, or no value where present is false, as m's type writes
+// it, false where it leaves m out.
+func (m *typedMember) encoded(value any, present bool) (any, bool, error) {
+	written, kept, ok := m.byRules(value, present)
+	if ok {
+		return written, kept, nil
+	}
+	written, kept, err := writtenMember(m.t, m.options(), value, present, m.declared)
+	return written, kept, err
+}
+
+// byRules is encoded by the rules of m's parent. ok is false where they do
+// not tell: for a field declared JSON, and for a value m does not take.
+func (m *typedMember) byRules(value any, present bool) (document any, kept, ok bool) {
+	if m.declared {
+		return nil, false, false
+	}
+	if m.rule != nil {
+		document, kept, ok = m.rule.byRules(value, present)
+		return document, kept, ok
+	}
+	rules, err := rulesOf(m.parent)
+	if err != nil || rules == nil || rules.addressed || !present {
+		return nil, false, false
+	}
+	entry, ok := rules.element.of(rules.elem, value, 1)
+	return entry.document, ok, ok
 }
 
 // resolve is value, which an add or a replace writes as m, resolved as a
@@ -1352,7 +1422,7 @@ func (m *typedMember) options() string {
 // that leaves a document m's type writes by no value, nil for one that
 // leaves one it writes: the remove of a member a patch requires
 // (requiredRemoval), of a struct member the type writes again
-// (rewritesRemovedMember), and of a fixed-size array's element. A remove
+// (memberRule.zeroOmitted), and of a fixed-size array's element. A remove
 // that empties a map or a list the type leaves out when it is empty leaves
 // a document it writes, since the update drops the member (emptiable).
 func (m *typedMember) removal() *memberError {
@@ -1361,7 +1431,7 @@ func (m *typedMember) removal() *memberError {
 	switch {
 	case required != nil:
 		return required
-	case m.field != nil && rewritesRemovedMember(m.field):
+	case m.rule != nil && !m.rule.zeroOmitted:
 		removed := &memberError{reason: fmt.Sprintf("removing %s: it is written again as its zero value; replace it instead", memberPhrase(m.at))}
 		return removed
 	case parentKind == reflect.Array:
@@ -1442,9 +1512,16 @@ func slotName(parent reflect.Type, token string) string {
 func writtenMember(t reflect.Type, options string, value any, present, declared bool) (any, bool, error) {
 	wrapped := map[string]any{}
 	if present {
-		wrapped["value"] = value
+		wrapped[wrappedMember] = value
 	}
-	written, err := normalizeMergeReplacement(memberWrapper(t, options), wrapped, declared)
+	wrapper := memberWrapper(t, options)
+	var written any
+	var err error
+	if declared {
+		written, err = normalizeDeclaredJSON(wrapper, wrapped)
+	} else {
+		written, err = codedAs(wrapper, wrapped)
+	}
 	unfit, located := unfitOf(err)
 	if located {
 		member := unfit.inside()
@@ -1454,15 +1531,18 @@ func writtenMember(t reflect.Type, options string, value any, present, declared 
 		return nil, false, err
 	}
 	document, _ := written.(map[string]any)
-	member, kept := document["value"]
+	member, kept := document[wrappedMember]
 	return member, kept, nil
 }
 
-// memberWrapper is a struct of one member, "value", of type t tagged with
+// wrappedMember names memberWrapper's member.
+const wrappedMember = "value"
+
+// memberWrapper is a struct of one member, wrappedMember, of type t tagged with
 // options, so that encoding/json applies them to a member alone as it does
 // in its own struct: omitempty, omitzero and ,string.
 func memberWrapper(t reflect.Type, options string) reflect.Type {
-	tag := reflect.StructTag("json:" + strconv.Quote("value,"+options))
+	tag := reflect.StructTag("json:" + strconv.Quote(wrappedMember+","+options))
 	wrapper := reflect.StructOf([]reflect.StructField{{Name: "Value", Type: t, Tag: tag}})
 	return wrapper
 }
@@ -1649,21 +1729,8 @@ func replacementMember(input map[string]any, name string) (any, bool, error) {
 }
 
 func jsonFieldOmitted(field *core.Field, value reflect.Value) bool {
-	if field.HasFieldNameOption(jsonOmitEmpty) {
-		kind := value.Kind()
-		switch kind {
-		case reflect.Array, reflect.Map, reflect.Slice, reflect.String:
-			valueLen := value.Len()
-			if valueLen == 0 {
-				return true
-			}
-		case reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
-			reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr,
-			reflect.Float32, reflect.Float64, reflect.Interface, reflect.Pointer:
-			if value.IsZero() {
-				return true
-			}
-		}
+	if field.HasFieldNameOption(jsonOmitEmpty) && emptyValue(value) {
+		return true
 	}
 	if field.HasFieldNameOption(jsonOmitZero) {
 		zeroer := reflect.TypeFor[interface{ IsZero() bool }]()
@@ -1692,6 +1759,23 @@ func jsonFieldOmitted(field *core.Field, value reflect.Value) bool {
 	return false
 }
 
+// emptyValue reports a value encoding/json's omitempty leaves out: false, 0,
+// nil, and text, a list or a map of no length.
+func emptyValue(value reflect.Value) bool {
+	kind := value.Kind()
+	switch kind {
+	case reflect.Array, reflect.Map, reflect.Slice, reflect.String:
+		empty := value.Len() == 0
+		return empty
+	case reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr,
+		reflect.Float32, reflect.Float64, reflect.Interface, reflect.Pointer:
+		zero := value.IsZero()
+		return zero
+	}
+	return false
+}
+
 func missingJSONMember(field *core.Field, value reflect.Value) (any, bool, error) {
 	// The stdlib owns ,string and custom-method rules. Encoding this missing
 	// zero field cannot replay a supplied custom value's encoding.
@@ -1710,7 +1794,7 @@ func missingJSONMember(field *core.Field, value reflect.Value) (any, bool, error
 		return nil, false, err
 	}
 	wrapped, _ := document.(map[string]any)
-	member, present := wrapped["value"]
+	member, present := wrapped[wrappedMember]
 	return member, present, nil
 }
 
@@ -1739,7 +1823,7 @@ func normalizeMergeReplacement(t reflect.Type, value any, declared bool) (any, e
 
 // rewrittenMember is the memberError of a merge's null for member name,
 // which a message names as phrase (memberPhrase), of a struct that writes
-// it again once it is deleted (rewritesRemovedMember), naming what makes
+// it again once it is deleted (memberRule.zeroOmitted), naming what makes
 // the change: the value the struct writes for the member when it is empty,
 // which a merge sends but for a null, which it cannot.
 func rewrittenMember(name string, named *valuePath, field *core.Field) *memberError {
@@ -1785,21 +1869,14 @@ func mergeStructFields(t reflect.Type) (map[string]*core.Field, error) {
 	return fields, nil
 }
 
-// The encoding/json tag options that omit a member's value.
+// The encoding/json tag options a member's value is written by: the two that
+// leave it out come first.
 const (
 	jsonOmitEmpty = "omitempty"
 	jsonOmitZero  = "omitzero"
+	// jsonString quotes a scalar member.
+	jsonString = "string"
 )
-
-// rewritesRemovedMember reports whether encoding/json writes struct member
-// f again once a patch deletes it from the stored document: decoded, the
-// member holds its zero value, which only an omitempty or omitzero the
-// zero value satisfies leaves out. SQL deletes the member, so deleting one
-// the type writes again would store a document the type never writes.
-func rewritesRemovedMember(f *core.Field) bool {
-	ok := !jsonFieldOmitted(f, reflect.Zero(f.Type()))
-	return ok
-}
 
 func fieldOmits(f *core.Field) bool {
 	ok := f.HasFieldNameOption(jsonOmitEmpty) || f.HasFieldNameOption(jsonOmitZero)

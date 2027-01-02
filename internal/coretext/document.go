@@ -195,26 +195,37 @@ func (e *documentEncoder) number(n json.Number) bool {
 	return true
 }
 
-// float writes f as ECMAScript does, the shortest digits that read back as f,
-// with an exponent only below 1e-6 and from 1e21.
+// float writes f, a number JSON has (AppendFloat).
 func (e *documentEncoder) float(f float64) bool {
 	if math.IsNaN(f) || math.IsInf(f, 0) {
 		return false
 	}
+	e.text = AppendFloat(e.text, f, 64)
+	return true
+}
+
+// AppendFloat appends f, a finite float of bits bits, to text as encoding/json
+// and ECMAScript write one: the shortest digits that read back as f, with an
+// exponent only below 1e-6 and from 1e21.
+func AppendFloat(text []byte, f float64, bits int) []byte {
 	magnitude := math.Abs(f)
-	if magnitude == 0 || magnitude >= 1e-6 && magnitude < 1e21 {
-		e.text = strconv.AppendFloat(e.text, f, 'f', -1, 64)
-		return true
+	fixed := magnitude == 0 || magnitude >= 1e-6 && magnitude < 1e21
+	if bits == 32 {
+		fixed = magnitude == 0 || float32(magnitude) >= 1e-6 && float32(magnitude) < 1e21
 	}
-	e.text = strconv.AppendFloat(e.text, f, 'e', -1, 64)
+	if fixed {
+		text = strconv.AppendFloat(text, f, 'f', -1, bits)
+		return text
+	}
+	text = strconv.AppendFloat(text, f, 'e', -1, bits)
 	// strconv pads an exponent to two digits, which only a negative one
 	// here can need: e-07 is e-7.
-	n := len(e.text)
-	if e.text[n-3] == '-' && e.text[n-2] == '0' {
-		e.text[n-2] = e.text[n-1]
-		e.text = e.text[:n-1]
+	n := len(text)
+	if text[n-3] == '-' && text[n-2] == '0' {
+		text[n-2] = text[n-1]
+		text = text[:n-1]
 	}
-	return true
+	return text
 }
 
 // str writes s with the characters escaped that JSON escapes, and those

@@ -53,20 +53,20 @@ const (
 type wlProduct struct {
 	ID         int64           `json:"id"          db:"id"          quarry:"filter,sort"`
 	TenantID   int64           `json:"tenant_id"   db:"tenant_id"`
-	SupplierID int64           `json:"supplier_id" db:"supplier_id" quarry:"filter,facet" facet:"terms"`
+	SupplierID int64           `json:"supplier_id" db:"supplier_id" quarry:"filter,facet,create" facet:"terms"`
 	Name       string          `json:"name"        db:"name"        quarry:"filter,sort,patch"`
 	Status     string          `json:"status"      db:"status"      quarry:"filter,facet,patch" enum:"active,draft,archived" facet:"terms"`
 	Price      float64         `json:"price"       db:"price"       quarry:"filter,sort,patch"`
-	Rating     *float64        `json:"rating"      db:"rating"      quarry:"filter,sort"`
-	CreatedAt  time.Time       `json:"created_at"  db:"created_at"  quarry:"filter,sort"`
-	Attrs      json.RawMessage `json:"attrs"       db:"attrs"       quarry:"filter" paths:"color:string:filter+facet+indexed;size:int;labels:[]string:filter+indexed"`
+	Rating     *float64        `json:"rating"      db:"rating"      quarry:"filter,sort,create"`
+	CreatedAt  time.Time       `json:"created_at"  db:"created_at"  quarry:"filter,sort,create"`
+	Attrs      json.RawMessage `json:"attrs"       db:"attrs"       quarry:"filter,create" paths:"color:string:filter+facet+indexed;size:int;labels:[]string:filter+indexed"`
 
-	ReleasedOn rowtype.Date      `json:"released_on" db:"released_on" quarry:"filter,sort"`
-	Cutoff     rowtype.LocalTime `json:"cutoff"      db:"cutoff"      quarry:"filter,sort"`
-	Cost       decimal.Decimal   `json:"cost"        db:"cost"        quarry:"filter,sort"`
-	LeadTime   rowtype.Interval  `json:"lead_time"   db:"lead_time"   quarry:"filter"`
-	SourceIP   rowtype.Inet      `json:"source_ip"   db:"source_ip"   quarry:"filter"`
-	ExternalID uuid.UUID         `json:"external_id" db:"external_id" quarry:"filter,sort"`
+	ReleasedOn rowtype.Date      `json:"released_on" db:"released_on" quarry:"filter,sort,create"`
+	Cutoff     rowtype.LocalTime `json:"cutoff"      db:"cutoff"      quarry:"filter,sort,create"`
+	Cost       decimal.Decimal   `json:"cost"        db:"cost"        quarry:"filter,sort,create"`
+	LeadTime   rowtype.Interval  `json:"lead_time"   db:"lead_time"   quarry:"filter,create"`
+	SourceIP   rowtype.Inet      `json:"source_ip"   db:"source_ip"   quarry:"filter,create"`
+	ExternalID uuid.UUID         `json:"external_id" db:"external_id" quarry:"filter,sort,create"`
 }
 
 type wlSupplier struct {

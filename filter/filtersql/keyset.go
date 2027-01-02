@@ -21,19 +21,11 @@ func effectiveDirection(k filter.CursorKey, reverse bool) filter.SortDirection {
 	return k.Direction
 }
 
-// keyValue is a key's value expression: its column, or a path's typed
-// extraction.
+// keyValue is the SQL expression of a key's value (typedValue.read).
 func keyValue(d Dialect, k filter.CursorKey) string {
-	if k.Path != nil {
-		pathExpr := d.PathExpr(k.Path, k.DataType)
-		return pathExpr
-	}
-	if k.DataType == core.FieldTypeDecimal {
-		decimalValue := d.decimalValue(keyDecimal(d, k))
-		return decimalValue
-	}
-	sql := keySQL(k, d)
-	return sql
+	v := typedValue{table: k.Table, column: k.Column, expr: k.Expr, path: k.Path, dataType: k.DataType}
+	expr := v.read(d)
+	return expr
 }
 
 // keyColumn is the column whose stored values k orders by, the one a

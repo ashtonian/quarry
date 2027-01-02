@@ -134,7 +134,7 @@ See [trust boundaries](../../docs/operations/trust-boundaries.md).
 | `compared_range.go` | A number compared with a column narrower than its field, bound as the widest type of its kind |
 | `write_insert.go` / `write_rows.go` | An insert's rows, and those of an update of several, as each dialect binds them: an array per column, or a `VALUES` list |
 | `write_postgres.go` / `write_sqlite.go` | The SQL a patch writes (the module's internal `sqlwrite.Dialect`, which `patch` and the providers' statement plans consume) |
-| `path_sql.go` | `FieldExpr` and each dialect's `PathExpr`, a path's SQL |
+| `path_sql.go` | How a typed value is read, for a filter, a facet and a sort alike (`typedValue`, `FieldExpr`), and each dialect's `PathExpr`, a path's SQL |
 | `list.go` | `ListQuery`, `ListOption`s (`ListWithTotal`, `ListCountUpTo`, `ListMaxAggregatedRows`), `ComposedList` (`Compose`, `Compile`, `Predicate` where a `Placement` puts it), `ListResult` |
 | `keyset.go` | A keyset's SQL: `OrderByKeys`, `OrderBy`, `SeekPredicate` and each key's value as the dialect orders it |
 | `sort_segments.go` | A page read as segments an index orders: a seek's ranges past a cursor (`seekRanges` in `keyset.go`), or on CockroachDB a key's NULLs and NaNs apart from its values. The segments, and the `ListResult.From` and the key membership in `ListResult.Fragment` that read them |

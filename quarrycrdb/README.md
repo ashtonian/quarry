@@ -62,6 +62,7 @@ p, err := quarrycrdb.New(ctx, pool)                  // checks the server is Coc
 | Bound the settles and the catalog reads | `SettleTimeout`, `CatalogTimeout`, `SkipCatalogCheck` | [Timeouts](../docs/operations/cockroachdb.md#timeouts), [the catalog check](../docs/operations/catalog-check.md) |
 | Refuse a resource that declares no tenancy | `RequireTenancy` | [Tenancy](../docs/guides/tenancy.md) |
 | Report every stage the provider runs | `Observer` | [Observability](../docs/operations/cockroachdb.md#observability) |
+| Make keys that spread new rows over the cluster | `quarrybind.UUIDv4` | [Which generator fits which database](../docs/guides/write-rules.md#which-generator-fits-which-database) |
 | Bound the `$in` sets a JSONB path compares in a form an inverted index serves | `ContainmentMaxValues` | [Index design](../docs/operations/indexes.md) |
 
 ## Configuration

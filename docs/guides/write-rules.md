@@ -57,11 +57,23 @@ One option says where a created row's key comes from, served as the document's `
 
 More on two of those options:
 
-- `quarry.GeneratedKeys()`: `quarrybind.UUIDv7(rand.Reader)` makes UUIDv7 keys that order as the instants of their writes do ([generating UUIDv7 keys](#generating-uuidv7-keys)). For keys of another kind the application implements the `quarry.KeyGenerator`. `Bind` refuses the definition without a generator, and a nil one.
+- `quarry.GeneratedKeys()`: `quarrybind.UUIDv7(rand.Reader)` makes keys that order as the instants of their writes do, and `quarrybind.UUIDv4(rand.Reader)` random ones ([which generator fits which database](#which-generator-fits-which-database)). For keys of another kind the application implements the `quarry.KeyGenerator`. `Bind` refuses the definition without a generator, and a nil one.
 - `quarry.ClientOrGeneratedKeys()`:
   - A key the body names is the row's, as under `ClientKeys`.
   - A row whose body names none takes the generator's, as under `GeneratedKeys`, so `Bind` needs one (`WithKeyGenerator(g)`).
   - One batch may mix both ([a key the client names or the server makes](creates.md#a-key-the-client-names-or-the-server-makes)).
+
+### Which generator fits which database
+
+| Database | Generator | Why |
+|---|---|---|
+| PostgreSQL, SQLite | `quarrybind.UUIDv7` | New rows go to the end of the key's index |
+| CockroachDB | `quarrybind.UUIDv4`, or `quarry.DatabaseKeys()` with a default of `gen_random_uuid()` | New rows are spread over the key's ranges |
+| CockroachDB, where the table's primary key is hash-sharded | `quarrybind.UUIDv7` | The index spreads the rows itself |
+
+CockroachDB splits a table into ranges by key. Keys in order send every new row, or every new row of one tenant where the key starts with the tenant column, to the same range, which then takes all of those writes. CockroachDB's [unique ID best practices](https://www.cockroachlabs.com/docs/stable/performance-best-practices-overview#unique-id-best-practices) discourage such keys and recommend UUIDv4.
+
+`UUIDv4` serves the resources `UUIDv7` does. A key is 122 bits of `entropy`: it holds no instant, orders by nothing, and needs no clock. The rules for `entropy` are those below.
 
 ### Generating UUIDv7 keys
 

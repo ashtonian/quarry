@@ -215,7 +215,7 @@ func closeAll(db, reader *sql.DB) error {
 
 // Choice is the SQLite provider opened from cfg and opts (Open), for
 // quarryprovider.Open to choose among the providers a binary links.
-func Choice(cfg Config, opts ...Option) quarryprovider.Choice {
+func Choice(cfg Config, opts ...OpenOption) quarryprovider.Choice {
 	choice := quarryprovider.Choice{Name: Name, Open: func(ctx context.Context) (quarryprovider.Database, error) {
 		db, err := Open(ctx, cfg, opts...)
 		if err != nil {
@@ -224,6 +224,40 @@ func Choice(cfg Config, opts ...Option) quarryprovider.Choice {
 		return db, nil
 	}}
 	return choice
+}
+
+// OpenOption configures Open: an Option of New's, or a PoolOption, which Open
+// alone takes, since New is given a database that is open.
+type OpenOption interface {
+	open(to *opening)
+}
+
+// opening is what Open's options make of it: New's options, and the driver the
+// pools' connections are of.
+type opening struct {
+	options []Option
+	// driver is OnDriver's, driverSet whether OnDriver was given.
+	driver    *Driver
+	driverSet bool
+}
+
+func (o Option) open(to *opening) { to.options = append(to.options, o) }
+
+// PoolOption gives the connections of the pools Open opens, the database's own
+// and the reader's alike, what neither a setting nor the DSN carries. The pool
+// an application hands to Reader is its own, and takes none.
+type PoolOption func(*opening)
+
+func (o PoolOption) open(to *opening) { o(to) }
+
+// OnDriver opens the connections on d, a driver of the application's own, in
+// place of the package-level driver, which every database of the process
+// shares. Its connection hooks run as a connection opens, before Open's
+// settings are set on it, so those hold whatever a hook sets. Databases may
+// share d. Open refuses a nil d.
+func OnDriver(d *Driver) PoolOption {
+	option := func(to *opening) { to.driver, to.driverSet = d, true }
+	return option
 }
 
 // ownedSetting is what Open sets and a DSN may not: the driver's parameters
@@ -302,7 +336,8 @@ func pragmaName(value string) string {
 }
 
 // Open opens the SQLite database cfg.DSN names through a Connector, with
-// quarry's SQL functions registered (Register), and the connection limits
+// quarry's SQL functions registered (Register, or OnDriver's driver), and the
+// connection limits
 // and statement cache cfg sets, a read-only pool of its file when
 // cfg.ReaderMaxOpenConns is above 0, and the provider on them (New,
 // Reader) under ctx, configured by cfg and then by opts, such as
@@ -314,30 +349,33 @@ func pragmaName(value string) string {
 // An explicit Reader takes precedence over ReaderMaxOpenConns. Open
 // validates the configuration but opens no additional reader and leaves the
 // supplied pool to the caller.
-func Open(ctx context.Context, cfg Config, opts ...Option) (*Database, error) {
+func Open(ctx context.Context, cfg Config, opts ...OpenOption) (*Database, error) {
 	cfg = cfg.withDefaults()
+	chosen := opening{options: []Option{SettleTimeout(cfg.SettleTimeout), CatalogTimeout(cfg.CatalogTimeout)}}
+	if cfg.SkipCatalogCheck {
+		chosen.options = append(chosen.options, SkipCatalogCheck())
+	}
+	for _, opt := range opts {
+		opt.open(&chosen)
+	}
+	if chosen.driverSet && chosen.driver == nil {
+		err := errors.New("quarrysql: OnDriver: nil driver")
+		return nil, err
+	}
 	dsns, err := cfg.dsn()
 	if err != nil {
 		return nil, err
 	}
-	err = Register()
-	if err != nil {
-		return nil, err
-	}
-	db, connector, err := openPool(dsns.writer, cfg.MaxOpenConns, cfg.statementCache(), cfg.connectionPragmas(false))
+	db, connector, err := openPool(dsns.writer, cfg.MaxOpenConns, cfg.statementCache(), chosen.driver, cfg.connectionPragmas(false))
 	if err != nil {
 		err = fmt.Errorf("quarrysql: opening the database: %w", err)
 		return nil, err
 	}
-	configured := []Option{SettleTimeout(cfg.SettleTimeout), CatalogTimeout(cfg.CatalogTimeout)}
-	if cfg.SkipCatalogCheck {
-		configured = append(configured, SkipCatalogCheck())
-	}
-	resolved := resolveOptions(append(configured, opts...))
+	resolved := resolveOptions(chosen.options)
 	var reader *sql.DB
 	var readerConnector *Connector
 	if dsns.reader != "" && !resolved.readerSet {
-		reader, readerConnector, err = openPool(dsns.reader, cfg.ReaderMaxOpenConns, cfg.statementCache(), cfg.connectionPragmas(true))
+		reader, readerConnector, err = openPool(dsns.reader, cfg.ReaderMaxOpenConns, cfg.statementCache(), chosen.driver, cfg.connectionPragmas(true))
 		if err != nil {
 			err = fmt.Errorf("quarrysql: opening the reader: %w", err)
 			err = errors.Join(err, closeAll(db, nil))
@@ -354,13 +392,14 @@ func Open(ctx context.Context, cfg Config, opts ...Option) (*Database, error) {
 	return opened, nil
 }
 
-// openPool opens dsn through a Connector with conns connections, each set
-// up by pragmas and keeping up to cacheSize statements. SQLite's
+// openPool opens dsn through a Connector with conns connections of d, nil for
+// the package-level driver, each set up by pragmas and keeping up to cacheSize
+// statements. SQLite's
 // connections are in-process handles on a file, with no server session or
 // network path to refresh, and an in-memory database lives only while a
 // connection to it is open: every connection stays.
-func openPool(dsn string, conns, cacheSize int, pragmas []connectionPragma) (*sql.DB, *Connector, error) {
-	connector, err := newConnector(dsn, cacheSize, pragmas)
+func openPool(dsn string, conns, cacheSize int, d *Driver, pragmas []connectionPragma) (*sql.DB, *Connector, error) {
+	connector, err := newConnector(dsn, cacheSize, d, pragmas)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -139,8 +139,8 @@ func LocalTimeOf(t time.Time) (LocalTime, error) {
 		err := errors.New("a time of day has microsecond precision")
 		return "", err
 	}
-	timeOf, err := ParseLocalTime(t.Format("15:04:05.000000"))
-	return timeOf, err
+	timeOf := LocalTime(t.Format("15:04:05.999999"))
+	return timeOf, nil
 }
 
 // digits reports whether s is non-empty ASCII decimal digits.

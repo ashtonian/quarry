@@ -7,8 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"sync/atomic"
-
-	"modernc.org/sqlite"
 )
 
 // DefaultStatementCacheSize is how many statements each connection Open
@@ -54,26 +52,24 @@ type Connector struct {
 // NewConnector returns a Connector over the SQLite database dsn names, in
 // modernc.org/sqlite's syntax, each of whose connections keeps up to size
 // statements. With size 0 they keep none and are the driver's own
-// connections. A negative size is refused.
+// connections. A negative size is refused. They are connections of the
+// package-level driver, on which it registers quarry's functions (Register);
+// Driver.NewConnector's are of a driver of the application's own.
 func NewConnector(dsn string, size int) (*Connector, error) {
-	connector, err := newConnector(dsn, size, nil)
+	connector, err := newConnector(dsn, size, nil, nil)
 	return connector, err
 }
 
-// newConnector is NewConnector with the statements that set up each
-// connection, none for a connection the DSN alone sets up.
-func newConnector(dsn string, size int, pragmas []connectionPragma) (*Connector, error) {
+// newConnector is NewConnector on d, nil for the package-level driver, with the
+// statements that set up each connection, none for a connection the DSN alone
+// sets up.
+func newConnector(dsn string, size int, d *Driver, pragmas []connectionPragma) (*Connector, error) {
 	if size < 0 {
 		err := fmt.Errorf("quarrysql: statement cache size: %d: must not be negative", size)
 		return nil, err
 	}
-	err := Register()
+	inner, err := d.connector(dsn)
 	if err != nil {
-		return nil, err
-	}
-	inner, err := sqlite.NewConnector(dsn)
-	if err != nil {
-		err = fmt.Errorf("quarrysql: opening the database: %w", err)
 		return nil, err
 	}
 	connector := &Connector{driver: inner, size: size, counters: &statementCounters{}, pragmas: pragmas}

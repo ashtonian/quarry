@@ -3,9 +3,7 @@
 package quarrysql_test
 
 import (
-	"context"
 	"database/sql"
-	"database/sql/driver"
 	"fmt"
 	"strings"
 	"testing"
@@ -92,25 +90,17 @@ func TestCheck_AViewOfAMissingTable(t *testing.T) {
 	require.ErrorContains(t, err, "items_249")
 }
 
-// collatedConnector connects to a fresh database in memory by a driver of its
-// own.
-type collatedConnector struct{ driver *sqlite.Driver }
-
-func (c collatedConnector) Connect(context.Context) (driver.Conn, error) {
-	conn, err := c.driver.Open(dbtest.SQLiteDSN)
-	return conn, err
-}
-
-func (c collatedConnector) Driver() driver.Driver { return c.driver }
-
 // collatedDB is a fresh database in memory with quarry's functions and the
 // application's collation ITEM_CODES.
 func collatedDB(t *testing.T) *sql.DB {
 	t.Helper()
 	d := &sqlite.Driver{}
-	require.NoError(t, quarrysql.RegisterOn(d))
 	require.NoError(t, d.RegisterCollationUtf8("ITEM_CODES", strings.Compare))
-	db := sql.OpenDB(collatedConnector{driver: d})
+	registered, err := quarrysql.NewDriver(d)
+	require.NoError(t, err)
+	connector, err := registered.NewConnector(dbtest.SQLiteDSN, quarrysql.DefaultStatementCacheSize)
+	require.NoError(t, err)
+	db := sql.OpenDB(connector)
 	db.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = db.Close() })
 	return db

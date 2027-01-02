@@ -687,7 +687,7 @@ func (r *Core) columnTerms() []string {
 			col = expr
 		}
 		t, ok := r.sqlTypes[name]
-		if ok {
+		if ok && !r.scansOwnType(name) {
 			col = d.ReadColumn(col, t)
 		}
 		if col != stored {
@@ -696,6 +696,15 @@ func (r *Core) columnTerms() []string {
 		out[i] = col
 	}
 	return out
+}
+
+// scansOwnType reports a column whose field is a value type of rowtype, which
+// reads the column's own value in every form a driver gives it. A field of
+// another type, such as a string, reads the text Dialect.ReadColumn selects.
+func (r *Declared) scansOwnType(column string) bool {
+	info := r.columnTypeInfo(column)
+	scans := info.Type != core.FieldTypeArray && core.IsValueType(info)
+	return scans
 }
 
 // scalarColumns are the scalar types the storage of each document column

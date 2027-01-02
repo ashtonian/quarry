@@ -46,7 +46,7 @@ type Function struct {
 	Call  func(args []driver.Value) (driver.Value, error)
 }
 
-// functions is the table Register and RegisterOn install, in that order.
+// functions is the table Register and NewDriver install, in that order.
 var functions = [...]Function{
 	{DecimalFunc, 1, func(a []driver.Value) (driver.Value, error) {
 		decimal, err := Decimal(a[0])
@@ -139,17 +139,6 @@ var register = sync.OnceValue(func() error {
 	err := registerAll(sqlite.RegisterDeterministicScalarFunction, sqlite.RegisterFunction, sqlite.RegisterCollationUtf8)
 	return err
 })
-
-// RegisterOn registers the functions, the aggregates and the collation on d
-// alone, so they reach only the connections d opens: a driver the caller
-// constructs and registers under a name of its own with sql.Register, or
-// opens through a connector. What Register registers never reaches such a
-// driver. Call it once per driver, before d opens its first connection.
-// A name already taken on d stops it as one stops [Register].
-func RegisterOn(d *sqlite.Driver) error {
-	err := registerAll(d.RegisterDeterministicScalarFunction, d.RegisterFunction, d.RegisterCollationUtf8)
-	return err
-}
 
 type (
 	registerFunc      func(name string, nArgs int32, call func(*sqlite.FunctionContext, []driver.Value) (driver.Value, error)) error

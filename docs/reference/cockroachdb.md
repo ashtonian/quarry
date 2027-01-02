@@ -77,6 +77,22 @@ A `40003` at a write's `COMMIT` (`result is ambiguous`) is `quarry.ErrCommitUnkn
 
 The retry runs the whole composed write again, its locking reads (`Current`, `Lock`) and membership changes included, so its result describes the attempt that committed: an update's `Changed` and `Unchanged`, a create's or a delete's rows. A `StampSQL` stamp and an `Increment` counter are evaluated by the committed attempt alone. A list in a transaction the resource runs in is never retried, as a write there is not.
 
+### The results buffer
+
+CockroachDB holds a connection's results back in a buffer until it fills, and retries a statement, or a transaction sent as one batch, by itself only while none of its results have left it ([automatic retries](https://www.cockroachlabs.com/docs/stable/transactions#automatic-retries)). Past that size a conflict reaches the provider as `40001`, and costs an attempt of its own where the provider retries at all.
+
+`results_buffer_size` sets it for a connection, in the DSN alone: `results_buffer_size=1MiB` in `dsn` or `reader.dsn`, each pool its own. The cluster reads it as a connection opens, and refuses a `SET` and an `ALTER ROLE … SET` of it with `55P02`. Without one a connection takes the cluster setting `sql.defaults.results_buffer.size`, 512 KiB on v26.4.3.
+
+Measured on v26.4.3, a transaction sent as one batch with a retry forced after its result (`crdb_internal.force_retry`):
+
+| `results_buffer_size` | 1 KB result | 200 KB result | 700 KB result |
+|---|---|---|---|
+| `16KiB` | Retried by the cluster | `40001` | `40001` |
+| unset (512 KiB) | Retried by the cluster | Retried by the cluster | `40001` |
+| `1MiB` | Retried by the cluster | Retried by the cluster | Retried by the cluster |
+
+Raise it where pages larger than the buffer meet contention. Each connection's gateway node can hold that much for it, and the first row of a larger result waits until the buffer fills.
+
 ### One snapshot per list
 
 A list that asks for one snapshot (`quarry.OneSnapshot`) reads its page, total, facets and includes at one timestamp, so a write committed between its batches is in none of them ([`TestList_OneSnapshot`](../../quarrycrdb/snapshot_integration_test.go)).

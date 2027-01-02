@@ -85,7 +85,7 @@ For a resource with [computed columns](../guides/response-fields.md#computed-col
 
 A [`SkipUnchanged`](../guides/updates.md#skipping-unchanged-rows) plan sends `plan.Current` and then the guarded `UPDATE` in one batch of the update's transaction: `Current` locks every target first, the update writes only the rows it changes, and the rows `Current` read and the update did not return are exactly `Unchanged`.
 
-`UpdateBatch` runs in one transaction (a savepoint in a transaction the resource runs in): every chunk's `Current` in one batch, locking its targets in key order, each checked against its keys; then every `Owner` in a second batch. `Changed` are the rows the owners wrote, chunk by chunk; `Unchanged` the locked rows a `SkipUnchanged` owner left.
+`UpdateBatch` runs in one transaction (a savepoint in a transaction the resource runs in): `BEGIN` and every chunk's `Current` in one batch, locking its targets in key order, each checked against its keys; then every one of `Owners` in a second batch. `Changed` are the rows the owners wrote, in key order; `Unchanged` the locked rows a `SkipUnchanged` owner left.
 
 What runs, in what order, and what the result holds is the SQL executor's (`quarry/internal/sqlexec`), shared with [`quarrysql`](../../quarrysql/README.md); the resource composes each request and scans the rows it gets back.
 
@@ -158,7 +158,8 @@ Tested by:
 
 ### Sets and key sets
 
-- A set (`$in`, `$nin`, a lookup's `WhereIn`) and a key set of one column bind their members' canonical text as one array, which `= ANY` types as the column's array.
+- A set (`$in`, `$nin`, a lookup's `WhereIn`) and a key set of one column bind as one array, which `= ANY` types as the column's array: a set its members' canonical text, and a key set a `uuid[]` or `bigint[]` for a UUID or an integer column and its keys' canonical text for any other.
+- A create's and an update batch's rows bind one array per column, typed as the column.
 - A key set of several columns, an include's or an expansion's owners and a pair table's insert without a target table bind each key column as one array typed as the column (`COALESCE($n, ARRAY[(NULL::<table>).<column>])`). An enum's, a domain's or citext's array is among them, which pgx holds no codec for and sends as text: each key binds as its canonical text, which the column reads.
 
 `TestKeyTypes_EveryExecMode` runs:
@@ -186,15 +187,13 @@ What each path needs of the connection, and so of a pooler between the provider 
 |---|---|---|---|
 | `List`, `ListPartial`, `Facets`, `quarryplan.QueryStatement` | One batch, or two for a list with includes; no transaction | Nothing: each statement reads its own snapshot | Runs |
 | `List` with `quarry.OneSnapshot()` | `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY` leading the first batch, `COMMIT` ending the last | One server connection for the transaction | Refused before anything is sent (`quarry.ErrUnsupported`) |
-| `Create`, `Replace`, `Update`, `UpdateBatch`, `Delete`, `Restore` | `BEGIN`, its batches, `COMMIT` | One server connection for the transaction: an update's `Current` and a delete's `lock` hold every target through the later sends, which keeps an update's changed and unchanged split exact | Refused at `begin` |
+| `Create`, `Replace`, `Update`, `UpdateBatch`, `Delete`, `Restore` | `BEGIN` leading the first batch, the later batches, `COMMIT` | One server connection for the transaction: an update's `Current` and a delete's `lock` hold every target through the later sends, which keeps an update's changed and unchanged split exact | Refused before anything is sent (`quarry.ErrUnsupported`) |
 
 Use a direct connection or a pooler in transaction (or session) mode for the second and third rows; PgBouncer in transaction mode runs all three in every execution mode, prepared statements included. PgBouncer in statement mode holds a server connection only until the end of a batch, so neither path can run behind it, and nothing is written:
 
-- A write's `BEGIN` is refused by PgBouncer, which closes the client connection (`quarry: devices: begin: FATAL: transaction blocks not allowed in statement pooling mode (SQLSTATE 08P01)`); the pool discards it.
-- A one-snapshot list is refused by the provider before it sends anything, whether it would take one batch or two: `quarry: devices: the postgres provider does not support one snapshot (quarry.OneSnapshot) behind PgBouncer in statement pooling mode`, which `errors.Is` matches to `quarry.ErrUnsupported`.
-  - It reads the mode PgBouncer 1.26 and later report to each connection at login (`pgbouncer.pool_mode`), so it detects statement mode only on 1.26 and later.
-  - An older PgBouncer reports none: a list of one batch, which holds its `BEGIN` and `COMMIT`, then runs in one snapshot.
-  - On an older PgBouncer a list with includes is refused by PgBouncer at its first batch's `BEGIN`, as an update is (`quarry: devices: begin: FATAL: transaction blocks not allowed in statement pooling mode (SQLSTATE 08P01)`, measured on PgBouncer 1.25.1 in every execution mode), and the pool discards the connection.
+- The provider refuses a write and a one-snapshot list before it sends anything: `quarry: devices: the postgres provider does not support a write behind PgBouncer in statement pooling mode`, and `one snapshot (quarry.OneSnapshot)` in place of `a write` for the list. `errors.Is` matches either to `quarry.ErrUnsupported`.
+- It reads the mode PgBouncer 1.26 and later report to each connection at login (`pgbouncer.pool_mode`), so it detects statement mode only on those.
+- An older PgBouncer reports none. It refuses the `BEGIN` of a write, or of a list with includes, and closes the client connection (`FATAL: transaction blocks not allowed in statement pooling mode (SQLSTATE 08P01)`), which the pool discards. A list of one batch, which holds its `BEGIN` and `COMMIT`, runs in one snapshot.
 
 `TestPgBouncer_TransactionModeRunsEveryPath` and `TestPgBouncer_StatementModeRefusesTransactions` run these against PgBouncer 1.26.2 in each mode (`QUARRY_PGBOUNCER_TRANSACTION_DSN`, `QUARRY_PGBOUNCER_STATEMENT_DSN`; [build, run and test](../../quarrypgx/README.md#tests)). `TestUpdate_CurrentLocksHoldAcrossItsSends` holds the update's requirement: while a guarded update's membership changes wait, the target its owner statement left unchanged is still locked by `Current`.
 

@@ -51,34 +51,35 @@ type write struct {
 // what it carries (a remove writes null whatever value a client attached).
 // A test writes nothing. A merge's members are expanded by members.
 func (op *PatchOperation) writes() []write {
+	writes := op.appendWrites(nil)
+	return writes
+}
+
+// appendWrites is writes with op's appended.
+func (op *PatchOperation) appendWrites(writes []write) []write {
+	at := write{path: op.Path, schema: op.Schema}
 	switch {
 	case op.Op == PatchOpTest:
-		return nil
+		return writes
 	case op.Merge:
-		writes := []write{{path: op.Path, value: op.Value, kind: writeMerge, schema: op.Schema, replaced: op.replaced}}
-		return writes
+		at.kind, at.value, at.replaced = writeMerge, op.Value, op.replaced
 	case op.Op == PatchOpMove:
-		writes := []write{
-			{path: op.From, kind: writeClear, schema: op.fromSchema},
-			{path: op.Path, kind: writeCopy, schema: op.Schema},
-		}
-		return writes
+		writes = append(writes, write{path: op.From, kind: writeClear, schema: op.fromSchema})
+		at.kind = writeCopy
 	case op.Op == PatchOpCopy:
-		writes := []write{{path: op.Path, kind: writeCopy, schema: op.Schema}}
-		return writes
+		at.kind = writeCopy
 	case op.Op == PatchOpArrayAppend:
-		writes := []write{{path: op.Path, value: []any{op.Value}, kind: writeElements, schema: op.Schema}}
-		return writes
+		at.kind, at.value = writeElements, []any{op.Value}
 	case op.Schema != nil && op.Schema.Relation != nil && op.Op != PatchOpReplace && op.Value != nil:
 		// A membership add or remove names elements of the set.
 		values, _ := corevalue.AnySlice(op.Value)
-		writes := []write{{path: op.Path, value: values, kind: writeElements, schema: op.Schema}}
-		return writes
+		at.kind, at.value = writeElements, values
 	case op.Op == PatchOpRemove || op.Value == nil:
-		writes := []write{{path: op.Path, kind: writeClear, schema: op.Schema}}
-		return writes
+		at.kind = writeClear
+	default:
+		at.kind, at.value = writeSet, op.Value
 	}
-	writes := []write{{path: op.Path, value: op.Value, kind: writeSet, schema: op.Schema}}
+	writes = append(writes, at)
 	return writes
 }
 
@@ -143,13 +144,16 @@ func (w write) members() []write {
 // affectedPaths are the paths parsed's operations write, sorted and once
 // each: a move's source included, a test's path not.
 func affectedPaths(ops []*PatchOperation) []string {
-	seen := make(map[string]struct{}, len(ops))
+	paths := make([]string, 0, len(ops))
+	var writes []write
 	for _, op := range ops {
-		for _, w := range op.writes() {
-			seen[w.path] = struct{}{}
+		writes = op.appendWrites(writes[:0])
+		for _, w := range writes {
+			paths = append(paths, w.path)
 		}
 	}
-	paths := corebase.SortedKeys(seen)
+	slices.Sort(paths)
+	paths = slices.Compact(paths)
 	return paths
 }
 

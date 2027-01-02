@@ -104,8 +104,9 @@ func (f *InsertForm) sql(rows int) string {
 
 // Insert is req, whose form f is, compiled for its rows. They are chunked so
 // that no statement binds more than req.MaxParameters parameters (the
-// dialect's budget when zero): on PostgreSQL and CockroachDB a chunk binds
-// one document, so every row is one statement. Where the database fills the
+// dialect's budget when zero): on PostgreSQL and CockroachDB a chunk binds an
+// array per column where the catalog declares them, so every row is one
+// statement. Where the database fills the
 // keys (backend.InsertRequest.DatabaseKeys) on a database whose RETURNING
 // keeps no order (sqlwrite.Dialect.ReturnsInsertOrder), each row is a
 // statement of its own, so its returned row is told apart by the statement it
@@ -118,7 +119,7 @@ func (f *InsertForm) Insert(req backend.InsertRequest) (*Insert, error) {
 	perRow := req.DatabaseKeys() && !f.dialect.ReturnsInsertOrder()
 	plan := &Insert{}
 	for first := 0; first < len(req.Rows); {
-		n := chunkRows(f.dialect, f.columns, len(req.Rows)-first, budget, perRow)
+		n := chunkRows(f.rows, f.columns, len(req.Rows)-first, budget, perRow)
 		if n == 0 {
 			err := fmt.Errorf("quarry: %s: one row of %d columns exceeds the parameter budget of %d", f.table, f.columns, budget)
 			return nil, err
@@ -276,19 +277,19 @@ func RereadInserted(untyped filtersql.Dialect, req backend.InsertRequest, owners
 
 // chunkRows is how many of the next left rows one statement inserts: one
 // when each row is a statement of its own, otherwise as many as bind no
-// more than budget parameters of columns columns each (sqlwrite.Dialect.InsertParams),
-// none when not even one fits.
-func chunkRows(d sqlwrite.Dialect, columns, left, budget int, perRow bool) int {
+// more than budget parameters (dialect.InsertRows.Params) of columns columns
+// each, none when not even one fits.
+func chunkRows(rows dialect.InsertRows, columns, left, budget int, perRow bool) int {
 	if perRow {
 		left = 1
 	}
-	params := d.InsertParams(columns, left)
+	params := rows.Params(left)
 	if params <= budget {
 		return left
 	}
 	perStatement := budget / max(columns, 1)
-	rows := min(perStatement, left)
-	return rows
+	fitting := min(perStatement, left)
+	return fitting
 }
 
 // insertTypes are the types of columns, the columns an insert of res

@@ -210,11 +210,8 @@ func named(op *PatchOperation) patchplan.Operation {
 }
 
 // namesMember reports whether op writes or reads below its field, where it has
-// memberTokens, and splits no path that names a field whole.
+// memberTokens.
 func namesMember(op *PatchOperation) bool {
-	if namesField(op.Path) {
-		return false
-	}
 	tokens := memberTokens(op)
 	below := len(tokens) > 0
 	return below
@@ -268,7 +265,7 @@ func compose(p *ParsedPatch, cfg *composeConfig) (*ComposedPatch, error) {
 			// The server owns its stamped and counted columns; its value wins.
 			continue
 		}
-		_, seen := columnOps[col]
+		ops, seen := columnOps[col]
 		if !seen {
 			columns = append(columns, col)
 			// Most columns have one operation: a slice of the patch's own,
@@ -276,7 +273,7 @@ func compose(p *ParsedPatch, cfg *composeConfig) (*ComposedPatch, error) {
 			columnOps[col] = p.operations[i : i+1 : i+1]
 			continue
 		}
-		columnOps[col] = append(columnOps[col], op)
+		columnOps[col] = append(ops, op)
 	}
 	f := &folder{operations: p.operations, catalog: cfg.catalog}
 	c.columns = make([]*columnChange, 0, len(columns))
@@ -357,8 +354,7 @@ func (f *folder) position(op *PatchOperation) int {
 // columnType is the type of the column col whose field schema declares, as
 // the column stores it (core.TypeInfo.StoredIn).
 func (f *folder) columnType(col string, schema *PathSchema) core.TypeInfo {
-	declared := pathType(schema)
-	stored := declared.StoredIn(f.catalog[col])
+	stored := schema.column.StoredIn(f.catalog[col])
 	return stored
 }
 

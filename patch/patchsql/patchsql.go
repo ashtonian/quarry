@@ -128,11 +128,20 @@ func Render(update *patch.ComposedPatch, dialect filtersql.Dialect, opts ...Opti
 	if err != nil {
 		return nil, err
 	}
+	result, err := render(update.Plan(), update.Preconditions(), d, newConfig(opts))
+	return result, err
+}
+
+func newConfig(opts []Option) *config {
 	cfg := &config{}
 	for _, opt := range opts {
 		opt(cfg)
 	}
-	plan := update.Plan()
+	return cfg
+}
+
+// render is Render of plan, an update with preconditions, under cfg.
+func render(plan patchplan.Update, preconditions []patch.Precondition, d sqlwrite.Dialect, cfg *config) (*Result, error) {
 	b := &setBuilder{dialect: d, table: cfg.table, next: cfg.startParam + 1}
 	changes, err := b.columns(plan.Columns, cfg.changePredicate)
 	if err != nil {
@@ -147,7 +156,7 @@ func Render(update *patch.ComposedPatch, dialect filtersql.Dialect, opts ...Opti
 	if len(changes) > 0 {
 		changePredicate = "(" + strings.Join(changes, " OR ") + ")"
 	}
-	precondition, _, err := RenderPreconditions(d, update.Preconditions(), b.bind)
+	precondition, _, err := RenderPreconditions(d, preconditions, b.bind)
 	if err != nil {
 		return nil, err
 	}

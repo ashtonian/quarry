@@ -33,7 +33,7 @@ The root package forwards to `engine` everything that does not depend on a row t
 | `jsondoc/` | What the filter grammar and its backends share below the grammar, naming none of its types: it reads a JSON document column. Of quarry it imports `core`, `core/corevalue`, `decimals` and `geo` |
 | `filterbase/` | What the filter grammar and its backends share below the grammar, naming none of its types. Of quarry it imports `core`, `core/corevalue` and `quarryerr` |
 | `filterkit/` | What the filter grammar's two backends, `filter/filtersql` and `filter/filtermem`, share above the grammar, which the grammar itself does not use. Of quarry it imports `filter`, `core/corevalue`, `filterbase` and `geo` |
-| `dialect/` | Dialect primitives and their names, SQL string literals (an escape string on PostgreSQL for text holding a backslash, so it reads as itself whatever `standard_conforming_strings` is) and SQLite JSON paths that read every label as itself |
+| `dialect/` | Dialect primitives and their names, the contracts of an insert's and an update's rows (`InsertRows`, `UpdateRows`), a UUID array any driver binds (`UUIDs`), SQL string literals (an escape string on PostgreSQL for text holding a backslash, so it reads as itself whatever `standard_conforming_strings` is) and SQLite JSON paths that read every label as itself |
 | `shapes/` | The gowalker engines and checks core and the internal packages share (encoding/json's member naming, a stored document's compiled shape, an unwritable field's refusal), so core's API names no gowalker type |
 | `exactjson/` | The decode a request's and a row's documents share, as encoding/json decodes but for a number in an `any`, a `json.Number` of its text, its options compiled once per type so a type with no `any` pays nothing (`exactjson.For`); an `any`, a `map[string]any` and a `[]any` are read by a walk of the document's tokens rather than by reflection |
 | `jsonkeys/` | A stored document's member spelling against its Go type, compiled once per type and read only for a type whose decode a spelling can change (`ValidatorFor`), and whether encoding/json can decode every member it writes (`CheckDecodable`) |
@@ -96,8 +96,8 @@ It compiles:
 
 - A list's page, fragment, count, facets and includes, and each expansion's statement, each owner's first pairs joined to the related rows.
 - An update's `Current`, `Conflict`, `Lock` and `Owner`, then its relation statements and rereads for its owners' keys.
-- An update batch's chunks, bounded by the parameters each statement binds.
-- An insert's chunks, as many rows a statement as the dialect's parameter budget holds (`InsertRows`, `InsertParams`: one JSON document on PostgreSQL and CockroachDB).
+- An update batch's reads, in chunks bounded by the parameters each statement binds, and its writes, a statement for the rows that assign the same columns alike and one for each other row.
+- An insert's chunks, as many rows a statement as the dialect's parameter budget holds (`InsertRows`: one array per column on PostgreSQL and CockroachDB).
 - A delete's `Lock`, a target of several rows in key order and a filter target counted to one row past its bound, and its `DELETE … RETURNING`.
 
 Each entry point compiles for the dialect the request's catalog types and refuses a resource whose tables that dialect cannot type (`Typed`: CockroachDB's before a read has found them, `ErrCatalogUnchecked`).
@@ -269,7 +269,7 @@ It holds:
 | [`engine/scan.go`](engine/scan.go) | The per-column rules a scan runs by, built once per resource (`RowRules`), which `quarryplan.RowScanner` and `quarryplan.KeyScanner` scan through, and the scan state a result's rows reuse (`RowScan`, which a `quarryplan.RowScanner` pools with the row it scans into) |
 | [`engine/read_expr.go`](engine/read_expr.go) | Computed columns (`ReadExpr`, `ColumnExpr`, `SQL`), declared on the filter schema (`filter.ResourceSchema.Computed`) and resolved for each statement's dialect |
 | [`engine/tenant.go`](engine/tenant.go) | The tenant key: the one value every statement binds `Scope.Tenant` as, checked against every tenant column a resource reaches through its relations at any depth, and the relation graph a model builds it in, shared read-only by every resource the model binds |
-| [`engine/update.go`](engine/update.go) | Updates: `Target` and its keys, an update's and a batch's composition, `quarryplan.UpdatePlan`, and `quarryplan.UpdateBatchPlan` and `quarryplan.UpdateBatchChunk`: bounded varied column updates with exact preimage checks |
+| [`engine/update.go`](engine/update.go) | Updates: `Target` and its keys, an update's and a batch's composition, `quarryplan.UpdatePlan`, and `quarryplan.UpdateBatchPlan` with its chunks and owners: bounded varied column updates with exact preimage checks |
 | [`engine/count.go`](engine/count.go) | Counts and existence checks: a list's total alone, composed as a list for no rows of the request's filter and search, bounded by `UpTo`; a get of one key reading the key's columns alone; their sinks |
 | [`engine/execute.go`](engine/execute.go) | What a resource runs on its provider: each read's options (`ExactBelow`, `OneSnapshot`, `Primary`, `ForUpdate`, `IncludeKeys`) and where it reads (the provider's reader or its writer, or a transaction's view, `In`) |
 | [`engine/partial.go`](engine/partial.go) | `FieldMask`, the field mask every item of a partial page shares, and the columns a mask's list reads (the mask's, the key, the keyset's) |

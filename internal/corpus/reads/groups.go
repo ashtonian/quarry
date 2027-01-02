@@ -248,6 +248,29 @@ func runGroupedLists(t *testing.T, b kit.SQLBackend) {
 			page := kit.ListPage(t, r, req, tenant)
 			assert.Equal(t, []string{"2026-01-01 2026-03-31 #3", "2026-04-01 2026-04-01 #1", "null infinity #1"}, renderGroups(t, page.Groups, "day:quarter", "day:max"))
 		})
+
+		t.Run("equal numbers are one group, and NaN and an infinite instant no value", func(t *testing.T) {
+			p, db := loadSales(t, b)
+			r, err := newSales(p)
+			require.NoError(t, err)
+			for _, update := range []string{
+				"UPDATE sales SET weight = 'NaN', sold_at = 'infinity' WHERE id = 's1'",
+				"UPDATE sales SET weight = '-Infinity', price = 10.5 WHERE id = 's5'",
+			} {
+				_, err = db.ExecContext(t.Context(), update)
+				require.NoError(t, err)
+			}
+			list := func(by, aggregates string) *filter.Groups {
+				req, err := r.Table().ParseList(url.Values{"group_by": {by}, "aggregate": {aggregates}, "page_size": {"0"}})
+				require.NoError(t, err)
+				page := kit.ListPage(t, r, req, tenant)
+				return page.Groups
+			}
+			assert.Equal(t, []string{"0.25 0.2 0.2 1 #1", "10.5 null null 1 #2", "100 null null 1 #1", "null 2.5 2.5 1 #1"},
+				renderGroups(t, list("price", "weight:min,weight:sum,sold_at:count"), "price", "weight:min", "weight:sum", "sold_at:count"))
+			assert.Equal(t, []string{"2026-02-01T00:00:00.000000000Z #2", "2026-03-01T00:00:00.000000000Z #1", "2026-04-01T00:00:00.000000000Z #1", "null #1"},
+				renderGroups(t, list("sold_at:month", ""), "sold_at:month"))
+		})
 	}
 
 	t.Run("a request the parser refuses", func(t *testing.T) {

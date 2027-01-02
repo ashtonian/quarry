@@ -2,6 +2,7 @@ package core
 
 import (
 	"reflect"
+	"sync"
 
 	"github.com/ashtonian/quarry/internal/shapes"
 )
@@ -13,18 +14,41 @@ import (
 // a document of it holds is the type's own business. A nil type is false.
 // It is the one test every reader of a document applies.
 func CustomJSON(t reflect.Type) bool {
-	unmarshalers := shapes.JSONUnmarshalers()
-	customJSON := MarshalsJSON(t) || implementsOnValueOrPointer(t, unmarshalers[:]...)
-	return customJSON
+	methods := jsonMethodsOf(t)
+	return methods.custom
 }
 
 // MarshalsJSON reports a type that encodes itself as JSON: CustomJSON's
 // marshaling half, MarshalJSON or MarshalJSONTo on its value or its
 // pointer. A nil type is false.
 func MarshalsJSON(t reflect.Type) bool {
-	marshalers := shapes.JSONMarshalers()
-	marshalsJSON := implementsOnValueOrPointer(t, marshalers[:]...)
-	return marshalsJSON
+	methods := jsonMethodsOf(t)
+	return methods.marshals
+}
+
+// jsonMethods are which of the JSON methods a type has: marshals one that
+// encodes it, custom that or one that decodes it.
+type jsonMethods struct {
+	marshals, custom bool
+}
+
+var jsonMethodCache sync.Map //nolint:gochecknoglobals // process-wide cache of immutable per-type data, bounded by the program's types
+
+func jsonMethodsOf(t reflect.Type) jsonMethods {
+	if t == nil {
+		return jsonMethods{}
+	}
+	cached, ok := jsonMethodCache.Load(t)
+	if ok {
+		methods, _ := cached.(jsonMethods) // the only type stored
+		return methods
+	}
+	marshalers, unmarshalers := shapes.JSONMarshalers(), shapes.JSONUnmarshalers()
+	marshals := implementsOnValueOrPointer(t, marshalers[:]...)
+	custom := marshals || implementsOnValueOrPointer(t, unmarshalers[:]...)
+	methods := jsonMethods{marshals: marshals, custom: custom}
+	jsonMethodCache.Store(t, methods)
+	return methods
 }
 
 // implementsOnValueOrPointer reports t or *t implementing one of ifaces, as

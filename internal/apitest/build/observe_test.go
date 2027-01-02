@@ -183,8 +183,12 @@ func TestDescribe(t *testing.T) {
 				assert.Equal(t, observe.OperationUpdateBatch, d.Operation)
 				assert.Equal(t, "accounts", d.Table)
 				require.Len(t, plan.Chunks, 1)
-				require.NotNil(t, plan.Chunks[0].Owner)
-				stages(t, d, []stage{{"current", plan.Chunks[0].Current.Args}, {"owner", plan.Chunks[0].Owner.Args}})
+				stagesWanted := []stage{{"current", plan.Chunks[0].Current.Args}}
+				require.NotEmpty(t, plan.Owners)
+				for _, owner := range plan.Owners {
+					stagesWanted = append(stagesWanted, stage{"owner", owner.Args})
+				}
+				stages(t, d, stagesWanted)
 				redacted(t, d)
 			})
 		})

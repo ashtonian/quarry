@@ -46,11 +46,11 @@ For read/modify/write patches (`test`, `copy`, `move`, nested pointers), protect
 - The scope is checked before any item: a missing tenant (`ErrTenantRequired`) or one the resource's tenant columns cannot hold (`ErrTenantInvalid`) refuses the batch, empty or not, and the tenant is normalized once for every item. It grants no authority.
 - `quarryplan.UpdateBatch` returns the statements without running them.
 
-The batch runs in one transaction (a savepoint inside the resource's, under `In`): every chunk's `Current` first, each required to hold exactly its chunk's keys, then every `Owner` in chunk order.
+The batch runs in one transaction (a savepoint inside the resource's, under `In`): every chunk's `Current` first, each required to hold exactly its chunk's keys, then every one of `Owners`.
 
 - A target that is missing, inaccessible or invalid returns `ErrUpdateBatchTargets` and writes nothing.
 - When every target is there and some do not hold what their `Expect` states, the batch returns E2094, whose `Details[quarryerr.DetailRows]` are their positions in the call, and writes nothing.
-- With `quarry.Judge` the application's function is called once, between the last `Current` and the first `Owner`, with every chunk's rows, so a refused row of any chunk leaves nothing to undo ([judging rows](../guides/updates.md#judging-rows)).
+- With `quarry.Judge` the application's function is called once, between the last `Current` and the first of `Owners`, with every chunk's rows, so a refused row of any chunk leaves nothing to undo ([judging rows](../guides/updates.md#judging-rows)).
 - PostgreSQL locks the targets in key order. On SQLite the batch's transaction holds the write lock from its start (`BEGIN IMMEDIATE`; an application's own transaction needs `_txlock=immediate`, see [SQLite configuration](sqlite.md#database-settings)).
 - The returned `UpdateResult` holds the owners' changed postimages in `Changed` and, with `SkipUnchanged`, the targets they left — which keep their stamps and counters — in `Unchanged`.
 - Both are in key order. `Indexes` holds each one's position in the call, so a row is matched to its request without comparing keys, which the database may hold in another spelling than the request's:
@@ -62,16 +62,26 @@ The batch runs in one transaction (a savepoint inside the resource's, under `In`
   }
   ```
 
-`quarryplan.UpdateBatchPlan.Chunks` holds each chunk's canonical `Keys`, its `Current`
-statement and an optional `Owner` statement: what `UpdateBatch` runs, in that
-order, for a log or a review of a batch before it runs. A chunk's `Stale` reads
-the keys of its rows with an `Expect`, and runs only when `Current` missed one.
+`quarryplan.UpdateBatchPlan` is what `UpdateBatch` runs, in order, for a log or a
+review of a batch before it runs:
+
+- `Chunks` are the reads: each chunk's canonical `Keys` and its `Current`
+  statement, which locks them. One `Current` reads every row by its key and, for
+  rows with an `Expect`, by what each expects, as many as its parameters allow;
+  a row with a `Policy` of its own adds a condition of its own. A chunk's
+  `Stale` reads the keys of its rows with an `Expect`, and runs only when
+  `Current` missed one.
+- `Owners` are the writes, each with the `Keys` it writes. Rows whose patches
+  assign the same columns in the same way share one `UPDATE … FROM`, which reads
+  their values from arrays on PostgreSQL and CockroachDB and from a `VALUES` list
+  on SQLite. A row no other shares a form with has an `UPDATE` of its own, and a
+  row whose patch assigns nothing has none.
 
 The batch is bounded by the resource's `quarry.WriteLimits`, overridden limit by limit by the call's `quarry.WithLimits` ([write limits](../guides/write-rules.md#write-limits)): 500 rows (`quarry.DefaultMaxRows`) and a parameter budget of 999 for SQLite or 65535 for PostgreSQL and CockroachDB unless either sets them.
 
 - A batch of more rows than `MaxRows` fails with `ErrTooManyRows` before any statement runs; a negative limit refuses.
 - A batch's rows change no relation membership, so `MaxPairs` does not bound it. It bounds a create's members and an update's relation operations over its target ([write limits](../guides/write-rules.md#write-limits)). An E2098 with `details.count`, `details.limit` and `details.field`, the relation whose changes pass it, is that bound: split the write, or raise `MaxPairs`.
-- Chunks contain batched statements, not one UPDATE per item.
+- Give the rows of a batch patches of one shape where you can: rows that assign the same columns are one statement, and each other shape is another.
 - A single item exceeding the parameter budget refuses the whole plan.
 - Empty input has no statements.
 - Keys normalize by the one key rule (`corevalue.NormalizeKey`), each value as its column's type; duplicate normalized keys refuse.

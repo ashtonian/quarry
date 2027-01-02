@@ -480,58 +480,42 @@ type UpdateIndexes struct {
 	Changed, Unchanged []int
 }
 
-// batchSink splits an update batch's rows, part by part
-// (backend.BatchSink).
+// batchSink splits an update batch's rows (backend.BatchSink).
 type batchSink struct {
-	r     *Core
-	parts []batchPart
-	res   RowsUpdate
+	r *Core
+	// targets are the rows of every part as they stood, in key order, and
+	// changed those the batch wrote, in the order its statements returned them.
+	targets RowSlice
+	changed RowSlice
+	res     RowsUpdate
 	// pairs are the batch's keys, at each one's position among the rows the
 	// call gave, and match the rows they selected (Pair).
 	pairs *keyPairs
 	at    []int
 	match keyMatch
-	// judge refuses the rows of every part as they stand (Judge); nil for a
-	// batch nothing judges.
+	// judge refuses the rows as they stand (Judge); nil for a batch nothing
+	// judges.
 	judge func(targets RowSlice) error
 }
 
-// batchPart is one part of a batch: its keys, its targets as they stood,
-// and the rows it wrote.
-type batchPart struct {
-	keys    []Key
-	targets RowSlice
-	changed RowSlice
-}
-
 func (s *batchSink) Targets(keys []core.Key, rows backend.Rows) error {
-	// A part reads at most its keys' rows, a chunk's (Limits.MaxParameters).
+	// A part reads at most its keys' rows.
 	items, err := s.r.scanRowsOver(rows, nil, len(keys))
-	s.parts = append(s.parts, batchPart{keys: keys, targets: items})
+	held := s.targets.Len()
+	if held == 0 {
+		s.targets = items
+		return err
+	}
+	s.targets.pushAll(items)
+	// The parts read the same columns of one table.
+	s.targets.rules = items.rules
 	return err
-}
-
-// targets are the targets of every part, in order: a batch of one part's are
-// that part's own.
-func (s *batchSink) targets() RowSlice {
-	if len(s.parts) == 1 {
-		only := s.parts[0].targets
-		return only
-	}
-	var all RowSlice
-	for _, part := range s.parts {
-		all.pushAll(part.targets)
-		// The parts read the same columns of one table.
-		all.rules = part.targets.rules
-	}
-	return all
 }
 
 // Pair pairs the batch's keys with the targets of every part, since two
 // parts may name one row by two spellings of its key.
 func (s *batchSink) Pair(compare backend.CompareTexts) error {
-	targets := s.targets()
-	keys, err := s.r.storedKeys(targets)
+	keys, err := s.r.storedKeys(s.targets)
 	if err != nil {
 		return err
 	}
@@ -563,76 +547,73 @@ func (s *batchSink) Check() error {
 	return nil
 }
 
-// Judge refuses the targets of every part together, so no part is written
-// when one of another is refused.
+// Judge refuses the targets of every part together, so no row is written
+// when another is refused.
 func (s *batchSink) Judge() error {
 	if s.judge == nil {
 		return nil
 	}
-	targets := s.targets()
-	err := s.judge(targets)
+	err := s.judge(s.targets)
 	return err
 }
 
-func (s *batchSink) Changed(part int, rows backend.Rows) error {
-	if part < 0 || part >= len(s.parts) {
-		err := fmt.Errorf("quarry: %s: update batch part %d of %d", s.r.Table, part, len(s.parts))
-		return err
-	}
-	// A part writes at most the targets it read.
-	items, err := s.r.scanRowsOver(rows, nil, s.parts[part].targets.Len())
-	s.parts[part].changed = items
+func (s *batchSink) Changed(rows backend.Rows) error {
+	// The batch writes at most the targets it read.
+	items, err := s.r.scanRowsOver(rows, nil, s.targets.Len()-s.changed.Len())
+	s.changed.pushAll(items)
 	return err
 }
 
 func (s *batchSink) Reset() { *s = batchSink{r: s.r, pairs: s.pairs, at: s.at, judge: s.judge} }
 
-// Split builds the result: as Changed the rows each part wrote, part by
-// part, and as Unchanged the targets each part's writes left, each at the
-// position of the batch row that named it.
+// Split builds the result in the targets' order, which is their keys': as
+// Changed each target the batch wrote, as it wrote it, and as Unchanged the
+// others as they stood, each at the position of the batch row that named it.
 func (s *batchSink) Split() error {
-	positions, err := s.positions()
-	if err != nil {
-		return err
-	}
-	indexes := &UpdateIndexes{}
-	res := RowsUpdate{Indexes: indexes}
-	for _, part := range s.parts {
-		var unchanged RowSlice
-		unchanged, err = s.r.unchangedRows(part.changed, part.targets)
+	written := make(map[string]int, s.changed.Len())
+	for i := range s.changed.Len() {
+		id, err := s.r.rowKey(s.changed.at(i))
 		if err != nil {
 			return err
 		}
-		res.Changed.pushAll(part.changed)
-		res.Unchanged.pushAll(unchanged)
+		written[id] = i
 	}
-	indexes.Changed, err = s.r.positionsOf(res.Changed, positions)
-	if err != nil {
-		return err
+	positions := s.positions()
+	indexes := &UpdateIndexes{}
+	res := RowsUpdate{Indexes: indexes}
+	for i := range s.targets.Len() {
+		target := s.targets.at(i)
+		id, err := s.r.rowKey(target)
+		if err != nil {
+			return err
+		}
+		position := positions[i]
+		row, changed := written[id]
+		if !changed {
+			res.Unchanged.push(target)
+			indexes.Unchanged = append(indexes.Unchanged, position)
+			continue
+		}
+		delete(written, id)
+		res.Changed.push(s.changed.at(row))
+		indexes.Changed = append(indexes.Changed, position)
 	}
-	indexes.Unchanged, err = s.r.positionsOf(res.Unchanged, positions)
-	if err != nil {
+	if len(written) > 0 {
+		err := fmt.Errorf("quarry: %s: the update batch returned a row it did not name", s.r.Table)
 		return err
 	}
 	s.res = res
 	return nil
 }
 
-// positions are the positions, among the rows the call gave, of the batch
-// rows that named the targets, by each target's own key (Core.rowKey): the
-// database may hold it in another spelling than the batch's (keyPairs).
-func (s *batchSink) positions() (map[string]int, error) {
-	targets := s.targets()
-	positions := make(map[string]int, targets.Len())
+// positions are each target's, by its own position: where the batch row that
+// named it stands among the rows the call gave.
+func (s *batchSink) positions() []int {
+	positions := make([]int, s.targets.Len())
 	for key, row := range s.match.row {
-		if row == unmatched || s.match.again[key] {
-			continue
+		if row != unmatched && !s.match.again[key] {
+			positions[row] = s.at[key]
 		}
-		id, err := s.r.rowKey(targets.at(row))
-		if err != nil {
-			return nil, err
-		}
-		positions[id] = s.at[key]
 	}
-	return positions, nil
+	return positions
 }

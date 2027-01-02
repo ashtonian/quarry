@@ -87,24 +87,13 @@ func BenchmarkRoutes(b *testing.B) {
 	routebench.Run(b, p)
 }
 
-// BenchmarkUpdateBatchTyped writes every column of a batch of rows of
-// int8, float8, numeric, timestamptz, date, uuid and boolean columns on the
-// PostgreSQL test server (quarrytest.BenchTypedUpdates): what binding each
-// value costs beside the batch's round trips.
-func BenchmarkUpdateBatchTyped(b *testing.B) {
+// BenchmarkTypedWrites creates and updates batches of rows of int8, float8,
+// numeric, timestamptz, date, uuid and boolean columns on the PostgreSQL test
+// server (quarrytest.BenchTypedWrites).
+func BenchmarkTypedWrites(b *testing.B) {
 	pool := pgtest.PostgresPool(b)
 	ctx := pgtest.Context(b)
-	_, err := pool.Exec(ctx, `CREATE TABLE typed_rows (
-		id bigint PRIMARY KEY, i8 bigint NOT NULL, f8 double precision NOT NULL, num numeric NOT NULL,
-		at timestamptz NOT NULL, day date NOT NULL, u uuid NOT NULL, flag boolean NOT NULL)`)
-	if err != nil {
-		b.Fatal(err)
-	}
-	batch := &pgx.Batch{}
-	for id := range int64(quarrytest.TypedBenchRows) {
-		batch.Queue(`INSERT INTO typed_rows VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, quarrytest.TypedBenchValues(id+1)...)
-	}
-	err = pool.SendBatch(ctx, batch).Close()
+	_, err := pool.Exec(ctx, quarrytest.TypedTable)
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -112,7 +101,7 @@ func BenchmarkUpdateBatchTyped(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	quarrytest.BenchTypedUpdates(b, quarry.MustNew[quarrytest.TypedRow](p, "typed_rows"))
+	quarrytest.BenchTypedWrites(b, p)
 }
 
 // benchProvider is the provider over a fresh schema of the test server

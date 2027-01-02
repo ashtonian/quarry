@@ -2565,7 +2565,7 @@
           }
         ]
       },
-      "sqlPostgres": "EXISTS (SELECT 1 FROM unnest(\"conf_entities\".\"tags\") AS elem1__(v) WHERE elem1__.v IS NOT NULL AND elem1__.v = $1)",
+      "sqlPostgres": "(\"conf_entities\".\"tags\" IS NOT NULL AND \"conf_entities\".\"tags\" @\u003e $1)",
       "sqlSqlite": "EXISTS (SELECT 1 FROM json_each(\"conf_entities\".\"tags\") AS elem1__ WHERE typeof(elem1__.key) = 'integer' AND (CASE WHEN elem1__.type = 'text' THEN elem1__.value END) IS NOT NULL AND (CASE WHEN elem1__.type = 'text' THEN elem1__.value END) = ?1)"
     },
     {
@@ -3319,7 +3319,7 @@
         "value": "2026-01-01"
       },
       "sqlPostgres": "\"conf_entities\".\"day\" \u003e $1",
-      "sqlSqlite": "substr(\"conf_entities\".\"day\", 1, 10) \u003e ?1"
+      "sqlSqlite": "\"conf_entities\".\"day\" \u003e ?1"
     },
     {
       "name": "err_date_operator",

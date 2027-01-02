@@ -116,30 +116,8 @@ func pgCondition(d postgresFamily, field *filter.FieldSchema, op filter.FilterOp
 			err = filterkit.UnsupportedOperator(field, op)
 			return "", err
 		}
-		texts, err := pgArrayTexts(core.TypeInfo{Type: field.Elem, NumberKind: field.NumberKind}, value)
-		if err != nil {
-			err = fmt.Errorf("field %s: %w", field.ExternalName, err)
-			return "", err
-		}
-		if field.Elem == core.FieldTypeInterval {
-			column := d.intervalArrayOrder(intervalColumn(expr))
-			array := pgArray(texts)
-			contained := d.intervalArrayOrder(intervalParam(bind(array)))
-			condition := column + " @> " + contained
-			return condition, nil
-		}
-		if comparesNumbers(field) {
-			condition := pgContainsNumbers(d, field, expr, texts, bind)
-			return condition, nil
-		}
-		// The parameter takes the column's array type, which reads the texts.
-		array := pgArray(texts)
-		param, err := d.castArray(field, bind(array))
-		if err != nil {
-			return "", err
-		}
-		condition := expr + " @> " + param
-		return condition, nil
+		condition, err := pgArrayCondition(d, field, arrayContains, value, bind)
+		return condition, err
 	}
 
 	switch op {
@@ -556,6 +534,12 @@ func pgArrayTexts(elem core.TypeInfo, value any) ([]string, error) {
 // literal's own text: written as array_out writes it, it is the text of a
 // column holding those elements.
 func pgArray(texts []string) string {
+	literal := pgArrayLiteral(texts, nil)
+	return literal
+}
+
+// pgArrayLiteral is pgArray's, with NULL for each text null marks.
+func pgArrayLiteral(texts []string, null []bool) string {
 	size := len("{}")
 	for _, text := range texts {
 		size += len(`"",`) + len(text)
@@ -566,6 +550,10 @@ func pgArray(texts []string) string {
 	for i, text := range texts {
 		if i > 0 {
 			b.WriteByte(',')
+		}
+		if null != nil && null[i] {
+			b.WriteString("NULL")
+			continue
 		}
 		if !pgArrayQuotes(text) {
 			b.WriteString(text)
@@ -1081,6 +1069,75 @@ func pgScalarElement(f *filter.FieldSchema, alias string) *filter.FieldSchema {
 	return scalarElement
 }
 
+// The operators that compare an array column with an array of values.
+const (
+	arrayContains = " @> " // holds each of them
+	arrayOverlaps = " && " // holds one of them
+)
+
+// arrayOverlapMaxValues is the largest set an array column is tested for by
+// arrayOverlaps, which compares each element with each member. An element
+// table hashes a larger set's members, and reads a table no index serves
+// sooner.
+const arrayOverlapMaxValues = 32
+
+// pgArrayCondition compares the array column field reads with values by op.
+// The parameter takes the column's array type, which reads the values' texts.
+func pgArrayCondition(d postgresFamily, field *filter.FieldSchema, op string, values any, bind func(any) string) (string, error) {
+	texts, err := pgArrayTexts(core.TypeInfo{Type: field.Elem, NumberKind: field.NumberKind}, values)
+	if err != nil {
+		err = fmt.Errorf("field %s: %w", field.ExternalName, err)
+		return "", err
+	}
+	expr := FieldExpr(d, field)
+	if field.Elem == core.FieldTypeInterval {
+		column := d.intervalArrayOrder(intervalColumn(expr))
+		array := pgArray(texts)
+		compared := d.intervalArrayOrder(intervalParam(bind(array)))
+		condition := column + op + compared
+		return condition, nil
+	}
+	if comparesNumbers(field) {
+		condition := pgNumbersCondition(d, field, expr, op, texts, bind)
+		return condition, nil
+	}
+	array := pgArray(texts)
+	param, err := d.castArray(field, bind(array))
+	if err != nil {
+		return "", err
+	}
+	condition := expr + op + param
+	return condition, nil
+}
+
+// pgColumnContainsElement is pgContainsElement of an array column: `$eq` as
+// `column @> ARRAY[value]`, and `$in` of at most arrayOverlapMaxValues values
+// as `column && values`, which a GIN index on the column serves.
+func pgColumnContainsElement(d postgresFamily, f *filter.FieldSchema, cond *filter.FilterNode, bind func(any) string) (string, bool, error) {
+	op := arrayContains
+	values := []any{cond.Value}
+	switch cond.Op {
+	case filter.OpEq:
+	case filter.OpIn:
+		members, ok := corevalue.AnySlice(cond.Value)
+		if !ok || len(members) == 0 || len(members) > arrayOverlapMaxValues {
+			return "", false, nil
+		}
+		op, values = arrayOverlaps, members
+	default:
+		return "", false, nil
+	}
+	if slices.Contains(values, nil) {
+		return "", false, nil
+	}
+	held, err := pgArrayCondition(d, f, op, values, bind)
+	if err != nil {
+		return "", false, err
+	}
+	condition := "(" + FieldExpr(d, f) + " IS NOT NULL AND " + held + ")"
+	return condition, true, nil
+}
+
 // containsElement renders `$some` of a string, boolean or number element of
 // a jsonb array path equal to a value (`$eq`) as `doc @> fragment`, and to
 // one of at most ContainmentMaxValues values (`$in`) as `doc @> ANY(...)`,
@@ -1088,16 +1145,23 @@ func pgScalarElement(f *filter.FieldSchema, alias string) *filter.FieldSchema {
 // holds exactly when the member is an array with an equal element; the
 // document's NULL test keeps a NULL document False rather than Unknown, so
 // `$some` stays two-valued under any negation. Decimals keep the element
-// table (a decimal element may be held as a string).
+// table (a decimal element may be held as a string). An array column's
+// elements are pgColumnContainsElement's.
 func (d postgresDialect) containsElement(f *filter.FieldSchema, cond *filter.FilterNode, bind func(any) string) (string, bool, error) {
 	containsElement, element, err := pgContainsElement(d, f, cond, bind)
 	return containsElement, element, err
 }
 
 func pgContainsElement(d postgresFamily, f *filter.FieldSchema, cond *filter.FilterNode, bind func(any) string) (string, bool, error) {
+	if cond == nil || cond.Field == nil || !filterbase.IsElement(cond.Field) {
+		return "", false, nil
+	}
 	p := f.Path
-	if p == nil || p.Storage != filter.StorageJSONB || !containable(f.Elem) ||
-		cond == nil || cond.Field == nil || !filterbase.IsElement(cond.Field) {
+	if p == nil && f.DataType == core.FieldTypeArray {
+		condition, ok, err := pgColumnContainsElement(d, f, cond, bind)
+		return condition, ok, err
+	}
+	if p == nil || p.Storage != filter.StorageJSONB || !containable(f.Elem) {
 		return "", false, nil
 	}
 	fragment := func(v any) (string, error) {
@@ -1244,6 +1308,9 @@ func (d postgresDialect) castArray(f *filter.FieldSchema, param string) (string,
 // AssignedParam is param: PostgreSQL types a written value by its column.
 func (postgresDialect) AssignedParam(_, _, param string) (string, error) { return param, nil }
 
+// assignedCast is none, as AssignedParam casts none.
+func (postgresDialect) assignedCast(core.CatalogColumn) string { return "" }
+
 // nanLast is expr: float8 and numeric order NaN after +Infinity.
 func (postgresDialect) nanLast(expr string, _ core.FieldType) string { return expr }
 
@@ -1275,8 +1342,7 @@ func pgNumberKey(d postgresFamily, f *filter.FieldSchema) string {
 		numberKey := "trim_scale(" + expr + ")::text"
 		return numberKey
 	case f.DataType == core.FieldTypeDecimal:
-		text := "trim_scale(" + expr + ")::text"
-		numberKey := finiteKey(text, text)
+		numberKey := finite(expr, "trim_scale("+expr+")::text")
 		return numberKey
 	case f.DataType == core.FieldTypeInt:
 		numberKey := "(" + expr + ")::text"
@@ -1286,11 +1352,49 @@ func pgNumberKey(d postgresFamily, f *filter.FieldSchema) string {
 	if f.NumberKind == reflect.Float32 {
 		text = "(" + expr + ")::float4::text"
 	}
-	numberKey := finiteKey(text, text+"::numeric::text")
+	numberKey := finite(expr, text+"::numeric::text")
 	return numberKey
 }
 
-// exactNumber casts an int to numeric, whose sums never overflow, and reads
+// groupedValue is the value itself: PostgreSQL compares and hashes each of
+// these types as its key's text compares, in a fraction of what writing the
+// text takes. A numeric's equal values (1.0 and 1.00) share the key
+// trim_scale gives them, and a float's two zeros numeric's one.
+func (d postgresDialect) groupedValue(f *filter.FieldSchema) (string, bool) {
+	value, ok := pgGroupedValue(d, f)
+	return value, ok
+}
+
+func pgGroupedValue(d postgresFamily, f *filter.FieldSchema) (string, bool) {
+	expr := FieldExpr(d, f)
+	number := f.DataType == core.FieldTypeInt || f.DataType == core.FieldTypeFloat || f.DataType == core.FieldTypeDecimal
+	if f.Path != nil {
+		// A member's number is jsonb's numeric, and its timestamp or UUID
+		// the canonical text.
+		grouped := number || f.DataType == core.FieldTypeBool
+		return expr, grouped
+	}
+	switch f.DataType {
+	case core.FieldTypeInt, core.FieldTypeBool, core.FieldTypeDate, core.FieldTypeUUID:
+		return expr, true
+	case core.FieldTypeFloat:
+		value := expr
+		if f.NumberKind == reflect.Float32 {
+			value = "(" + expr + ")::float4"
+		}
+		value = finite(expr, value)
+		return value, true
+	case core.FieldTypeDecimal:
+		value := finite(expr, expr)
+		return value, true
+	case core.FieldTypeTimestamp:
+		value := finite(expr, expr)
+		return value, true
+	}
+	return "", false
+}
+
+// exactNumber casts an int to numeric, whose remainders are exact, and reads
 // a float through its shortest text at its precision, as numberKey does.
 // jsonb's numbers are numeric.
 func (d postgresDialect) exactNumber(f *filter.FieldSchema) string {
@@ -1304,7 +1408,7 @@ func pgExactNumber(d postgresFamily, f *filter.FieldSchema) string {
 	case f.Path != nil:
 		return expr
 	case f.DataType == core.FieldTypeDecimal:
-		number := finiteKey("("+expr+")::text", expr)
+		number := finite(expr, expr)
 		return number
 	case f.DataType == core.FieldTypeInt:
 		number := "(" + expr + ")::numeric"
@@ -1314,7 +1418,7 @@ func pgExactNumber(d postgresFamily, f *filter.FieldSchema) string {
 	if f.NumberKind == reflect.Float32 {
 		text = "(" + expr + ")::float4::text"
 	}
-	number := finiteKey(text, "("+text+")::numeric")
+	number := finite(expr, "("+text+")::numeric")
 	return number
 }
 
@@ -1353,7 +1457,7 @@ func pgAverageOrder(sum, count string) string {
 }
 
 // timeBucket truncates the value's UTC wall time, which no session TimeZone
-// changes, and writes it as timestampKey does, or a date as its text.
+// changes; an infinite value has no bucket.
 func (d postgresDialect) timeBucket(f *filter.FieldSchema, unit filter.TimeUnit) string {
 	bucket := pgTimeBucket(d, f, unit)
 	return bucket
@@ -1367,25 +1471,36 @@ func pgTimeBucket(d postgresFamily, f *filter.FieldSchema, unit filter.TimeUnit)
 		// A member is canonical text: its seconds place it in every bucket.
 		wall = "left(" + expr + ", 19)::timestamp"
 	case f.DataType == core.FieldTypeDate:
-		// An infinite date has no bucket: PostgreSQL formats its timestamp
-		// as NULL, and CockroachDB refuses the cast.
-		wall = "NULLIF(NULLIF((" + expr + ")::date, 'infinity'::date), '-infinity'::date)::timestamp"
+		// CockroachDB refuses an infinite date's cast.
+		wall = finite(expr, "("+expr+")::date::timestamp")
 	default:
-		wall = "(" + expr + ") AT TIME ZONE 'UTC'"
+		wall = finite(expr, "("+expr+") AT TIME ZONE 'UTC'")
 	}
-	truncated := "date_trunc('" + string(unit) + "', " + wall + ")"
-	if f.DataType == core.FieldTypeDate {
-		bucket := "to_char(" + truncated + ", 'YYYY-MM-DD')"
-		return bucket
-	}
-	bucket := "to_char(" + truncated + ", 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"000Z\"')"
+	bucket := "date_trunc('" + string(unit) + "', " + wall + ")"
 	return bucket
 }
 
-// finiteKey is key, or NULL where text, the number's output, is NaN or an
-// infinity, which no facet keys.
-func finiteKey(text, key string) string {
-	s := "(CASE WHEN " + text + " IN ('NaN', 'Infinity', '-Infinity') THEN NULL ELSE " + key + " END)"
+// timeBucketKey writes the bucket as timestampKey does, or a date's as its
+// text.
+func (postgresDialect) timeBucketKey(f *filter.FieldSchema, bucket string) string {
+	key := pgTimeBucketKey(f, bucket)
+	return key
+}
+
+func pgTimeBucketKey(f *filter.FieldSchema, bucket string) string {
+	if f.DataType == core.FieldTypeDate {
+		key := "to_char(" + bucket + ", 'YYYY-MM-DD')"
+		return key
+	}
+	key := "to_char(" + bucket + ", 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"000Z\"')"
+	return key
+}
+
+// finite is result, or NULL where value, a number, a date or a timestamp, is
+// an infinity or NaN, which no facet keys. NaN is past one infinity or the
+// other: PostgreSQL orders it last, CockroachDB first.
+func finite(value, result string) string {
+	s := "(CASE WHEN (" + value + ") < 'infinity' AND (" + value + ") > '-infinity' THEN " + result + " END)"
 	return s
 }
 

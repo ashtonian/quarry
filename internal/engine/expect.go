@@ -69,30 +69,36 @@ func (r *Core) expectingOf(where *filter.FilterAST, expect []Expectation, now ti
 	if len(expect) == 0 {
 		return where, nil, nil
 	}
-	columns := make([]string, 0, len(expect))
-	held := &filter.PolicyConstraints{}
-	for _, e := range expect {
+	expected, err := r.expected(expect, now)
+	if err != nil {
+		return nil, nil, err
+	}
+	expected.Reach = where
+	narrowed := expected.Within(where)
+	return narrowed, expected, nil
+}
+
+// expected is what expect holds a row to, whatever reaches the row.
+func (r *Core) expected(expect []Expectation, now time.Time) (*backend.Expectation, error) {
+	expected := &backend.Expectation{Values: make([]backend.ExpectedValue, len(expect))}
+	for i, e := range expect {
 		column, err := r.expectedColumn(e)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		constraint, err := r.expectedConstraint(column, e.value)
 		if err != nil {
 			err = fmt.Errorf("expected column %q: %w", column, err)
-			return nil, nil, err
+			return nil, err
 		}
-		if !slices.Contains(columns, column) {
-			columns = append(columns, column)
+		held, err := filter.ApplyPolicyConstraintsAt(r.FilterSchema, nil, &filter.PolicyConstraints{Constraints: []*filter.PolicyConstraint{constraint}}, now)
+		if err != nil {
+			err = fmt.Errorf("expected value: %w", err)
+			return nil, err
 		}
-		held.Constraints = append(held.Constraints, constraint)
+		expected.Values[i] = backend.ExpectedValue{Column: column, Condition: held.Root}
 	}
-	narrowed, err := filter.ApplyPolicyConstraintsAt(r.FilterSchema, where, held, now)
-	if err != nil {
-		err = fmt.Errorf("expected value: %w", err)
-		return nil, nil, err
-	}
-	expected := &backend.Expectation{Reach: where, Columns: columns}
-	return narrowed, expected, nil
+	return expected, nil
 }
 
 // expectedColumn is the column e expects a value of, which the resource must

@@ -32,6 +32,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/observe"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -217,18 +218,20 @@ func snapshotAgain(err error) bool {
 }
 
 // Transact runs apply in a transaction of its own on a connection it takes
-// (acquire), settled only once apply has returned, every row read and
-// scanned: an error means nothing apply wrote is kept, but for
-// quarry.ErrCommitUnknown (commitOutcome). Once apply succeeds the update
-// is finished whatever ctx does since, so a reported error never hides an
-// applied update; each settling statement therefore runs under its own
-// settle context (sqlexec.Settle), as pgx sends nothing on a done context.
-// A panic, in apply or in the observer at any stage, rolls the
-// transaction back on its way out, and a connection still in it (a
-// rollback that failed) goes back to the pool, which discards it, so no
-// transaction stays open. The retry (Config.Retry) runs apply again after a
-// serialization failure alone (writeAgain), each attempt on a connection
-// and in a transaction of its own, released before the next.
+// (acquire), begun by the first batch apply sends (writeTx) and settled only
+// once apply has returned, every row read and scanned: an error means
+// nothing apply wrote is kept, but for quarry.ErrCommitUnknown
+// (commitOutcome). Once apply succeeds the update is finished whatever ctx
+// does since, so a reported error never hides an applied update; each
+// settling statement therefore runs under its own settle context
+// (sqlexec.Settle), as pgx sends nothing on a done context. A panic, in
+// apply or in the observer at any stage, rolls the transaction back on its
+// way out, and a connection still in it (a rollback that failed) goes back
+// to the pool, which discards it, so no transaction stays open. Behind
+// PgBouncer in statement pooling mode it is refused before anything is sent
+// (refuseStatementPooled). The retry (Config.Retry) runs apply again after a
+// serialization failure alone (writeAgain), each attempt on a connection and
+// in a transaction of its own, released before the next.
 func (d DB) Transact(ctx context.Context, op backend.Request, settle time.Duration, violated func(backend.Violation) error, apply func(sqlexec.Conn, backend.Request) error) error {
 	err := d.attempts(ctx, op, writeAgain, func(op backend.Request) error {
 		err := d.transact(ctx, op, settle, violated, apply)
@@ -237,53 +240,91 @@ func (d DB) Transact(ctx context.Context, op backend.Request, settle time.Durati
 	return err
 }
 
-func (d DB) transact(ctx context.Context, op backend.Request, settle time.Duration, violated func(backend.Violation) error, apply func(sqlexec.Conn, backend.Request) error) error {
+func (d DB) transact(ctx context.Context, op backend.Request, settle time.Duration, violated func(backend.Violation) error, apply func(sqlexec.Conn, backend.Request) error) (err error) {
 	conn, err := d.acquire(ctx, op)
 	if err != nil {
 		return err
 	}
 	defer conn.Release()
-	var tx pgx.Tx
-	settled := false
-	rollback := func(ctx context.Context) error {
-		settled = true
-		settleErr := sqlexec.Settle(ctx, settle, tx.Rollback)
-		return settleErr
-	}
-	defer func() {
-		if tx != nil && !settled {
-			// The panic goes on to the caller, so the rollback's error has
-			// nowhere to go.
-			_ = op.Settle(ctx, observe.StageRollback, rollback, rollback)
-		}
-	}()
-	err = op.Run(ctx, observe.StageBegin, func(ctx context.Context) error {
-		var beginErr error
-		tx, beginErr = conn.Begin(ctx)
-		beginErr = classify(beginErr)
-		return beginErr
-	})
+	err = d.refuseStatementPooled(conn, op, "a write")
 	if err != nil {
-		err = backend.StatementFailed(op.Table, observe.StageBegin, "", err)
 		return err
 	}
-	err = apply(transaction{tx: tx, savepoint: d.cfg.Savepoint, commitUnknown: d.cfg.CommitUnknown}, op)
-	if err != nil {
-		// A transaction pgx already closed (its connection lost) kept
-		// nothing to roll back.
-		undone := op.Settle(ctx, observe.StageRollback, rollback, rollback)
-		if !errors.Is(undone, pgx.ErrTxClosed) {
-			err = backend.Undone(err, backend.StatementFailed(op.Table, observe.StageRollback, "", undone))
+	settled := false
+	defer func() {
+		if !settled {
+			err = backend.Undone(err, endOpen(ctx, op, settle, conn.Conn()))
 		}
+	}()
+	tx := &writeTx{conn: conn, savepoint: d.cfg.Savepoint, commitUnknown: d.cfg.CommitUnknown}
+	err = apply(tx, op)
+	if err != nil || !tx.begun {
 		return err
 	}
 	commit := func(ctx context.Context) error {
 		settled = true
-		commitOutcomeErr := commitOutcome(sqlexec.Settle(ctx, settle, tx.Commit), d.cfg.CommitUnknown, violated)
+		commitOutcomeErr := commitOutcome(sqlexec.Settle(ctx, settle, tx.commit), d.cfg.CommitUnknown, violated)
 		return commitOutcomeErr
 	}
-	err = backend.StatementFailed(op.Table, observe.StageCommit, "", op.Settle(ctx, observe.StageCommit, commit, rollback))
+	undo := func(ctx context.Context) error {
+		settled = true
+		rollbackErr := rollBack(ctx, settle, conn)
+		return rollbackErr
+	}
+	err = backend.StatementFailed(op.Table, observe.StageCommit, "", op.Settle(ctx, observe.StageCommit, commit, undo))
 	return err
+}
+
+// writeTx is the transaction a write runs in, on a connection the write
+// holds. Its BEGIN leads the first batch sent in it, so it takes no round
+// trip of its own, and one that sends nothing begins nothing.
+type writeTx struct {
+	conn          *pgxpool.Conn
+	savepoint     string
+	commitUnknown []string
+	begun         bool
+}
+
+func (t *writeTx) Send(ctx context.Context, op backend.Request, steps ...sqlexec.Step) error {
+	if !t.begun {
+		t.begun = true
+		begin := []sqlexec.Step{{Name: observe.StageBegin, SQL: "BEGIN"}}
+		steps = slices.Concat(begin, steps)
+	}
+	err := send(ctx, op, t.conn, steps, t.commitUnknown)
+	return err
+}
+
+// Transact runs apply under a savepoint, as transaction.Transact does.
+func (t *writeTx) Transact(ctx context.Context, op backend.Request, settle time.Duration, _ func(backend.Violation) error, apply func(sqlexec.Conn, backend.Request) error) error {
+	if !t.begun {
+		// The savepoint is taken by a statement sent alone.
+		err := t.Send(ctx, op)
+		if err != nil {
+			return err
+		}
+	}
+	err := underSavepoint(ctx, op, settle, t.savepoint, t.conn, t, apply)
+	return err
+}
+
+func (t *writeTx) Snapshot(ctx context.Context, op backend.Request, _ time.Duration, read func(sqlexec.Sender, backend.Request) ([]sqlexec.Step, error)) error {
+	err := readSnapshot(ctx, t, op, read)
+	return err
+}
+
+// commit sends the COMMIT, which the server answers with ROLLBACK when the
+// transaction was aborted.
+func (t *writeTx) commit(ctx context.Context) error {
+	tag, err := t.conn.Exec(ctx, "COMMIT")
+	if err != nil {
+		return err
+	}
+	ended := tag.String()
+	if ended == "ROLLBACK" {
+		return pgx.ErrTxCommitRollback
+	}
+	return nil
 }
 
 // beginSnapshot begins the transaction a list that asks for one snapshot
@@ -303,7 +344,7 @@ const beginSnapshot = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY"
 // is still in the transaction, and the pool discards it, as it does one a
 // panic of the observer kept the rollback from. A connection through
 // PgBouncer in statement pooling mode is refused before anything is sent
-// (statementPooled). The connection is taken before the first batch, as
+// (refuseStatementPooled). The connection is taken before the first batch, as
 // the list's acquire stage (acquire), and its BEGIN is a stage of that
 // batch. The retry (Config.Retry) runs the read again after a
 // serialization failure at any of its statements, its COMMIT included, or
@@ -324,14 +365,12 @@ func (d DB) snapshot(ctx context.Context, op backend.Request, settle time.Durati
 		return err
 	}
 	defer conn.Release()
-	pgConn := conn.Conn().PgConn()
-	if statementPooled(pgConn) {
-		unsupported := &quarryerr.UnsupportedError{Provider: d.cfg.Provider, Capability: "one snapshot (quarry.OneSnapshot) behind PgBouncer in statement pooling mode"}
-		err = fmt.Errorf("quarry: %s: %w", op.Table, unsupported)
+	err = d.refuseStatementPooled(conn, op, "one snapshot (quarry.OneSnapshot)")
+	if err != nil {
 		return err
 	}
 	defer func() {
-		err = errors.Join(err, endSnapshot(ctx, op, settle, conn.Conn()))
+		err = errors.Join(err, endOpen(ctx, op, settle, conn.Conn()))
 	}()
 	begin := []sqlexec.Step{{Name: observe.StageBegin, SQL: beginSnapshot}}
 	commit := []sqlexec.Step{{Name: observe.StageCommit, SQL: "COMMIT"}}
@@ -339,34 +378,46 @@ func (d DB) snapshot(ctx context.Context, op backend.Request, settle time.Durati
 	return err
 }
 
-// statementPooled reports whether conn reaches the server through PgBouncer
-// in statement pooling mode, as PgBouncer 1.26 and later report at login.
-// PgBouncer holds a transaction there only until the end of the batch that
-// began it: a one-snapshot list of one batch would run and one of two be
-// refused at its first, so both are refused up front. An older PgBouncer
-// reports no mode, and refuses only the second kind.
-func statementPooled(conn *pgconn.PgConn) bool {
-	ok := conn.ParameterStatus("pgbouncer.pool_mode") == "statement"
-	return ok
+// refuseStatementPooled refuses what, which runs in a transaction, on a
+// connection that reaches the server through PgBouncer in statement pooling
+// mode, as PgBouncer 1.26 and later report at login. PgBouncer holds a
+// transaction there only until the end of the batch that began it, so what
+// runs would depend on how many batches it takes; it is refused before
+// anything is sent. An older PgBouncer reports no mode, and ends the
+// connection at the end of a batch that leaves a transaction open.
+func (d DB) refuseStatementPooled(conn *pgxpool.Conn, op backend.Request, what string) error {
+	mode := conn.Conn().PgConn().ParameterStatus("pgbouncer.pool_mode")
+	if mode != "statement" {
+		return nil
+	}
+	unsupported := &quarryerr.UnsupportedError{Provider: d.cfg.Provider, Capability: what + " behind PgBouncer in statement pooling mode"}
+	err := fmt.Errorf("quarry: %s: %w", op.Table, unsupported)
+	return err
 }
 
-// endSnapshot rolls back the snapshot's transaction where a failure left it
-// open on conn, as op's rollback stage. A connection pgx closed, as a
-// cancellation mid-statement closes one, holds no transaction, and the
-// pool discards it.
-func endSnapshot(ctx context.Context, op backend.Request, settle time.Duration, conn *pgx.Conn) error {
-	matched := conn.IsClosed() || conn.PgConn().TxStatus() == 'I'
-	if matched {
+// endOpen rolls back the transaction a failure left open on conn, as op's
+// rollback stage. A connection pgx closed, as a cancellation mid-statement
+// closes one, holds no transaction, and the pool discards it.
+func endOpen(ctx context.Context, op backend.Request, settle time.Duration, conn *pgx.Conn) error {
+	status := conn.PgConn().TxStatus()
+	if conn.IsClosed() || status == 'I' {
 		return nil
 	}
 	rollback := func(ctx context.Context) error {
-		err := sqlexec.Settle(ctx, settle, func(ctx context.Context) error {
-			_, err := conn.Exec(ctx, "ROLLBACK")
-			return err
-		})
+		err := rollBack(ctx, settle, conn)
 		return err
 	}
 	err := backend.StatementFailed(op.Table, observe.StageRollback, "", op.Settle(ctx, observe.StageRollback, rollback, rollback))
+	return err
+}
+
+// rollBack rolls back the transaction open on db, past ctx's cancellation
+// within the settle timeout (sqlexec.Settle).
+func rollBack(ctx context.Context, settle time.Duration, db execer) error {
+	err := sqlexec.Settle(ctx, settle, func(ctx context.Context) error {
+		_, execErr := db.Exec(ctx, "ROLLBACK")
+		return execErr
+	})
 	return err
 }
 
@@ -454,8 +505,8 @@ func NewTx(tx pgx.Tx, cfg Config) sqlexec.Tx {
 
 // transaction is a transaction on a provider's pool: one BeginTx began on
 // conn, which goes back to the pool once the transaction settles, or the
-// application's (NewTx) or a write's own (DB.Transact), whose connection
-// is not the transaction's to release (conn nil). A write in it runs
+// application's (NewTx), whose connection is not the transaction's to
+// release (conn nil). A write in it runs
 // under savepoint.
 type transaction struct {
 	tx        pgx.Tx
@@ -483,12 +534,24 @@ func (t transaction) Send(ctx context.Context, op backend.Request, steps ...sqle
 // caller's transaction must then be rolled back. It runs apply once,
 // whatever the database's retry: the transaction is the caller's.
 func (t transaction) Transact(ctx context.Context, op backend.Request, settle time.Duration, _ func(backend.Violation) error, apply func(sqlexec.Conn, backend.Request) error) error {
+	err := underSavepoint(ctx, op, settle, t.savepoint, t.tx, t, apply)
+	return err
+}
+
+// execer runs a statement alone: *pgxpool.Conn, *pgx.Conn and pgx.Tx.
+type execer interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+// underSavepoint runs apply in tx under the savepoint name, whose statements
+// db runs (sqlexec.UnderSavepoint).
+func underSavepoint(ctx context.Context, op backend.Request, settle time.Duration, name string, db execer, tx sqlexec.Conn, apply func(sqlexec.Conn, backend.Request) error) error {
 	exec := func(ctx context.Context, statement string) error {
-		_, err := t.tx.Exec(ctx, statement)
+		_, err := db.Exec(ctx, statement)
 		return err
 	}
-	sp := sqlexec.Savepoint{Name: t.savepoint, Exec: exec, Classify: classify, Failed: backend.StatementFailed}
-	err := sqlexec.UnderSavepoint(ctx, op, settle, sp, t, apply)
+	sp := sqlexec.Savepoint{Name: name, Exec: exec, Classify: classify, Failed: backend.StatementFailed}
+	err := sqlexec.UnderSavepoint(ctx, op, settle, sp, tx, apply)
 	return err
 }
 
@@ -501,8 +564,15 @@ func (t transaction) Transact(ctx context.Context, op backend.Request, settle ti
 // It runs read once, whatever the database's retry: the transaction is the
 // caller's.
 func (t transaction) Snapshot(ctx context.Context, op backend.Request, _ time.Duration, read func(sqlexec.Sender, backend.Request) ([]sqlexec.Step, error)) error {
+	err := readSnapshot(ctx, t, op, read)
+	return err
+}
+
+// readSnapshot runs read in tx once the check that leads its first batch has
+// found that tx holds one snapshot for its life.
+func readSnapshot(ctx context.Context, tx sqlexec.Sender, op backend.Request, read func(sqlexec.Sender, backend.Request) ([]sqlexec.Step, error)) error {
 	check := []sqlexec.Step{{Name: observe.StageSnapshot, SQL: "SELECT current_setting('transaction_isolation')", Read: holdsOneSnapshot}}
-	err := sqlexec.ReadBetween(ctx, t, op, check, nil, read)
+	err := sqlexec.ReadBetween(ctx, tx, op, check, nil, read)
 	return err
 }
 
@@ -784,10 +854,33 @@ type batchRead struct {
 	unwinding bool
 }
 
+// pgxArgs are args as pgx writes them in binary in every query mode: a
+// dialect's array of UUIDs as one of pgtype's. pgx would otherwise bind the
+// literal the array's Value is, which the database parses.
+func pgxArgs(args []any) []any {
+	converted := args
+	for i, arg := range args {
+		held, ok := arg.(dialect.UUIDs)
+		if !ok {
+			continue
+		}
+		ids := make([]pgtype.UUID, len(held))
+		for j, id := range held {
+			ids[j] = pgtype.UUID{Bytes: id.V, Valid: id.Valid}
+		}
+		if &converted[0] == &args[0] {
+			converted = slices.Clone(args)
+		}
+		converted[i] = ids
+	}
+	return converted
+}
+
 // queue queues step i on b, its result read through a callback that ends
 // its stage.
 func (r *batchRead) queue(b *pgx.Batch, i int, step sqlexec.Step) {
-	queued := b.Queue(step.SQL, step.Args...)
+	args := pgxArgs(step.Args)
+	queued := b.Queue(step.SQL, args...)
 	if step.Read == nil {
 		changed := step.Changed
 		queued.Exec(func(tag pgconn.CommandTag) error {

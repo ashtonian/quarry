@@ -271,6 +271,13 @@ func pointerTokens(s string) []string {
 	return tokens
 }
 
+// fieldToken is the first of pointerTokens' tokens, the one that names a field;
+// "" for the whole document, whose pointer names none.
+func fieldToken(s string) string {
+	field, _, _ := strings.Cut(strings.TrimPrefix(s, "/"), "/")
+	return field
+}
+
 // joinPointer is the JSON Pointer of escaped tokens.
 func joinPointer(tokens []string) string {
 	if len(tokens) == 0 {

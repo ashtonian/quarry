@@ -28,11 +28,7 @@ func keyValue(d Dialect, k filter.CursorKey) string {
 		pathExpr := d.PathExpr(k.Path, k.DataType)
 		return pathExpr
 	}
-	switch k.DataType {
-	case core.FieldTypeDate:
-		column := d.ReadColumn(keySQL(k, d), core.SQLDate)
-		return column
-	case core.FieldTypeDecimal:
+	if k.DataType == core.FieldTypeDecimal {
 		decimalValue := d.decimalValue(keyDecimal(d, k))
 		return decimalValue
 	}

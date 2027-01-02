@@ -252,9 +252,8 @@ func runRawPolicy(t *testing.T, b kit.SQLBackend) {
 				quarrytest.Checked(t, r.Table().Provider())
 				plan, err := quarryplan.UpdateBatch(r.Table(), []quarry.RowUpdate{{Key: quarry.Key{tc.key}, Patch: rename(t, r)}}, rawPolicyScope())
 				require.NoError(t, err)
-				require.Len(t, plan.Chunks, 1)
-				owner := plan.Chunks[0].Owner
-				require.NotNil(t, owner)
+				require.Len(t, plan.Owners, 1)
+				owner := plan.Owners[0]
 				dbtest.QueryRows[[]any](t, db, owner.SQL, owner.Args...)
 				assert.Equal(t, tc.want, renamed(t, db), owner.SQL)
 			})

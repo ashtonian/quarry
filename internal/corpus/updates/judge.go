@@ -24,6 +24,7 @@ import (
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/exchange/exchangetest"
+	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/canonical"
 	"github.com/ashtonian/quarry/internal/corpus/kit"
 	"github.com/ashtonian/quarry/patch"
@@ -116,6 +117,15 @@ func judgeRefusalWritesNothing(t *testing.T, engine kit.Engine) {
 			}
 			return rows
 		}
+		// A row with a policy of its own is read by a condition of its own, so
+		// a batch of them takes as many reads as the parameters need.
+		chunked := func() []quarry.RowUpdate {
+			rows := batch()
+			for i := range rows {
+				rows[i].Policy = &filter.PolicyConstraints{Constraints: []*filter.PolicyConstraint{{Field: "name", Operator: filter.OpEq, Value: "old"}}}
+			}
+			return rows
+		}
 		replacement, err := r.Table().ParseReplace([]byte(`{"name":"new","mode":"off","rank":2,"tags":["b"],"attrs":{},"seen":[]}`))
 		require.NoError(t, err)
 		live := []string{"j1", "j2", "j3", "j4", "j5"}
@@ -144,8 +154,8 @@ func judgeRefusalWritesNothing(t *testing.T, engine kit.Engine) {
 				return res, err
 			}},
 			{"a batch's later chunk", "j5", live, func(opts ...quarry.UpdateOption) (quarry.UpdateResult[judgedItem], error) {
-				limited := append(slices.Clone(opts), quarry.WithLimits(quarry.Limits{MaxParameters: 16}))
-				res, err := r.UpdateBatch(ctx, batch(), t1, limited...)
+				limited := append(slices.Clone(opts), quarry.WithLimits(quarry.Limits{MaxParameters: 8}))
+				res, err := r.UpdateBatch(ctx, chunked(), t1, limited...)
 				return res, err
 			}},
 			{"a replace", "j5", []string{"j5"}, func(opts ...quarry.UpdateOption) (quarry.UpdateResult[judgedItem], error) {
@@ -183,7 +193,7 @@ func judgeRefusalWritesNothing(t *testing.T, engine kit.Engine) {
 		}
 
 		t.Run("a batch's later chunk is one", func(t *testing.T) {
-			plan, err := quarryplan.UpdateBatch(r.Table(), batch(), t1, quarry.WithLimits(quarry.Limits{MaxParameters: 16}))
+			plan, err := quarryplan.UpdateBatch(r.Table(), chunked(), t1, quarry.WithLimits(quarry.Limits{MaxParameters: 8}))
 			require.NoError(t, err)
 			assert.Greater(t, len(plan.Chunks), 1)
 		})

@@ -39,24 +39,34 @@ func pgChangedCondition(column, expr string, t core.TypeInfo) (string, error) {
 	case byForm && kind == canonical.Document:
 		changedCondition := pgDocumentChanged(column, expr)
 		return changedCondition, nil
-	case t.Type == core.FieldTypeDecimal:
-		// A decimal's value has no scale (core.DecimalText binds 1.50 as
-		// 1.5), and a numeric(p,s) column pads every value to s: its text
-		// would differ from the bound value's on every write.
+	case equalityIsExact(t.Type):
 		changedCondition := column + " IS DISTINCT FROM " + expr
 		return changedCondition, nil
 	}
-	// A type's equality can be coarser than the text a read returns — an
-	// interval's units, a float's zero sign, citext, a nondeterministic
-	// collation — so the text decides. Every other type quarry writes, an
-	// array's elements included, has one output text per value, so the text
-	// is the value. The equality goes first because PostgreSQL types a
+	// The type's equality can be coarser than the text a read returns, so the
+	// text decides. The equality goes first because PostgreSQL types a
 	// placeholder at its first use and the WHERE precedes the SET clause: it
 	// types the placeholder as the column (an enum, a domain), where a first
 	// use as text would not. Parenthesized, the OR stays one operand when a
 	// caller ANDs it beside a tenant predicate.
 	changedCondition := "(" + column + " IS DISTINCT FROM " + expr + " OR " + column + `::text COLLATE "C" IS DISTINCT FROM (` + expr + ")::text)"
 	return changedCondition, nil
+}
+
+// equalityIsExact reports whether PostgreSQL holds two values of type t equal
+// only when a read returns one value for both, so the equality alone says what
+// changed and no row's value is written out as text. It does not for a float's
+// zero sign, an interval's units, citext, a nondeterministic collation, or an
+// array of any of them. A decimal's value has no scale (core.DecimalText binds
+// 1.50 as 1.5), and a numeric(p,s) column pads every value to s, so its text
+// would differ from the bound value's on every write.
+func equalityIsExact(t core.FieldType) bool {
+	switch t {
+	case core.FieldTypeDecimal, core.FieldTypeInt, core.FieldTypeBool, core.FieldTypeUUID,
+		core.FieldTypeTimestamp, core.FieldTypeDate, core.FieldTypeTime:
+		return true
+	}
+	return false
 }
 
 // pgStoredChanged compares a column of bytes, or one whose type writes its
@@ -349,18 +359,35 @@ func (m *pgMerge) nests(patch map[string]any, at []string) bool {
 // element type (MarshalValue), which types the parameter. It keeps element
 // order; the UPDATE's row lock serialises concurrent appenders without
 // losing values.
-func (d postgresDialect) ArrayAppend(_, _, array string, element any, t core.TypeInfo, bind func(any) string) (string, error) {
-	arrayAppend, err := pgArrayAppend(d, array, element, t, bind)
+func (d postgresDialect) ArrayAppend(table, column, array string, element any, t core.TypeInfo, bind func(any) string) (string, error) {
+	declared, err := d.declaredColumn(table, column)
+	if err != nil {
+		return "", err
+	}
+	arrayAppend, err := pgArrayAppend(d, declared, array, element, t, bind)
 	return arrayAppend, err
 }
 
-func pgArrayAppend(d postgresFamily, array string, element any, t core.TypeInfo, bind func(any) string) (string, error) {
+func pgArrayAppend(d postgresFamily, declared core.CatalogColumn, array string, element any, t core.TypeInfo, bind func(any) string) (string, error) {
 	value, err := d.MarshalValue(element, t)
 	if err != nil {
 		return "", err
 	}
-	arrayAppend := "array_append(COALESCE(" + array + ", '{}'), " + bind(value) + ")"
+	appended := pgElement(declared, bind(value))
+	arrayAppend := "array_append(COALESCE(" + array + ", '{}'), " + appended + ")"
 	return arrayAppend, nil
+}
+
+// pgElement is param as an element of an array column declared as declared: a
+// placeholder takes the element's type where it stands, and a text an update of
+// several rows reads (dialect.RowText) is cast to it.
+func pgElement(declared core.CatalogColumn, param string) string {
+	element, array := strings.CutSuffix(declared.Base, "[]")
+	if !array || pgPlaceholder(param) {
+		return param
+	}
+	cast := castTo(param, castable(element))
+	return cast
 }
 
 // MemberDocument reads expr as jsonb, whatever type its column has (jsonb,

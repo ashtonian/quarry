@@ -168,24 +168,19 @@ func TestPlanCreate_TakesTheKeyANamedRowGivesOrTheGenerators(t *testing.T) {
 	t1 := quarry.Scope{Tenant: "t1"}
 	keys := &countedKeys{}
 	r := issues(t, quarry.ClientOrGeneratedKeys(), quarry.WithKeyGenerator(keys))
-	// build is the keys of the rows rows' insert writes, in order: the
-	// PostgreSQL insert binds its rows as one JSON array.
+	// build is the keys of the rows rows' insert writes, in order: it binds
+	// them row by row, each from its key, the first column.
 	build := func(t *testing.T, r *quarry.Resource[fixture.Issue], rows []*quarry.CreateRequest) []string {
 		t.Helper()
 		plan, err := quarryplan.Create(ctx, r.Table(), rows, t1)
 		require.NoError(t, err)
 		require.Len(t, plan.Inserts, 1)
 		args := plan.Inserts[0].Args
-		require.Len(t, args, 1, "the rows as one JSON array")
-		text, ok := args[0].(string)
-		require.True(t, ok, "%T", args[0])
-		var inserted []struct {
-			ID string `json:"id"`
-		}
-		require.NoError(t, json.Unmarshal([]byte(text), &inserted))
-		ids := make([]string, 0, len(inserted))
-		for _, row := range inserted {
-			ids = append(ids, row.ID)
+		ids := make([]string, 0, len(rows))
+		for row := range slices.Chunk(args, len(args)/len(rows)) {
+			id, ok := row[0].(string)
+			require.True(t, ok, "%T", row[0])
+			ids = append(ids, id)
 		}
 		return ids
 	}

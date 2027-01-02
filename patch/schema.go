@@ -171,7 +171,7 @@ func (s *PatchSchema) UpdatePath(key string, update func(*PathSchema)) error {
 	// never changed, so the next one shares them.
 	next := &pathSet{byKey: maps.Clone(current.byKey), patterns: current.patterns}
 	// Published as a copy of its own, so a pointer update kept changes nothing.
-	next.byKey[key] = changed.clone()
+	next.byKey[key] = changed.published()
 	s.paths.Store(next)
 	return nil
 }
@@ -252,6 +252,13 @@ func (p *PathSchema) clone() *PathSchema {
 	return pathSchema
 }
 
+// published is a copy of p as a schema holds it.
+func (p *PathSchema) published() *PathSchema {
+	held := p.clone()
+	held.column = pathType(held)
+	return held
+}
+
 // pathSet is the schema's current paths; none for a zero PatchSchema.
 func (s *PatchSchema) pathSet() *pathSet {
 	set := s.paths.Load()
@@ -292,7 +299,7 @@ func (set *pathSet) add(key string, ps *PathSchema) error {
 	}
 	// The schema is safe for concurrent use only while nothing outside it
 	// can change what it parses with.
-	set.byKey[key] = ps.clone()
+	set.byKey[key] = ps.published()
 	if pattern.isWildcard() || len(pattern.tokens) > 1 {
 		set.patterns = append(set.patterns, pattern)
 	}
@@ -371,6 +378,10 @@ type PathSchema struct {
 	// column, normalized to a core.Key. A one-column key's type is GoType's
 	// element.
 	RelationKey []RelationKey
+
+	// column is the column type the path declares (pathType), worked out as a
+	// schema takes the path (published): every value a patch writes reads it.
+	column core.TypeInfo
 }
 
 // Nullable reports whether the path accepts null: its Go type can hold
@@ -459,7 +470,9 @@ func (p *PathSchema) RefusesClear(value any) bool {
 type PatchOperation struct {
 	Op   PatchOp
 	Path string
-	From string
+	// tokens are Path's reference tokens, unescaped, the first its field's.
+	tokens []string
+	From   string
 	// Value is what the operation writes: nil for a remove of a field and
 	// for a move or copy, whose value is read from the document as the patch
 	// applies. A relation's remove holds the members it removes, and a test
@@ -592,8 +605,11 @@ type ParsedPatch struct {
 // gave of a type with unexported fields.
 func (p *ParsedPatch) Operations() []*PatchOperation {
 	operations := make([]*PatchOperation, len(p.operations))
+	copies := make([]PatchOperation, len(p.operations))
 	for i, op := range p.operations {
-		operations[i] = op.copied()
+		copies[i] = *op
+		copies[i].Value = copiedValue(op.Value)
+		operations[i] = &copies[i]
 	}
 	return operations
 }

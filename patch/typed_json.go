@@ -164,7 +164,7 @@ func writesItself(ps *PathSchema) bool {
 	if !document || ps.SQLColumn == "" || ps.GoType == nil || ps.Relation != nil {
 		return false
 	}
-	writes := pathType(ps).WritesItself()
+	writes := ps.column.WritesItself()
 	return writes
 }
 
@@ -188,7 +188,7 @@ func mergeIntoWrittenText(ps *PathSchema) error {
 	return errWrittenText
 }
 
-// wholeWrites are the columns, by path, that the operations of a patch so
+// wholeWrites are the columns, by member name, that the operations of a patch so
 // far write whole. An operation below one of them folds into the value
 // written, in Go, rather than reaching what the column stores
 // (folder.document).
@@ -198,40 +198,24 @@ type wholeWrites map[string]bool
 // whole: a replace, an add, a remove, a move or a copy of the column
 // itself.
 func (w wholeWrites) note(op *PatchOperation) {
-	if !namesField(op.Path) {
+	if len(op.tokens) != 1 {
 		return
 	}
 	switch op.Op {
 	case PatchOpReplace, PatchOpAdd, PatchOpRemove, PatchOpMove, PatchOpCopy:
-		w[op.Path] = true
+		w[op.tokens[0]] = true
 	}
 }
 
-// namesField reports whether path, the pointer of an operation the parse
-// resolved (Parser.resolvePath), names a field rather than a member below one:
-// whether it holds one token.
-func namesField(path string) bool {
-	field := strings.LastIndexByte(path, '/') == 0
-	return field
-}
-
-// belowText refuses an operation that reaches below the column path's
-// first token names, a member or an element of it, where that column holds
+// belowText refuses an operation on the path of tokens that reaches below
+// the column the first one names, a member or an element of it, where that column holds
 // the text its type writes (writesItself) and no earlier operation of the
 // patch writes it whole.
-func (w wholeWrites) belowText(schema *PatchSchema, path string) error {
-	if namesField(path) {
+func (w wholeWrites) belowText(schema *PatchSchema, tokens []string) error {
+	if len(tokens) < 2 || w[tokens[0]] {
 		return nil
 	}
-	tokens, err := core.ParsePointer(path)
-	if err != nil {
-		return err
-	}
-	columnPath := core.FormatPointer(tokens[0])
-	if w[columnPath] {
-		return nil
-	}
-	column, ok := schema.pathSet().resolve(columnPath)
+	column, ok := schema.pathSet().resolve(core.FormatPointer(tokens[0]))
 	if !ok || !writesItself(column) {
 		return nil
 	}
@@ -750,6 +734,9 @@ func resolveDocumentAt(t reflect.Type, operation writeOperation, v any, at []str
 	rules, err := rulesOf(t)
 	if err != nil {
 		return nil, nil, err
+	}
+	if rules == nil {
+		return v, nil, nil
 	}
 	r := newDocumentResolver(operation)
 	resolved, _, err := r.value(rules, v, len(at), pathOf(at...))

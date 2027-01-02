@@ -254,6 +254,18 @@ func BenchmarkPatchLargeDocument(b *testing.B) {
 	}
 }
 
+// BenchmarkTypedWrites creates and updates batches of rows of a column of each
+// scalar type in an in-memory database (quarrytest.BenchTypedWrites).
+func BenchmarkTypedWrites(b *testing.B) {
+	db := quarrysql.MemoryDB(b)
+	dbtest.Exec(b, db, quarrytest.TypedTableSQLite)
+	p, err := quarrysql.New(b.Context(), db)
+	if err != nil {
+		b.Fatal(err)
+	}
+	quarrytest.BenchTypedWrites(b, p)
+}
+
 // benchProvider is the provider over a new in-memory database holding the
 // owners and children quarrytest.ExpandBenchData holds.
 func benchProvider(b *testing.B, opts ...quarrysql.Option) *quarry.Provider {

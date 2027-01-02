@@ -110,7 +110,7 @@ In a `document`'s form:
 - An integer and a fraction are in plain notation (`100` for `1e2` and `100.0`, `0.001` for `1e-3`, `0` for `-0`).
 - A fraction below `0.000001`, and an integer ending in more than 100 zeros, take an exponent (`1e-7`, `1e+400`), so the form of a short literal stays short.
 
-A scalar `x` holds no value of its kind when it is a BLOB (as `parse_decimal` reads one) or text that does not parse as the kind, such as a legacy midnight timestamp in a date column. Such an `x` is returned as it is, which no form of another value equals, so the predicate compares it as stored, as `Apply` does, and never reports a false "unchanged": the write stores quarry's text.
+A scalar `x` holds no value of its kind when it is a BLOB (as `parse_decimal` reads one) or text that does not parse as the kind, such as a timestamp in a date column. Such an `x` is returned as it is, which no form of another value equals, so the predicate compares it as stored, as `Apply` does, and never reports a false "unchanged": the write stores quarry's text.
 
 A document or array `x` — text or a BLOB — that is not one JSON value, or not valid UTF-8, is an error, which fails the statement: no form decides whether a write changes it, PostgreSQL's cast to `jsonb` refuses a `text` column's alike, and `Apply` refuses it.
 

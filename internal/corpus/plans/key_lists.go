@@ -218,6 +218,14 @@ func runKeyLists(t *testing.T, b kit.SQLBackend, shape keyListShape) {
 			_, err := r.UpdateBatch(ctx, rows, scope)
 			return err
 		}},
+		{"update of rows that expect a value", func(t *testing.T, ctx context.Context) error {
+			rows := make([]quarry.RowUpdate, len(keys))
+			for i, key := range keys {
+				rows[i] = quarry.RowUpdate{Key: key, Patch: patched(t, `{"name":"e"}`), Expect: []quarry.Expectation{quarry.Expect("status", "active")}}
+			}
+			_, err := r.UpdateBatch(ctx, rows, scope)
+			return err
+		}},
 		{"create on a unique constraint", create(shape.table + "_slug")},
 		{"create on a live unique constraint", create(shape.table + "_code")},
 		{"soft delete", func(_ *testing.T, ctx context.Context) error {
@@ -257,9 +265,10 @@ var (
 	keyListLookup = regexp.MustCompile(`^SEARCH .*\((.* AND )?(id|slug|code|doc_id)=\?( AND .*)?\)$`) //nolint:gochecknoglobals // a compiled constant
 	// keyListRows is a scan of rows the statement holds itself: its bound
 	// keys, a subquery's, a VALUES clause's.
-	keyListRows = regexp.MustCompile(`^SCAN (.* VIRTUAL TABLE INDEX .*|\(subquery-\d+\)|quarry__owners|include__|CONSTANT ROW|\d+-ROW VALUES CLAUSE)$`) //nolint:gochecknoglobals // a compiled constant
-	// numberedParam is a placeholder of SQLite's.
-	numberedParam = regexp.MustCompile(`\?(\d+)`) //nolint:gochecknoglobals // a compiled constant
+	keyListRows = regexp.MustCompile(`^SCAN (.* VIRTUAL TABLE INDEX .*|\(subquery-\d+\)|quarry__owners|quarry_row|include__|(\d+ )?CONSTANT ROWS?|\d+-ROW VALUES CLAUSE)$`) //nolint:gochecknoglobals // a compiled constant
+	// placeholder is one of SQLite's: "?n", or the next after the largest
+	// before it.
+	placeholder = regexp.MustCompile(`\?(\d*)`) //nolint:gochecknoglobals // a compiled constant
 )
 
 // assertKeyLookups holds query, which reads rows by their keys, to a plan
@@ -267,9 +276,13 @@ var (
 func assertKeyLookups(t *testing.T, db *sql.DB, query string) {
 	t.Helper()
 	params := 0
-	for _, match := range numberedParam.FindAllStringSubmatch(query, -1) {
-		n, err := strconv.Atoi(match[1])
-		require.NoError(t, err)
+	for _, match := range placeholder.FindAllStringSubmatch(query, -1) {
+		n := params + 1
+		if match[1] != "" {
+			numbered, err := strconv.Atoi(match[1])
+			require.NoError(t, err)
+			n = numbered
+		}
 		params = max(params, n)
 	}
 	for _, node := range sqlitePlanNodes(t, db, query, make([]any, params)) {

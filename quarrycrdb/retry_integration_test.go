@@ -72,22 +72,38 @@ func newLedger(t *testing.T) *ledger {
 }
 
 // statements counts the BEGIN and SAVEPOINT statements sent on its pool:
-// one BEGIN per attempt of an update in a transaction of its own, one
-// SAVEPOINT per run of an update in a caller's.
+// one BEGIN per attempt of a write in a transaction of its own, which leads
+// the attempt's first batch, and one SAVEPOINT per run of a write in a
+// caller's.
 type statements struct{ begins, savepoints atomic.Int64 }
 
-func (s *statements) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
-	sql := strings.ToUpper(data.SQL)
+func (s *statements) count(statement string) {
+	sql := strings.ToUpper(statement)
 	switch {
 	case strings.HasPrefix(sql, "BEGIN"):
 		s.begins.Add(1)
 	case strings.HasPrefix(sql, "SAVEPOINT "):
 		s.savepoints.Add(1)
 	}
+}
+
+func (s *statements) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	s.count(data.SQL)
 	return ctx
 }
 
 func (*statements) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+func (s *statements) TraceBatchStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceBatchStartData) context.Context {
+	for _, queued := range data.Batch.QueuedQueries {
+		s.count(queued.SQL)
+	}
+	return ctx
+}
+
+func (*statements) TraceBatchQuery(context.Context, *pgx.Conn, pgx.TraceBatchQueryData) {}
+
+func (*statements) TraceBatchEnd(context.Context, *pgx.Conn, pgx.TraceBatchEndData) {}
 
 // reset counts from zero.
 func (s *statements) reset() {

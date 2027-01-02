@@ -132,7 +132,7 @@ See [trust boundaries](../../docs/operations/trust-boundaries.md).
 | `sqlite_decimals.go` | The names of the SQLite functions and collation a table's own decimal expressions use, which `quarrysql` registers |
 | `stored_integers.go` | An integer operand or key above int64, which no provider stores, refused as E2073 |
 | `compared_range.go` | A number compared with a column narrower than its field, bound as the widest type of its kind |
-| `write_insert.go` | An insert's rows as each dialect binds them |
+| `write_insert.go` / `write_rows.go` | An insert's rows, and those of an update of several, as each dialect binds them: an array per column, or a `VALUES` list |
 | `write_postgres.go` / `write_sqlite.go` | The SQL a patch writes (the module's internal `sqlwrite.Dialect`, which `patch` and the providers' statement plans consume) |
 | `path_sql.go` | `FieldExpr` and each dialect's `PathExpr`, a path's SQL |
 | `list.go` | `ListQuery`, `ListOption`s (`ListWithTotal`, `ListCountUpTo`, `ListMaxAggregatedRows`), `ComposedList` (`Compose`, `Compile`, `Predicate` where a `Placement` puts it), `ListResult` |
@@ -143,7 +143,7 @@ See [trust boundaries](../../docs/operations/trust-boundaries.md).
 | `group.go` / `sqlite_group.go` | The group statement and its scan; the names of SQLite's functions for it |
 | `facet_union.go` / `facet_buckets.go` | The single facet query (`BuildFacetQuery`, `ScanFacetUnion`), a terms facet's default bucket cap (`DefaultTermsLimit`) and a range facet's buckets |
 | `relation_sql.go` | Relation predicates: one correlated EXISTS per predicate with per-depth aliases |
-| `elements_sql.go` | One EXISTS over the elements per `$some` / `$none` / `$every`; PostgreSQL element containment; array path NULL tests; array `$contains` as a count over its list bound as one set (`containsAll`) |
+| `elements_sql.go` | One EXISTS over the elements per `$some` / `$none` / `$every`; PostgreSQL and CockroachDB element containment; array path NULL tests; array `$contains` as a count over its list bound as one set (`containsAll`) |
 | `membership_sql.go` | Lookups' SQL subqueries |
 | `search_sql.go` | `SearchesLanguage` and the search condition: substring search through each dialect's `$ilike` (SQLite's `quarry_fold`), stemmed search through `to_tsvector` |
 | `include.go` | `include` relation projections and `expand` rows (`ExpandQuery`, `ExpandColumn`), capped per owner (`DefaultMaxIncludePerRelation`) and per list (`MaxIncludes`) |
@@ -171,12 +171,12 @@ See [trust boundaries](../../docs/operations/trust-boundaries.md).
   - The tables it types only once its catalog holds them, asked through the same lookup (`Typed`, `catalogTable`).
   - The `CITEXT[]` append it tells apart (`ArrayAppend`).
   - Every value it binds is bound as PostgreSQL's is: a path set's members, containment fragments and a polygon's edges as array literals (`pgArray`), and a geo coordinate or distance as its float8 text (`pgFloatParam`).
-- **`write_insert.go`**
-  - PostgreSQL and CockroachDB bind one JSON array per batch. Ordinary columns use the table's row type.
-  - When a batch includes columns declared JSON, by the resource (`ColumnType`) or by the catalog (`json` or `jsonb`), each row carries a separate object for those columns.
-  - The `->` operator preserves a JSON string, which CockroachDB's row type would read as the text of a document, and a JSON null, and returns SQL NULL for a missing member.
-  - A column only the catalog declares JSON leaves a JSON null out, so it is SQL NULL, as every other write stores it.
-  - SQLite binds one parameter per stored value.
+- **`write_insert.go` / `write_rows.go`**
+  - PostgreSQL and CockroachDB insert one row as a `VALUES` list. Several rows, of an insert or of an update (`InsertRows`, `UpdateRows`), bind one array per column, typed as the column and unnested in step, so one statement text writes any number of them and a connection's statement cache holds one entry for them.
+  - An array takes its type from the catalog. Where the catalog has not been read, an insert lists its rows in `VALUES` and an update writes each row by its own statement.
+  - Integers, doubles, booleans, timestamps, UUIDs and bytes in columns of those types are bound as arrays of them, which the database reads without parsing a text. Any other value is its canonical text in a `text[]`, cast to its column's type as it is read.
+  - A JSON value is bound as its document's text, so a JSON string stays a string and a JSON null stays one in a column the resource declares JSON. In a column only the catalog declares JSON, a JSON null is SQL NULL, as every other write stores it.
+  - SQLite binds one parameter per stored value, in a `VALUES` list that comes before any other placeholder: an insert's own, and an update's in the statement's `WITH` clause. Its placeholders are `?`, which SQLite numbers as it reads them. It keeps a `?n` as a name and searches the names for each parameter the driver binds, a cost that grows with the square of the parameters.
 - **`write_postgres.go` / `write_sqlite.go`**
   - A changed column's condition.
   - An RFC 7396 merge.

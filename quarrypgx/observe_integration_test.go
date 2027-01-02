@@ -161,10 +161,11 @@ func (c *catalog) logged(t *testing.T, maxConns int32, log *stageLog, configure 
 }
 
 // The pool's wait for a connection runs under the acquire stage's context,
-// a statement sent alone (a transaction's BEGIN and COMMIT, a batch of
-// one) under its own stage's, and a batch of several, whose stages
-// overlap, under the request's: a span the observer starts for a stage is
-// the parent of whatever a pgx tracer records for it.
+// a statement sent alone (a write's COMMIT, a batch of one) under its own
+// stage's, and a batch of several, whose stages overlap, under the
+// request's: a span the observer starts for a stage is the parent of
+// whatever a pgx tracer records for it. A write's BEGIN leads its first
+// batch, so a write of one batch takes two round trips.
 func TestObserver_StageContextReachesPgx(t *testing.T) {
 	c := newCatalog(t)
 	ctx := testContext(t)
@@ -177,7 +178,7 @@ func TestObserver_StageContextReachesPgx(t *testing.T) {
 	require.NoError(t, err)
 	names, _ := log.take(t)
 	assert.Equal(t, []string{"acquire", "begin", "owner", "commit"}, names)
-	assert.Equal(t, []string{"acquire acquire", "query begin begin", "batch 1 owner", "query commit commit"}, tracer.take())
+	assert.Equal(t, []string{"acquire acquire", "batch 2 ", "query commit commit"}, tracer.take())
 
 	_, err = listProducts(t, ctx, o.products, `include_total=exact`, c.scopeA)
 	require.NoError(t, err)
@@ -320,9 +321,9 @@ func (p *panickingSend) TraceBatchStart(ctx context.Context, conn *pgx.Conn, dat
 }
 
 // A panic inside SendBatch, before any of the batch's results exists, ends
-// every stage of the batch as panicked, and the update's transaction is
-// rolled back: every stage ends once, and the pool's one connection serves
-// the next request.
+// every stage of the batch as panicked, the update's BEGIN among them, so no
+// transaction is left to roll back: every stage ends once, and the pool's one
+// connection serves the next request.
 func TestObserver_PanicAsTheBatchIsSent(t *testing.T) {
 	c := newCatalog(t)
 	ctx := testContext(t)
@@ -338,11 +339,10 @@ func TestObserver_PanicAsTheBatchIsSent(t *testing.T) {
 		_, _ = o.products.Update(ctx, renaming, quarry.ByID(c.ids["a"]), c.scopeA)
 	})
 	names, ends := log.take(t)
-	require.Equal(t, []string{"acquire", "begin", "owner", "rollback"}, names)
+	require.Equal(t, []string{"acquire", "begin", "owner"}, names)
 	require.NoError(t, ends[0].Err)
-	require.NoError(t, ends[1].Err)
+	require.ErrorIs(t, ends[1].Err, observe.ErrStagePanicked)
 	require.ErrorIs(t, ends[2].Err, observe.ErrStagePanicked)
-	require.NoError(t, ends[3].Err)
 	assert.Equal(t, "a", c.name(t, ctx, "a"))
 
 	_, err := o.products.Update(ctx, renaming, quarry.ByID(c.ids["a"]), c.scopeA)

@@ -64,7 +64,7 @@ The package has no health check or metrics of its own: the providers' `Database.
 - `dsn: not a PostgreSQL connection string pgx reads` replaces pgx's parse error, which can quote the DSN: check the DSN by hand.
 - `dsn: pool_max_conns: …`: remove the parameter and use the provider's setting.
 - Requests slow at `acquire` are waiting on the pool: raise `max_conns`, or look for transactions held open (`Provider.Begin`, `Tx`).
-- A one-snapshot list refused with `one snapshot (quarry.OneSnapshot) behind PgBouncer in statement pooling mode` reaches the database through PgBouncer in statement mode: use transaction mode or a direct connection.
+- A write or a one-snapshot list refused with `behind PgBouncer in statement pooling mode` reaches the database through PgBouncer in statement mode: use transaction mode or a direct connection.
 
 ## Security
 

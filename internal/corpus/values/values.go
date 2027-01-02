@@ -40,22 +40,11 @@ func civilDateSQL(t *testing.T, engine kit.Engine) {
 		provider, db := backend.Open(t)
 		backend.Load(t, db, kit.SQLTable{Name: "tasks", Key: []string{"id"}, Columns: []kit.SQLColumn{kit.Column[string]("id"), kit.Column[rowtype.Date]("due_on").Holding(kit.SQLite, "DATE")}},
 			[][]any{{"leap", "2028-02-29"}, {"today", "2026-10-26"}, {"empty", nil}})
-		if backend.Engine == kit.SQLite {
-			// A row an earlier writer stored as a timestamp's text.
-			_, err := db.ExecContext(t.Context(), `INSERT INTO tasks VALUES ('legacy','2026-10-26T00:00:00Z')`)
-			require.NoError(t, err)
-		}
 		resource := quarry.MustNew[quarrytest.CivilTask](provider, "tasks")
 		query, err := resource.Table().ParseList(url.Values{"filter": {`{"due_on":{"$lte":"2026-10-26"}}`}, "sort": {"due_on,id"}})
 		require.NoError(t, err)
 		found := kit.ListPage(t, resource, query, quarry.Scope{}).Items
-		if backend.Engine == kit.SQLite {
-			require.Len(t, found, 2)
-			assert.Equal(t, "legacy", found[0].ID)
-			found = found[1:]
-		} else {
-			require.Len(t, found, 1)
-		}
+		require.Len(t, found, 1)
 		wire, err := json.Marshal(found[0])
 		require.NoError(t, err)
 		assert.JSONEq(t, `{"id":"today","due_on":"2026-10-26"}`, string(wire))

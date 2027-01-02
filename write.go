@@ -110,9 +110,10 @@ func (r *Resource[T]) Update(ctx context.Context, p patch.Input, target Target, 
 // columns compare them, each key's a row of its own
 // (ErrUpdateBatchTargets otherwise, and nothing is written), each holding
 // what its RowUpdate.Expect states (E2094 otherwise); then, with Judge, the
-// application's function over every chunk's rows; every Owner then goes. The
-// result holds as Changed the rows the owners wrote, chunk by chunk, and as
-// Unchanged the locked rows a SkipUnchanged owner left as they were.
+// application's function over every chunk's rows; every one of Owners then
+// goes, each the write of the rows whose patches assign the same columns, or of
+// one row. The result holds as Changed the rows the owners wrote, in key order,
+// and as Unchanged the locked rows a SkipUnchanged owner left as they were.
 func (r *Resource[T]) UpdateBatch(ctx context.Context, rows []RowUpdate, s Scope, opts ...UpdateOption) (UpdateResult[T], error) {
 	updated, err := engine.Of(r.table).Core.UpdateBatch(ctx, engineRowUpdates(rows), engine.Scope(s), opts)
 	if err != nil {
@@ -195,8 +196,8 @@ type CreateResult[T any] struct {
 // On a SQL provider:
 //
 //   - The rows go in chunks of at most MaxParameters parameters (Limits), each
-//     one INSERT … RETURNING. On PostgreSQL and CockroachDB a chunk binds one
-//     document, so one statement writes every row.
+//     one INSERT … RETURNING. On PostgreSQL and CockroachDB a chunk of several
+//     rows binds one array per column, so one statement writes every row.
 //   - Under DatabaseKeys, CockroachDB and SQLite insert one row a statement:
 //     their RETURNING promises no order that would tell which row took which
 //     key. PostgreSQL's does.

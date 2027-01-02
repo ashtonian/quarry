@@ -186,9 +186,8 @@ func TestBuilders_RefuseTablesNoCheckHasRead(t *testing.T) {
 			if err != nil {
 				return nil, err
 			}
-			require.Len(t, plan.Chunks, 1)
-			require.NotNil(t, plan.Chunks[0].Owner)
-			statements := []quarryplan.Statement{*plan.Chunks[0].Owner}
+			require.Len(t, plan.Owners, 1)
+			statements := []quarryplan.Statement{plan.Owners[0].Statement}
 			return statements, nil
 		}, 1},
 		"ListQuery": {func() ([]quarryplan.Statement, error) {

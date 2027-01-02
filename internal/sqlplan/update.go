@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
@@ -261,32 +260,29 @@ func CompileUpdate(untyped filtersql.Dialect, req backend.UpdateRequest) (*Updat
 	return plan, nil
 }
 
-// staleStatement reads the keys of the rows of expectations' Reach
-// (backend.Expectation): the rows a write that expects something of each
-// reaches whatever they hold. Nil when none expects anything. It takes no
-// lock: nothing is written once it runs.
-func staleStatement(d filtersql.Dialect, res *backend.Resource, scope filtersql.RelationScope, expectations ...*backend.Expectation) (*Statement, error) {
-	var reached []string
-	var args []any
-	for _, expected := range expectations {
-		if expected == nil {
-			continue
-		}
-		where, bound, err := compileWhere(d, res, expected.Reach, scope, len(args))
-		if err != nil {
-			return nil, err
-		}
-		reached = append(reached, "("+where+")")
-		args = append(args, bound...)
-	}
-	if len(reached) == 0 {
+// staleStatement reads the key of the row of expected's Reach
+// (backend.Expectation), the one a write reaches whatever it holds. Nil for a
+// write that expects nothing.
+func staleStatement(d filtersql.Dialect, res *backend.Resource, scope filtersql.RelationScope, expected *backend.Expectation) (*Statement, error) {
+	if expected == nil {
 		return nil, nil
 	}
+	where, args, err := compileWhere(d, res, expected.Reach, scope, 0)
+	if err != nil {
+		return nil, err
+	}
+	stmt, err := reachedKeys(d, res, where, args)
+	return stmt, err
+}
+
+// reachedKeys reads the keys of the rows where selects. It takes no lock:
+// nothing is written once it runs.
+func reachedKeys(d filtersql.Dialect, res *backend.Resource, where string, args []any) (*Statement, error) {
 	keys, err := keyProjection(res)
 	if err != nil {
 		return nil, err
 	}
-	stmt := &Statement{SQL: "SELECT " + keys + " FROM " + d.QuoteIdent(res.Table) + " WHERE " + strings.Join(reached, " OR "), Args: args}
+	stmt := &Statement{SQL: "SELECT " + keys + " FROM " + d.QuoteIdent(res.Table) + " WHERE " + where, Args: args}
 	return stmt, nil
 }
 

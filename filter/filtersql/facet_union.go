@@ -187,8 +187,11 @@ func buildFacetQuery(schema *filter.ResourceSchema, dialect Dialect, filterWhere
 		// list facets count each distinct element of an array column once
 		// per row, as filtermem.FacetKeys keys a row's elements.
 		list bool
-		// order orders a scalar terms facet's values as their type does,
-		// projected beside the bucket; "" where the bucket's text does.
+		// grouped is what a scalar terms facet's buckets group rows by.
+		grouped grouping
+		// order orders a scalar terms facet's keys as their values' type does,
+		// projected beside the bucket; "" where the bucket's value or its
+		// text does.
 		order string
 		// owner are the base columns a relation facet's junction joins on:
 		// its relation's owner key, projected once per distinct key.
@@ -248,10 +251,14 @@ func buildFacetQuery(schema *filter.ResourceSchema, dialect Dialect, filterWhere
 		// alias and the name travels only as a quoted literal.
 		bucket := "facet__" + strconv.Itoa(len(metas))
 		order := ""
+		var grouped grouping
 		if fcfg.Type == filter.FacetTerms && f.Relation == nil && !list {
-			order = facetValueOrder(f, dialect)
+			grouped = groupingOf(f, dialect)
+			if grouped.field == nil {
+				order = facetValueOrder(f, dialect)
+			}
 		}
-		metas = append(metas, meta{req: req, field: f, cfg: fcfg, bucketCol: bucket, list: list, order: order, owner: owner})
+		metas = append(metas, meta{req: req, field: f, cfg: fcfg, bucketCol: bucket, list: list, grouped: grouped, order: order, owner: owner})
 	}
 
 	args := make([]any, len(filterArgs))
@@ -289,7 +296,7 @@ func buildFacetQuery(schema *filter.ResourceSchema, dialect Dialect, filterWhere
 				proj.WriteString(fieldSQL(m.field, dialect))
 			}
 		default:
-			proj.WriteString(termsKeyExpr(m.field, dialect))
+			proj.WriteString(m.grouped.row)
 		}
 		proj.WriteString(" AS ")
 		proj.WriteString(m.bucketCol)
@@ -366,25 +373,34 @@ func buildFacetQuery(schema *filter.ResourceSchema, dialect Dialect, filterWhere
 			ordered := false
 			// PostgreSQL's ORDER BY cannot collate an output alias, so the
 			// tie-break names the key's expression.
-			key := m.bucketCol
+			var key string
 			if m.list {
 				source := listSource(m.field, names.base+"."+m.bucketCol)
 				elem := dialect.scalarElement(source, facetElementAlias)
-				order := facetValueOrder(elem, dialect)
-				ordered = order != ""
-				in.WriteString("k, ")
-				if ordered {
+				grouped := groupingOf(elem, dialect)
+				key = grouped.key("k")
+				in.WriteString(key)
+				in.WriteString(" AS k, ")
+				order, each := grouped.order("k"), ""
+				if grouped.field == nil {
+					each = facetValueOrder(elem, dialect)
+				}
+				ordered = order != "" || each != ""
+				switch {
+				case each != "":
 					// Two elements of a row that name one key are one row.
 					in.WriteString("COUNT(DISTINCT __row) AS c, MIN(v) AS o")
-				} else {
+				case ordered:
+					in.WriteString("COUNT(*) AS c, " + order + " AS o")
+				default:
 					in.WriteString("COUNT(*) AS c")
 				}
 				in.WriteString(" FROM (SELECT DISTINCT " + names.base + ".__row, ")
-				in.WriteString(termsKeyExpr(elem, dialect))
+				in.WriteString(grouped.row)
 				in.WriteString(" AS k")
-				if ordered {
+				if each != "" {
 					in.WriteString(", ")
-					in.WriteString(order)
+					in.WriteString(each)
 					in.WriteString(" AS v")
 				}
 				from, isElement := dialect.elementRows(source, facetElementAlias)
@@ -395,8 +411,7 @@ func buildFacetQuery(schema *filter.ResourceSchema, dialect Dialect, filterWhere
 				in.WriteString(FieldExpr(dialect, elem))
 				in.WriteString(" IS NOT NULL) e")
 				in.WriteString(ord)
-				in.WriteString(" GROUP BY k")
-				key = "k"
+				in.WriteString(" GROUP BY e" + ord + ".k")
 			} else {
 				rel := m.field.Relation
 				if rel != nil {
@@ -446,13 +461,16 @@ func buildFacetQuery(schema *filter.ResourceSchema, dialect Dialect, filterWhere
 					in.WriteString(pairKeyHeld(dialect, rel, names.junction))
 					in.WriteString(" GROUP BY " + strings.Join(relationKeyColumns(rel, dialect, names.junction), ", "))
 				} else {
-					ordered = m.order != ""
-					in.WriteString(m.bucketCol)
+					order := m.grouped.order(m.bucketCol)
+					if m.order != "" {
+						order = "MIN(" + m.bucketCol + "_o)"
+					}
+					ordered = order != ""
+					key = m.grouped.key(m.bucketCol)
+					in.WriteString(key)
 					in.WriteString(" AS k, COUNT(*) AS c")
 					if ordered {
-						in.WriteString(", MIN(")
-						in.WriteString(m.bucketCol)
-						in.WriteString("_o) AS o")
+						in.WriteString(", " + order + " AS o")
 					}
 					in.WriteString(" FROM " + names.base + " WHERE ")
 					in.WriteString(m.bucketCol)
@@ -532,6 +550,63 @@ func newFacetNames(d Dialect, schema *filter.ResourceSchema) facetNames {
 		target:   n.name(targetAlias),
 	}
 	return names
+}
+
+// grouping is what a terms facet or a group term groups its field's rows by
+// (groupingOf): the values themselves, each group's key written from its one
+// value, or the keys' text.
+type grouping struct {
+	dialect Dialect
+	// row is selected for each row.
+	row string
+	// field is the values' field, read from a column that holds row; nil
+	// where row is the key's text.
+	field *filter.FieldSchema
+}
+
+func groupingOf(f *filter.FieldSchema, dialect Dialect) grouping {
+	value, ok := dialect.groupedValue(f)
+	if !ok {
+		g := grouping{dialect: dialect, row: termsKeyExpr(f, dialect)}
+		return g
+	}
+	held := *f
+	held.Table, held.Column = "", ""
+	if f.Path != nil {
+		held.Path = nil
+		if f.DataType != core.FieldTypeBool {
+			// A member's number keeps the scale it was written with.
+			held.DataType = core.FieldTypeDecimal
+		}
+	}
+	g := grouping{dialect: dialect, row: value, field: &held}
+	return g
+}
+
+// at is g's field read from column.
+func (g grouping) at(column string) *filter.FieldSchema {
+	f := new(*g.field)
+	f.Expr = column
+	return f
+}
+
+// key renders the key of the group whose rows hold column.
+func (g grouping) key(column string) string {
+	if g.field == nil {
+		return column
+	}
+	key := termsKeyExpr(g.at(column), g.dialect)
+	return key
+}
+
+// order renders what orders the groups by value: "" where their keys' text
+// does, or where the rows hold that text alone.
+func (g grouping) order(column string) string {
+	if g.field == nil {
+		return ""
+	}
+	order := facetValueOrder(g.at(column), g.dialect)
+	return order
 }
 
 // facetValueOrder renders what orders f's values as their type does

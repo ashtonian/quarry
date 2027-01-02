@@ -158,7 +158,11 @@ func (cfg *composeConfig) now() time.Time {
 // serverColumns are the columns the server writes on every update: the
 // sets, the stamps and the counters, each an identifier named once.
 func serverColumns(cfg *composeConfig) (map[string]bool, error) {
-	cols := map[string]bool{}
+	named := len(cfg.sets) + len(cfg.stamps) + len(cfg.increments)
+	if named == 0 {
+		return nil, nil
+	}
+	cols := make(map[string]bool, named)
 	add := func(col string) error {
 		if !core.IsIdentifier(col) {
 			err := fmt.Errorf("patch: server column %q is not an identifier", col)

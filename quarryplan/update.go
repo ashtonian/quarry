@@ -301,23 +301,31 @@ func Restore(table *quarry.Table, target quarry.Target, s quarry.Scope, opts ...
 
 // UpdateBatchPlan is a batch of row updates compiled for its resource's
 // provider (UpdateBatch): the statements quarry.Resource.UpdateBatch runs,
-// in one transaction, every chunk's Current read and checked before any
-// Owner.
+// in one transaction, every chunk's Current read and checked before any of
+// Owners.
 type UpdateBatchPlan struct {
 	Chunks []UpdateBatchChunk
+	Owners []UpdateBatchOwner
 
 	// inner is the engine's plan this was built from: the state the
 	// exported fields do not carry.
 	inner *engine.UpdateBatchPlan
 }
 
-// UpdateBatchChunk contains one bounded preimage read and its optional
-// update. Owner returns changed rows; absent changed keys retain their
-// Current images.
+// UpdateBatchOwner is one write of the rows with keys Keys: those whose patches
+// assign the same columns, or one row. It returns the rows it changed; a row it
+// does not return stands as Current read it. A row whose patch assigns nothing
+// is in none.
+type UpdateBatchOwner struct {
+	Keys []quarry.Key
+	Statement
+}
+
+// UpdateBatchChunk is one read of the rows with keys Keys as they stand, which
+// locks them in key order.
 type UpdateBatchChunk struct {
 	Keys    []quarry.Key
 	Current Statement
-	Owner   *Statement
 	// Stale reads the keys of the chunk's rows that expect something
 	// (quarry.RowUpdate.Expect), whatever they hold; nil when none does. Run
 	// it when Current misses such a row: a key it returns that Current did not
@@ -336,9 +344,16 @@ func updateBatchPlan(e *engine.UpdateBatchPlan) *UpdateBatchPlan {
 		chunks = make([]UpdateBatchChunk, len(e.Chunks))
 	}
 	for i, chunk := range e.Chunks {
-		chunks[i] = UpdateBatchChunk{Keys: chunk.Keys, Current: Statement(chunk.Current), Owner: (*Statement)(chunk.Owner), Stale: (*Statement)(chunk.Stale)}
+		chunks[i] = UpdateBatchChunk{Keys: chunk.Keys, Current: Statement(chunk.Current), Stale: (*Statement)(chunk.Stale)}
 	}
-	p := &UpdateBatchPlan{Chunks: chunks, inner: e}
+	var owners []UpdateBatchOwner
+	if e.Owners != nil {
+		owners = make([]UpdateBatchOwner, len(e.Owners))
+	}
+	for i, owner := range e.Owners {
+		owners[i] = UpdateBatchOwner{Keys: owner.Keys, Statement: Statement(owner.Statement)}
+	}
+	p := &UpdateBatchPlan{Chunks: chunks, Owners: owners, inner: e}
 	return p
 }
 
@@ -357,15 +372,22 @@ func (p *UpdateBatchPlan) enginePlan() *engine.UpdateBatchPlan {
 		chunks = make([]engine.UpdateBatchChunk, len(p.Chunks))
 	}
 	for i, chunk := range p.Chunks {
-		chunks[i] = engine.UpdateBatchChunk{Keys: chunk.Keys, Current: engine.Statement(chunk.Current), Owner: (*engine.Statement)(chunk.Owner), Stale: (*engine.Statement)(chunk.Stale)}
+		chunks[i] = engine.UpdateBatchChunk{Keys: chunk.Keys, Current: engine.Statement(chunk.Current), Stale: (*engine.Statement)(chunk.Stale)}
 	}
-	e.Chunks = chunks
+	var owners []engine.UpdateBatchOwner
+	if p.Owners != nil {
+		owners = make([]engine.UpdateBatchOwner, len(p.Owners))
+	}
+	for i, owner := range p.Owners {
+		owners[i] = engine.UpdateBatchOwner{Keys: owner.Keys, Statement: engine.Statement(owner.Statement)}
+	}
+	e.Chunks, e.Owners = chunks, owners
 	return e
 }
 
 // Describe describes the batch's stages in the order
 // quarry.Resource.UpdateBatch runs them: every chunk's current, then every
-// chunk's owner.
+// owner.
 func (p *UpdateBatchPlan) Describe() Description {
 	description := Description(p.enginePlan().Describe())
 	return description

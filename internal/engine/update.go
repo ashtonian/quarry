@@ -434,24 +434,6 @@ func (r *Core) unchangedRows(changed, current RowSlice) (RowSlice, error) {
 	return out, nil
 }
 
-// positionsOf are the positions of rows, each by its key; nil for no row.
-func (r *Core) positionsOf(rows RowSlice, positions map[string]int) ([]int, error) {
-	var out []int
-	for i := range rows.Len() {
-		id, err := r.rowKey(rows.at(i))
-		if err != nil {
-			return nil, err
-		}
-		at, ok := positions[id]
-		if !ok {
-			err = fmt.Errorf("quarry: %s: the update batch returned a row it did not name", r.Table)
-			return nil, err
-		}
-		out = append(out, at)
-	}
-	return out, nil
-}
-
 // storedKey is row's key (Key), refusing a key column the database holds
 // as NULL (corevalue.StoredValue: a nil pointer, a Valuer of nil): a row
 // without a key, which no statement can reach by its key.
@@ -647,18 +629,25 @@ type RowUpdate struct {
 	Expect []Expectation
 }
 
-// UpdateBatchPlan is a batch of row updates compiled for its provider.
+// UpdateBatchPlan is a batch of row updates compiled for its provider: the
+// reads that lock its rows, then the writes.
 type UpdateBatchPlan struct {
 	Chunks []UpdateBatchChunk
+	Owners []UpdateBatchOwner
 
 	table string
 }
 
-// UpdateBatchChunk contains one bounded preimage read and its optional update.
+// UpdateBatchOwner is one write of the rows with keys Keys.
+type UpdateBatchOwner struct {
+	Keys []Key
+	Statement
+}
+
+// UpdateBatchChunk is one read of the rows with keys Keys as they stand.
 type UpdateBatchChunk struct {
 	Keys    []Key
 	Current Statement
-	Owner   *Statement
 	// Stale reads the keys of the chunk's rows that state an expectation
 	// (RowUpdate.Expect), whatever they hold; nil when none does.
 	Stale *Statement
@@ -699,9 +688,12 @@ func (a *Resource) BuildUpdateBatch(rows []RowUpdate, scope Scope, opts ...Updat
 	if err != nil {
 		return nil, err
 	}
-	plan := &UpdateBatchPlan{Chunks: make([]UpdateBatchChunk, len(compiled.Chunks)), table: r.Table}
+	plan := &UpdateBatchPlan{Chunks: make([]UpdateBatchChunk, len(compiled.Chunks)), Owners: make([]UpdateBatchOwner, len(compiled.Owners)), table: r.Table}
 	for i, chunk := range compiled.Chunks {
-		plan.Chunks[i] = UpdateBatchChunk{Keys: chunk.Keys, Current: Statement(chunk.Current), Owner: (*Statement)(chunk.Owner), Stale: (*Statement)(chunk.Stale)}
+		plan.Chunks[i] = UpdateBatchChunk{Keys: chunk.Keys, Current: Statement(chunk.Current), Stale: (*Statement)(chunk.Stale)}
+	}
+	for i, owner := range compiled.Owners {
+		plan.Owners[i] = UpdateBatchOwner{Keys: owner.Keys, Statement: Statement(owner.Statement)}
 	}
 	return plan, nil
 }
@@ -709,8 +701,8 @@ func (a *Resource) BuildUpdateBatch(rows []RowUpdate, scope Scope, opts ...Updat
 // composeBatch composes rows under scope within the call's limits
 // (BuildUpdateBatch) as the provider's executor runs them: one scope and
 // one instant for every row, each row's key as the database holds it, the
-// rows in key order, each row's filter, the floor and policy ANDed with its
-// own policy and its key, and the catalog its statements are typed by
+// rows in key order, the filter of a row held to more than the others are
+// (backend.BatchRow.Where), and the catalog its statements are typed by
 // (composeList).
 func (r *Core) composeBatch(rows []RowUpdate, scope Scope, cfg UpdateConfig) (backend.UpdateBatchRequest, error) {
 	limits, err := r.limits(cfg.limits)
@@ -780,22 +772,31 @@ func (r *Core) composeBatch(rows []RowUpdate, scope Scope, cfg UpdateConfig) (ba
 		parseErr := fmt.Errorf("quarry: %s: update batch: %w", r.Table, orderErr)
 		return backend.UpdateBatchRequest{}, parseErr
 	}
+	where, err := r.updateFilter(nil, nil, common)
+	if err != nil {
+		return backend.UpdateBatchRequest{}, err
+	}
 	batch := make([]backend.BatchRow, len(ordered))
 	for i, row := range ordered {
-		rowScope := common
-		rowScope.policy = updateRowPolicy(common.policy, row.Policy)
-		reach, err := r.updateFilter([]Key{row.Key}, nil, rowScope)
-		if err != nil {
-			return backend.UpdateBatchRequest{}, err
+		batch[i] = backend.BatchRow{Key: row.Key, Patch: row.Patch, At: row.at}
+		if row.Policy != nil {
+			rowScope := common
+			rowScope.policy = updateRowPolicy(common.policy, row.Policy)
+			batch[i].Where, err = r.updateFilter([]Key{row.Key}, nil, rowScope)
+			if err != nil {
+				return backend.UpdateBatchRequest{}, err
+			}
 		}
-		where, expected, err := r.expectingOf(reach, row.Expect, common.now)
+		if len(row.Expect) == 0 {
+			continue
+		}
+		batch[i].Expected, err = r.expected(row.Expect, common.now)
 		if err != nil {
 			err = fmt.Errorf("quarry: %s: update batch row %d: %w", r.Table, row.at, err)
 			return backend.UpdateBatchRequest{}, err
 		}
-		batch[i] = backend.BatchRow{Key: row.Key, Patch: row.Patch, Where: where, Expected: expected, At: row.at}
 	}
-	req := backend.UpdateBatchRequest{Resource: r.Desc, Rows: batch, Relations: common.relations(), MaxParameters: limits.MaxParameters, Options: options, Catalog: r.provider.typing(), Constraints: r.provider.constraints(r.Table)}
+	req := backend.UpdateBatchRequest{Resource: r.Desc, Where: where, Rows: batch, Relations: common.relations(), MaxParameters: limits.MaxParameters, Options: options, Catalog: r.provider.typing(), Constraints: r.provider.constraints(r.Table)}
 	return req, nil
 }
 

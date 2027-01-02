@@ -109,7 +109,7 @@ var documentRuleCache sync.Map //nolint:gochecknoglobals // process-wide cache o
 // errors, naming the member.
 func rulesOf(t reflect.Type) (*documentRules, error) {
 	t = derefType(t)
-	if !holdsRules(t) {
+	if t == nil {
 		return nil, nil
 	}
 	cached, ok := documentRuleCache.Load(t)

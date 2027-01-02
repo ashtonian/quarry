@@ -29,9 +29,9 @@ func (t *Table) ParseKey(texts ...string) (Key, error) {
 // ListRequest is a list request validated against its resource: what the
 // caller asked for. Nothing in it is trusted — the server's decisions travel
 // in a Scope. Only a resource's parsers make one (ParseList, ParseListInput,
-// ParseListBody, ParseListRequest or ParseListPost), only quarryplan.List of
-// that resource compiles it (ErrForeign), and its fields are read through
-// methods: a server that wants another request parses another ListInput.
+// ParseListBody or ParseListRequest), only quarryplan.List of that resource
+// compiles it (ErrForeign), and its fields are read through methods: a server
+// that wants another request parses another ListInput.
 type ListRequest engine.ListRequest
 
 // Filter is the JSON filter parameter ANDed with the flat field
@@ -264,8 +264,7 @@ type ListInput struct {
 }
 
 // ListParseOption configures how one client's list request is read:
-// ParseList, ParseListInput, ParseListBody, ParseListRequest and
-// ParseListPost take them.
+// ParseList, ParseListInput, ParseListBody and ParseListRequest take them.
 type ListParseOption = engine.ListParseOption
 
 // PageBounds gives the request being read a page of def rows when it names
@@ -317,8 +316,8 @@ func (t *Table) ParseListInput(in ListInput, opts ...ListParseOption) (*ListRequ
 // Every filter in the input is the server's: it states the values it holds,
 // and never passes on a filter a client sent. A handler that reads a client's
 // request into a ListInput calls ParseListInput, and no query, body or
-// member of one reaches this form through ParseList, ParseListBody,
-// ParseListRequest or ParseListPost.
+// member of one reaches this form through ParseList, ParseListBody or
+// ParseListRequest.
 //
 // The request reads a page. Rows named by their keys are read whole, however
 // many, by Resource.GetMany; a list longer than its page is walked by
@@ -430,13 +429,6 @@ func (t *Table) ParseFilterWithCost(query string, maxCost int) (*filter.ParsedFi
 // A read that fails is a *quarryerr.BodyReadError, not a request error.
 func (t *Table) ParseListBody(body io.Reader, opts ...ListParseOption) (*ListRequest, error) {
 	listRequest, err := engine.Of(t).ParseListBody(body, opts...)
-	converted := (*ListRequest)(listRequest)
-	return converted, err
-}
-
-// ParseListPost validates the POST /query compatibility transport.
-func (t *Table) ParseListPost(query url.Values, contentType string, body io.Reader, opts ...ListParseOption) (*ListRequest, error) {
-	listRequest, err := engine.Of(t).ParseListPost(query, contentType, body, opts...)
 	converted := (*ListRequest)(listRequest)
 	return converted, err
 }

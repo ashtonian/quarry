@@ -825,7 +825,7 @@ export interface ClientConfig {
   /** The method of a list past {@link ClientConfig.maxURLLength}: `"POST"`,
    *  the default, to `{collection}/query`, or `"QUERY"` (RFC 10008) to the
    *  collection itself. quarry's routes serve both (Go `exchange.Routes`);
-   *  a server of its own routes them with `Table.ParseListPost`. A
+   *  a server of its own routes them with `Table.ParseListRequest`. A
    *  browser sends a QUERY to another origin only when the server's CORS
    *  preflight answer allows the method, and a proxy on the way may refuse
    *  it: the call fails with that answer, and is not sent again as a POST. */

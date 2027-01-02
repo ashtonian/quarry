@@ -1492,9 +1492,9 @@ export function createClient(cfg: ClientConfig): Client {
   // grouping, then whether the resource serves facets at all.
   async function validateRequest<T>(name: string, opts: ListOptions<T>, filter: Encoded<Record<string, unknown>> | undefined, reqOpts: RequestOptions | undefined, reads: SchemaReads): Promise<void> {
     const v = validatorFor(await fetchSchema(name, reqOpts, reads));
-    // A document that predates totals or deleted_rows says nothing of that
-    // parameter: the server judges it. include_total is checked when it is
-    // sent, as listQuery and listBody send it.
+    // A document without list says nothing of a list's parameters: the server
+    // judges them. include_total is checked when it is sent, as listQuery and
+    // listBody send it.
     if (opts.offset) {
       v.validateOffset(opts.offset, opts.cursor);
     }

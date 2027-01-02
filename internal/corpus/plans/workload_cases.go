@@ -737,8 +737,9 @@ func wlIncludeCase() wlCase {
 			// generic plan, which binds no tenant, the primary key's,
 			// (product_id, tag_id).
 			kit.Cockroach: {
-				"page":    {indexes: []string{"wl_products_status_created"}, rows: 30},
-				"include": {rows: 150, sorted: "the pairs are ranked per product, at most the include limit each"},
+				"page": {indexes: []string{"wl_products_status_created"}, rows: 30},
+				"include": {rows: 150, sorted: "the pairs are ranked per product, at most the include limit each",
+					estimates: "CockroachDB takes a correlated limit's rows for the limit itself, the include limit of every product"},
 			},
 		},
 	}

@@ -893,25 +893,54 @@ func (p ownerPairs) body(alias string, owners []string, ownerRowJoined bool) (st
 // (pairKeys). A row tenant's owner row (ownerRow) joins the owners outside
 // it, as for a has-many.
 func (p ownerPairs) targetBody(table string, owners []string) (string, []relatedKey, error) {
-	rel, d := p.field.Relation, p.dialect
-	bind := p.s.binder(d)
-	scope := p.cfg.scope
-	if scope.row.column != "" {
-		scope = scope.over(d, p.cfg.owner)
-		scope.row.expr = qualified(d, p.names.owner, scope.row.column)
-	}
-	junctionName := p.names.junction
-	pairs := includeColumns(pairColumn, len(rel.TargetColumns))
-	passed := make([]string, len(pairs))
-	junction := make([]string, len(pairs))
-	for i, c := range rel.TargetColumns {
-		passed[i] = qualified(d, junctionName, c) + " AS " + pairs[i]
-		junction[i] = qualified(d, junctionName, pairs[i])
-	}
-	live, err := p.junctionScope(junctionName, scope, bind)
+	junction, err := p.junctionBody(owners)
 	if err != nil {
 		return "", nil, err
 	}
+	join, keys, err := p.targetJoin(table, "", p.relationScope())
+	if err != nil {
+		return "", nil, err
+	}
+	columns := includeColumns(pairColumn, len(p.field.Relation.TargetColumns))
+	passed := make([]string, len(columns))
+	for i, c := range p.field.Relation.TargetColumns {
+		passed[i] = qualified(p.dialect, p.names.junction, c) + " AS " + columns[i]
+	}
+	body := " FROM (SELECT " + strings.Join(passed, ", ") + junction + ") " + p.names.junction + join
+	return body, keys, nil
+}
+
+// relationScope is the scope the statement holds its related rows to, a row
+// tenant's read from the owner's row (ownerRow).
+func (p ownerPairs) relationScope() relationScope {
+	scope := p.cfg.scope
+	if scope.row.column != "" {
+		scope = scope.over(p.dialect, p.cfg.owner)
+		scope.row.expr = qualified(p.dialect, p.names.owner, scope.row.column)
+	}
+	return scope
+}
+
+// junctionBody is the FROM and WHERE of one owner's live pairs in the junction
+// alone, whatever rows they name.
+func (p ownerPairs) junctionBody(owners []string) (string, error) {
+	junction := p.names.junction
+	live, err := p.junctionScope(junction, p.relationScope(), p.s.binder(p.dialect))
+	if err != nil {
+		return "", err
+	}
+	body := " FROM " + p.dialect.QuoteIdent(p.field.Relation.JoinTable) + " " + junction + " WHERE " + p.correlate(junction, owners) + live
+	return body, nil
+}
+
+// targetJoin joins table's rows, those the scope lets a request read, to the
+// pairs under the junction's alias, whose related key columns are named
+// pairColumn, and is the pairs' related keys there. hint follows the table's
+// name, for a dialect that takes one, and scope is relationScope, its row
+// tenant read where the join can.
+func (p ownerPairs) targetJoin(table, hint string, scope relationScope) (string, []relatedKey, error) {
+	rel, d := p.field.Relation, p.dialect
+	bind := p.s.binder(d)
 	visible, err := targetScope(p.field, d, scope, bind, table)
 	if err != nil {
 		return "", nil, err
@@ -922,8 +951,11 @@ func (p ownerPairs) targetBody(table string, owners []string) (string, []related
 	}
 	// The pairs' columns are the junction's related key columns, which the
 	// target's key is read against.
+	pairs := includeColumns(pairColumn, len(rel.TargetColumns))
+	junction := make([]string, len(pairs))
 	on := make([]string, len(pairs))
 	for i, key := range rel.TargetKeys {
+		junction[i] = qualified(d, p.names.junction, pairs[i])
 		row := core.KeyColumn{Table: table, Column: key, Expr: qualified(d, table, key)}
 		pair := core.KeyColumn{Table: rel.JoinTable, Column: rel.TargetColumns[i], Expr: junction[i]}
 		on[i], err = equated(d, row, pair, rel.TargetTypes[i])
@@ -931,13 +963,9 @@ func (p ownerPairs) targetBody(table string, owners []string) (string, []related
 			return "", nil, err
 		}
 	}
-	var b strings.Builder
-	b.WriteString(" FROM (SELECT " + strings.Join(passed, ", ") + " FROM " + d.QuoteIdent(rel.JoinTable) + " " + junctionName +
-		" WHERE " + p.correlate(junctionName, owners) + live + ") " + junctionName)
-	b.WriteString(" JOIN " + d.QuoteIdent(table) + " ON " + strings.Join(on, " AND ") + visible + policy)
-	bString := b.String()
-	pairKeys := p.pairKeys(junction, table)
-	return bString, pairKeys, nil
+	join := " JOIN " + d.QuoteIdent(table) + hint + " ON " + strings.Join(on, " AND ") + visible + policy
+	keys := p.pairKeys(junction, table)
+	return join, keys, nil
 }
 
 // ownerRow is the JOIN of the owner's row a row tenant reads
@@ -1223,9 +1251,10 @@ type pairAliases struct {
 	pair, listed, each string
 	// pairs are PostgreSQL's first pairs of one owner, which an expansion
 	// ranks; first and kept CockroachDB's first pairs of one owner and the
-	// CTE of the owners' arrays of them (cockroachPairs); include the
-	// subquery of each owner's pairs the outer statement reads.
-	pairs, first, kept, include string
+	// rows it keeps of them, lists, set and short its CTEs of the owners' pairs,
+	// of their rows, and of the owners it reads again (cockroachPairs); include
+	// the subquery of each owner's pairs the outer statement reads.
+	pairs, first, kept, lists, set, short, include string
 }
 
 // newPairAliases chooses a statement's aliases apart from field's junction
@@ -1251,6 +1280,9 @@ func newPairAliases(d Dialect, field *filter.FieldSchema, owner *filter.Resource
 		pairs:    n.name("pairs__"),
 		first:    n.name(ComputedColumnPrefix + "first"),
 		kept:     n.name(ComputedColumnPrefix + "kept"),
+		lists:    n.name(ComputedColumnPrefix + "lists"),
+		set:      n.name(ComputedColumnPrefix + "set"),
+		short:    n.name(ComputedColumnPrefix + "short"),
 		include:  n.name("include__"),
 	}
 	return a

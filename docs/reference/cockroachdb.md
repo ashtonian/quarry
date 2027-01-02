@@ -220,11 +220,18 @@ The corpus (`internal/corpus`) runs every case on CockroachDB as on PostgreSQL (
 
 ### Capped relation reads
 
-An include or expansion binds one array per owner-key column. A correlated `ARRAY` subquery reads each owner's ordered, distinct pairs to the cap plus one, as native SQL tuples. The statement materializes those arrays once, then unpacks them with ordinality: the related rows within the cap, and a flag on the last one when another follows.
+An include or expansion binds one array per owner-key column. Each owner's ordered, distinct pairs are read by a correlated `ARRAY` subquery, to the cap plus one, as native SQL tuples, and unpacked with ordinality: the related rows within the cap, and a flag on the last one when another follows.
 
-No JSON encoding changes a selected column's SQL type. Scope parameters and relative times are bound once, and statement text is independent of the number of owners, so different page sizes reuse the same prepared statement.
+- **A relation with a target table** reads each owner's pairs from the junction alone, and then joins the target rows of every owner's pairs at once, by the target's key. An owner whose pairs were cut at the limit, and lost some because the request may not read their rows (a tenant, a soft delete, a policy), is then read again by itself, its pairs joined to their rows under the limit. No other owner is.
+- **A has-many** reads the related table alone, each owner's rows by themselves.
 
-The correlated array keeps a per-owner limit inside an apply join. A `LATERAL` limit decorrelates into an unbounded window, and a scalar array subscript used directly as a predicate cannot seek its index in a generic plan. Materializing that subscript as a row can produce an indexed lookup whose streamer still fetches the owner's full range.
+No JSON encoding changes a selected column's SQL type, and statement text is independent of the number of owners, so different page sizes reuse the same prepared statement.
+
+The correlated array keeps the limit inside each owner's read, as an apply join. CockroachDB plans an apply join's query again for each owner, which takes most of the statement's time where that query is itself a join, and little where it reads one table: hence the join outside it. The other ways to limit the pairs read an owner's whole range:
+
+- A `LATERAL` limit decorrelates into an unbounded window.
+- One limit over every owner's pairs decodes no more rows than it allows, and fetches each owner's range before it stops.
+- A scalar array subscript used directly as a predicate cannot seek its index in a generic plan. Materialized as a row, it can produce an indexed lookup whose streamer still fetches the owner's full range.
 
 The workload therefore checks both the plan's total decoded rows, including apply-join inner reads absent from the node tree, and its fetched-KV counter when it reports one.
 

@@ -544,47 +544,58 @@ func pgArrayLiteral(texts []string, null []bool) string {
 	for _, text := range texts {
 		size += len(`"",`) + len(text)
 	}
-	var b strings.Builder
-	b.Grow(size)
-	b.WriteByte('{')
+	written := make([]byte, 0, size)
+	written = append(written, '{')
 	for i, text := range texts {
 		if i > 0 {
-			b.WriteByte(',')
+			written = append(written, ',')
 		}
 		if null != nil && null[i] {
-			b.WriteString("NULL")
+			written = append(written, "NULL"...)
 			continue
 		}
-		if !pgArrayQuotes(text) {
-			b.WriteString(text)
-			continue
-		}
-		b.WriteByte('"')
-		// A quote and a backslash are single bytes no UTF-8 sequence
-		// holds otherwise, so the text is escaped byte by byte.
-		for j := range len(text) {
-			c := text[j]
-			if c == '"' || c == '\\' {
-				b.WriteByte('\\')
-			}
-			b.WriteByte(c)
-		}
-		b.WriteByte('"')
+		written = appendArrayElement(written, text)
 	}
-	b.WriteByte('}')
-	literal := b.String()
+	written = append(written, '}')
+	literal := string(written)
+	return literal
+}
+
+// appendArrayElement appends text to an array's literal as array_out writes an
+// element (pgArray).
+func appendArrayElement[T string | []byte](literal []byte, text T) []byte {
+	if !pgArrayQuotes(text) {
+		literal = append(literal, text...)
+		return literal
+	}
+	literal = append(literal, '"')
+	// A quote and a backslash are single bytes no UTF-8 sequence holds
+	// otherwise, so the text is escaped byte by byte.
+	for i := range len(text) {
+		c := text[i]
+		if c == '"' || c == '\\' {
+			literal = append(literal, '\\')
+		}
+		literal = append(literal, c)
+	}
+	literal = append(literal, '"')
 	return literal
 }
 
 // pgArrayQuotes reports whether array_out quotes text as an element: empty,
 // NULL in any case, or holding a quote, a backslash, a brace, the comma
 // delimiter or white space as PostgreSQL's scanner reads it.
-func pgArrayQuotes(text string) bool {
-	if text == "" || strings.EqualFold(text, "NULL") {
+func pgArrayQuotes[T string | []byte](text T) bool {
+	if len(text) == 0 || len(text) == len("NULL") && strings.EqualFold(string(text), "NULL") {
 		return true
 	}
-	quoted := strings.ContainsAny(text, "\"\\{}, \t\n\r\v\f")
-	return quoted
+	for i := range len(text) {
+		switch text[i] {
+		case '"', '\\', '{', '}', ',', ' ', '\t', '\n', '\r', '\v', '\f':
+			return true
+		}
+	}
+	return false
 }
 
 // elementType is the one scalar type every normalized element of value has,
@@ -1310,6 +1321,8 @@ func (postgresDialect) AssignedParam(_, _, param string) (string, error) { retur
 
 // assignedCast is none, as AssignedParam casts none.
 func (postgresDialect) assignedCast(core.CatalogColumn) string { return "" }
+
+func (postgresDialect) readsTimesInBinary() bool { return true }
 
 // nanLast is expr: float8 and numeric order NaN after +Infinity.
 func (postgresDialect) nanLast(expr string, _ core.FieldType) string { return expr }

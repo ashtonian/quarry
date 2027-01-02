@@ -133,7 +133,7 @@ Every stage run on the reader reports `observe.Stage.Reader`, its `acquire` incl
 
 ## Execution modes
 
-Every argument that carries a field's value, a `bytea` column's bytes aside, binds as a `string`:
+Every argument that carries a field's value binds as a `string`, but a `bytea` column's bytes and the typed arrays of [a batch or a key set](#sets-and-key-sets):
 
 - Its canonical text, or for a set or an array one array literal of its elements' canonical text.
 - An array literal is written as PostgreSQL writes an array (`{a,"b c","d\"e"}`: an element quoted where it is empty, spells NULL or holds a delimiter, a brace, a quote, a backslash or white space).
@@ -154,12 +154,13 @@ Tested by:
 
 - `TestEveryExecMode` runs a list walk and an update in each.
 - `TestListPartial_WalksInEveryExecMode` runs a list under a field mask.
+- `TestBatchWrites_StoreTimesAsSingleWritesDo` holds a batch's dates, times, timestamps, intervals and lists to what single creates store.
 - `TestTypedValues_EveryExecMode` runs an update writing a column of each type, a date into a text column among them, which `$eq` and `$in` then find as they find an integer a text column holds, and a walk over a float key whose cursors carry NaN and the infinities. It sends every statement again through database/sql.
 
 ### Sets and key sets
 
 - A set (`$in`, `$nin`, a lookup's `WhereIn`) and a key set of one column bind as one array, which `= ANY` types as the column's array: a set its members' canonical text, and a key set a `uuid[]` or `bigint[]` for a UUID or an integer column and its keys' canonical text for any other.
-- A create's and an update batch's rows bind one array per column, typed as the column.
+- A create's and an update batch's rows bind one array per column, typed as the column. Integers, doubles, booleans, dates, times, timestamps, intervals, UUIDs and bytes in columns of those types are sent in binary (as text under the simple protocol, which has no other form), and any other value as its canonical text, cast to the column's type.
 - A key set of several columns, an include's or an expansion's owners and a pair table's insert without a target table bind each key column as one array typed as the column (`COALESCE($n, ARRAY[(NULL::<table>).<column>])`). An enum's, a domain's or citext's array is among them, which pgx holds no codec for and sends as text: each key binds as its canonical text, which the column reads.
 
 `TestKeyTypes_EveryExecMode` runs:

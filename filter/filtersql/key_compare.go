@@ -1,7 +1,6 @@
 package filtersql
 
 import (
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,7 +13,6 @@ import (
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/corebase"
-	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/filterbase"
 )
 
@@ -448,10 +446,9 @@ func pgColumnArray(d postgresFamily, f *filter.FieldSchema, members []any) (arra
 	base := declaredBase(d, f)
 	switch {
 	case f.DataType == core.FieldTypeUUID && base == "uuid":
-		ids, ok := parseAll(texts, parseUUID)
+		ids, ok := typedArray(texts, nil, uuid.Parse)
 		if ok {
-			array = dialect.UUIDs(ids)
-			return array, "uuid[]", nil
+			return ids, "uuid[]", nil
 		}
 	case f.DataType == core.FieldTypeInt && (base == "bigint" || base == "integer" || base == "smallint"):
 		integers, ok := parseAll(texts, parseInteger)
@@ -479,12 +476,6 @@ func parseAll[T any](texts []string, parse func(string) (T, error)) (values []T,
 		values[i] = value
 	}
 	return values, true
-}
-
-func parseUUID(text string) (sql.Null[uuid.UUID], error) {
-	id, err := uuid.Parse(text)
-	member := sql.Null[uuid.UUID]{V: id, Valid: err == nil}
-	return member, err
 }
 
 func parseInteger(text string) (int64, error) {

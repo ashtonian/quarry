@@ -200,6 +200,7 @@ With `New`, the pool, its limits and its connections' settings (`MaxConns`, `Max
 | `include_integration_test.go` | An include of a native UUID key reads it back as its canonical text |
 | `key_catalog_integration_test.go` | The key the catalog check takes by PostgreSQL's unique indexes: one with an `INCLUDE` column and a deferrable one taken; an index that is not valid, a `NOT NULL` that is not validated and a materialized view's refused |
 | `key_types_integration_test.go` | Keys of uuid, a uuid NOT NULL domain, enum, citext, varchar and int2 columns in every exec mode, and every statement sent replayed through database/sql |
+| `batch_types_integration_test.go` | Dates, times, timestamps, intervals and lists a batch writes stored as single creates store them, in every exec mode |
 | `typed_values_integration_test.go` | Values of bigint, double precision, numeric, timestamptz, date, uuid and boolean columns, and a date and an integer text columns hold, in every exec mode, and every statement sent replayed through database/sql |
 | `json_integration_test.go` | Typed JSON lists/updates, nulls, projections and failure isolation in every execution mode |
 | `quarrypgx_integration_test.go` | Page walks, tenancy, every exec mode, snapshots, one-snapshot lists, updates (guarded ones, on the pool and in a transaction, with relations and rereads), rollback, `Provider.Begin` and `Tx` |

@@ -3,6 +3,7 @@ package filtersql
 import (
 	"database/sql"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"reflect"
@@ -18,6 +19,7 @@ import (
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/coretext"
 	"github.com/ashtonian/quarry/internal/dialect"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // UpdateRows is the rows' columns and texts as one array each, unnested in step
@@ -56,7 +58,7 @@ func newPGUpdateRows(d postgresFamily, table, alias string, columns []string, ty
 	for i := range columns {
 		names = append(names, dialect.RowValue(alias, i+1))
 	}
-	text := newWrittenColumn("", core.TypeInfo{Type: core.FieldTypeString}, core.CatalogColumn{Type: "text", Base: "text"}, "")
+	text := newWrittenColumn(d, "", core.TypeInfo{Type: core.FieldTypeString}, core.CatalogColumn{Type: "text", Base: "text"})
 	for i := range texts {
 		written = append(written, text)
 		names = append(names, dialect.RowText(alias, i+1))
@@ -155,7 +157,7 @@ func newWrittenColumns(d postgresFamily, table string, columns []string, types [
 			err = fmt.Errorf("column %s: %w", column, err)
 			return nil, err
 		}
-		written[j] = newWrittenColumn(column, types[j], declared, d.assignedCast(declared))
+		written[j] = newWrittenColumn(d, column, types[j], declared)
 	}
 	return written, nil
 }
@@ -240,9 +242,9 @@ type writtenColumn struct {
 	array    columnArray
 }
 
-func newWrittenColumn(name string, t core.TypeInfo, declared core.CatalogColumn, assigned string) writtenColumn {
-	column := writtenColumn{name: name, kind: t.StoredIn(declared), declared: declared, assigned: assigned}
-	column.array = column.arrayOf()
+func newWrittenColumn(d postgresFamily, name string, t core.TypeInfo, declared core.CatalogColumn) writtenColumn {
+	column := writtenColumn{name: name, kind: t.StoredIn(declared), declared: declared, assigned: d.assignedCast(declared)}
+	column.array = column.arrayOf(d.readsTimesInBinary())
 	return column
 }
 
@@ -262,12 +264,16 @@ type columnArray struct {
 
 // arrayOf is an array of the column's own type where the values' storage form
 // is a Go value pgx writes in that type's binary form, which the database
-// reads without parsing a text. Any other column takes an array of its values'
+// reads without parsing a text, or a text that names one: a UUID and a timestamp,
+// and with times, where the database reads them faster so
+// (postgresFamily.readsTimesInBinary), a date, a time of day, a timestamp without
+// a time zone and an interval. Any other column takes an array of its values'
 // texts, each cast to its type: a value of another type than its column (an
-// integer in a column of text), or one whose storage form is text. An array
+// integer in a column of text), or one the database reads about as fast from text,
+// as it does a decimal and a network address. An array
 // column's values are texts too, its literals, since unnest would flatten an
 // array of arrays.
-func (c writtenColumn) arrayOf() columnArray {
+func (c writtenColumn) arrayOf(times bool) columnArray {
 	base := c.declared.Base
 	switch c.kind.Type {
 	case core.FieldTypeInt:
@@ -292,9 +298,28 @@ func (c writtenColumn) arrayOf() columnArray {
 			array := columnArray{element: base, bind: bindInstants}
 			return array
 		}
+		if times && base == "timestamp without time zone" {
+			array := columnArray{element: base, bind: bindTyped(zonelessOf)}
+			return array
+		}
+	case core.FieldTypeDate:
+		if times && base == "date" {
+			array := columnArray{element: base, bind: bindTyped(dateOf)}
+			return array
+		}
+	case core.FieldTypeTime:
+		if times && base == "time without time zone" {
+			array := columnArray{element: base, bind: bindTyped(timeOfDayOf)}
+			return array
+		}
+	case core.FieldTypeInterval:
+		if times && base == "interval" {
+			array := columnArray{element: base, bind: bindTyped(rowtype.ParseInterval)}
+			return array
+		}
 	case core.FieldTypeUUID:
 		if base == "uuid" {
-			array := columnArray{element: base, bind: bindUUIDs}
+			array := columnArray{element: base, bind: bindTyped(uuid.Parse)}
 			return array
 		}
 	}
@@ -331,8 +356,7 @@ func bindNative[T any](c writtenColumn, stored []any) (array any, at int, err er
 }
 
 // bindInstants binds timestamps as the microsecond the database rounds their
-// texts to. One halfway between two is the database's to round, so an array that
-// holds one binds as its literal.
+// texts to (instantOf).
 func bindInstants(c writtenColumn, stored []any) (array any, at int, err error) {
 	texts, null, at, err := c.texts(stored)
 	if err != nil {
@@ -343,39 +367,93 @@ func bindInstants(c writtenColumn, stored []any) (array any, at int, err error) 
 		if null[i] {
 			continue
 		}
-		instant, err := time.Parse(corevalue.TimestampLayout, text)
+		values[i], err = instantOf(text)
 		if err != nil {
-			return nil, i, err
-		}
-		pastMicrosecond := instant.Nanosecond() % 1000
-		if pastMicrosecond == 500 {
 			literal := pgArrayLiteral(texts, null)
 			return literal, 0, nil
 		}
-		values[i] = instant.Round(time.Microsecond)
 	}
 	array = nullable(values, null)
 	return array, 0, nil
 }
 
-// bindUUIDs binds UUIDs as dialect.UUIDs.
-func bindUUIDs(c writtenColumn, stored []any) (array any, at int, err error) {
-	texts, null, at, err := c.texts(stored)
-	if err != nil {
-		return nil, at, err
+// bindTyped binds the values as parse reads their texts, in the type's binary
+// form (dialect.ArrayParam). Where parse refuses one, the array binds as its literal,
+// whose texts are the database's to read or refuse, as one row's is.
+func bindTyped[T dialect.Element](parse func(text string) (T, error)) func(writtenColumn, []any) (any, int, error) {
+	bind := func(c writtenColumn, stored []any) (array any, at int, err error) {
+		texts, null, at, err := c.texts(stored)
+		if err != nil {
+			return nil, at, err
+		}
+		typed, ok := typedArray(texts, null, parse)
+		if !ok {
+			literal := pgArrayLiteral(texts, null)
+			return literal, 0, nil
+		}
+		return typed, 0, nil
 	}
-	ids := make(dialect.UUIDs, len(texts))
+	return bind
+}
+
+// typedArray is texts as parse reads each, NULL where null marks one, ok false
+// where it refuses one.
+func typedArray[T dialect.Element](texts []string, null []bool, parse func(text string) (T, error)) (array dialect.ArrayParam[T], ok bool) {
+	array = make(dialect.ArrayParam[T], len(texts))
 	for i, text := range texts {
-		if null[i] {
+		if null != nil && null[i] {
 			continue
 		}
-		id, err := uuid.Parse(text)
+		value, err := parse(text)
 		if err != nil {
-			return nil, i, err
+			return nil, false
 		}
-		ids[i] = sql.Null[uuid.UUID]{V: id, Valid: true}
+		array[i] = sql.Null[T]{V: value, Valid: true}
 	}
-	return ids, 0, nil
+	return array, true
+}
+
+// errDatabaseRounds is the refusal of a timestamp halfway between two
+// microseconds, which the database rounds as it reads the text.
+var errDatabaseRounds = errors.New("the timestamp is halfway between two microseconds")
+
+// instantOf is a timestamp's canonical text, rounded to the microsecond as the
+// database rounds it. One halfway between two is the database's to round.
+func instantOf(text string) (time.Time, error) {
+	instant, err := time.Parse(corevalue.TimestampLayout, text)
+	if err != nil {
+		return time.Time{}, err
+	}
+	pastMicrosecond := instant.Nanosecond() % 1000
+	if pastMicrosecond == 500 {
+		return time.Time{}, errDatabaseRounds
+	}
+	rounded := instant.Round(time.Microsecond)
+	return rounded, nil
+}
+
+// zonelessOf is the timestamp a column without a time zone reads text as: its
+// clock in UTC, the zone the canonical text is written in.
+func zonelessOf(text string) (dialect.Timestamp, error) {
+	instant, err := instantOf(text)
+	timestamp := dialect.Timestamp(instant)
+	return timestamp, err
+}
+
+// dateOf is a date's canonical text (rowtype.Date).
+func dateOf(text string) (dialect.Date, error) {
+	day, err := time.Parse(time.DateOnly, text)
+	date := dialect.Date(day)
+	return date, err
+}
+
+// timeOfDayOf is a time of day's canonical text (rowtype.LocalTime), which is
+// never finer than a microsecond.
+func timeOfDayOf(text string) (dialect.TimeOfDay, error) {
+	clock, err := time.Parse(time.TimeOnly, text)
+	midnight := clock.Truncate(24 * time.Hour)
+	timeOfDay := dialect.TimeOfDay(clock.Sub(midnight))
+	return timeOfDay, err
 }
 
 // bindBytes binds values of bytes, of which a nil slice is NULL. Where a type
@@ -592,12 +670,13 @@ func (c writtenColumn) listText(stored any) (string, error) {
 		text, err := c.writtenText(stored)
 		return text, err
 	}
-	texts, err := storedElements(stored)
-	if err != nil {
+	text, isText := stored.(string)
+	if !isText {
+		err := fmt.Errorf("an array column's stored value is %s, not its JSON text", gowalker.TypeText(reflect.TypeOf(stored)))
 		return "", err
 	}
-	literal := pgArray(texts)
-	return literal, nil
+	literal, err := listLiteral(text)
+	return literal, err
 }
 
 // storedAsJSON reports whether the storage form of a value of type t
@@ -608,38 +687,52 @@ func storedAsJSON(t core.TypeInfo) bool {
 	return stored
 }
 
-// storedElements are a native array's elements' texts, read from its storage
-// form, its JSON text: a string as itself, a number or a boolean as its
-// literal, an object or an array as its JSON text. A NULL element is an error,
-// as an array parameter refuses one.
-func storedElements(stored any) ([]string, error) {
-	text, ok := stored.(string)
-	if !ok {
-		err := fmt.Errorf("an array column's stored value is %s, not its JSON text", gowalker.TypeText(reflect.TypeOf(stored)))
-		return nil, err
+// listLiteral is list, the JSON text of an array, as the array's literal
+// (pgArrayLiteral), written element by element as the text is read: a string as
+// itself, a number or a boolean as its literal, an object or an array as its JSON
+// text. A NULL element is an error, as an array parameter refuses one.
+func listLiteral(list string) (string, error) {
+	elements := jsontext.NewDecoder(strings.NewReader(list), jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true))
+	opening, err := elements.ReadToken()
+	opens := opening.Kind()
+	if err == nil && opens != jsontext.KindBeginArray {
+		err = fmt.Errorf("it is a JSON %s", opens)
 	}
-	var elements []json.RawMessage
-	err := json.Unmarshal([]byte(text), &elements)
 	if err != nil {
 		err = fmt.Errorf("an array column's stored value is no JSON array: %w", err)
-		return nil, err
+		return "", err
 	}
-	texts := make([]string, len(elements))
-	for i, element := range elements {
-		switch element[0] {
-		case 'n':
+	literal := make([]byte, 0, len(list)+len(`""`))
+	literal = append(literal, '{')
+	var text []byte
+	for i := 0; elements.PeekKind() != jsontext.KindEndArray; i++ {
+		element, err := elements.ReadValue()
+		if err != nil {
+			err = fmt.Errorf("an array column's stored value is no JSON array: %w", err)
+			return "", err
+		}
+		kind := element.Kind()
+		switch kind {
+		case jsontext.KindNull:
 			err = fmt.Errorf("array element %d is NULL, which an array parameter cannot hold", i)
-			return nil, err
-		case '"':
-			err = json.Unmarshal(element, &texts[i])
+			return "", err
+		case jsontext.KindString:
+			text, err = jsontext.AppendUnquote(text[:0], element)
 			if err != nil {
-				return nil, err
+				err = fmt.Errorf("array element %d is no JSON string: %w", i, err)
+				return "", err
 			}
 		default:
-			texts[i] = string(element)
+			text = append(text[:0], element...)
 		}
+		if i > 0 {
+			literal = append(literal, ',')
+		}
+		literal = appendArrayElement(literal, text)
 	}
-	return texts, nil
+	literal = append(literal, '}')
+	written := string(literal)
+	return written, nil
 }
 
 // textTypeName reports whether base, a type as format_type names it without

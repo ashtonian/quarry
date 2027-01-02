@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ashtonian/quarry/core"
@@ -398,4 +399,12 @@ func (d sqliteDialect) RelationOwnerRows(rel *core.RelationSchema, owners dialec
 		rows.Tenant = bind(tenant.Value)
 	}
 	return rows, nil
+}
+
+// NoneOf is an IN, whose rows SQLite reads once into an index, that is not
+// true. It would read a NOT EXISTS's rows again for every row it tests, and a
+// NOT IN's for every one it does not find, to answer NULL for a NULL.
+func (sqliteDialect) NoneOf(row, given []string, rows core.PairRows) string {
+	none := "((" + strings.Join(row, ", ") + ") IN (SELECT " + strings.Join(given, ", ") + rows.From + " WHERE " + strings.Join(rows.Where, " AND ") + ")) IS NOT TRUE"
+	return none
 }

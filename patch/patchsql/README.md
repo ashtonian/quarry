@@ -67,6 +67,7 @@ The program is this package's `Example`, checked by its unit lane. SQLite's `par
 | Find which precondition a row fails | `RenderPreconditions` | [When preconditions are checked](../../docs/reference/patch-sql.md#when-preconditions-are-checked) |
 | Change the memberships of rows the update wrote | `RenderRelationOp`, `RelationOptions` | [Update membership](../../docs/guides/pair-tables.md#update-membership) |
 | Write the pairs of rows a create inserted | `RenderRelationPairs` | [Update membership](../../docs/guides/pair-tables.md#update-membership) |
+| Replace the pairs of many rows, each with its own targets | `RenderRelationReplacePairs` | [Update membership](../../docs/guides/pair-tables.md#update-membership) |
 
 ## Dialects
 
@@ -103,7 +104,7 @@ See [trust boundaries](../../docs/operations/trust-boundaries.md).
 | `patchsql.go` | `Render` and its `Option`s (`WithStartParam`, `WithTable`, `WithChangePredicate`), `Result` and `ColumnAssignment` |
 | `precondition.go` | `RenderPreconditions`: what the stored row must hold, as one condition and as the first one it fails |
 | `rows.go` | `RenderRows`: the updates of several rows (`KeyedPatch`) of a table (`RowsTable`) as one statement for the rows that assign the same columns in the same way (`RowsStatement`) |
-| `relation.go` | Relation statements, one delete and one insert builder: `RenderRelationOp`, `RenderRelationPairs`, `RelationOptions`, `RelationOwner`, `RelationStatement` |
+| `relation.go` | Relation statements, one delete and one insert builder: `RenderRelationOp`, `RenderRelationPairs`, `RenderRelationReplacePairs`, `RelationOptions`, `RelationOwner`, `RelationStatement` |
 
 ### What the longer files hold
 

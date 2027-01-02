@@ -60,7 +60,8 @@ type RelationOptions struct {
 	// trusted SQL, takes no parameter, reads no table whose name begins with
 	// quarry__, and returns a row per owner: a column
 	// per RelationSchema.SourceColumns, in their order, each of that column's
-	// type. For RenderRelationPairs a column comes before them, the owner's
+	// type. For owners that each have their own targets (RenderRelationPairs,
+	// RenderRelationReplacePairs) a column comes before them, the owner's
 	// 0-based position in RelationPairs.Targets.
 	//
 	// The statements are rendered whether or not it will return a row, and
@@ -332,42 +333,12 @@ type relationRenderer struct {
 // No pair needs no statement, and the rendered statement is empty. It
 // refuses what RenderRelationOp refuses of an add.
 func RenderRelationPairs(p patch.RelationPairs, dialect filtersql.Dialect, opts RelationOptions) (RelationStatement, error) {
-	rel := p.Schema
-	if rel == nil {
-		err := errors.New("patch: relation pairs have nil schema")
-		return RelationStatement{}, err
-	}
-	err := rel.Check()
-	if err != nil {
-		err = fmt.Errorf("patch: relation %s: %w", p.Field, err)
-		return RelationStatement{}, err
-	}
-	err = opts.check(p.Field, rel)
+	r, err := newPairsRenderer(p, dialect, opts)
 	if err != nil {
 		return RelationStatement{}, err
 	}
-	err = opts.checkOwners(p.Field, p.Owners)
-	if err != nil {
-		return RelationStatement{}, err
-	}
-	if opts.OwnerRows == "" && len(p.Owners) != len(p.Targets) {
-		err = fmt.Errorf("patch: relation %s: %d owners for %d target sets", p.Field, len(p.Owners), len(p.Targets))
-		return RelationStatement{}, err
-	}
-	targets, positions, err := pairTargets(p, opts.TenantValue)
-	if err != nil {
-		return RelationStatement{}, err
-	}
-	if len(targets) == 0 {
+	if len(r.values) == 0 {
 		return RelationStatement{}, nil
-	}
-	d, err := sqlwrite.Of(dialect)
-	if err != nil {
-		return RelationStatement{}, err
-	}
-	r := relationRenderer{
-		rel: rel, d: d, opts: opts, owners: p.Owners, values: targets, positions: positions,
-		hasTenant: rel.TenantColumn != "" && !opts.Unscoped,
 	}
 	st, err := r.insertPairs()
 	if err != nil {
@@ -377,11 +348,100 @@ func RenderRelationPairs(p patch.RelationPairs, dialect filtersql.Dialect, opts 
 	return st, nil
 }
 
+// RenderRelationReplacePairs renders the statements that leave each owner of
+// pairs with its own targets alone, for the caller to run in order in one
+// transaction: a replace of each owner's values, for owners that do not share
+// them. The first removes every pair of the owners that is not among pairs,
+// all of them for an owner of no targets, and the second writes those missing
+// (RenderRelationPairs); there is none when no owner has a target. An owner
+// named twice keeps the targets of both.
+//
+//	DELETE FROM j AS pairs__ WHERE <source in owners> [AND tenant = t] AND <(source, target) none of pairs>
+//
+// The owners and the pairs each bind as one set, so the statements'
+// parameters grow with neither. Through a target table
+// (RelationSchema.TargetTable) a pair whose target the request cannot see
+// stays, as in a replace RenderRelationOp renders.
+//
+// No owners need no statements. It refuses what RenderRelationOp refuses of a
+// replace.
+func RenderRelationReplacePairs(p patch.RelationPairs, dialect filtersql.Dialect, opts RelationOptions) ([]RelationStatement, error) {
+	r, err := newPairsRenderer(p, dialect, opts)
+	if err != nil {
+		return nil, err
+	}
+	if len(r.owners) == 0 && opts.OwnerRows == "" {
+		return nil, nil
+	}
+	removed, err := r.delete(true)
+	if err != nil {
+		err = fmt.Errorf("relation %s: %w", p.Field, err)
+		return nil, err
+	}
+	statements := []RelationStatement{removed}
+	if len(r.values) == 0 {
+		return statements, nil
+	}
+	written, err := r.insertPairs()
+	if err != nil {
+		err = fmt.Errorf("relation %s: %w", p.Field, err)
+		return nil, err
+	}
+	statements = append(statements, written)
+	return statements, nil
+}
+
+// newPairsRenderer renders the statements of p, owners that each have their
+// own targets.
+func newPairsRenderer(p patch.RelationPairs, dialect filtersql.Dialect, opts RelationOptions) (relationRenderer, error) {
+	rel := p.Schema
+	if rel == nil {
+		err := errors.New("patch: relation pairs have nil schema")
+		return relationRenderer{}, err
+	}
+	err := rel.Check()
+	if err != nil {
+		err = fmt.Errorf("patch: relation %s: %w", p.Field, err)
+		return relationRenderer{}, err
+	}
+	err = opts.check(p.Field, rel)
+	if err != nil {
+		return relationRenderer{}, err
+	}
+	err = opts.checkOwners(p.Field, p.Owners)
+	if err != nil {
+		return relationRenderer{}, err
+	}
+	if opts.OwnerRows == "" && len(p.Owners) != len(p.Targets) {
+		err = fmt.Errorf("patch: relation %s: %d owners for %d target sets", p.Field, len(p.Owners), len(p.Targets))
+		return relationRenderer{}, err
+	}
+	owners, err := pairkeys.Normalized(p.Owners, rel.SourceColumns, rel.SourceTypes)
+	if err != nil {
+		err = fmt.Errorf("patch: relation %s: owner keys: %w", p.Field, err)
+		return relationRenderer{}, err
+	}
+	targets, positions, err := pairTargets(p, opts.TenantValue)
+	if err != nil {
+		return relationRenderer{}, err
+	}
+	d, err := sqlwrite.Of(dialect)
+	if err != nil {
+		return relationRenderer{}, err
+	}
+	r := relationRenderer{
+		rel: rel, d: d, opts: opts, owners: owners, values: targets, positions: positions,
+		hasTenant: rel.TenantColumn != "" && !opts.Unscoped,
+	}
+	return r, nil
+}
+
 // pairTargets are the target keys of p's pairs, each with the position of its
 // owner.
 func pairTargets(p patch.RelationPairs, tenant any) ([]core.Key, []int64, error) {
 	var targets []core.Key
-	var positions []int64
+	// Not nil with no target either: a nil one says the owners share theirs.
+	positions := []int64{}
 	for i, values := range p.Targets {
 		if len(values) == 0 {
 			continue
@@ -477,13 +537,6 @@ func (r relationRenderer) pairRows(s *statement, tenant *core.PairTenant) (core.
 	pairs := make([]core.Key, len(r.values))
 	for i, target := range r.values {
 		pairs[i] = slices.Concat(r.owners[r.positions[i]], target)
-	}
-	columns := slices.Concat(r.rel.SourceColumns, r.rel.TargetColumns)
-	types := slices.Concat(r.rel.SourceTypes, r.rel.TargetTypes)
-	pairs, err := pairkeys.Normalized(pairs, columns, types)
-	if err != nil {
-		err = fmt.Errorf("pairs: %w", err)
-		return core.PairRows{}, err
 	}
 	rows, err := r.d.RelationPairRows(r.rel, pairs, tenant, s.bind)
 	return rows, err
@@ -630,16 +683,31 @@ func (r relationRenderer) delete(keep bool) (RelationStatement, error) {
 			return RelationStatement{}, err
 		}
 		sb.WriteString(" AND " + joined)
-	} else if !keep || len(r.values) > 0 {
+	} else if r.sharesValues(keep) {
 		targets, err := s.in(rel.JoinTable, relationPairs, rel.TargetColumns, rel.TargetTypes, r.values, !keep)
 		if err != nil {
 			return RelationStatement{}, err
 		}
 		sb.WriteString(" AND " + targets)
 	}
+	if r.positions != nil && len(r.values) > 0 {
+		unnamed, err := r.unnamed(s)
+		if err != nil {
+			return RelationStatement{}, err
+		}
+		sb.WriteString(" AND " + unnamed)
+	}
 	sb.WriteString(r.returning())
 	renderedRelationStatement := RelationStatement{SQL: sb.String(), Args: s.args}
 	return renderedRelationStatement, nil
+}
+
+// sharesValues reports whether a delete holds the targets to values every owner
+// shares: each has its own otherwise (unnamed), or a replace of no values
+// removes every pair.
+func (r relationRenderer) sharesValues(keep bool) bool {
+	shares := r.positions == nil && (!keep || len(r.values) > 0)
+	return shares
 }
 
 // scoped is tenant, a table's tenant column, when the statement holds it to
@@ -704,7 +772,7 @@ func (r relationRenderer) joinedTargets(s *statement, column func(string) string
 	}
 	var sb strings.Builder
 	sb.WriteString("EXISTS (SELECT 1 FROM " + r.d.QuoteIdent(rel.TargetTable) + " " + relationTarget + " WHERE " + strings.Join(joins, " AND ") + visible)
-	if !keep || len(r.values) > 0 {
+	if r.sharesValues(keep) {
 		named, err := s.in(rel.TargetTable, relationTarget, rel.TargetKeys, rel.TargetTypes, r.values, !keep)
 		if err != nil {
 			return "", err
@@ -714,6 +782,49 @@ func (r relationRenderer) joinedTargets(s *statement, column func(string) string
 	sb.WriteByte(')')
 	joinedTargets := sb.String()
 	return joinedTargets, nil
+}
+
+// relationNamed is the alias a delete reads the target rows its pairs name by.
+const relationNamed = "named__"
+
+// unnamed holds a pair to those that are none of the pairs given, for owners
+// that each have their own targets. Through a target table a pair given is the
+// one to the target row it names, joined here rather than compared with the
+// row the stored pair joins: the set then correlates with no row of the
+// statement, which CockroachDB could not hash otherwise.
+func (r relationRenderer) unnamed(s *statement) (string, error) {
+	rel := r.rel
+	rows, err := r.pairRows(s, nil)
+	if err != nil {
+		return "", err
+	}
+	stored := func(name string) string {
+		stored := r.qualified(relationPairs, name)
+		return stored
+	}
+	sources := pairedColumns(rel.JoinTable, rel.SourceColumns, rows.Sources)
+	targets := pairedColumns(rel.JoinTable, rel.TargetColumns, rows.Targets)
+	if rel.TargetTable != "" {
+		named := func(name string) string {
+			named := r.qualified(relationNamed, name)
+			return named
+		}
+		keys := keyColumns(rel.TargetTable, named, rel.TargetKeys)
+		joins, err := equalities(r.d, keys, targets, rel.TargetTypes)
+		if err != nil {
+			return "", err
+		}
+		rows.From += ", " + r.d.QuoteIdent(rel.TargetTable) + " " + r.d.QuoteIdent(relationNamed)
+		rows.Where = slices.Concat(rows.Where, joins)
+		targets = keys
+	}
+	held := keyColumns(rel.JoinTable, stored, slices.Concat(rel.SourceColumns, rel.TargetColumns))
+	pair, given, err := equatedRows(r.d, held, slices.Concat(sources, targets), slices.Concat(rel.SourceTypes, rel.TargetTypes))
+	if err != nil {
+		return "", err
+	}
+	unnamed := r.d.NoneOf(pair, given, rows)
+	return unnamed, nil
 }
 
 // relationOwner is the alias the guarded insert reads owner rows by.

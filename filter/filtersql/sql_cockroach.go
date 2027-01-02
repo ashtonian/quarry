@@ -1314,6 +1314,12 @@ func (d cockroachDialect) RelationOwnerRows(rel *core.RelationSchema, owners dia
 	return ownerRows, err
 }
 
+// NoneOf is postgresDialect.NoneOf: CockroachDB reads the same SQL.
+func (cockroachDialect) NoneOf(row, given []string, rows core.PairRows) string {
+	none := pgNoneOf(row, given, rows)
+	return none
+}
+
 // KeyOperand is postgresDialect.KeyOperand: CockroachDB reads the same SQL.
 func (d cockroachDialect) KeyOperand(expr string, t core.TypeInfo) string {
 	operand := pgKeyOperand(d, expr, t)

@@ -17,7 +17,7 @@ db, err := quarrypgx.Open(ctx, cfg.Postgres, quarrypgx.Observer(stages))
 - **`quarry_stage_duration_seconds`** is a histogram and **`quarry_stage_rows_total`** a counter, both by provider, table, operation, stage, relation, reader and outcome.
 - **Labels are bounded.** Each takes its values from the application's schema or a closed set, so requests add no series.
 - **`Buckets`** sets the histogram's bounds, ascending, and `Clock` what a stage is timed by.
-- **A prefix or labels of the application's own** come from the registerer: `prometheus.WrapRegistererWithPrefix`, `prometheus.WrapRegistererWith`.
+- **A prefix or labels of the application's own** come from the registerer: `prometheus.WrapRegistererWithPrefix`, `prometheus.WrapRegistererWith`. A label also [tells two databases of one kind apart](../docs/operations/observability.md#prometheus).
 
 ## Where to start
 
@@ -28,7 +28,7 @@ db, err := quarrypgx.Open(ctx, cfg.Postgres, quarrypgx.Observer(stages))
 
 ## When it fails
 
-- **`New` returns `duplicate metrics collector registration attempted`:** the registry already holds an observer's metrics. Build one observer and give it to every provider.
+- **`New` returns `duplicate metrics collector registration attempted`:** the registry already holds an observer's metrics. Give one observer to every provider, or, for two databases of one kind, [label each one's](../docs/operations/observability.md#prometheus).
 - **`quarry_stage_rows_total` grows and the histogram does not:** another observer returned a context that does not derive from the one it was given, so the stage's start was lost.
 
 ## Security

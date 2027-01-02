@@ -7,11 +7,17 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/quarrypgx"
 )
+
+// A nil transaction stays nil, which Resource.In refuses.
+func TestTx_ANilTransactionIsNil(t *testing.T) {
+	assert.Nil(t, quarrypgx.Tx(nil))
+}
 
 // New refuses a nil pool, a settle timeout that is not positive, a
 // collation filter does not define, a retry policy out of range, and a nil

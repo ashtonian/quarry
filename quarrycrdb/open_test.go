@@ -26,6 +26,11 @@ func configOn(t *testing.T, dsn string) Config {
 	return cfg
 }
 
+// A nil transaction stays nil, which Resource.In refuses.
+func TestTx_ANilTransactionIsNil(t *testing.T) {
+	assert.Nil(t, Tx(nil))
+}
+
 // The default tags are the provider's defaults, so configuration and New
 // agree.
 func TestConfig_DefaultsMatchTheProvider(t *testing.T) {

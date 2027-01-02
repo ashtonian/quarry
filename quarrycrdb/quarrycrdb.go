@@ -269,8 +269,12 @@ func onlyCockroachDB(name, product string) error {
 // the returned Tx, whose Commit reports a COMMIT that went unanswered or
 // that CockroachDB calls ambiguous as quarry.ErrCommitUnknown, as the
 // provider's own transactions do; tx's own Commit returns pgx's error
-// alone. Roll back through either.
+// alone. Roll back through either. A nil tx is a nil Tx, which
+// quarry.Resource.In refuses.
 func Tx(tx pgx.Tx) *quarry.Tx {
+	if tx == nil {
+		return nil
+	}
 	wrapped := engine.NewTx(Name, pgxconn.NewTx(tx, transportConfig()))
 	converted := (*quarry.Tx)(wrapped)
 	return converted

@@ -114,15 +114,17 @@ var ErrConflict = quarryerr.ErrConflict
 var ErrUpdateBatchTargets = engine.ErrUpdateBatchTargets
 
 // ErrCommitUnknown is a COMMIT whose outcome the provider cannot know: the
-// connection failed, or the settle timeout ran out, while the database was
-// committing, or the database answered in a way that does not say whether
+// connection failed, or the settle timeout ran out, before the database
+// answered it, or the database answered in a way that does not say whether
 // the commit took: a FATAL that ended the session, CockroachDB's ambiguous
 // result (SQLSTATE 40003), or CockroachDB's 57014, which it answers when
-// its statement or transaction timeout cuts a COMMIT short. After an
-// update, the update may have been applied. Every other error from Update
-// or UpdateBatch means nothing the update wrote is kept; after this one,
-// read the rows back before retrying a write that is not idempotent, and a
-// provider that retries never runs the update again itself. A one-snapshot
+// its statement or transaction timeout, or a cancel request, cuts a COMMIT
+// short. PostgreSQL and CockroachDB are sent a write's COMMIT with its last
+// statement, so it is also a write whose returned rows could not be read, most
+// likely applied. After this error a write may have been applied; every other
+// error from one means nothing it wrote is kept. Read the rows back before
+// retrying a write that is not idempotent: a provider that retries never runs
+// it again itself. A one-snapshot
 // list (OneSnapshot) in a transaction of its own wrote nothing, so its
 // unknown COMMIT leaves only its reads unconfirmed: a provider that
 // retries runs it again, as after ErrSerialization, and one that does not

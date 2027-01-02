@@ -76,7 +76,7 @@ Emit a per-row event for `Changed` and a membership event when `RelationRows` is
 
 Every write runs:
 
-- In a transaction of its own on a pool or connection — `BEGIN`, its batches, then `COMMIT` once every returned row has scanned, so an update of columns alone is three round trips.
+- In a transaction of its own on a pool or connection: `BEGIN` leads its first batch and `COMMIT` ends its last, so an update of columns alone is one round trip.
 - Under a savepoint (`quarrypgx_update`) in a transaction the resource runs in (`In`), so that transaction can still roll it back.
 
 A write changes the relation memberships of the rows the owner statement returned only (changed, then unchanged), never the requested keys.
@@ -173,6 +173,14 @@ Tested by:
 
 A list under a field mask (`ListPartial`) selects the columns that mask needs, so each set of masked columns is a statement text of its own. Under the two caching modes each is one more prepared statement or description in the connection's cache, which `statement_cache_capacity` and `description_cache_capacity` bound (512 by default), evicting the least recently used.
 
+A list's page size and offset are written into its statement too, so each value of either is another text: one more round trip the first time a connection runs it, and one more entry in its cache. They are not bound, because the plan depends on them:
+
+- **A bound offset can slow shallow pages.** PostgreSQL costs a generic plan as if the offset skipped a tenth of the rows. After a few deep pages that plan looks the cheaper, and the connection keeps it for every later offset. With the filter and the sort on an index each, 2,000,000 rows and 20,000 of them matching, the page at offset 25 took 3.8 ms before seven pages from offset 9,000 and 66 ms after them. Written, it took 3.1 ms.
+- **A bound page size costs planning on every first page.** In the list measured, PostgreSQL planned it on each of 20 runs, where it reused a generic plan for the written one after five. A page by cursor was planned on every run either way.
+- **What it costs.** A walk of 100 offsets on one connection took 200 round trips the first time and 100 after that. One of 600 offsets overran the cache, and walking it again took three round trips a page. A client that reads that far pages by cursor, whose values are bound. One that must use offsets needs a larger `statement_cache_capacity`.
+
+CockroachDB prepares them alike. SQLite has no round trip to save, and each value is an entry in [its statement cache](../operations/sqlite.md#statement-cache).
+
 `default_query_exec_mode` chooses the mode `Open`'s pools run every statement in, the reader's with the writer's ([settings](../../quarrypgx/README.md#configuration)). A pool the application builds for `New` has it as pgx's `ConnConfig.DefaultQueryExecMode`.
 
 | `default_query_exec_mode` | pgx's constant | Use |
@@ -190,7 +198,7 @@ What each path needs of the connection, and so of a pooler between the provider 
 |---|---|---|---|
 | `List`, `ListPartial`, `Facets`, `quarryplan.QueryStatement` | One batch, or two for a list with includes; no transaction | Nothing: each statement reads its own snapshot | Runs |
 | `List` with `quarry.OneSnapshot()` | `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY` leading the first batch, `COMMIT` ending the last | One server connection for the transaction | Refused before anything is sent (`quarry.ErrUnsupported`) |
-| `Create`, `Replace`, `Update`, `UpdateBatch`, `Delete`, `Restore` | `BEGIN` leading the first batch, the later batches, `COMMIT` | One server connection for the transaction: an update's `Current` and a delete's `lock` hold every target through the later sends, which keeps an update's changed and unchanged split exact | Refused before anything is sent (`quarry.ErrUnsupported`) |
+| `Create`, `Replace`, `Update`, `UpdateBatch`, `Delete`, `Restore` | `BEGIN` leading the first batch, `COMMIT` ending the last | One server connection for the transaction: an update's `Current` and a delete's `lock` hold every target through the later sends, which keeps an update's changed and unchanged split exact | Refused before anything is sent (`quarry.ErrUnsupported`) |
 
 Use a direct connection or a pooler in transaction (or session) mode for the second and third rows; PgBouncer in transaction mode runs all three in every execution mode, prepared statements included. PgBouncer in statement mode holds a server connection only until the end of a batch, so neither path can run behind it, and nothing is written:
 

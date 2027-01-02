@@ -109,7 +109,7 @@ GET /orders?sort=-placed_at&offset=100&page_size=25
 - **Refusals.** Each is E2067 on `offset`: a resource that does not offer it, a value that is negative or no integer, one above the bound (the problem's `limit` detail carries it), one beside a `cursor`, and one beside `page_size=0`.
 - **`page_info` is unchanged.** A page past the first row has `has_prev_page` and `start_cursor`, and `end_cursor` when rows follow, so a client jumps once and goes on by cursor. A page whose offset is past the last row is empty and reports neither direction.
 - **No total is required.** A pager that shows a page count asks `include_total` for one; under [`TotalsUpTo`](#totals) it may be "at least".
-- **Cost.** The database reads and discards the rows an offset skips, so a page at offset n reads about n rows more than the first, up to the bound. `MaxCost` does not price it.
+- **Cost.** The database reads and discards the rows an offset skips, so a page at offset n reads about n rows more than the first, up to the bound. `MaxCost` does not price it. Each offset is also [a statement of its own to prepare](../reference/postgresql.md#choosing-an-execution-mode), as each page size is.
 - **Not a walk.** Rows inserted or deleted between two requests shift what an offset names, so a client that must see every row once follows cursors. `Query.All`, `quarryclient.PagesInto` and the TypeScript `listAll` send an offset with the first request only.
 - **The name.** A resource that offers it cannot also filter by a flat parameter named `offset`, and `New` refuses a field, search parameter or `AcceptParams` name that would take it. Every other resource treats `offset` as any other name.
 

@@ -10,8 +10,8 @@ What a SQLite database needs to serve quarry in production and how to run it: it
 What a SQLite database needs to serve quarry, whether `quarrysql.Open` opens it or the application opens it for `quarrysql.New`, and how to back it up. Each setting names the test that holds it: the on-disk tests (`ondisk_integration_test.go`) run in the integration lane on a database file in the test's temporary directory, `Open`'s refusals (`open_test.go`) in the unit lane.
 
 ```go
-// Open: the journal mode in the DSN; the busy timeout, IMMEDIATE transactions and foreign keys are Open's, and a DSN that sets one is refused.
-db, err := quarrysql.Open(ctx, quarrysql.Config{DSN: "./app.db?_journal_mode=WAL", MaxOpenConns: 4})
+// Open: WAL mode is a setting; the busy timeout, IMMEDIATE transactions and foreign keys have their defaults, and a DSN that sets any of them is refused.
+db, err := quarrysql.Open(ctx, quarrysql.Config{DSN: "./app.db", JournalMode: quarrysql.JournalModeWAL, MaxOpenConns: 4})
 
 // New: all four in the DSN of a database the application opens (modernc.org/sqlite's names; mattn/go-sqlite3 reads _foreign_keys=1).
 sqlDB, err := sql.Open("sqlite", "./app.db?_journal_mode=WAL&_txlock=immediate&_busy_timeout=5000&_pragma=foreign_keys(1)")
@@ -19,23 +19,34 @@ sqlDB, err := sql.Open("sqlite", "./app.db?_journal_mode=WAL&_txlock=immediate&_
 
 | Setting | Set it to | Default | Without it | Test |
 |---|---|---|---|---|
-| Journal mode: `_journal_mode` in the DSN, or `_pragma=journal_mode(WAL)` | `WAL` on a file database | SQLite's rollback journal (`DELETE`) | A reader's transaction holds a writer's `COMMIT` until the reader ends | `TestOnDisk_AWriterBesideAReader`, `TestOnDisk_AReopenKeepsRowsStoredResultsAndCursors` |
+| Journal mode: `Open`'s `journal_mode`, `_journal_mode` in the DSN | `wal` on a file database | The file's own: `delete`, a rollback journal, for a new file | A reader's transaction holds a writer's `COMMIT` until the reader ends ([journal mode](#journal-mode)) | `TestOnDisk_AWriterBesideAReader`, `TestOnDisk_AReopenKeepsRowsStoredResultsAndCursors`, `TestOpen_LeavesAFileItsJournalMode` |
+| Synchronous: `Open`'s `synchronous`, `_synchronous` in the DSN | `full`, or `normal` in WAL mode where a power loss may take the last commits | `full` | Each commit waits for the disk, which is most of what it costs; below `normal`, a power loss can leave the database corrupt ([synchronous](#synchronous)) | `TestOpen_SetsHowSQLiteKeepsTheFileOnBothPools` |
 | Busy timeout: `Open`'s `busy_timeout`, `_busy_timeout` (ms) in the DSN | How long a writer may wait for another's write lock | `Open`: `5s`; modernc.org/sqlite: `0`; mattn/go-sqlite3: `5000` | A writer that finds the lock held fails at once with `SQLITE_BUSY` | `TestOnDisk_AWriterWaitsForTheWriteLockUpToTheBusyTimeout`, `TestOpenPool_SetsItsConnectionsOverTheDSN` |
 | Transaction mode: `_txlock` in the DSN | `immediate` | `Open`: `immediate`; both drivers: `deferred` | A write in the application's own `*sql.Tx` that reads before it writes fails with `SQLITE_BUSY_SNAPSHOT` once another writer commits between | `TestOnDisk_UpdatesHoldTheWriteLockFromTheirReadToTheirWrite`, `TestOnDisk_AnUpdateInADeferredTransactionFailsWhenAnotherWriterCommitsBetweenItsReadAndWrite` |
 | Connections: `max_open_conns`, `SetMaxOpenConns` | `1` for `:memory:`; more for a file in WAL mode, or for a shared in-memory database (`file::memory:?cache=shared`) | `Open`: `1` | Each connection to `:memory:` is a database of its own | `TestOpen_RefusesNamingTheSetting`, `TestOpen_SharedInMemoryOnSeveralConnections` |
 | Reader pool: `Open`'s `reader_max_open_conns`, `quarrysql.Reader` | Above 0 on a file database in WAL mode, for reads beside a writer | none | Every read outside a transaction takes one of the database's own connections, which a writer's transaction holds while it writes | `TestOpen_ReaderReadsTheFileAndWritesNothing`, `TestOpenPool_SetsItsConnectionsOverTheDSN`, `TestNew_RefusesAReaderOfAnotherDatabase`, `TestCorpus/Reader_ServesReadsOutsideATransaction` |
 | Statement cache: `Open`'s `statement_cache_size`, `NewConnector(dsn, size)` | The default, `128` (`DefaultStatementCacheSize`) | `Open`: `128`; `sql.Open`: none | SQLite compiles every statement each time it runs | `TestConnector_*` (`statements_internal_test.go`), `TestOpen_KeepsTheStatementsOfBothPools` |
 | Foreign keys: `Open`'s `no_foreign_keys`, `_pragma=foreign_keys(1)` in the DSN | On | `Open`: on; SQLite: off | The schema's foreign keys are not enforced, so a has-many's `OnDelete` is not carried out, and the catalog check refuses every rule but `Orphan` | `TestOpen_EnforcesForeignKeys`, `TestOpenPool_SetsItsConnectionsOverTheDSN`, `TestCorpus/CatalogCheck_HoldsTheDeleteRules` |
+| Page cache: `Open`'s `cache_size`, `_pragma=cache_size(-2000)` in the DSN | More where the pages a request reads exceed it | `-2000`: 2,000 KiB for each connection | A page the cache dropped is read from the operating system again | `TestOpen_SetsHowSQLiteKeepsTheFileOnBothPools` |
+| Memory map: `Open`'s `mmap_size`, `_pragma=mmap_size(268435456)` in the DSN | Bytes of the file to read without copying, for large reads | `0`: none | Each page read is copied into the cache. With it, an I/O error on a mapped page is a signal that ends the process ([memory-mapped I/O](https://www.sqlite.org/mmap.html)) | `TestOpen_SetsHowSQLiteKeepsTheFileOnBothPools` |
+| Temporary tables: `Open`'s `temp_store`, `_pragma=temp_store(memory)` in the DSN | `memory` where the temporary directory is small, slow or read-only | `default`, which is files | A sort too large for memory writes files to the system's temporary directory. In memory, its size is the process's | `TestOpen_SetsHowSQLiteKeepsTheFileOnBothPools` |
+| Checkpoint interval: `Open`'s `wal_autocheckpoint`, `_pragma=wal_autocheckpoint(1000)` in the DSN | The default | `1000` pages | At a negative value (`0` in the DSN) no commit checkpoints, and the log grows until the application does ([write-ahead log size](#write-ahead-log-size)) | `TestOpen_SetsHowSQLiteKeepsTheFileOnBothPools` |
+| Size kept by the log: `Open`'s `journal_size_limit`, `_pragma=journal_size_limit(67108864)` in the DSN | A few times what the checkpoint interval holds | `-1`: no limit | The log's file keeps the size of the largest backlog it ever held ([write-ahead log size](#write-ahead-log-size)) | `TestOpen_SetsHowSQLiteKeepsTheFileOnBothPools` |
+
+The defaults of `Open`'s settings from `journal_mode` to `journal_size_limit` are SQLite's own, so a database opened with none of them given runs as SQLite runs it. `_journal_mode` and `_synchronous` are modernc.org/sqlite's and mattn/go-sqlite3's names; the `_pragma` forms are modernc.org/sqlite's alone. An application on another driver runs the PRAGMAs on each connection it opens.
 
 ### DSN parameters `Open` refuses
 
-`Open` sets these itself, on every connection and after the driver has applied the DSN, because quarry and the application rely on them: foreign keys carry out a has-many's `OnDelete`, and the reader pool writes nothing. A DSN that sets one too would be overridden without a word, so `Open` refuses it and names the parameter and what sets it instead (`quarrysql: dsn: _fk: Open sets it (the no_foreign_keys setting)`).
+`Open` sets these itself, on every connection and after the driver has applied the DSN, so that each is set in one place, checked as the provider opens and listed with the rest of the configuration. quarry relies on some of them: foreign keys carry out a has-many's `OnDelete`, and the reader pool writes nothing. A DSN that sets one too would be overridden without a word, so `Open` refuses it and names the parameter and what sets it instead (`quarrysql: dsn: _fk: Open sets it (the no_foreign_keys setting)`).
 
 | DSN parameter | What sets it |
 |---|---|
 | `_busy_timeout`, `_timeout`, `_pragma=busy_timeout(…)` | `busy_timeout` |
 | `_foreign_keys`, `_fk`, `_pragma=foreign_keys(…)` | `no_foreign_keys` |
 | `_query_only`, `_pragma=query_only(…)` | On for the connections of `reader_max_open_conns`, off for the database's own |
+| `_journal_mode`, `_journal`, `_pragma=journal_mode(…)` | `journal_mode` |
+| `_synchronous`, `_sync`, `_pragma=synchronous(…)` | `synchronous` |
+| `_pragma=` of `cache_size`, `mmap_size`, `temp_store`, `wal_autocheckpoint` or `journal_size_limit` | The setting of the same name |
 | `_txlock` | `immediate` for the database's own connections, `deferred` for the reader's |
 
 - A `_pragma` is refused as `name(value)` and as `name=value`, with or without a schema or quotes. In a spelling `Open` does not know, such as one with a comment in it, the DSN opens and the value `Open` sets still holds.
@@ -49,11 +60,57 @@ Held by `TestOpen_RefusesNamingTheSetting`, `TestOpenPool_SetsItsConnectionsOver
 In SQLite's default rollback-journal mode a writer commits only once no reader holds the database. While a reader's transaction is open, a write's `COMMIT` waits up to the busy timeout and then fails (`quarry: devices: commit: database is locked (5)`), keeping nothing, and its connection is left outside any transaction for the next.
 
 - In WAL mode readers and one writer run at once: a reader's transaction keeps the snapshot its first read took while the writer commits, without waiting.
-- WAL is a property of the database file, set once and kept across a close and reopen.
+- WAL is a property of the database file, set once and kept across a close and reopen. `Open` without `journal_mode` leaves a file in the mode it has; `journal_mode: delete`, or another rollback mode, turns one in WAL mode back, which needs every other connection to the file closed.
+- **SQLite can keep another mode than the one asked for, without an error.** `Open` reads the mode back and refuses to start on a difference (`PRAGMA journal_mode = wal: SQLite keeps this database in delete`), as on a temporary database.
+- **The other modes are rollback journals** and differ in how a commit ends its journal: `delete` deletes the file, `truncate` empties it, `persist` overwrites its header, and `memory` never writes one, so a process that ends in the middle of a transaction very likely leaves the database corrupt.
+- **`Open` refuses `off`.** It keeps nothing to undo a write with, and quarry undoes each one it refuses.
 - It keeps a `-wal` and a `-shm` file beside the database, and every process that opens the database shares the `-shm` file's memory, so they run on one host, never over a network filesystem.
-- An in-memory database has no WAL.
+- An in-memory database has no WAL, and `Open` refuses a `journal_mode` for one.
 
-Held by `TestOnDisk_AWriterBesideAReader` (both modes, with a busy timeout of 0, so any wait fails) and `TestOnDisk_AReopenKeepsRowsStoredResultsAndCursors` (the mode kept across a reopen).
+**A reader pool outside WAL mode** opens and reads, and makes the wait above likelier. Each list, facet or get on it holds the writer's next `COMMIT` until its rows are read, and a transaction of the application's on `Reader()` holds it for as long as it is open. Past `busy_timeout` the write fails and keeps nothing. Open a reader pool in WAL mode.
+
+Held by:
+
+- `TestOnDisk_AWriterBesideAReader` — both modes, with a busy timeout of 0, so any wait fails.
+- `TestOpen_ReaderReadsTheFileAndWritesNothing` and `TestOpen_AReaderInARollbackJournalModeHoldsTheWritersCommit` — the same of `Open`'s reader pool.
+- `TestOnDisk_AReopenKeepsRowsStoredResultsAndCursors` and `TestOpen_LeavesAFileItsJournalMode` — the mode kept across a reopen.
+- `TestOpen_RefusesAJournalModeSQLiteDoesNotTake` — the mode read back.
+
+### Synchronous
+
+`synchronous` is when SQLite waits for the disk to hold what it wrote. It decides what a commit costs and what a power loss, or a crash of the operating system, can take. A crash of the process alone takes no commit at any level, and every level relies on a disk that holds what it reports as written.
+
+| `synchronous` | In WAL mode | With a rollback journal |
+|---|---|---|
+| `full`, the default | No commit is lost | The last commit can be lost, depending on the filesystem |
+| `normal` | The last commits can be lost; the database stays whole | The last commit can be lost; on an older filesystem, a very small chance of a corrupt database |
+| `extra` | As `full` | No commit is lost |
+| `off` | The database can be left corrupt | The database can be left corrupt |
+
+SQLite's documentation has the [full statement of each level](https://www.sqlite.org/pragma.html#pragma_synchronous).
+
+**What a commit costs is how often it waits.** For a one-row insert in a transaction of its own, the disk syncs it makes and its median time:
+
+| `journal_mode` | `off` | `normal` | `full` | `extra` |
+|---|---|---|---|---|
+| `wal` | 0, 0.01 ms | 0.003, 0.01 ms | 1, 0.9 ms | 1, 0.7 ms |
+| `delete` | 0, 0.02 ms | 3, 1.9 ms | 4, 3.0 ms | 5, 3.6 ms |
+| `truncate` | 0, 0.02 ms | 3, 1.8 ms | 5, 2.8 ms | 5, 3.3 ms |
+| `persist` | 0, 0.02 ms | 4, 2.0 ms | 5, 3.1 ms | 5, 2.7 ms |
+| `memory` | 0, 0.01 ms | 1, 0.5 ms | 1, 0.5 ms | 1, 0.4 ms |
+
+- **The syncs are SQLite's** and hold on any Linux disk. In WAL mode at `normal` only a checkpoint syncs, once in several hundred of these commits.
+- **The times are one disk's.** A sync of it took 0.7 ms at the median and from 0.4 to 1.1 ms in the middle half of the runs, so two times less than a sync apart, such as `full` and `extra` in WAL mode, are the same. For another disk, multiply the syncs by what one takes there: `dd if=/dev/zero of=probe bs=4k count=1000 oflag=dsync` writes 1,000.
+- **How they were measured** (2027-01-01): `BenchmarkCommit` in `quarrysql/bench_test.go`, each combination 100 commits at a time in 16 rounds, in a new order each round, and the syncs counted with `strace` over 2,000 commits. Linux 7.3 on arm64 in a virtual machine, btrfs, modernc.org/sqlite v1.64.0.
+
+### Write-ahead log size
+
+In WAL mode a commit appends the pages it changed to the `-wal` file, and a checkpoint copies them back into the database. Two settings bound the file:
+
+- **`wal_autocheckpoint`** is how many pages it holds before a commit checkpoints it: 1,000, about 4 MiB at SQLite's page size of 4,096 bytes. A reader's transaction holds back a checkpoint at the snapshot it reads, so a long one lets the log grow past the interval. A larger interval makes fewer, longer checkpoints, and a longer log that each read searches.
+- **`journal_size_limit`** is how many bytes of the file stay once a checkpoint has copied its content back and the log starts again. Without a limit the file is never cut, so one large write or one long read leaves it large for good. SQLite's own `0`, the least it can keep, is `1` in `Open`'s setting, whose `0` is its default.
+
+With `wal_autocheckpoint` negative no commit checkpoints. The application then runs `PRAGMA wal_checkpoint(TRUNCATE)` on `DB()` itself, or the log grows without bound.
 
 ### Busy timeout
 

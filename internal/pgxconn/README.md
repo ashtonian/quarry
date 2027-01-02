@@ -75,6 +75,7 @@ No error quotes a DSN or a password. Statement text comes only from the executor
 | File | Responsibility |
 |------|----------------|
 | `pgxconn.go` | `DB`, `NewDB`, `Config`, `Retry`, `Attempt`, `NewTx`: the acquire stage, batches and their stages (`send`, `batchRead`, `failedAt`, `mark`), the transaction and its settle, the savepoint in a transaction, the one-snapshot read and its isolation check, `classify` and `commitOutcome`, a violation's kind and constraint (`violation`) |
+| `last_batch.go` | `writeTx.SendLast`, a write's last statements with its `COMMIT` in one batch: what its failure leaves unknown (`commitUnread`, `kept`), and the cancel requests and settle timeout that end it in place of the caller's context (`lastBatch`, `settleContext`) |
 | `statements_in.go` | `StatementsOf`: the application's own statements in a transaction, for the two providers' `StatementsIn` |
 | `catalog.go` | `DB.ReadCatalog` and its statements (`PostgreSQLColumns`, `CockroachDBColumns`; `PostgreSQLConstraints`, `CockroachDBConstraints`): the tables' columns, a domain's base type and an enum's labels, scanned into a `core.Catalog`, and their unique indexes and foreign keys; `QueryCatalog`, the columns' read on a `Querier` |
 | `provider.go` | `Assemble`, `Spec`, `Settings`, `ProviderDefaults`, `CheckConfig`: a pgx provider's configuration, its defaults, its checks in their order and the handles it runs on |

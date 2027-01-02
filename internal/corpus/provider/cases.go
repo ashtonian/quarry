@@ -35,6 +35,9 @@ func Cases() []kit.Case {
 
 		{Name: "Reader_ServesReadsOutsideATransaction", Run: readerServesReadsOutsideATransaction},
 
+		{Name: "RoundTrips_OfWritesAreTheirStatements", Only: []kit.Kind{kit.Postgres, kit.Cockroach}, Run: writesTakeTheRoundTripsOfTheirStatements},
+		{Name: "LastBatch_ReportsWhatItLeft", Only: []kit.Kind{kit.Postgres, kit.Cockroach}, Run: aWriteOfOneBatchReportsWhatItLeft},
+
 		{Name: "In_TransactionsOfItsProvider", Covers: []kit.Capability{kit.ProviderTx, kit.ApplicationTx}, Run: inTransactionsOfItsProvider},
 		{Name: "Tx_EndedByTheDatabaseTakesNoMoreStatements", Only: []kit.Kind{kit.SQLite}, Covers: []kit.Capability{kit.Transact, kit.ApplicationTx}, Run: aTransactionTheDatabaseEndedTakesNoMoreStatements},
 		{Name: "OneSnapshot_ListsInTransactionsThatHoldOne", Covers: []kit.Capability{kit.OneSnapshot}, Run: oneSnapshotListsInTransactionsThatHoldOne},

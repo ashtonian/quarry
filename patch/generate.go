@@ -136,224 +136,270 @@ func generatePatchSchema(g *core.SchemaGenerator, t reflect.Type, fields schemaF
 		return nil, err
 	}
 	paths := make(map[string]*PathSchema)
-
 	for field := range walk.Fields() {
-		tags := field.Tags()
 		// Every field's, held or not: a rule tag a schema would leave
 		// unread is refused rather than ignored.
-		err = field.CheckMemberRules()
-		if err == nil {
-			err = g.CheckDocument(field)
-		}
+		err = checkRuleTags(g, field)
 		if err != nil {
-			err = fmt.Errorf("field %s: %w", field.Label(), err)
 			return nil, err
 		}
-		var held bool
-		held, err = fields.holds(g, field)
+		held, err := fields.holds(g, field)
 		if err != nil {
 			return nil, err
 		}
 		if !held {
 			continue
 		}
-		serverField := fields.server && tags.Quarry.Server
-		bounds := field.Bounds()
-		// Refused here rather than when a request writes it: the path would
-		// be offered and then fail every write. A value decodes into the
-		// field's type and is stored as that type encodes, so a member
-		// encoding/json cannot decode, or writes without its own method,
-		// fails it too.
-		err = field.CheckWritable()
+		err = checkWrittenField(field)
 		if err != nil {
 			return nil, err
 		}
-		err = jsonkeys.CheckDecodable(field.Type())
-		if err == nil {
-			err = jsonkeys.CheckEncodable(field.Type())
-		}
-		if err != nil {
-			err = fmt.Errorf("field %s: %w", field.Label(), err)
-			return nil, err
-		}
-		// So are the rules its document's members declare (rulesOf), which
-		// every write of the field reads.
-		if tags.Relation == "" {
-			_, err = rulesOf(field.Type())
-			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.Label(), err)
-				return nil, err
-			}
-		}
-		fieldName := field.External()
-		if serverField {
-			fieldName, _ = serverFieldName(g, field)
-		}
-		if fieldName == "" {
-			fieldName = field.RelationName()
-		}
-		if fieldName == "" {
+		name := fields.pathName(g, field)
+		if name == "" {
 			continue
 		}
-
-		info, err := g.FieldType(field)
+		schema, err := fields.path(g, walk, name, field)
 		if err != nil {
 			err = fmt.Errorf("field %s: %w", field.Label(), err)
 			return nil, err
 		}
-		fieldType := info.Type
-
-		nullable := acceptsNull(field.Type(), bounds)
-		var allowedOps []PatchOp
-		opsTag := tags.PatchOps
-		if opsTag != "" {
-			for p := range strings.SplitSeq(opsTag, ",") {
-				p = strings.TrimSpace(p)
-				if p == "" {
-					continue
-				}
-				op := PatchOp(p)
-				if !IsValidOp(op) {
-					err = fmt.Errorf("field %s: unknown patch operation %q", field.Label(), p)
-					return nil, err
-				}
-				if op == PatchOpRemove && !nullable && tags.Relation == "" {
-					v := field.Type()
-					if mustHoldElement(v, bounds) {
-						err = fmt.Errorf("field %s: patch operation remove empties the array, which minitems %d refuses", field.Label(), *bounds.MinItems)
-						return nil, err
-					}
-					err = fmt.Errorf("field %s: %w (core.IsNullableType: a pointer, slice, map or interface, or a type whose zero value writes NULL and scans NULL back, such as sql.NullString), got %s", field.Label(), ErrRemoveNeedsNull, gowalker.TypeText(field.Type()))
-					return nil, err
-				}
-				matched := op == PatchOpArrayAppend && isFixedArray(field.Type())
-				if matched {
-					err = fmt.Errorf("field %s: array_append cannot grow a fixed-size array (%s)", field.Label(), gowalker.TypeText(field.Type()))
-					return nil, err
-				}
-				allowedOps = append(allowedOps, op)
-			}
-		} else {
-			defaults, configured, err := defaultOpsFor(g, fieldType)
-			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.Label(), err)
-				return nil, err
-			}
-			v := field.Type()
-			if isFixedArray(v) {
-				// A fixed-size array cannot grow.
-				defaults = slices.DeleteFunc(defaults, func(op PatchOp) bool {
-					del := op == PatchOpArrayAppend
-					return del
-				})
-			}
-			switch {
-			case !nullable:
-				// Only advertise what applies: removing a non-nullable
-				// field has no representation on any backend.
-				defaults = slices.DeleteFunc(defaults, func(op PatchOp) bool {
-					del := op == PatchOpRemove
-					return del
-				})
-			case !configured && len(defaults) > 0 && !slices.Contains(defaults, PatchOpRemove):
-				// A nullable scalar can be cleared: a merge-patch null or
-				// a remove sets it to NULL.
-				defaults = append(defaults, PatchOpRemove)
-			}
-			allowedOps = defaults
-		}
-
-		sqlColumn, err := g.ColumnName(fieldName, tags.Column)
-		if err != nil {
-			err = fmt.Errorf("field %s: %w", field.Label(), err)
-			return nil, err
-		}
-
-		var validators []Validator
-		enumValues := field.Enum()
-		if len(enumValues) > 0 {
-			validators = append(validators, enumValidator(enumValues))
-		}
-		if !bounds.IsZero() {
-			if tags.Relation != "" {
-				err = fmt.Errorf("field %s: minlen, maxlen, min, max, numeric, minitems and maxitems do not apply to a relation", field.Label())
-				return nil, err
-			}
-			err = bounds.Check(info, columnType(field.Type()))
-			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.Label(), err)
-				return nil, err
-			}
-			if bounds.BoundsValues() {
-				validators = append(validators, boundsValidator(bounds, info))
-			}
-		}
-
-		// a field carrying both `quarry:"patch"` and `relation:"…"`
-		// becomes a relation-patch path. Override the allowed-ops to the
-		// relation-verb subset (replace / add / remove) and clear SQLColumn
-		// so ComposePatch splits it into RelationOps instead of assigning a
-		// column.
-		var relSchema *core.RelationSchema
-		// A target key of several columns: its membership's keys are
-		// arrays of a value per column, as a declared relation's.
-		var membership *PathSchema
-		if tags.Relation != "" {
-			rel, err := g.RelationTag(walk, field)
-			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.Label(), err)
-				return nil, err
-			}
-			if len(rel.TargetColumns) == 1 {
-				err = checkRelationKeyType(field.Type())
-				if err != nil {
-					err = fmt.Errorf("field %s: %w", field.Label(), err)
-					return nil, err
-				}
-			} else {
-				membership, err = tagMembership(g, field, rel)
-				if err != nil {
-					err = fmt.Errorf("field %s: %w", field.Label(), err)
-					return nil, err
-				}
-			}
-			relSchema = rel
-			allowedOps = relationPatchOps()
-			sqlColumn = "" // relation paths don't touch a column
-		}
-
-		path := core.FormatPointer(fieldName)
+		path := core.FormatPointer(name)
 		_, duplicate := paths[path]
 		if duplicate {
-			fieldErr := fmt.Errorf("field %s: duplicate patch path %q", field.Label(), path)
-			return nil, fieldErr
+			err = fmt.Errorf("field %s: duplicate patch path %q", field.Label(), path)
+			return nil, err
 		}
-		required := field.MemberRules().Required
-		if fields.keys[sqlColumn] {
-			required |= core.WriteCreate
-		}
-		if membership != nil {
-			membership.Required = required
-			paths[path] = membership
-			continue
-		}
-		paths[path] = &PathSchema{
-			AllowedOps: allowedOps,
-			DataType:   fieldType,
-			SQLType:    info.SQLType,
-			GoType:     field.Type(),
-			Wire:       field.Wire(),
-			SQLColumn:  sqlColumn,
-			Validators: validators,
-			EnumValues: enumValues,
-			Bounds:     bounds,
-			Relation:   relSchema,
-			Required:   required,
-		}
+		paths[path] = schema
 	}
 
-	patchSchema, newPatchSchemaErr := NewPatchSchema(tableName, paths)
-	return patchSchema, newPatchSchemaErr
+	patchSchema, err := NewPatchSchema(tableName, paths)
+	return patchSchema, err
+}
+
+// checkRuleTags refuses a field whose rule tags, its document's members'
+// among them, do not apply to it.
+func checkRuleTags(g *core.SchemaGenerator, field *core.Field) error {
+	err := field.CheckMemberRules()
+	if err == nil {
+		err = g.CheckDocument(field)
+	}
+	if err != nil {
+		err = fmt.Errorf("field %s: %w", field.Label(), err)
+		return err
+	}
+	return nil
+}
+
+// checkWrittenField refuses a field no request could write: its path would be
+// offered and then fail every write. A value decodes into the field's type
+// and is stored as that type encodes, so a member encoding/json cannot
+// decode, or writes without its own method, fails it too, and so do the
+// rules its document's members declare (rulesOf), which every write of the
+// field reads.
+func checkWrittenField(field *core.Field) error {
+	err := field.CheckWritable()
+	if err != nil {
+		return err
+	}
+	err = jsonkeys.CheckDecodable(field.Type())
+	if err == nil {
+		err = jsonkeys.CheckEncodable(field.Type())
+	}
+	tags := field.Tags()
+	if err == nil && tags.Relation == "" {
+		_, err = rulesOf(field.Type())
+	}
+	if err != nil {
+		err = fmt.Errorf("field %s: %w", field.Label(), err)
+		return err
+	}
+	return nil
+}
+
+// pathName is the name field's path has: its external name, a server field's
+// (serverFieldName) or its relation's. It is "" for a field with none, which
+// has no path.
+func (s schemaFields) pathName(g *core.SchemaGenerator, field *core.Field) string {
+	name := field.External()
+	tags := field.Tags()
+	if s.server && tags.Quarry.Server {
+		name, _ = serverFieldName(g, field)
+	}
+	if name == "" {
+		name = field.RelationName()
+	}
+	return name
+}
+
+// path is the path name of field, one of walk: what a patch may do to it, and
+// what the values it writes are held to.
+func (s schemaFields) path(g *core.SchemaGenerator, walk *core.StructFields, name string, field *core.Field) (*PathSchema, error) {
+	tags := field.Tags()
+	info, err := g.FieldType(field)
+	if err != nil {
+		return nil, err
+	}
+	operations, err := fieldOperations(g, field, info.Type)
+	if err != nil {
+		return nil, err
+	}
+	column, err := g.ColumnName(name, tags.Column)
+	if err != nil {
+		return nil, err
+	}
+	validators, err := fieldValidators(field, info)
+	if err != nil {
+		return nil, err
+	}
+	schema := &PathSchema{
+		AllowedOps: operations,
+		DataType:   info.Type,
+		SQLType:    info.SQLType,
+		GoType:     field.Type(),
+		Wire:       field.Wire(),
+		SQLColumn:  column,
+		Validators: validators,
+		EnumValues: field.Enum(),
+		Bounds:     field.Bounds(),
+		Required:   field.MemberRules().Required,
+	}
+	if tags.Relation != "" {
+		relation, err := g.RelationTag(walk, field)
+		if err != nil {
+			return nil, err
+		}
+		related, err := relationPath(g, field, relation, schema)
+		return related, err
+	}
+	if s.keys[column] {
+		schema.Required |= core.WriteCreate
+	}
+	return schema, nil
+}
+
+// relationPath is schema, field's path, as the path of relation: it takes the
+// verbs that change a relation's membership and no column, so that
+// ComposePatch splits it into RelationOps instead of assigning one. A target
+// key of several columns has its membership's path, whose keys are arrays of
+// a value per column, as a declared relation's.
+func relationPath(g *core.SchemaGenerator, field *core.Field, relation *core.RelationSchema, schema *PathSchema) (*PathSchema, error) {
+	if len(relation.TargetColumns) != 1 {
+		membership, err := tagMembership(g, field, relation)
+		if err != nil {
+			return nil, err
+		}
+		membership.Required = schema.Required
+		return membership, nil
+	}
+	err := checkRelationKeyType(field.Type())
+	if err != nil {
+		return nil, err
+	}
+	schema.AllowedOps = relationPatchOps()
+	schema.Relation = relation
+	schema.SQLColumn = ""
+	return schema, nil
+}
+
+// fieldOperations are the operations a field of dataType takes: those its
+// patch_ops tag names, or those of its type's defaults that apply to it.
+func fieldOperations(g *core.SchemaGenerator, field *core.Field, dataType core.FieldType) ([]PatchOp, error) {
+	t := field.Type()
+	nullable := acceptsNull(t, field.Bounds())
+	tags := field.Tags()
+	if tags.PatchOps != "" {
+		tagged, err := taggedOperations(field, nullable)
+		return tagged, err
+	}
+	operations, configured, err := defaultOpsFor(g, dataType)
+	if err != nil {
+		return nil, err
+	}
+	if isFixedArray(t) {
+		// A fixed-size array cannot grow.
+		operations = withoutOp(operations, PatchOpArrayAppend)
+	}
+	switch {
+	case !nullable:
+		// Only advertise what applies: removing a non-nullable field has no
+		// representation on any backend.
+		operations = withoutOp(operations, PatchOpRemove)
+	case !configured && len(operations) > 0 && !slices.Contains(operations, PatchOpRemove):
+		// A nullable scalar can be cleared: a merge-patch null or a remove
+		// sets it to NULL.
+		operations = append(operations, PatchOpRemove)
+	}
+	return operations, nil
+}
+
+// withoutOp is operations, which it changes, without op.
+func withoutOp(operations []PatchOp, op PatchOp) []PatchOp {
+	kept := slices.DeleteFunc(operations, func(o PatchOp) bool {
+		dropped := o == op
+		return dropped
+	})
+	return kept
+}
+
+// taggedOperations are the operations field's patch_ops tag names, each one
+// that applies to it.
+func taggedOperations(field *core.Field, nullable bool) ([]PatchOp, error) {
+	tags := field.Tags()
+	t := field.Type()
+	bounds := field.Bounds()
+	var operations []PatchOp
+	for name := range strings.SplitSeq(tags.PatchOps, ",") {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		op := PatchOp(name)
+		if !IsValidOp(op) {
+			err := fmt.Errorf("unknown patch operation %q", name)
+			return nil, err
+		}
+		if op == PatchOpRemove && !nullable && tags.Relation == "" {
+			if mustHoldElement(t, bounds) {
+				err := fmt.Errorf("patch operation remove empties the array, which minitems %d refuses", *bounds.MinItems)
+				return nil, err
+			}
+			err := fmt.Errorf("%w (core.IsNullableType: a pointer, slice, map or interface, or a type whose zero value writes NULL and scans NULL back, such as sql.NullString), got %s", ErrRemoveNeedsNull, gowalker.TypeText(t))
+			return nil, err
+		}
+		if op == PatchOpArrayAppend && isFixedArray(t) {
+			err := fmt.Errorf("array_append cannot grow a fixed-size array (%s)", gowalker.TypeText(t))
+			return nil, err
+		}
+		operations = append(operations, op)
+	}
+	return operations, nil
+}
+
+// fieldValidators are the checks field's enum and bounds make of a value of
+// it, whose type is info. It refuses bounds that do not apply to the field.
+func fieldValidators(field *core.Field, info core.TypeInfo) ([]Validator, error) {
+	var validators []Validator
+	enum := field.Enum()
+	if len(enum) > 0 {
+		validators = append(validators, enumValidator(enum))
+	}
+	bounds := field.Bounds()
+	if bounds.IsZero() {
+		return validators, nil
+	}
+	tags := field.Tags()
+	if tags.Relation != "" {
+		err := errors.New("minlen, maxlen, min, max, numeric, minitems and maxitems do not apply to a relation")
+		return nil, err
+	}
+	err := bounds.Check(info, columnType(field.Type()))
+	if err != nil {
+		return nil, err
+	}
+	if bounds.BoundsValues() {
+		validators = append(validators, boundsValidator(bounds, info))
+	}
+	return validators, nil
 }
 
 // defaultOpsFor returns a fresh copy of the default operations for a field

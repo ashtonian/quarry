@@ -76,7 +76,7 @@ p, err := quarrysql.New(ctx, sqlDB) // refuses a SQLite older than MinSQLiteVers
 
 - Built in code that is a zero field, so `quarrysql.Config{DSN: "./app.db"}` opens with every default below and `quarrysql.Config{}` opens an in-memory database.
 - Loaded, config's validation refuses a zero that a source sets for a setting that must be positive.
-- `busy_timeout` and `statement_cache_size`, whose defaults are not zero, take a negative value for none.
+- `busy_timeout`, `statement_cache_size`, `wal_autocheckpoint` and `journal_size_limit`, whose defaults are not zero, take a negative value for none.
 
 `Open` checks every setting whichever way it was built, and refuses one out of range naming it (`quarrysql: max_open_conns: -1: must be at least 1`); its errors never quote the DSN. `TestConfig_ZeroSettingsAreTheTagDefaults` holds the defaults `Open` fills in equal to the `default` tags configuration reads.
 
@@ -91,25 +91,33 @@ p, err := quarrysql.New(ctx, sqlDB) // refuses a SQLite older than MinSQLiteVers
 | `reader_max_open_conns` | int | `0` | Connections of a read-only pool on the database's file that lists, facets and gets outside a transaction read on ([reader pool](../docs/operations/sqlite.md#reader-pool)), all kept idle and never recycled; `0` opens none, and every read runs on the database's own connections |
 | `statement_cache_size` | int | `128` (`DefaultStatementCacheSize`) | Prepared statements each connection keeps for the next run of the same SQL, the writer's and the reader's alike, the least recently run finalized to keep another ([statement cache](../docs/operations/sqlite.md#statement-cache)); `0` takes the default, and a negative value keeps none. A connection holds at most this many compiled programs |
 | `no_foreign_keys` | bool | `false` | Open connections that enforce no foreign key (`PRAGMA foreign_keys` off), for a schema whose foreign keys the application does not want enforced. The catalog check then refuses every has-many whose `OnDelete` is not `Orphan`, since no rule would be carried out |
+| `journal_mode` | `JournalMode`: `wal`, `delete`, `truncate`, `persist` or `memory` | none: the file keeps its mode, `delete` for a new one | Where SQLite keeps what undoes a transaction (`PRAGMA journal_mode`). In `wal` readers and the writer never wait for each other; in the others a reader's transaction holds a writer's commit ([journal mode](../docs/operations/sqlite.md#journal-mode)) |
+| `synchronous` | `Synchronous`: `off`, `normal`, `full` or `extra` | `full` | When SQLite waits for the disk, which decides what a commit costs and what a power loss can take ([synchronous](../docs/operations/sqlite.md#synchronous)) |
+| `cache_size` | int | `-2000` | Page cache of each connection (`PRAGMA cache_size`): KiB where negative, pages where positive; `0` takes the default, 2,000 KiB |
+| `mmap_size` | int64 | `0` | Most bytes of the file each connection reads through a memory map (`PRAGMA mmap_size`), at most `2147418112`; `0` maps none. No effect on an in-memory database |
+| `temp_store` | `TempStore`: `default`, `file` or `memory` | `default` | Where temporary tables and indexes are kept, a large sort's among them (`PRAGMA temp_store`); `default` is the driver's choice, files |
+| `wal_autocheckpoint` | int | `1000` | Pages the write-ahead log holds before a commit copies them back into the database (`PRAGMA wal_autocheckpoint`); `0` takes the default, and a negative value never does, which leaves it to the application ([write-ahead log size](../docs/operations/sqlite.md#write-ahead-log-size)) |
+| `journal_size_limit` | int64 | `-1` | Most bytes the file of the write-ahead log, or of a persisted rollback journal, keeps once its content is no longer needed (`PRAGMA journal_size_limit`); `0` takes the default, and a negative value sets no limit, so the file stays as large as it ever was |
 
-More on four of those settings:
+More on five of those settings:
 
 - `dsn` refuses:
   - A connection string of another database.
   - A `sqlite://` URL (the driver would open it as a file name).
   - An extended-length path (`\\?\`, which the driver splits at its `?`).
-  - A parameter that sets what `Open` sets, since it would be overridden: the transaction mode (`_txlock`), the busy timeout (`_busy_timeout`, `_timeout`), foreign keys (`_foreign_keys`, `_fk`), a connection's read-only mode (`_query_only`), and a `_pragma` of `busy_timeout`, `foreign_keys` or `query_only` ([what sets each instead](../docs/operations/sqlite.md#dsn-parameters-open-refuses)).
+  - A parameter that sets what `Open` sets, since it would be overridden: the transaction mode (`_txlock`), the busy timeout (`_busy_timeout`, `_timeout`), foreign keys (`_foreign_keys`, `_fk`), a connection's read-only mode (`_query_only`), the journal mode (`_journal_mode`, `_journal`), `synchronous` (`_synchronous`, `_sync`), and a `_pragma` of any of them or of `cache_size`, `mmap_size`, `temp_store`, `wal_autocheckpoint` or `journal_size_limit` ([what sets each instead](../docs/operations/sqlite.md#dsn-parameters-open-refuses)).
   - A `_pragma` value with a `;` in it, which the driver would run as more than one statement.
   - `cache=shared` with `max_open_conns` above 1 on a name that is not a `file:` URI, where it has no effect.
 - `settle_timeout`: the `COMMIT` or `ROLLBACK` of a transaction the provider begins itself takes no deadline, since an interrupted `COMMIT` could have taken effect; SQLite runs it in process, and its wait for a lock is the busy timeout's.
 - `catalog_timeout` is the read's only bound outside a transaction, since the read answers every request waiting on it; in a transaction the request's context bounds it too.
 - `reader_max_open_conns` is refused above 0 for an in-memory database, which no other pool shares as a file, and below 0.
+- `journal_mode` is refused for an in-memory database, which has no journal file, and as `off`, which keeps nothing to undo a write with. `Open` reads the mode back, since SQLite keeps another without an error where it cannot take the one given.
 
 What `Open` sets on the database:
 
 - Every transaction on its database begins `IMMEDIATE` (`_txlock=immediate`), the application's own on `DB()` included.
 - Every connection, the reader's included, waits for a lock up to `busy_timeout` and enforces the schema's foreign keys unless `no_foreign_keys` is set. `Open` sets both on a connection after the driver has applied the DSN, so they hold whatever the DSN says.
-- The journal mode is the DSN's ([SQLite configuration](../docs/operations/sqlite.md#database-settings)).
+- Every connection of both pools has the settings from `journal_mode` to `journal_size_limit`, set the same way. Their defaults are SQLite's own ([SQLite configuration](../docs/operations/sqlite.md#database-settings)).
 - With `reader_max_open_conns` above 0, `Open` opens a second pool on the same file, its [reader](../docs/operations/sqlite.md#reader-pool): its connections take the DSN's parameters, begin their transactions `DEFERRED` and are `query_only`, so they never take the write lock and refuse every write.
 - `Open` opens each pool through a `Connector` of `statement_cache_size`, so `DB()`'s and `Reader()`'s connections, the application's own statements on them included, keep their statements too.
 
@@ -165,7 +173,8 @@ More on four of those options:
 
 | File | Responsibility |
 |------|----------------|
-| [`open.go`](open.go) | `Config`, `Open`, `Database`, `Choice`: the database opened from configuration, its DSN checked (`refuseOwned`), its connection limits set and what its connections are set up with (`connectionPragmas`), and the reader's pool and DSN, both through a `Connector` |
+| [`open.go`](open.go) | `Config`, `Open`, `Database`, `Choice`: the database opened from configuration, its DSN checked (`refuseOwned`), its connection limits set, and the reader's pool and DSN, both through a `Connector` |
+| [`pragmas.go`](pragmas.go) | `JournalMode`, `Synchronous`, `TempStore`: how SQLite keeps the file. The checks of those settings (`checkPragmas`) and the statements that set up each connection (`connectionPragmas`), the journal mode read back |
 | [`statements.go`](statements.go) | `Connector`, `NewConnector`, `StatementStats`, `DefaultStatementCacheSize`: the connections that keep their prepared statements, a least-recently-run list per connection (`statementCache`), each statement's run from acquire to release, the statements that set up a connection of `Open`'s, and the driver's interfaces behind `Unwrap` |
 | [`quarrysql.go`](quarrysql.go) | `New`, `Tx`, `Name`, `SettleTimeout`, `Observer`, `Reader` and its checks of the reader's file; the database and transactions the SQL executor's steps run on (`internal/sqlexec`'s `Conn`, `DB` and `Tx`), each statement a stage of the request's operation |
 | [`statements_in.go`](statements_in.go) | `StatementsIn`, `Statements`: the application's own statements in a transaction of the provider |

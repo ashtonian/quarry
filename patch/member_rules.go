@@ -37,6 +37,17 @@ type documentRules struct {
 	// its rules.
 	elemType reflect.Type
 	elem     *documentRules
+	// self is how the type's own value is written, and element a map's
+	// values or a list's elements (writing). valuer reports a database value
+	// (driver.Valuer), which its column holds as the driver writes it.
+	self, element writing
+	valuer        bool
+	// addressed reports a value held by value, the type's own or one at any
+	// depth, that its pointer alone encodes (encodedByPointer).
+	addressed bool
+	// embedded counts a struct's embedded pointers, which members are
+	// promoted through (memberRule.through).
+	embedded int
 	// fills reports a struct a whole write that leaves a member out gives
 	// more than encoding/json's zero value, or refuses: a member with a
 	// default, a required member, one whose zero value is written by no
@@ -73,10 +84,22 @@ type memberRule struct {
 	wire       core.Wire
 	validators []Validator
 	items      core.Bounds
-	// unwritten marks a member whose zero value a document holds by no
-	// value (zeroUnwritten), as rowtype.Date's: left out with no default it
-	// needs one.
-	unwritten bool
+	// writing is how its value is written, and tagged what its tag options
+	// ask of that. omitsEmpty and omitsZero are its omitempty and omitzero.
+	writing               writing
+	tagged                tagging
+	omitsEmpty, omitsZero bool
+	// addressed is documentRules.addressed of the member.
+	addressed bool
+	// through are the struct's embedded pointers it is promoted through, by
+	// number: nil ones leave it out.
+	through []int
+	// zero is its zero value as a document holds it, which no write changes,
+	// and zeroOmitted reports the struct leaving that out. unwritten marks a
+	// zero value a document holds by no value (zeroMember), as
+	// rowtype.Date's: left out with no default the member needs one.
+	zero                   any
+	zeroOmitted, unwritten bool
 	// opens marks a member held by value whose zero value its type writes
 	// as a document of members: a struct, or a fixed-size array. Left out
 	// with no default, a struct is written as an object naming no member
@@ -172,7 +195,7 @@ func (b *rulesBuilder) of(t reflect.Type) (*documentRules, error) {
 	if ok {
 		return built, nil
 	}
-	rules := &documentRules{kind: t.Kind()}
+	rules := &documentRules{kind: t.Kind(), self: writingOf(t), valuer: isDatabaseValue(t)}
 	b.built[t] = rules
 	b.nodes = append(b.nodes, rules)
 	if rules.kind == reflect.Array {
@@ -180,6 +203,7 @@ func (b *rulesBuilder) of(t reflect.Type) (*documentRules, error) {
 	}
 	if rules.kind != reflect.Struct {
 		rules.elemType = t.Elem()
+		rules.element = writingOf(t.Elem())
 		elem, err := b.of(t.Elem())
 		if err != nil {
 			return nil, err
@@ -192,14 +216,17 @@ func (b *rulesBuilder) of(t reflect.Type) (*documentRules, error) {
 		return nil, err
 	}
 	rules.members = make(map[string]*memberRule, walk.Len())
+	embedded := embeddedPointers{}
 	for f := range walk.Fields() {
 		member, err := b.member(f)
 		if err != nil {
 			err = fmt.Errorf("%s member %q: %w", gowalker.TypeText(t), f.External(), err)
 			return nil, err
 		}
+		member.through = embedded.through(t, f.Route())
 		rules.members[member.name] = member
 	}
+	rules.embedded = len(embedded)
 	rules.ordered = slices.SortedFunc(maps.Values(rules.members), func(x, y *memberRule) int {
 		order := strings.Compare(x.name, y.name)
 		return order
@@ -242,8 +269,13 @@ func (b *rulesBuilder) member(f *core.Field) (*memberRule, error) {
 			return nil, err
 		}
 	}
-	member.unwritten = zeroUnwritten(f)
-	member.opens = opensWhole(t) && !rewritesNothing(f)
+	member.writing = writingOf(t)
+	member.tagged = taggingOf(f)
+	member.omitsEmpty = f.HasFieldNameOption(jsonOmitEmpty)
+	member.omitsZero = f.HasFieldNameOption(jsonOmitZero)
+	member.zeroOmitted = jsonFieldOmitted(f, reflect.Zero(t))
+	member.zero, member.unwritten = zeroMember(f)
+	member.opens = opensWhole(t) && !member.zeroOmitted
 	member.doc, err = b.of(t)
 	if err != nil {
 		return nil, err
@@ -251,20 +283,44 @@ func (b *rulesBuilder) member(f *core.Field) (*memberRule, error) {
 	return member, nil
 }
 
-// zeroUnwritten reports whether a document holds struct member f's zero
-// value by no value: encoding/json's encoder refuses it, or panics, or its
-// decoder refuses what it writes, where the member's options do not leave
-// it out.
-func zeroUnwritten(f *core.Field) (unwritten bool) {
+// zeroMember is struct member f's zero value as a document holds it. It is
+// unwritten where a document holds it by no value: encoding/json's encoder
+// refuses it, or panics, or its decoder refuses what it writes, where the
+// member's options do not leave it out.
+func zeroMember(f *core.Field) (zero any, unwritten bool) {
 	defer func() {
 		r := recover()
 		if r != nil {
-			unwritten = true
+			zero, unwritten = nil, true
 		}
 	}()
-	_, _, err := missingJSONMember(f, reflect.Zero(f.Type()))
+	zero, _, err := missingJSONMember(f, reflect.Zero(f.Type()))
 	unwritten = err != nil
-	return unwritten
+	return zero, unwritten
+}
+
+// embeddedPointers numbers a struct's embedded pointers, by where each is.
+type embeddedPointers map[string]int
+
+// through are the embedded pointers of t that a field at route is promoted
+// through.
+func (e embeddedPointers) through(t reflect.Type, route []int) []int {
+	var through []int
+	for depth, index := range route[:len(route)-1] {
+		t = derefType(t).Field(index).Type
+		kind := t.Kind()
+		if kind != reflect.Pointer {
+			continue
+		}
+		at := fmt.Sprint(route[:depth+1])
+		number, numbered := e[at]
+		if !numbered {
+			number = len(e)
+			e[at] = number
+		}
+		through = append(through, number)
+	}
+	return through
 }
 
 // opensWhole reports a type whose zero value, held by value, encoding/json
@@ -276,22 +332,17 @@ func opensWhole(t reflect.Type) bool {
 	return opens
 }
 
-// rewritesNothing reports whether encoding/json leaves struct member f out
-// when it holds its zero value (omitzero, or omitempty where that omits
-// it).
-func rewritesNothing(f *core.Field) bool {
-	omitted := jsonFieldOmitted(f, reflect.Zero(f.Type()))
-	return omitted
-}
-
-// settle decides each compiled type's fills, constrained and sized, which
-// depend on the types its members reach and so on each other through a type
-// that holds itself: each starts from the type's own members, or from the
-// array it is, and spreads until nothing changes.
+// settle decides each compiled type's fills, constrained, sized and
+// addressed, which depend on the types its members reach and so on each
+// other through a type that holds itself: each starts from the type's own
+// members, or from the array it is, and spreads until nothing changes.
 func (b *rulesBuilder) settle() {
 	for _, rules := range b.nodes {
 		rules.sized = rules.kind == reflect.Array
+		rules.addressed = rules.element.addressed()
 		for _, member := range rules.ordered {
+			member.addressed = member.writing.addressed()
+			rules.addressed = rules.addressed || member.addressed
 			own := member.rules.DefaultOn != 0 || member.rules.Required != 0 || member.unwritten
 			rules.fills = rules.fills || own
 			rules.constrained = rules.constrained || member.constrained()
@@ -300,20 +351,23 @@ func (b *rulesBuilder) settle() {
 	for changed := true; changed; {
 		changed = false
 		for _, rules := range b.nodes {
-			fills, constrained, sized := rules.fills, rules.constrained, rules.sized
+			fills, constrained, sized, addressed := rules.fills, rules.constrained, rules.sized, rules.addressed
 			for _, member := range rules.ordered {
 				reached := member.doc != nil
 				rules.fills = rules.fills || (member.opens && reached && member.doc.fills)
 				rules.constrained = rules.constrained || (reached && member.doc.constrained)
 				rules.sized = rules.sized || (reached && member.doc.sized)
+				member.addressed = member.addressed || (reached && member.doc.addressed)
+				rules.addressed = rules.addressed || member.addressed
 			}
 			if rules.elem != nil {
 				rules.constrained = rules.constrained || rules.elem.constrained
 				rules.sized = rules.sized || rules.elem.sized
+				rules.addressed = rules.addressed || rules.elem.addressed
 				heldByValue := rules.kind == reflect.Array && opensWhole(rules.elemType)
 				rules.fills = rules.fills || (heldByValue && rules.elem.fills)
 			}
-			changed = changed || fills != rules.fills || constrained != rules.constrained || sized != rules.sized
+			changed = changed || fills != rules.fills || constrained != rules.constrained || sized != rules.sized || addressed != rules.addressed
 		}
 	}
 }
@@ -352,7 +406,7 @@ func (m *memberRule) checkDefault() error {
 			err = fmt.Errorf("on %s: %w", op, err)
 			return err
 		}
-		written, _, err := writtenMember(m.t, m.field.Tags().FieldNameOptions, value, true, false)
+		written, _, err := m.written(value, true)
 		if err != nil {
 			err = fmt.Errorf("on %s: %w", op, err)
 			return err
@@ -502,12 +556,12 @@ func (m *memberRule) check(v any, at *valuePath, failures *[]stepFailure) {
 
 // refusesNull reports whether m's element counts refuse a null of it: a
 // list that must hold an element (mustHoldElement) and that its type writes
-// as null. One its type leaves out when it is empty (rewritesNothing) is
+// as null. One its type leaves out when it is empty (zeroOmitted) is
 // left out instead, and a document without the list is one a create
 // writes: the counts bound a list that is there, and a required tag says
 // one must stay.
 func (m *memberRule) refusesNull() bool {
-	refuses := mustHoldElement(m.t, m.items) && !rewritesNothing(m.field)
+	refuses := mustHoldElement(m.t, m.items) && !m.zeroOmitted
 	return refuses
 }
 

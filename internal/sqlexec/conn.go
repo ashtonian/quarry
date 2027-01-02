@@ -70,8 +70,9 @@ type Sender interface {
 // Conn sends statements: a provider's database, or a transaction on it.
 type Conn interface {
 	Sender
-	// Transact runs apply in one transaction, settled only once apply has
-	// returned. On a database it begins one of its own and commits or
+	// Transact runs apply in one transaction, settled once apply has
+	// returned or committed with the last statements apply sends in it
+	// (LastSender). On a database it begins one of its own and commits or
 	// rolls it back; in a transaction it takes a savepoint, released or
 	// rolled back to, so the caller's transaction keeps nothing apply wrote
 	// when it fails and stays usable, unless the database aborted the whole
@@ -120,6 +121,35 @@ type Conn interface {
 	// of op, and read is given the request its statements are stages of,
 	// and run once per attempt, as Transact's apply is.
 	Snapshot(ctx context.Context, op backend.Request, settle time.Duration, read func(s Sender, op backend.Request) ([]Step, error)) error
+}
+
+// LastSender is a transaction that can end with the statements sent last in
+// it, in the round trip they take.
+type LastSender interface {
+	Conn
+	// SendLast runs steps as Send does and commits the transaction once they
+	// have succeeded. The COMMIT may be sent before a row of theirs is read, so
+	// a caller sends here only what nothing it reads afterwards can refuse: an
+	// error apply returns once the COMMIT has run undoes nothing, and Transact
+	// reports it as quarry.ErrCommitUnknown when the transaction wrote a row.
+	// Send still runs a statement afterwards, outside the transaction. A
+	// failure is Send's, or quarry.ErrCommitUnknown when it leaves unknown
+	// whether the COMMIT took.
+	SendLast(ctx context.Context, op backend.Request, steps ...Step) error
+}
+
+// send sends steps in tx. last says that they end the write: nothing read
+// after them can refuse a row the write wrote, so the transaction's COMMIT goes
+// with them where tx can send it (LastSender). A composition's transaction
+// (joined) and a savepoint's are not the write's own to end, and cannot.
+func send(ctx context.Context, tx Conn, op backend.Request, last bool, steps ...Step) error {
+	ending, ends := tx.(LastSender)
+	if !last || !ends {
+		err := tx.Send(ctx, op, steps...)
+		return err
+	}
+	err := ending.SendLast(ctx, op, steps...)
+	return err
 }
 
 // joined is a transaction an Atomic composition runs its requests in: a

@@ -3,9 +3,11 @@
 package quarrycrdb
 
 import (
+	"crypto/tls"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -52,9 +54,9 @@ func TestConfig_DSNsAloneBuildTheDefaultPools(t *testing.T) {
 	cfg := Config{DSN: "cockroach://app@db.example.com:26257/shop"}
 	cfg.Reader.DSN = "cockroach://app@replica.example.com:26257/shop"
 	cfg = cfg.withDefaults()
-	writer, err := cfg.pool()
+	writer, err := cfg.pool(cfg.connection(pgxconn.Hooks{}))
 	require.NoError(t, err)
-	reader, err := poolFor(cfg.Reader.DSN, cfg.ProviderConfig, cfg.Reader.PoolSettings, pgxconn.ReaderPrefix)
+	reader, err := poolFor(cfg.Reader.DSN, cfg.connection(pgxconn.Hooks{}), cfg.Reader.PoolSettings, pgxconn.ReaderPrefix)
 	require.NoError(t, err)
 	tagged := providertest.Defaults[Config](t)
 	for name, pool := range map[string]*pgxpool.Config{"writer": writer, "reader": reader} {
@@ -65,6 +67,11 @@ func TestConfig_DSNsAloneBuildTheDefaultPools(t *testing.T) {
 		assert.Equal(t, tagged.MaxConnIdleTime, pool.MaxConnIdleTime, name)
 		assert.Equal(t, tagged.HealthCheckPeriod, pool.HealthCheckPeriod, name)
 		assert.Equal(t, tagged.ConnectTimeout, pool.ConnConfig.ConnectTimeout, name)
+		assert.Equal(t, tagged.MinIdleConns, pool.MinIdleConns, name)
+		assert.Equal(t, tagged.PingTimeout, pool.PingTimeout, name)
+		assert.Equal(t, pgx.QueryExecModeCacheStatement, pool.ConnConfig.DefaultQueryExecMode, name)
+		assert.Equal(t, tagged.StatementCacheCapacity, pool.ConnConfig.StatementCacheCapacity, name)
+		assert.Equal(t, tagged.DescriptionCacheCapacity, pool.ConnConfig.DescriptionCacheCapacity, name)
 	}
 }
 
@@ -80,7 +87,8 @@ func TestConfig_ReadsCockroachDBsSchemes(t *testing.T) {
 		"host=db.example.com port=26257 user=app dbname=shop sslmode=disable",
 	} {
 		t.Run(dsn, func(t *testing.T) {
-			pool, err := configOn(t, dsn).pool()
+			cfg := configOn(t, dsn)
+			pool, err := cfg.pool(cfg.connection(pgxconn.Hooks{}))
 			require.NoError(t, err)
 			assert.Equal(t, "db.example.com", pool.ConnConfig.Host)
 			assert.Equal(t, uint16(26257), pool.ConnConfig.Port)
@@ -105,7 +113,7 @@ func TestOpen_RefusesNamingTheSetting(t *testing.T) {
 		{"a SQLite DSN", func(c *Config) { c.DSN = "./app.db" }, "quarrycrdb: dsn: a sqlite connection string"},
 		{"another scheme", func(c *Config) { c.DSN = "mysql://app:" + secret + "@db/app" }, `quarrycrdb: dsn: quarry: unsupported DSN: scheme "mysql"`},
 		{"no connection string pgx reads", func(c *Config) { c.DSN = "host=db port=notaport password=" + secret }, "quarrycrdb: dsn: not a PostgreSQL connection string pgx reads"},
-		{"the DSN's pool size", func(c *Config) { c.DSN = "cockroach://app:" + secret + "@db/app?pool_max_conns=50" }, "quarrycrdb: dsn: pool_max_conns: the pool is set by the max_conns, min_conns and other pool settings"},
+		{"the DSN's pool size", func(c *Config) { c.DSN = "cockroach://app:" + secret + "@db/app?pool_max_conns=50" }, "quarrycrdb: dsn: pool_max_conns: set it with the max_conns setting"},
 		{"a negative settle timeout", func(c *Config) { c.SettleTimeout = -time.Second }, "quarrycrdb: settle_timeout: -1s: must be positive"},
 		{"a negative catalog timeout", func(c *Config) { c.CatalogTimeout = -time.Second }, "quarrycrdb: catalog_timeout: -1s: must be positive"},
 		{"a negative attempt limit", func(c *Config) { c.MaxAttempts = -1 }, "quarrycrdb: max_attempts: -1: must be at least 1"},
@@ -124,13 +132,23 @@ func TestOpen_RefusesNamingTheSetting(t *testing.T) {
 		{"a follower read in the future", func(c *Config) { c.FollowerReadStaleness = -1 }, "quarrycrdb: follower_read_staleness: -1ns: must not be negative"},
 		{"a negative connection limit", func(c *Config) { c.MaxConns = -1 }, "quarrycrdb: max_conns: -1: must be at least 1"},
 		{"more idle connections than the pool holds", func(c *Config) { c.MinConns = 11 }, "quarrycrdb: min_conns: 11: must be from 0 to max_conns (10)"},
+		{"the DSN's execution mode", func(c *Config) { c.DSN = "cockroach://app:" + secret + "@db/app?default_query_exec_mode=exec" }, "quarrycrdb: dsn: default_query_exec_mode: set it with the default_query_exec_mode setting"},
+		{"the reader DSN's connect timeout", func(c *Config) { c.Reader.DSN = "cockroach://app:" + secret + "@replica/app?connect_timeout=3" }, "quarrycrdb: reader.dsn: connect_timeout: set it with the reader.connect_timeout setting, not in the DSN"},
+		{"an execution mode of no name", func(c *Config) { c.DefaultQueryExecMode = "prepared" }, `quarrycrdb: default_query_exec_mode: "prepared": must be cache_statement, cache_describe, describe_exec, exec or simple_protocol`},
+		{"a negative statement cache", func(c *Config) { c.StatementCacheCapacity = -1 }, "quarrycrdb: statement_cache_capacity: -1: must be at least 1"},
+		{"a negative description cache", func(c *Config) { c.DescriptionCacheCapacity = -1 }, "quarrycrdb: description_cache_capacity: -1: must be at least 1"},
+		{"a lock timeout the server would read as none", func(c *Config) { c.LockTimeout = time.Microsecond }, "quarrycrdb: lock_timeout: 1µs: must be 0, for none, or at least 1ms"},
+		{"a negative transaction timeout", func(c *Config) { c.TransactionTimeout = -time.Second }, "quarrycrdb: transaction_timeout: -1s: must be 0, for none, or at least 1ms"},
+		{"more ready connections than the pool holds", func(c *Config) { c.MinIdleConns = 11 }, "quarrycrdb: min_idle_conns: 11: must be from 0 to max_conns (10)"},
+		{"a negative ping idle time", func(c *Config) { c.PingIdleTime = -time.Second }, "quarrycrdb: ping_idle_time: -1s: must be positive"},
+		{"a negative reader ping timeout", func(c *Config) { c.Reader.PingTimeout = -time.Second }, "quarrycrdb: reader.ping_timeout: -1s: must not be negative"},
 		{"a negative connection lifetime", func(c *Config) { c.MaxConnLifetime = -time.Second }, "quarrycrdb: max_conn_lifetime: -1s: must be positive"},
 		{"a negative idle time", func(c *Config) { c.MaxConnIdleTime = -time.Second }, "quarrycrdb: max_conn_idle_time: -1s: must be positive"},
 		{"a negative health check period", func(c *Config) { c.HealthCheckPeriod = -time.Second }, "quarrycrdb: health_check_period: -1s: must be positive"},
 		{"a negative connect timeout", func(c *Config) { c.ConnectTimeout = -time.Second }, "quarrycrdb: connect_timeout: -1s: must be positive"},
 		{"a reader of another database", func(c *Config) { c.Reader.DSN = "./app.db" }, "quarrycrdb: reader.dsn: a sqlite connection string"},
 		{"a reader of another scheme", func(c *Config) { c.Reader.DSN = "mysql://app:" + secret + "@db/app" }, `quarrycrdb: reader.dsn: quarry: unsupported DSN: scheme "mysql"`},
-		{"the reader DSN's pool size", func(c *Config) { c.Reader.DSN = "cockroach://app:" + secret + "@replica/app?pool_max_conns=50" }, "quarrycrdb: reader.dsn: pool_max_conns: the pool is set by the reader.max_conns, reader.min_conns and other pool settings"},
+		{"the reader DSN's pool size", func(c *Config) { c.Reader.DSN = "cockroach://app:" + secret + "@replica/app?pool_max_conns=50" }, "quarrycrdb: reader.dsn: pool_max_conns: set it with the reader.max_conns setting"},
 		{"a negative reader connection limit", func(c *Config) { c.Reader.MaxConns = -1 }, "quarrycrdb: reader.max_conns: -1: must be at least 1"},
 		{"more idle reader connections than its pool holds", func(c *Config) { c.Reader.MinConns = 11 }, "quarrycrdb: reader.min_conns: 11: must be from 0 to reader.max_conns (10)"},
 		{"a negative reader connection lifetime", func(c *Config) { c.Reader.MaxConnLifetime = -time.Second }, "quarrycrdb: reader.max_conn_lifetime: -1s: must be positive"},
@@ -179,10 +197,28 @@ func TestConfig_ReaderPoolTakesItsOwnLimits(t *testing.T) {
 	assert.Empty(t, cfg.Reader.DSN, "no reader by default")
 	assert.Equal(t, cfg.PoolSettings, cfg.Reader.PoolSettings, "a reader's limits default to the writer's")
 	cfg.Reader.MaxConns = 40
-	readerConfig, err := poolFor("crdb://app@replica.example.com:26257/shop", cfg.ProviderConfig, cfg.Reader.PoolSettings, "reader.")
+	readerConfig, err := poolFor("crdb://app@replica.example.com:26257/shop", cfg.connection(pgxconn.Hooks{}), cfg.Reader.PoolSettings, "reader.")
 	require.NoError(t, err)
 	assert.Equal(t, "replica.example.com", readerConfig.ConnConfig.Host)
 	assert.Equal(t, int32(40), readerConfig.MaxConns)
+}
+
+// TLSConfig and a DSN that turns TLS off ask for opposite things, so Open
+// refuses the two together on either pool.
+func TestOpen_RefusesTLSConfigWhereTheDSNTurnsTLSOff(t *testing.T) {
+	const plain = "cockroach://app@db.example.com/app?sslmode=disable"
+	const secured = "cockroach://app@db.example.com/app?sslmode=verify-full"
+	for _, tc := range []struct{ name, dsn, readerDSN, want string }{
+		{"the pool's", plain, "", "quarrycrdb: dsn: sslmode: disable, where TLSConfig requires TLS; set it in one of them"},
+		{"the reader's", secured, plain, "quarrycrdb: reader.dsn: sslmode: disable, where TLSConfig requires TLS; set it in one of them"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := configOn(t, tc.dsn)
+			cfg.Reader.DSN = tc.readerDSN
+			_, err := Open(t.Context(), cfg, TLSConfig(&tls.Config{}))
+			require.EqualError(t, err, tc.want)
+		})
+	}
 }
 
 // quarryprovider refuses a name the binary does not link, naming the ones

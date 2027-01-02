@@ -4,7 +4,7 @@ Errors and symptoms of the CockroachDB provider, each with its cause and what to
 
 ## Troubleshooting
 
-- `quarrycrdb: dsn: a sqlite connection string` or `quarrycrdb: dsn: quarry: unsupported DSN: scheme "mysql": …` names a DSN of another database; `quarrycrdb: dsn: not a PostgreSQL connection string pgx reads` is a malformed one, which the error does not quote: check it by hand. `quarrycrdb: dsn: pool_max_conns: the pool is set by …`: remove the parameter and use the setting.
+- `quarrycrdb: dsn: a sqlite connection string` or `quarrycrdb: dsn: quarry: unsupported DSN: scheme "mysql": …` names a DSN of another database; `quarrycrdb: dsn: not a PostgreSQL connection string pgx reads` is a malformed one, which the error does not quote: check it by hand. `quarrycrdb: dsn: pool_max_conns: set it with the max_conns setting`, or another key: remove it from the DSN and use the setting it names ([DSN keys](../../quarrycrdb/README.md#dsn-keys)). `quarrycrdb: dsn: connect_timeout: …` may come from a service file or `PGCONNECT_TIMEOUT` instead.
 - `quarrycrdb: the server is PostgreSQL, not CockroachDB; open it with quarrypgx`: the DSN reaches a PostgreSQL server; configure `quarrypgx` for it, or point the DSN at the cluster. `quarrycrdb: reader: the server is …` is the same of `reader.dsn`.
 - `quarrycrdb: reader.dsn: …` and `quarrycrdb: reader.max_conns: …` name the reader's settings as the pool's are named; `quarrycrdb: reader: reading the server's version: …` is the reader's cluster unreachable within `reader.connect_timeout`.
 - A read that misses a write the caller just made, on a provider with a reader: the reader is behind the cluster; read it with `quarry.Primary()` ([reader](../reference/cockroachdb.md#reader)).
@@ -30,7 +30,7 @@ Errors and symptoms of the CockroachDB provider, each with its cause and what to
 ### Open and New refusals
 
 - `Open`:
-  - A setting out of its range, an empty DSN, a SQLite DSN or a URL of another scheme, one pgx does not read, and one that sets the pool's limits (`pool_*`) are refused before connecting. The refusal names the setting and never quotes the DSN: `quarrycrdb: dsn: empty`, `quarrycrdb: max_attempts: 0: must be at least 1`.
+  - A setting out of its range, an empty DSN, a SQLite DSN or a URL of another scheme, one pgx does not read, one that carries a key a setting holds ([DSN keys](../../quarrycrdb/README.md#dsn-keys)), and `sslmode=disable` beside `quarrycrdb.TLSConfig` are refused before connecting. The refusal names the setting and never quotes the DSN: `quarrycrdb: dsn: empty`, `quarrycrdb: max_attempts: 0: must be at least 1`.
   - A pool configuration pgx refuses is `quarrycrdb: opening the pool: …`, which the checks before it leave for a rule a later pgx adds; pgx opens connections lazily, so an unreachable server is `quarrycrdb.New`'s.
   - Then whatever `New` refuses, with the pool closed.
 - `New`:

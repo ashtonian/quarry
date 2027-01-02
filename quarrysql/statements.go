@@ -45,6 +45,10 @@ type Connector struct {
 	driver   driver.Connector
 	size     int
 	counters *statementCounters
+	// pragmas are the statements Connect runs on a connection once the
+	// driver has applied the DSN to it: what they set holds whatever the DSN
+	// sets.
+	pragmas []string
 }
 
 // NewConnector returns a Connector over the SQLite database dsn names, in
@@ -52,6 +56,13 @@ type Connector struct {
 // statements. With size 0 they keep none and are the driver's own
 // connections. A negative size is refused.
 func NewConnector(dsn string, size int) (*Connector, error) {
+	connector, err := newConnector(dsn, size, nil)
+	return connector, err
+}
+
+// newConnector is NewConnector with the statements that set up each
+// connection, none for a connection the DSN alone sets up.
+func newConnector(dsn string, size int, pragmas []string) (*Connector, error) {
 	if size < 0 {
 		err := fmt.Errorf("quarrysql: statement cache size: %d: must not be negative", size)
 		return nil, err
@@ -65,7 +76,7 @@ func NewConnector(dsn string, size int) (*Connector, error) {
 		err = fmt.Errorf("quarrysql: opening the database: %w", err)
 		return nil, err
 	}
-	connector := &Connector{driver: inner, size: size, counters: &statementCounters{}}
+	connector := &Connector{driver: inner, size: size, counters: &statementCounters{}, pragmas: pragmas}
 	return connector, nil
 }
 
@@ -75,15 +86,24 @@ func (c *Connector) Connect(ctx context.Context) (driver.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	if c.size == 0 {
-		return opened, nil
-	}
 	inner, forwards := opened.(driverConn)
 	if !forwards {
 		closeErr := opened.Close()
 		err = fmt.Errorf("quarrysql: connection %T lacks an interface every modernc.org/sqlite connection implements", opened)
 		err = errors.Join(err, closeErr)
 		return nil, err
+	}
+	for _, pragma := range c.pragmas {
+		_, err = inner.ExecContext(ctx, pragma, nil)
+		if err != nil {
+			closeErr := inner.Close()
+			err = fmt.Errorf("quarrysql: setting up a connection: %s: %w", pragma, err)
+			err = errors.Join(err, closeErr)
+			return nil, err
+		}
+	}
+	if c.size == 0 {
+		return inner, nil
 	}
 	conn := &cachingConn{driverConn: inner, statements: newStatementCache(c.size, c.counters)}
 	return conn, nil

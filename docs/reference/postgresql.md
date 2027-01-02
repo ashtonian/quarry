@@ -76,7 +76,7 @@ Emit a per-row event for `Changed` and a membership event when `RelationRows` is
 
 Every write runs:
 
-- In a transaction of its own on a pool or connection — `BEGIN`, its batches, then `COMMIT` once every returned row has scanned, so an update of columns alone is three round trips.
+- In a transaction of its own on a pool or connection: `BEGIN` leads its first batch and `COMMIT` ends its last, so an update of columns alone is one round trip.
 - Under a savepoint (`quarrypgx_update`) in a transaction the resource runs in (`In`), so that transaction can still roll it back.
 
 A write changes the relation memberships of the rows the owner statement returned only (changed, then unchanged), never the requested keys.
@@ -188,7 +188,7 @@ What each path needs of the connection, and so of a pooler between the provider 
 |---|---|---|---|
 | `List`, `ListPartial`, `Facets`, `quarryplan.QueryStatement` | One batch, or two for a list with includes; no transaction | Nothing: each statement reads its own snapshot | Runs |
 | `List` with `quarry.OneSnapshot()` | `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY` leading the first batch, `COMMIT` ending the last | One server connection for the transaction | Refused before anything is sent (`quarry.ErrUnsupported`) |
-| `Create`, `Replace`, `Update`, `UpdateBatch`, `Delete`, `Restore` | `BEGIN` leading the first batch, the later batches, `COMMIT` | One server connection for the transaction: an update's `Current` and a delete's `lock` hold every target through the later sends, which keeps an update's changed and unchanged split exact | Refused before anything is sent (`quarry.ErrUnsupported`) |
+| `Create`, `Replace`, `Update`, `UpdateBatch`, `Delete`, `Restore` | `BEGIN` leading the first batch, `COMMIT` ending the last | One server connection for the transaction: an update's `Current` and a delete's `lock` hold every target through the later sends, which keeps an update's changed and unchanged split exact | Refused before anything is sent (`quarry.ErrUnsupported`) |
 
 Use a direct connection or a pooler in transaction (or session) mode for the second and third rows; PgBouncer in transaction mode runs all three in every execution mode, prepared statements included. PgBouncer in statement mode holds a server connection only until the end of a batch, so neither path can run behind it, and nothing is written:
 

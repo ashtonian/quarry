@@ -421,7 +421,9 @@ func expectBatchNamesItsStaleRows(t *testing.T, engine kit.Engine) {
 
 // expectSendsNoStatementMore: a write whose row holds what it expects runs the
 // stages it runs without the expectation. One that finds another value reads
-// the row again, once, and rolls back.
+// the row again, once: in its transaction, rolled back after, or on PostgreSQL
+// and CockroachDB once the COMMIT sent with its statement has ended the
+// transaction, which wrote nothing.
 func expectSendsNoStatementMore(t *testing.T, engine kit.Engine) {
 	recorder := &kit.StageRecorder{}
 	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
@@ -461,7 +463,11 @@ func expectSendsNoStatementMore(t *testing.T, engine kit.Engine) {
 				names = append(names, stage.Name)
 			}
 		}
-		assert.Equal(t, []observe.StageName{observe.StageBegin, observe.StageOwner, observe.StageStale, observe.StageRollback}, names)
+		want := []observe.StageName{observe.StageBegin, observe.StageOwner, observe.StageStale, observe.StageRollback}
+		if b.PostgresFamily() {
+			want = []observe.StageName{observe.StageBegin, observe.StageOwner, observe.StageCommit, observe.StageStale}
+		}
+		assert.Equal(t, want, names)
 	}, kit.Observing(recorder))
 }
 

@@ -542,10 +542,11 @@ func runExecutorContract(t *testing.T, b kit.SQLBackend) {
 		})
 	})
 
-	// An error means nothing the update wrote is kept: a returned row that
-	// fails to scan comes after the database applied the statement, so only
-	// the transaction the provider settles after scanning can undo it.
-	t.Run("a row that fails to scan writes nothing", func(t *testing.T) {
+	// A returned row that fails to scan comes after the database applied the
+	// statement. SQLite's transaction is rolled back for it, as a caller's
+	// savepoint is; PostgreSQL's and CockroachDB's was sent its COMMIT with the
+	// statement, so the error says the update may be kept.
+	t.Run("a row that fails to scan is undone where the COMMIT waits for it, and reported as unknown where it does not", func(t *testing.T) {
 		r, db := setup(t)
 		execDocs := quarry.MustNew[execDoc](r.Table().Provider(), "exec_docs")
 		loadExecDocs(t, b, db)
@@ -554,8 +555,15 @@ func runExecutorContract(t *testing.T, b kit.SQLBackend) {
 
 		_, err = execDocs.Update(t.Context(), renaming, quarry.ByID("d1"), quarry.Scope{})
 		assert.Equal(t, "owner", statementOf(t, err))
-		assert.Equal(t, []string{"one"}, kit.ColumnOf(t, b, db, "exec_docs", "name", "id", "d1"))
+		committed := b.PostgresFamily()
+		assert.Equal(t, committed, errors.Is(err, quarry.ErrCommitUnknown), "%v", err)
+		want := "one"
+		if committed {
+			want = "renamed"
+		}
+		assert.Equal(t, []string{want}, kit.ColumnOf(t, b, db, "exec_docs", "name", "id", "d1"))
 
+		dbtest.Exec(t, db, `UPDATE exec_docs SET name = 'one' WHERE id = 'd1'`)
 		callerTx(t, b, db, func(tx *quarry.Tx, x inTx) {
 			scoped, err := execDocs.In(tx)
 			require.NoError(t, err)
@@ -653,9 +661,9 @@ func runExecutorContract(t *testing.T, b kit.SQLBackend) {
 
 	// A panic as the update reads its rows — a stored document's own decoder,
 	// run as the owner statement's returned row is read — unwinds through
-	// the provider, which settles on the way out as it does for an error:
-	// the owner statement's write is undone, the connection is free, and a
-	// caller's transaction is still usable.
+	// the provider, which settles on the way out as it does for an error: the
+	// connection is free, and a caller's transaction is still usable. The owner
+	// statement's write is undone but where its COMMIT was sent with it.
 	t.Run("a panic as a row is read settles the update on its way out", func(t *testing.T) {
 		r, db := setup(t)
 		panics := execPanics(r.Table().Provider())
@@ -675,8 +683,13 @@ func runExecutorContract(t *testing.T, b kit.SQLBackend) {
 		defer cancel()
 		_, err = db.ExecContext(ctx, `UPDATE exec_panics SET name = name WHERE id = 'p1'`)
 		require.NoError(t, err, "nothing holds the connection or the row")
-		assert.Equal(t, []string{"one"}, kit.ColumnOf(t, b, db, "exec_panics", "name", "id", "p1"))
+		want := "one"
+		if b.PostgresFamily() {
+			want = "renamed"
+		}
+		assert.Equal(t, []string{want}, kit.ColumnOf(t, b, db, "exec_panics", "name", "id", "p1"))
 
+		dbtest.Exec(t, db, `UPDATE exec_panics SET name = 'one' WHERE id = 'p1'`)
 		callerTx(t, b, db, func(tx *quarry.Tx, x inTx) {
 			scoped, err := panics.In(tx)
 			require.NoError(t, err)

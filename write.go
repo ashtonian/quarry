@@ -78,9 +78,8 @@ func (r *Resource[T]) Replace(ctx context.Context, req *ReplaceRequest, key Key,
 // of is Missing, and the rest are written, unless RequireAll.
 //
 // The update runs in one transaction, or under a savepoint of the one the
-// resource is scoped to (In), settled only once every row has scanned: an
-// error means nothing it wrote is kept, unless errors.Is(err,
-// ErrCommitUnknown). On SQL providers, Current or Lock, when present,
+// resource is scoped to (In): an error means nothing it wrote is kept, unless
+// errors.Is(err, ErrCommitUnknown). On SQL providers, Current or Lock, when present,
 // fixes the target keys. Judge runs on Current's rows, or on the rows
 // Owner selects before changing relations. Conflict and Owner can run in
 // one batch. A document conflict (E2077) rolls back the update even if

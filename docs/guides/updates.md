@@ -31,8 +31,8 @@ if len(res.Missing) > 0 { /* not found */ }
 
 How it runs:
 
-- Every update runs in one transaction — a savepoint inside the resource's, under `In` ([transactions](transactions.md)) — settled once every returned row has scanned, so its rows and memberships change together.
-- An error means nothing was written, unless it is `quarry.ErrCommitUnknown`: a COMMIT sent and never answered, which may have been applied ([server errors](../operations/server-errors.md)).
+- Every update runs in one transaction — a savepoint inside the resource's, under `In` ([transactions](transactions.md)) — so its rows and memberships change together.
+- An error means nothing was written, unless it is `quarry.ErrCommitUnknown`: a COMMIT sent and never answered, or on PostgreSQL and CockroachDB a returned row that could not be read, either of which may have been applied ([server errors](../operations/server-errors.md)).
 - `Conflict` runs after `Current`, in `Owner`'s batch, before it: a conflicting update's write is rolled back with the rest, and the update returns the conflict's error whatever `Owner` did.
 - A replace or add writes one junction row per matched owner and value: a `ByFilter` update over many rows writes as many pairs as its rows times the patch's values, so bound the target.
 

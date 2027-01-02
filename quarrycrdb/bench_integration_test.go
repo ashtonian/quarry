@@ -5,6 +5,9 @@ package quarrycrdb_test
 import (
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/quarrycrdb"
 	"github.com/ashtonian/quarry/quarrycrdb/internal/crdbtest"
@@ -25,4 +28,28 @@ func BenchmarkTypedWrites(b *testing.B) {
 		b.Fatal(err)
 	}
 	quarrytest.BenchTypedWrites(b, p)
+}
+
+// BenchmarkDistantWrites creates, updates and deletes a row on the CockroachDB
+// test server with a network's delay added to each round trip
+// (quarrytest.BenchDistantWrites).
+func BenchmarkDistantWrites(b *testing.B) {
+	wire := &dbtest.Wire{}
+	config := crdbtest.PoolConfig(b)
+	config.ConnConfig.DialFunc = wire.Dial(config.ConnConfig.DialFunc)
+	ctx := crdbtest.Context(b)
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Cleanup(pool.Close)
+	_, err = pool.Exec(ctx, quarrytest.DistantTable)
+	if err != nil {
+		b.Fatal(err)
+	}
+	p, err := quarrycrdb.New(ctx, pool)
+	if err != nil {
+		b.Fatal(err)
+	}
+	quarrytest.BenchDistantWrites(b, p, wire)
 }

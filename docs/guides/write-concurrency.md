@@ -64,7 +64,7 @@ err := p.Transact(ctx, func(ctx context.Context, tx *quarry.Tx) error {
 ```
 
 - An error `fn` returns rolls the transaction back and is `Transact`'s, the rollback's failure joined when it fails too; so is a failed commit. A panic in `fn` rolls it back and panics on.
-- Once `fn` returns, the transaction settles as a write's own does, past `ctx`'s cancellation: a deadline that ends after `fn`'s last statement neither discards what `fn` wrote nor leaves the commit's outcome unknown.
+- Once `fn` returns, the transaction settles past `ctx`'s cancellation: a deadline that ends after `fn`'s last statement neither discards what `fn` wrote nor leaves the commit's outcome unknown.
   - On PostgreSQL and CockroachDB the `COMMIT` or `ROLLBACK` is bounded by the settle timeout (`settle_timeout`, default `10s`), and one still in flight when it runs out is `quarry.ErrCommitUnknown`.
   - On SQLite it takes no deadline, and the busy timeout bounds its wait for a lock.
   - A transaction from `Provider.Begin` settles the same way when the handler calls `Commit` or `Rollback` ([transactions](transactions.md)).
@@ -74,8 +74,8 @@ err := p.Transact(ctx, func(ctx context.Context, tx *quarry.Tx) error {
   - `fn` must do nothing outside the transaction that another run would repeat.
   - A commit whose outcome is unknown (`quarry.ErrCommitUnknown`) is never run again.
 - `quarry.ErrCommitUnknown` is a `COMMIT` whose outcome the provider cannot know, a write's own or a transaction's, so what it wrote may have been applied: read the rows back before sending it again.
-  - On PostgreSQL it is a `COMMIT` still in flight when the connection failed or the settle timeout ran out (or, for a wrapped `Tx`, the context of its `Commit` ended), a `FATAL` that ended the session, or an answer of `40003` (statement completion unknown).
+  - On PostgreSQL it is a `COMMIT` still in flight when the connection failed or the settle timeout ran out (or, for a wrapped `Tx`, the context of its `Commit` ended), a `FATAL` that ended the session, or an answer of `40003` (statement completion unknown). A write of its own sends its `COMMIT` with its last statement, so it is also a write whose returned rows could not be read.
   - A `COMMIT` PostgreSQL refused with any other `ERROR`, `57014` from a cancel request during its deferred triggers among them, rolled back and kept nothing.
-  - On CockroachDB it is any of those, `40003` being its ambiguous result, and `57014`, which CockroachDB answers whether or not the commit took when its `statement_timeout` or `transaction_timeout` cuts a `COMMIT` short ([server-side bounds](../operations/limits.md#server-side-bounds)).
+  - On CockroachDB it is any of those, `40003` being its ambiguous result, and `57014`, which CockroachDB answers whether or not the commit took when its `statement_timeout`, its `transaction_timeout` or a cancel request cuts a `COMMIT` short ([server-side bounds](../operations/limits.md#server-side-bounds)).
   - SQLite's commit always answers.
 - PostgreSQL's transactions run at `READ COMMITTED` and are not aborted for serializability, so `Transact` runs `fn` once there; a read-modify-write takes `ForUpdate`. SQLite runs it once: its writer holds every other writer off.

@@ -7,9 +7,11 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/filter/filtersql"
+	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/internal/routebench"
 	"github.com/ashtonian/quarry/quarrypgx"
@@ -134,4 +136,28 @@ func benchProvider(b *testing.B, opts ...quarrypgx.Option) *quarry.Provider {
 		b.Fatal(err)
 	}
 	return p
+}
+
+// BenchmarkDistantWrites creates, updates and deletes a row on the PostgreSQL
+// test server with a network's delay added to each round trip
+// (quarrytest.BenchDistantWrites).
+func BenchmarkDistantWrites(b *testing.B) {
+	wire := &dbtest.Wire{}
+	config := pgtest.PostgresPoolConfig(b)
+	config.ConnConfig.DialFunc = wire.Dial(config.ConnConfig.DialFunc)
+	ctx := pgtest.Context(b)
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Cleanup(pool.Close)
+	_, err = pool.Exec(ctx, quarrytest.DistantTable)
+	if err != nil {
+		b.Fatal(err)
+	}
+	p, err := quarrypgx.New(ctx, pool)
+	if err != nil {
+		b.Fatal(err)
+	}
+	quarrytest.BenchDistantWrites(b, p, wire)
 }

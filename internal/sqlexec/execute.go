@@ -390,7 +390,12 @@ func updateTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlpl
 	ownerStep := rowsStep(observe.StageOwner, owner, bound.counted(read))
 	ownerStep.Violation = violated
 	steps = append(steps, ownerStep)
-	err = tx.Send(ctx, op, steps...)
+	// Every other refusal is decided before Owner writes, or leaves it no row to
+	// write, as an unmet precondition of the one row locked does. Of several
+	// rows, Owner writes those that meet theirs.
+	refusesWritten := plan.Conflict != nil && len(locked) != 1
+	last := !plan.HasRelations() && !refusesWritten
+	err = send(ctx, tx, op, last, steps...)
 	if unmet != nil {
 		err = plan.ConflictError(*unmet)
 		return err
@@ -624,10 +629,11 @@ func (e Executor) relate(ctx context.Context, tx Conn, op backend.Request, req b
 			return err
 		}
 		steps = append(steps, rereads...)
-		err = tx.Send(ctx, op, steps...)
+		err = send(ctx, tx, op, true, steps...)
 		return err
 	}
-	err = tx.Send(ctx, op, steps...)
+	last := !plan.Touches() && !req.Resource.Computed
+	err = send(ctx, tx, op, last, steps...)
 	if err != nil {
 		return err
 	}
@@ -656,7 +662,7 @@ func (e Executor) relate(ctx context.Context, tx Conn, op backend.Request, req b
 	if len(after) == 0 {
 		return nil
 	}
-	err = tx.Send(ctx, op, after...)
+	err = send(ctx, tx, op, true, after...)
 	return err
 }
 
@@ -744,7 +750,7 @@ func (e Executor) UpdateBatch(ctx context.Context, req backend.UpdateBatchReques
 			steps[i].Violation = violated
 		}
 		if len(steps) > 0 {
-			err := tx.Send(ctx, op, steps...)
+			err := send(ctx, tx, op, true, steps...)
 			if err != nil {
 				return err
 			}
@@ -839,11 +845,16 @@ func (e Executor) Insert(ctx context.Context, req backend.InsertRequest, form *s
 		})
 	}
 	violated := e.violation(req.Resource, rows)
+	// An insert that skips conflicts may return rows no telling whose they are
+	// (InsertSink.Pair), and one under a policy a row the policy does not admit
+	// (InsertSink.Admitted): each refuses the rows once they are written.
+	refusesWritten := req.Admit != nil || len(req.SkipConflicts) > 0
+	paired := req.HasPairs()
 	transactErr := e.conn.Transact(ctx, op, e.settle, violated, func(tx Conn, op backend.Request) error {
 		if op.Attempt > 1 {
 			sink.Reset()
 		}
-		attemptErr := tx.Send(ctx, op, steps...)
+		attemptErr := send(ctx, tx, op, !refusesWritten && !paired, steps...)
 		if attemptErr != nil {
 			return attemptErr
 		}
@@ -856,7 +867,7 @@ func (e Executor) Insert(ctx context.Context, req backend.InsertRequest, form *s
 			return attemptErr
 		}
 		if len(after) > 0 {
-			attemptErr = tx.Send(ctx, op, after...)
+			attemptErr = send(ctx, tx, op, !refusesWritten, after...)
 			if attemptErr != nil {
 				return attemptErr
 			}
@@ -949,6 +960,9 @@ func (e Executor) Delete(ctx context.Context, req backend.DeleteRequest, sink ba
 	}
 	op := e.request(req.Resource.Table, observe.OperationDelete)
 	violated := e.violation(req.Resource, valueless(req.Constraints))
+	// Of several keys the sink finds one that reached no row once the others'
+	// are deleted (DeleteSink.Judge).
+	refusesDeleted := req.RequireAll && len(req.Keys) > 1
 	transactErr := e.conn.Transact(ctx, op, e.settle, violated, func(tx Conn, op backend.Request) error {
 		if op.Attempt > 1 {
 			sink.Reset()
@@ -971,7 +985,7 @@ func (e Executor) Delete(ctx context.Context, req backend.DeleteRequest, sink ba
 		}
 		reached := len(locked)
 		if plan.Lock == nil || len(locked) > 0 {
-			deleted, deleteErr := deleteRows(ctx, tx, op, plan, sink, locked, violated)
+			deleted, deleteErr := deleteRows(ctx, tx, op, !refusesDeleted, plan, sink, locked, violated)
 			if deleteErr != nil {
 				return deleteErr
 			}
@@ -1000,9 +1014,10 @@ func (e Executor) Delete(ctx context.Context, req backend.DeleteRequest, sink ba
 // again. Each further run is one more such pair, so ctx is the only bound the
 // loop needs. A repeated run that found neither a pair nor a row to delete
 // leaves rows that are the database's to keep: they fail the delete once it
-// has removed pairs (sqlplan.Delete.Kept), and are missing otherwise. It
+// has removed pairs (sqlplan.Delete.Kept), and are missing otherwise. last says
+// that a DELETE nothing follows is the delete's last statement (send). It
 // returns how many rows it deleted.
-func deleteRows(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.Delete, sink backend.DeleteSink, locked []core.Key, violated func(backend.Violation) error) (int, error) {
+func deleteRows(ctx context.Context, tx Conn, op backend.Request, last bool, plan *sqlplan.Delete, sink backend.DeleteSink, locked []core.Key, violated func(backend.Violation) error) (int, error) {
 	var lead []Step
 	if plan.Reread != nil {
 		reread, err := plan.Reread.For(locked)
@@ -1043,7 +1058,7 @@ func deleteRows(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.
 		})
 		deleteStep.Violation = violated
 		steps = append(steps, deleteStep)
-		err = tx.Send(ctx, op, steps...)
+		err = send(ctx, tx, op, last && len(plan.Pairs) == 0, steps...)
 		if err != nil {
 			return total, err
 		}

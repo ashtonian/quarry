@@ -131,6 +131,7 @@ More on some of those settings:
 - `SettleTimeout(d)`:
   - The statements that settle a write are `COMMIT`, `ROLLBACK`, `RELEASE SAVEPOINT` and `ROLLBACK TO SAVEPOINT`.
   - The application's transaction (`Tx`) settles under the context it gives.
+  - A `COMMIT` sent with a write's last statement is bounded from the moment only the `COMMIT` is left to answer, or the caller's context ends.
   - A `COMMIT` still in flight when it runs out is `quarry.ErrCommitUnknown`; a list whose `ROLLBACK` runs out leaves its connection in the transaction, and the pool discards it.
 - `CatalogTimeout(d)`:
   - It is the read's only bound, the wait for a pool connection inside it: one read answers every request waiting on it, so a caller whose context ends returns that error while the read goes on for the others.
@@ -196,7 +197,7 @@ With `New`, the pool, its limits and its connections' settings (`MaxConns`, `Max
 | `pgbouncer_integration_test.go` | Every path in every execution mode behind PgBouncer in transaction mode; in statement mode plain lists served, a one-snapshot list and an update refused up front with nothing sent |
 | `plans_integration_test.go` | The plans PostgreSQL gives the set renderings the builder chooses, custom and generic: a GIN index or the column's index serves them |
 | `partial_integration_test.go` | A list under a field mask (`ListPartial`) selecting only the mask's columns and the page's own, read off a pgx tracer, in every exec mode, and its partial items |
-| `bench_integration_test.go` | `BenchmarkListPartial`, `BenchmarkListExpand`, `BenchmarkStages` and `BenchmarkTypedWrites` |
+| `bench_integration_test.go` | `BenchmarkListPartial`, `BenchmarkListExpand`, `BenchmarkStages`, `BenchmarkTypedWrites` and `BenchmarkDistantWrites` |
 | `include_integration_test.go` | An include of a native UUID key reads it back as its canonical text |
 | `key_catalog_integration_test.go` | The key the catalog check takes by PostgreSQL's unique indexes: one with an `INCLUDE` column and a deferrable one taken; an index that is not valid, a `NOT NULL` that is not validated and a materialized view's refused |
 | `key_types_integration_test.go` | Keys of uuid, a uuid NOT NULL domain, enum, citext, varchar and int2 columns in every exec mode, and every statement sent replayed through database/sql |
@@ -216,6 +217,7 @@ With `New`, the pool, its limits and its connections' settings (`MaxConns`, `Max
   - `BenchmarkListPartial`: a 100-row page of wide rows through `List` and `ListPartial`, whole and under a two-field mask, encoded ([field mask](../docs/guides/response-fields.md#field-mask)).
   - `BenchmarkListExpand`: a page of owners with their children as keys, as a second list, and expanded, whole and under a mask.
   - `BenchmarkStages`: a list and an update on a provider without an observer and on one observed by a counter, the cost of reporting stages.
+  - `BenchmarkDistantWrites`: a create, an update and a delete of one row with a millisecond added to each round trip, and how many each takes.
   - `BenchmarkTypedWrites`: creates, and updates by merge patch, of 1 to 500 rows over bigint, double precision, numeric, timestamptz, date, uuid and boolean columns.
 - `key_types_integration_test.go`: each relation kind's include and expansion, pair writes beside a NOT NULL domain column left to its default, and an update by keys of two columns writing and including their pairs.
 - `typed_values_integration_test.go`: an update writing each, `$eq` and `$in` finding each, and a walk over a float key holding NaN and the infinities.

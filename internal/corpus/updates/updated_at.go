@@ -3,7 +3,6 @@
 package updates
 
 import (
-	"context"
 	"database/sql"
 	"testing"
 	"time"
@@ -184,7 +183,7 @@ func updatedAtOrdersWritersByTheRow(t *testing.T, engine kit.Engine) {
 		rowLocks := b.Engine == kit.Postgres || b.Engine == kit.Cockroach
 		if rowLocks {
 			go write()
-			awaitRowLockWaiter(t, b, db, "st_rows")
+			kit.AwaitRowLockWaiter(t, b, db, "st_rows")
 		}
 		require.NoError(t, tx.Commit(ctx))
 		if !rowLocks {
@@ -195,35 +194,6 @@ func updatedAtOrdersWritersByTheRow(t *testing.T, engine kit.Engine) {
 		require.Len(t, got.res.Changed, 1)
 		assertStamped(t, late.Add(time.Microsecond), got.res.Changed[0], "the second writer, its clock read first")
 	})
-}
-
-// awaitRowLockWaiter returns once a statement on db's database waits for a
-// row lock: on PostgreSQL a backend waiting on a lock (pg_stat_activity),
-// on CockroachDB a lock of table not yet granted
-// (crdb_internal.cluster_locks).
-func awaitRowLockWaiter(t *testing.T, b kit.SQLBackend, db *sql.DB, table string) {
-	t.Helper()
-	query := `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`
-	var args []any
-	if b.Engine == kit.Cockroach {
-		query = `SELECT count(*) FROM crdb_internal.cluster_locks WHERE database_name = current_database() AND table_name = $1 AND NOT granted`
-		args = append(args, table)
-	}
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	defer cancel()
-	for {
-		var waiting int
-		err := db.QueryRowContext(ctx, query, args...).Scan(&waiting)
-		require.NoError(t, err)
-		if waiting > 0 {
-			return
-		}
-		select {
-		case <-ctx.Done():
-			t.Fatalf("no statement waits for a row lock of %s: %v", table, ctx.Err())
-		case <-time.After(5 * time.Millisecond):
-		}
-	}
 }
 
 // stampDeclaration is a column type st_rows declares its timestamps with,

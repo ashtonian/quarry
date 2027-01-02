@@ -19,7 +19,7 @@ Drain the HTTP server, then call `Database.Close`. It waits for checked-out conn
 
 Every statement of a list, and of a write up to its settle, takes the caller's context, as does each retry's wait and each wait for a pool connection; give the request a deadline that covers `max_attempts` attempts and their waits.
 
-- The settle, and the `COMMIT` or `ROLLBACK` of a transaction the provider began (`Provider.Begin`, `Provider.Transact`), run past the caller's cancellation, each statement bounded by `SettleTimeout` (default `10s`): once its `Commit` is called, or its `Transact` function returns, it commits whatever the context does since.
+- The settle, and the `COMMIT` or `ROLLBACK` of a transaction the provider began (`Provider.Begin`, `Provider.Transact`), run past the caller's cancellation, each statement bounded by `SettleTimeout` (default `10s`): once its `Commit` is called, or its `Transact` function returns, it commits whatever the context does since. A `COMMIT` sent with a write's last statement is bounded by it from the moment only the `COMMIT` is left, or the caller's context ends.
 - The application's transaction (`Tx`) settles under the context it gives.
 
 ## Server-side bounds
@@ -27,6 +27,7 @@ Every statement of a list, and of a write up to its settle, takes the caller's c
 A request's deadline bounds the client, not the cluster.
 
 - On cancellation pgx closes the connection once it has sent CockroachDB a cancel request for the statement, which is best effort (CockroachDB refuses cancel requests after too many unsuccessful ones). A cluster it never reaches runs the statement on, and keeps an idle transaction's locks, until it notices the connection is gone.
+- A write's last batch holds its `COMMIT`, so it is not cut off with its connection: the provider sends the cancel requests itself, waits up to `SettleTimeout` for CockroachDB to say what became of the write, and then closes the connection.
 - Set `StatementTimeout` and `IdleInTransactionSessionTimeout`, which each connection sets as session variables as it starts, so the cluster ends what the client gave up on: `StatementTimeout` at or just above the longest request deadline.
 - CockroachDB times a `COMMIT` by `statement_timeout` too, and answers one it cuts short with `57014` whether or not the commit took effect, which the provider reports as `quarry.ErrCommitUnknown`, as it reports a `COMMIT` `SettleTimeout` cuts short. Whichever of the two is shorter ends a slow `COMMIT`, and the caller reads the rows back before sending the write again.
 - CockroachDB has no `client_connection_check_interval` ([server-side bounds](limits.md#server-side-bounds)).

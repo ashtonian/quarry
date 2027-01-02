@@ -274,6 +274,18 @@ type Dialect interface {
 	// all of k's values as the walk does, and on a dialect whose lists
 	// read no segments.
 	sortClasses(k filter.CursorKey) []keyClass
+	// spansRanges reports whether the planner reads an OR of ranges of an
+	// index's keys (seekRanges), ordered as the index and limited, as the
+	// index's spans. Where it does not, it walks the index, or reads every row
+	// of the ranges and sorts them, and a page past a cursor names each range
+	// as a segment of its own (pageSegments).
+	spansRanges() bool
+	// segmentsHoldRows reports whether the scan that finds a segment's rows
+	// (pageSegment) reads them whole, so that a statement selects from the
+	// segments (ListResult.From). Where a scan finds keys, each row is another
+	// read, and a page that merges the segments' keys first reads a page of
+	// rows, not one a segment.
+	segmentsHoldRows() bool
 
 	// groupedValue renders what a statement groups f's rows by in place of
 	// the key's text (termsKeyExpr): an expression two rows hold equal exactly

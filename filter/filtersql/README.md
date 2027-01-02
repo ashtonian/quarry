@@ -137,7 +137,7 @@ See [trust boundaries](../../docs/operations/trust-boundaries.md).
 | `path_sql.go` | `FieldExpr` and each dialect's `PathExpr`, a path's SQL |
 | `list.go` | `ListQuery`, `ListOption`s (`ListWithTotal`, `ListCountUpTo`, `ListMaxAggregatedRows`), `ComposedList` (`Compose`, `Compile`, `Predicate` where a `Placement` puts it), `ListResult` |
 | `keyset.go` | A keyset's SQL: `OrderByKeys`, `OrderBy`, `SeekPredicate` and each key's value as the dialect orders it |
-| `sort_segments.go` | A page read as the segments a dialect's indexes order (CockroachDB's NULLs and NaNs apart from a key's values): the segments, each one's seek past the cursor, and the `IN` of their keys `ListResult.Fragment` holds |
+| `sort_segments.go` | A page read as segments an index orders: a seek's ranges past a cursor (`seekRanges` in `keyset.go`), or on CockroachDB a key's NULLs and NaNs apart from its values. The segments, and the `ListResult.From` and the key membership in `ListResult.Fragment` that read them |
 | `aliases.go` | The names a statement reads its own rows by — subquery, CTE and join aliases — chosen apart from the tables it reads (`statementNames`, `readableTables`) |
 | `facet_check.go` | `CheckFacets`: a schema's facets a dialect cannot key |
 | `group.go` / `sqlite_group.go` | The group statement and its scan; the names of SQLite's functions for it |

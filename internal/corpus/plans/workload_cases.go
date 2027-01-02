@@ -83,7 +83,8 @@ func wlCases() []wlCase {
 			map[kit.Kind]map[string]wlBudget{
 				kit.SQLite:   {"page": {indexes: []string{"wl_products_status_created"}}},
 				kit.Postgres: {"page": {indexes: []string{"wl_products_status_created"}, rows: 30}},
-			}).allocating(map[kit.Kind]float64{kit.SQLite: 550, kit.Postgres: 400}),
+			}).allocating(map[kit.Kind]float64{kit.SQLite: 1150, kit.Postgres: 1550}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
 		// A seek past the first page is an index span, not a filter over
 		// the rows before it: the second page reads as few rows as the first.
 		wlNextPageCase("list/recent-active-next", "status=active&sort=-created_at", recent,
@@ -94,12 +95,14 @@ func wlCases() []wlCase {
 			map[kit.Kind]map[string]wlBudget{
 				kit.SQLite:   {"page": {indexes: []string{"wl_products_status_created"}}},
 				kit.Postgres: {"page": {indexes: []string{"wl_products_status_created"}, rows: 30}},
-			}).allocating(map[kit.Kind]float64{kit.SQLite: 650, kit.Postgres: 500}),
+			}).allocating(map[kit.Kind]float64{kit.SQLite: 1250, kit.Postgres: 1650}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
 		wlListCase("list/name", "sort=name", byName,
 			map[kit.Kind]map[string]wlBudget{
 				kit.SQLite:   {"page": {indexes: []string{"wl_products_name"}}},
 				kit.Postgres: {"page": {indexes: []string{"wl_products_name"}, rows: 30}},
-			}).allocating(map[kit.Kind]float64{kit.SQLite: 500, kit.Postgres: 350}),
+			}).allocating(map[kit.Kind]float64{kit.SQLite: 1100, kit.Postgres: 1500}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
 		// A string key's seek compares in code-point order, as its sort
 		// does (a collation on PostgreSQL, the column itself on CockroachDB),
 		// so the index that serves the sort serves the seek as a span.
@@ -113,7 +116,8 @@ func wlCases() []wlCase {
 			map[kit.Kind]map[string]wlBudget{
 				kit.SQLite:   {"page": {indexes: []string{"wl_products_name"}}},
 				kit.Postgres: {"page": {indexes: []string{"wl_products_name"}, rows: 30}},
-			}).allocating(map[kit.Kind]float64{kit.SQLite: 600, kit.Postgres: 450}),
+			}).allocating(map[kit.Kind]float64{kit.SQLite: 1200, kit.Postgres: 1600}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
 		wlListCase("list/price-range", `filter={"price":{"$gte":10,"$lt":50}}&sort=price`,
 			func(q wlSQL) (string, []any) {
 				args := []any{wlReader, 10.0, 50.0}
@@ -127,7 +131,8 @@ func wlCases() []wlCase {
 				// NaN above every number, past the range.
 				kit.Cockroach: {"page": {indexes: []string{"wl_products_price"}, rows: 52,
 					sorted: "a float key sorts NaN after +Infinity by an expression no index orders (cockroachdb/cockroach#98681): a sort of the segments' rows"}},
-			}).allocating(map[kit.Kind]float64{kit.SQLite: 600, kit.Postgres: 450, kit.Cockroach: 550}),
+			}).allocating(map[kit.Kind]float64{kit.SQLite: 1200, kit.Postgres: 1600, kit.Cockroach: 1700}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
 		wlListCase("list/rating", "sort=rating",
 			func(q wlSQL) (string, []any) {
 				args := []any{wlReader}
@@ -140,7 +145,8 @@ func wlCases() []wlCase {
 				// page each, whose keys the page then reads by the primary key.
 				kit.Cockroach: {"page": {indexes: []string{"wl_products_rating", "wl_products_pkey"}, rows: 156,
 					sorted: "no CockroachDB index orders NULLS LAST, nor a float key's NaN expression: a top-k of the segments' rows"}},
-			}).allocating(map[kit.Kind]float64{kit.SQLite: 500, kit.Postgres: 350, kit.Cockroach: 450}),
+			}).allocating(map[kit.Kind]float64{kit.SQLite: 1100, kit.Postgres: 1500, kit.Cockroach: 1600}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
 		wlListCase("list/supplier-country", `filter={"supplier":{"$is":{"country":"DE"}}}&sort=-created_at`,
 			func(q wlSQL) (string, []any) {
 				args := []any{wlReader, "DE"}
@@ -151,7 +157,8 @@ func wlCases() []wlCase {
 				kit.Postgres: {"page": {indexes: []string{"wl_products_created", "wl_suppliers_pkey"}, rows: 400}},
 				kit.Cockroach: {"page": {indexes: []string{"wl_suppliers_country", "wl_products_supplier"}, rows: 1500,
 					sorted: "CockroachDB joins the country's suppliers to their products, then takes the newest"}},
-			}).allocating(map[kit.Kind]float64{kit.SQLite: 600, kit.Postgres: 450}),
+			}).allocating(map[kit.Kind]float64{kit.SQLite: 1200, kit.Postgres: 1600}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
 		wlListCase("list/tag", `filter={"tags":{"$some":{"name":"tag-03"}}}&sort=-created_at`,
 			func(q wlSQL) (string, []any) {
 				args := []any{wlReader, "tag-03"}
@@ -162,7 +169,8 @@ func wlCases() []wlCase {
 				kit.Postgres: {"page": {indexes: []string{"wl_product_tags_tag"}, rows: 1000,
 					sorted:    "the tag's products, a few hundred, are found through the pair table, then the newest taken",
 					estimates: "a pair's and a product's tenant follow from its tag and its id, which PostgreSQL's per-column statistics take as independent of the tenant floor"}},
-			}).allocating(map[kit.Kind]float64{kit.SQLite: 650, kit.Postgres: 500}),
+			}).allocating(map[kit.Kind]float64{kit.SQLite: 1250, kit.Postgres: 1650}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
 		// A document's set matches a third of the rows (color) or nearly half
 		// (labels), which the creation index walks for a page, or none, which
 		// the document's index finds: each planner must tell them apart from
@@ -170,22 +178,29 @@ func wlCases() []wlCase {
 		wlDocCase("list/color", "color", false, []string{"red", "teal"}, map[kit.Kind]map[string]wlBudget{
 			kit.SQLite:   {"page": {indexes: []string{"wl_products_created"}}},
 			kit.Postgres: {"page": {indexes: []string{"wl_products_created"}, rows: 150}},
-		}).allocating(map[kit.Kind]float64{kit.SQLite: 600, kit.Postgres: 450}),
+		}).allocating(map[kit.Kind]float64{kit.SQLite: 1200, kit.Postgres: 1600}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
 		wlDocCase("list/color-absent", "color", false, []string{"purple", "mauve"}, map[kit.Kind]map[string]wlBudget{
 			kit.SQLite:   {"page": {indexes: []string{"wl_products_created"}}},
 			kit.Postgres: {"page": {indexes: []string{"wl_products_attrs"}, rows: 10, sorted: "the document's index finds no row, and the sort orders none"}},
-		}).allocating(map[kit.Kind]float64{kit.SQLite: 250, kit.Postgres: 250}),
+		}).allocating(map[kit.Kind]float64{kit.SQLite: 300, kit.Postgres: 250}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
 		wlDocCase("list/labels", "labels", true, []string{"eco", "promo"}, map[kit.Kind]map[string]wlBudget{
 			kit.SQLite:   {"page": {indexes: []string{"wl_products_created"}}},
 			kit.Postgres: {"page": {indexes: []string{"wl_products_created"}, rows: 150}},
-		}).allocating(map[kit.Kind]float64{kit.SQLite: 650, kit.Postgres: 450, kit.Cockroach: 500}),
+		}).allocating(map[kit.Kind]float64{kit.SQLite: 1250, kit.Postgres: 1600, kit.Cockroach: 1650}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
 		wlDocCase("list/labels-absent", "labels", true, []string{"vintage", "clearance"}, map[kit.Kind]map[string]wlBudget{
 			kit.SQLite:   {"page": {indexes: []string{"wl_products_created"}}},
 			kit.Postgres: {"page": {indexes: []string{"wl_products_attrs"}, rows: 10, sorted: "the document's index finds no row, and the sort orders none"}},
-		}).allocating(map[kit.Kind]float64{kit.SQLite: 300, kit.Postgres: 250}),
-		wlTotalCase().allocating(map[kit.Kind]float64{kit.SQLite: 600, kit.Postgres: 400}),
-		wlFacetsCase().allocating(map[kit.Kind]float64{kit.SQLite: 950, kit.Postgres: 1100}),
-		wlIncludeCase().allocating(map[kit.Kind]float64{kit.SQLite: 1250, kit.Postgres: 950, kit.Cockroach: 1000}),
+		}).allocating(map[kit.Kind]float64{kit.SQLite: 300, kit.Postgres: 250}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
+		wlTotalCase().allocating(map[kit.Kind]float64{kit.SQLite: 1200, kit.Postgres: 1550}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
+		wlFacetsCase().allocating(map[kit.Kind]float64{kit.SQLite: 950, kit.Postgres: 1100}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
+		wlIncludeCase().allocating(map[kit.Kind]float64{kit.SQLite: 1850, kit.Postgres: 2100, kit.Cockroach: 2150}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 2, Acquires: 2}}),
 		wlUpdateCase("update/price", []int64{wlRepriced}, `{"price":12.5}`, `{"price":13.5}`,
 			func(q wlSQL, alt bool) (string, []any) {
 				price := 12.5
@@ -199,7 +214,8 @@ func wlCases() []wlCase {
 				kit.SQLite:    {"owner": {indexes: []string{"INTEGER PRIMARY KEY"}}},
 				kit.Postgres:  {"owner": {indexes: []string{"wl_products_tenant"}, rows: 2}},
 				kit.Cockroach: {"owner": {indexes: []string{"wl_products_pkey"}, rows: 2}},
-			}).allocating(map[kit.Kind]float64{kit.SQLite: 200, kit.Postgres: 200}),
+			}).allocating(map[kit.Kind]float64{kit.SQLite: 250, kit.Postgres: 250, kit.Cockroach: 300}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 2, Acquires: 1}}),
 		wlUpdateCase("update/status-batch", wlBatch(), `{"status":"draft"}`, `{"status":"active"}`,
 			func(q wlSQL, alt bool) (string, []any) {
 				status := "draft"
@@ -217,10 +233,11 @@ func wlCases() []wlCase {
 				kit.Cockroach: {"lock": {indexes: []string{"wl_products_tenant"}, rows: 25}, "owner": {indexes: []string{"wl_products_pkey"}, rows: 25}},
 			}).
 			// PostgreSQL's Lock returns the 25 rows' keys, which Owner binds
-			// (locked targets): each key scanned and normalized, and the key
-			// set's condition compiled, about 130 allocations SQLite, which
-			// takes no row locks, does not make.
-			allocating(map[kit.Kind]float64{kit.SQLite: 650, kit.Postgres: 650}),
+			// (locked targets): each key is scanned and normalized, and the key
+			// set's condition compiled. SQLite takes no row locks and does none
+			// of it.
+			allocating(map[kit.Kind]float64{kit.SQLite: 1100, kit.Postgres: 1550}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 3, Acquires: 1}}),
 		wlRetagCase(),
 	}
 	return cases
@@ -683,7 +700,8 @@ func wlRetagCase() wlCase {
 			},
 		},
 	}
-	c = c.allocating(map[kit.Kind]float64{kit.SQLite: 28100, kit.Postgres: 19350})
+	c = c.allocating(map[kit.Kind]float64{kit.SQLite: 50650, kit.Postgres: 65650, kit.Cockroach: 65700}).
+		sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 6, Acquires: 2}})
 	return c
 }
 
@@ -812,7 +830,8 @@ func wlListStatements(t testing.TB, c wlCatalog, q url.Values) map[string]quarry
 
 // wlColumns are the columns the hand-written statements select, as the
 // products resource reads them.
-const wlColumns = "id, tenant_id, supplier_id, name, status, price, rating, created_at, attrs"
+const wlColumns = "id, tenant_id, supplier_id, name, status, price, rating, created_at, attrs, " +
+	"released_on, cutoff, cost, lead_time, source_ip, external_id"
 
 // wlSQL writes and runs the hand-written statements on one engine: as a
 // developer writes them for that engine, scanning rows with database/sql.
@@ -942,7 +961,8 @@ func (q wlSQL) productsOf(ctx context.Context, db wlReads, query string, args ..
 		var r wlRow
 		var rating sql.NullFloat64
 		var attrs []byte
-		err = rows.Scan(&r.ID, &r.TenantID, &r.SupplierID, &r.Name, &r.Status, &r.Price, &rating, &r.created, &attrs)
+		err = rows.Scan(&r.ID, &r.TenantID, &r.SupplierID, &r.Name, &r.Status, &r.Price, &rating, &r.created, &attrs,
+			&r.ReleasedOn, &r.Cutoff, &r.Cost, &r.LeadTime, &r.SourceIP, &r.ExternalID)
 		if err != nil {
 			return nil, err
 		}

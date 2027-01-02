@@ -142,6 +142,7 @@ See [trust boundaries](../../docs/operations/trust-boundaries.md).
 | `facet_check.go` | `CheckFacets`: a schema's facets a dialect cannot key |
 | `group.go` / `sqlite_group.go` | The group statement and its scan; the names of SQLite's functions for it |
 | `facet_union.go` / `facet_buckets.go` | The single facet query (`BuildFacetQuery`, `ScanFacetUnion`), a terms facet's default bucket cap (`DefaultTermsLimit`) and a range facet's buckets |
+| `facet_statement.go` | How that query is built: each facet's plan, what the base rows project for it, and its branch: a field's values, an array's elements, a relation's targets or declared ranges |
 | `relation_sql.go` | Relation predicates: one correlated EXISTS per predicate with per-depth aliases |
 | `elements_sql.go` | One EXISTS over the elements per `$some` / `$none` / `$every`; PostgreSQL and CockroachDB element containment; array path NULL tests; array `$contains` as a count over its list bound as one set (`containsAll`) |
 | `membership_sql.go` | Lookups' SQL subqueries |

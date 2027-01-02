@@ -144,6 +144,12 @@ func openCorpusDB(t testing.TB, v kit.Variant) (sqlexec.Config, *sql.DB) {
 	if v.Wire != nil {
 		config.ConnConfig.DialFunc = v.Wire.Dial(config.ConnConfig.DialFunc)
 	}
+	if v.PingIdle > 0 {
+		config.ShouldPing = func(_ context.Context, acquired pgxpool.ShouldPingParams) bool {
+			idled := acquired.IdleDuration > v.PingIdle
+			return idled
+		}
+	}
 	pool, err := pgxpool.NewWithConfig(crdbtest.Context(t), config)
 	require.NoError(t, err)
 	t.Cleanup(func() { pgxtest.ClosePool(t, pool) })

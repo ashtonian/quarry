@@ -141,6 +141,34 @@ func (b Bound) For(locked []core.Key) (Statement, error) {
 	return stmt, nil
 }
 
+// Handed is the statement over the rows whose keys the write's first statement
+// handed on in its transaction (filtersql.HandedKeys.Hand), in place of the keys
+// For is given: it writes none where none was handed on.
+func (b Bound) Handed(keys *filtersql.HandedKeys) (Statement, error) {
+	if b.keyed == nil {
+		err := fmt.Errorf("quarry: %s: handed keys given to a statement that binds none", b.table)
+		return Statement{}, err
+	}
+	on := b.keyed
+	held := keys.Condition(on.res.Table)
+	if !on.decided {
+		own := on.d.PlanHints().Over(on.res.KeyTypes).Residual(b.where)
+		stmt := Statement{SQL: b.head + own + " AND " + held + b.tail, Args: b.args}
+		return stmt, nil
+	}
+	base := filter.BuildBaseConstraints(on.res.Tenant, on.tenant, "", false)
+	where, args, err := constrained(on.d, on.res, base, len(b.args))
+	if err != nil {
+		err = fmt.Errorf("quarry: %s: handed keys: %w", b.table, err)
+		return Statement{}, err
+	}
+	if where != "" {
+		held = where + " AND " + held
+	}
+	stmt := Statement{SQL: b.head + held + b.tail, Args: slices.Concat(b.args, args)}
+	return stmt, nil
+}
+
 // keysWhere is the WHERE that holds res's rows to base and to keys,
 // compiled for d with its placeholders after offset ones: keys bind as one
 // parameter per key column however many there are (filter.PolicyConstraint
@@ -148,6 +176,13 @@ func (b Bound) For(locked []core.Key) (Statement, error) {
 // rows the write already reached.
 func keysWhere(d filtersql.Dialect, res *backend.Resource, base *filter.PolicyConstraints, keys []core.Key, offset int) (string, []any, error) {
 	base.Constraints = append(base.Constraints, &filter.PolicyConstraint{Fields: res.Key, Operator: filter.OpIn, Value: keys})
+	where, args, err := constrained(d, res, base, offset)
+	return where, args, err
+}
+
+// constrained is the WHERE that holds res's rows to base, "" for one that holds
+// them to nothing, compiled for d with its placeholders after offset ones.
+func constrained(d filtersql.Dialect, res *backend.Resource, base *filter.PolicyConstraints, offset int) (string, []any, error) {
 	ast, err := filter.ApplyPolicyConstraints(res.Schema, nil, base)
 	if err != nil {
 		return "", nil, err

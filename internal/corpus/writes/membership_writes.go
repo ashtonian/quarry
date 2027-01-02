@@ -3,6 +3,7 @@
 package writes
 
 import (
+	"context"
 	"database/sql"
 	"slices"
 	"testing"
@@ -269,6 +270,49 @@ func membershipWritesLeaveWhatTheyDoNotMove(t *testing.T, engine kit.Engine) {
 			f.assertMemberRow(t, res.Changed[0], new(held.Add(2*time.Microsecond)), 3, 0, "written once")
 			assert.Equal(t, []string{"a:green", "b:blue", "b:red"}, f.pairs(t, b))
 		})
+	})
+}
+
+// membershipWritesOfOneTransaction: each write of a transaction changes and stamps
+// its own rows, whatever the writes before it in the transaction reached, moved or
+// left, one that reached none among them.
+func membershipWritesOfOneTransaction(t *testing.T, engine kit.Engine) {
+	kit.RunInExecModes(t, engine, func(t *testing.T, b kit.SQLBackend) {
+		f := openStampedMembers(t, b, kit.StampedStart)
+		tx, err := f.items.Table().Provider().Begin(t.Context())
+		require.NoError(t, err)
+		defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+		in, err := f.items.In(tx)
+		require.NoError(t, err)
+		within := memberFixture{db: f.db, items: in}
+		ids := func(items []memberItem) []string {
+			var ids []string
+			for _, item := range items {
+				ids = append(ids, item.ID)
+			}
+			return ids
+		}
+		for _, write := range []struct {
+			name, body         string
+			target             quarry.Target
+			opts               []quarry.UpdateOption
+			changed, unchanged []string
+		}{
+			{"two rows move", `{"tags":["green"]}`, quarry.ByIDs("a", "b"), nil, []string{"a", "b"}, nil},
+			{"none of two moves", `{"tags":["green"]}`, quarry.ByIDs("a", "b"), nil, nil, []string{"a", "b"}},
+			{"no row is there", `{"name":"x","tags":["red"]}`, quarry.ByIDs("nowhere"), nil, nil, nil},
+			{"a row moves, its column as it was", `{"name":"c","tags":["red"]}`, quarry.ByID("c"), []quarry.UpdateOption{quarry.SkipUnchanged()}, []string{"c"}, nil},
+			{"a column changes, no row moves", `{"name":"renamed","tags":["green"]}`, quarry.ByIDs("a"), []quarry.UpdateOption{quarry.SkipUnchanged()}, []string{"a"}, nil},
+			{"one of two rows changes", `{"name":"renamed","tags":["green"]}`, quarry.ByIDs("a", "b"), []quarry.UpdateOption{quarry.SkipUnchanged()}, []string{"b"}, []string{"a"}},
+		} {
+			res := within.update(t, write.body, write.target, write.opts...)
+			assert.ElementsMatch(t, write.changed, ids(res.Changed), write.name)
+			assert.ElementsMatch(t, write.unchanged, ids(res.Unchanged), write.name)
+		}
+		require.NoError(t, tx.Commit(t.Context()))
+		assert.Equal(t, []string{"a:green", "b:green", "c:red"}, f.pairs(t, b))
+		versions := map[string]int64{"a": f.get(t, "a").Version, "b": f.get(t, "b").Version, "c": f.get(t, "c").Version}
+		assert.Equal(t, map[string]int64{"a": 3, "b": 3, "c": 2}, versions, "each write that moved or wrote a row counted it once")
 	})
 }
 

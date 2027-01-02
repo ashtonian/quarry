@@ -3,8 +3,10 @@
 package quarrytest
 
 import (
+	"fmt"
 	"net/url"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,8 +16,12 @@ import (
 	"github.com/ashtonian/quarry/patch"
 )
 
-// DistantTable creates distant_rows, the table of BenchDistantWrites.
-const DistantTable = `CREATE TABLE distant_rows (id TEXT PRIMARY KEY, name TEXT NOT NULL)`
+// DistantTables creates the tables of BenchDistantWrites: distant_rows, the labels
+// its rows carry, two of them, and their pairs.
+const DistantTables = `CREATE TABLE distant_rows (id TEXT PRIMARY KEY, name TEXT NOT NULL);
+CREATE TABLE distant_labels (id TEXT PRIMARY KEY);
+CREATE TABLE distant_row_labels (row_id TEXT NOT NULL, label_id TEXT NOT NULL, PRIMARY KEY (row_id, label_id));
+INSERT INTO distant_labels VALUES ('red'), ('blue')`
 
 // distantDelay is what a distant benchmark adds to each round trip: about what
 // the next data center of a region is away.
@@ -27,14 +33,31 @@ type distantRow struct {
 	Name string `json:"name" db:"name" quarry:"filter,patch"`
 }
 
-// BenchDistantWrites benchmarks, on p's empty distant_rows, a create, an update
-// and a delete of one row with distantDelay added to each round trip p's
-// connections take over wire, and reports the round trips of each: what a write
-// costs an application whose database is not beside it.
+// distantLabel is a row of distant_labels.
+type distantLabel struct {
+	ID string `json:"id" db:"id" quarry:"filter,sort"`
+}
+
+// distantBatch is how many rows BenchDistantWrites' update of several keys and
+// its upsert write.
+const distantBatch = 20
+
+// BenchDistantWrites benchmarks, on p's empty distant_rows, creates, updates, an
+// upsert and a delete, with and without labels, with distantDelay added to each round trip p's connections take over
+// wire, and reports the round trips of each: what a write costs an application
+// whose database is not beside it.
 func BenchDistantWrites(b *testing.B, p *quarry.Provider, wire *dbtest.Wire) {
 	b.Helper()
 	ctx := b.Context()
-	rows := quarry.MustNew[distantRow](p, "distant_rows", quarry.ClientKeys())
+	owners := quarry.MustDefine[distantRow]("distant_rows", quarry.ClientKeys())
+	labels := quarry.MustDefine[distantLabel]("distant_labels")
+	pairs := quarry.Through("distant_row_labels", "row_id", "label_id")
+	model := quarry.MustModel(quarry.Related(owners, "labels", quarry.ManyToMany(labels, pairs, quarry.Writable())))
+	bound, err := model.Bind(p)
+	if err != nil {
+		b.Fatal(err)
+	}
+	rows := quarry.Of(bound, owners)
 	next := 0
 	create := func(b *testing.B) string {
 		b.Helper()
@@ -57,54 +80,118 @@ func BenchDistantWrites(b *testing.B, p *quarry.Provider, wire *dbtest.Wire) {
 			b.Fatal(err)
 		}
 	}
-	var renames [2]*patch.ParsedPatch
-	for i := range renames {
-		rename, err := rows.Table().ParseMergePatch([]byte(`{"name":"renamed ` + strconv.Itoa(i) + `"}`))
-		if err != nil {
-			b.Fatal(err)
-		}
-		renames[i] = rename
-	}
-	updated := create(b)
-	update := func(b *testing.B, i int) {
+	// Each write's changes alternate between two, so that every run writes.
+	colors := [2]string{"red", "blue"}
+	parse := func(body func(i int) string) [2]*patch.ParsedPatch {
 		b.Helper()
-		_, err := rows.Update(ctx, renames[i%2], quarry.ByID(updated), quarry.Scope{})
+		var patches [2]*patch.ParsedPatch
+		for i := range patches {
+			parsed, err := rows.Table().ParseMergePatch([]byte(body(i)))
+			if err != nil {
+				b.Fatal(err)
+			}
+			patches[i] = parsed
+		}
+		return patches
+	}
+	renames := parse(func(i int) string {
+		body := fmt.Sprintf(`{"name":"renamed %d"}`, i)
+		return body
+	})
+	relabels := parse(func(i int) string {
+		body := fmt.Sprintf(`{"labels":[%q]}`, colors[i])
+		return body
+	})
+	labelled := func(b *testing.B, ids []string, i int, opts ...quarry.CreateOption) {
+		b.Helper()
+		bodies := make([]string, len(ids))
+		for j, id := range ids {
+			bodies[j] = fmt.Sprintf(`{"id":%q,"name":"row","labels":[%q]}`, id, colors[i%2])
+		}
+		reqs, err := rows.Table().ParseCreateBatch([]byte("[" + strings.Join(bodies, ",") + "]"))
+		if err != nil {
+			b.Fatal(err)
+		}
+		_, err = rows.Create(ctx, reqs, quarry.Scope{}, opts...)
 		if err != nil {
 			b.Fatal(err)
 		}
 	}
-	// The connection prepares each statement before any is counted.
-	update(b, 1)
-	remove(b, create(b))
-	wire.Delay = distantDelay
-	b.Cleanup(func() { wire.Delay = 0 })
-
-	b.Run("create", func(b *testing.B) {
-		trips := wire.Trips(func() {
-			for b.Loop() {
-				create(b)
-			}
+	batch := make([]quarry.Key, distantBatch)
+	stored := make([]string, distantBatch)
+	for i := range batch {
+		stored[i] = create(b)
+		batch[i] = quarry.Key{stored[i]}
+	}
+	one, several := quarry.ByKeys(batch[0]), quarry.ByKeys(batch...)
+	update := func(b *testing.B, in *quarry.Resource[distantRow], changes [2]*patch.ParsedPatch, target quarry.Target, i int, opts ...quarry.UpdateOption) {
+		b.Helper()
+		_, err := in.Update(ctx, changes[i%2], target, quarry.Scope{}, opts...)
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+	tx, err := p.Begin(ctx)
+	if err != nil {
+		b.Fatal(err)
+	}
+	within, err := rows.In(tx)
+	if err != nil {
+		b.Fatal(err)
+	}
+	inTransaction := func(b *testing.B, i int) { update(b, within, renames, one, i) }
+	rollback := func() error {
+		err := tx.Rollback(ctx)
+		return err
+	}
+	writes := []struct {
+		name string
+		// run is the write, its i'th run, and settle what ends its runs, nil for
+		// nothing.
+		run    func(b *testing.B, i int)
+		settle func() error
+	}{
+		// First, as the pool holds one connection and the transaction is open.
+		{name: "update in a transaction", run: inTransaction, settle: rollback},
+		{name: "create", run: func(b *testing.B, _ int) { create(b) }},
+		{name: "update", run: func(b *testing.B, i int) { update(b, rows, renames, one, i) }},
+		{name: "update of several keys", run: func(b *testing.B, i int) { update(b, rows, renames, several, i) }},
+		{name: "update that skips unchanged", run: func(b *testing.B, i int) { update(b, rows, renames, one, i, quarry.SkipUnchanged()) }},
+		{name: "create with a relation", run: func(b *testing.B, i int) {
+			next++
+			labelled(b, []string{strconv.Itoa(next)}, i)
+		}},
+		{name: "update of a relation", run: func(b *testing.B, i int) { update(b, rows, relabels, one, i) }},
+		{name: "upsert of rows with a relation", run: func(b *testing.B, i int) {
+			labelled(b, stored, i, quarry.OnConflict(quarry.KeyConflict, quarry.MergeExisting()))
+		}},
+		{name: "create and delete", run: func(b *testing.B, _ int) { remove(b, create(b)) }},
+	}
+	for _, write := range writes {
+		// The connection prepares each statement before any is counted: a
+		// savepoint's the second time.
+		for i := range 2 {
+			write.run(b, i+1)
+		}
+		wire.Delay = distantDelay
+		b.Run(write.name, func(b *testing.B) {
+			i := 0
+			trips := wire.Trips(func() {
+				for b.Loop() {
+					write.run(b, i)
+					i++
+				}
+			})
+			b.ReportMetric(float64(trips)/float64(b.N), "trips/op")
 		})
-		b.ReportMetric(float64(trips)/float64(b.N), "trips/op")
-	})
-	b.Run("update", func(b *testing.B) {
-		i := 0
-		trips := wire.Trips(func() {
-			for b.Loop() {
-				update(b, i)
-				i++
+		wire.Delay = 0
+		if write.settle != nil {
+			err = write.settle()
+			if err != nil {
+				b.Fatal(err)
 			}
-		})
-		b.ReportMetric(float64(trips)/float64(b.N), "trips/op")
-	})
-	b.Run("create and delete", func(b *testing.B) {
-		trips := wire.Trips(func() {
-			for b.Loop() {
-				remove(b, create(b))
-			}
-		})
-		b.ReportMetric(float64(trips)/float64(b.N), "trips/op")
-	})
+		}
+	}
 }
 
 // DistantRelations creates the tables of BenchDistantReads, and their rows: 200

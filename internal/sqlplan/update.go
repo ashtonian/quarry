@@ -360,19 +360,33 @@ func Relations(untyped filtersql.Dialect, req backend.UpdateRequest, plan *Updat
 	}
 	var out []RelationStatement
 	for _, op := range plan.relations {
-		opts := relationOptions(d, res, req.Relations, op.Field, op.Schema)
-		opts.ReturnOwners = returnOwners
-		var stmts []patchsql.RelationStatement
-		stmts, err = patchsql.RenderRelationOp(op, d, owners, opts)
+		var stmts []RelationStatement
+		stmts, err = relationStatements(d, req, op, owners, "", returnOwners)
 		if err != nil {
-			err = fmt.Errorf("quarry: %s: relation %q: %w", res.Table, op.Field, err)
 			return nil, err
 		}
-		for _, stmt := range stmts {
-			out = append(out, RelationStatement{Relation: op.Schema, Statement: Statement(stmt)})
-		}
+		out = append(out, stmts...)
 	}
 	return out, nil
+}
+
+// relationStatements are the statements of req's relation change op for the owners
+// with keys owners, or else those the query rows returns
+// (patchsql.RelationOptions.OwnerRows).
+func relationStatements(d filtersql.Dialect, req backend.UpdateRequest, op patch.RelationPatchOp, owners []core.Key, rows string, returnOwners bool) ([]RelationStatement, error) {
+	res := req.Resource
+	opts := relationOptions(d, res, req.Relations, op.Field, op.Schema)
+	opts.ReturnOwners, opts.OwnerRows = returnOwners, rows
+	rendered, err := patchsql.RenderRelationOp(op, d, owners, opts)
+	if err != nil {
+		err = fmt.Errorf("quarry: %s: relation %q: %w", res.Table, op.Field, err)
+		return nil, err
+	}
+	stmts := make([]RelationStatement, len(rendered))
+	for i, stmt := range rendered {
+		stmts[i] = RelationStatement{Relation: op.Schema, Statement: Statement(stmt)}
+	}
+	return stmts, nil
 }
 
 // relationOptions are what the pair statements of res's relation field,
@@ -423,16 +437,19 @@ func reread(untyped filtersql.Dialect, res *backend.Resource, catalog core.Catal
 	if err != nil {
 		return nil, err
 	}
-	where, args, err := ownersWhere(d, res, tenant, owners, 0)
+	stmt, err := rereadStatement(d, res, tenant).For(owners)
 	if err != nil {
 		err = fmt.Errorf("quarry: %s: reread: %w", res.Table, err)
 		return nil, err
 	}
-	stmt := &Statement{
-		SQL:  "SELECT " + res.SQL.Projection + " FROM " + d.QuoteIdent(res.Table) + " WHERE " + where,
-		Args: args,
-	}
-	return stmt, nil
+	reread := &stmt
+	return reread, nil
+}
+
+// rereadStatement reads the rows of res's tenant, by their keys, as its Columns.
+func rereadStatement(d filtersql.Dialect, res *backend.Resource, tenant any) Bound {
+	b := lockedRows(d, res, tenant, "SELECT "+res.SQL.Projection+" FROM "+d.QuoteIdent(res.Table)+" WHERE ", "", nil)
+	return b
 }
 
 // Touch is the statement that writes the rows of the update's tenant with
@@ -454,33 +471,31 @@ func Touch(untyped filtersql.Dialect, req backend.UpdateRequest, plan *Update, o
 	if err != nil {
 		return nil, err
 	}
-	set, err := patchsql.Render(plan.touch, d, patchsql.WithTable(res.Table))
+	touches, err := touchStatement(d, res, req.Relations.Tenant, plan.touch, "")
+	if err != nil {
+		return nil, err
+	}
+	stmt, err := touches.For(owners)
 	if err != nil {
 		err = fmt.Errorf("quarry: %s: touch: %w", res.Table, err)
 		return nil, err
 	}
-	where, args, err := ownersWhere(d, res, req.Relations.Tenant, owners, set.ParamCount)
-	if err != nil {
-		err = fmt.Errorf("quarry: %s: touch: %w", res.Table, err)
-		return nil, err
-	}
-	// The SET clause's placeholders come first, then the WHERE's.
-	bound := slices.Concat(set.Args, args)
-	stmt := &Statement{
-		SQL:  "UPDATE " + d.QuoteIdent(res.Table) + " SET " + set.SetClause + " WHERE " + where + " RETURNING " + res.SQL.Projection,
-		Args: bound,
-	}
-	return stmt, nil
+	touch := &stmt
+	return touch, nil
 }
 
-// ownersWhere is the WHERE that holds res's rows to tenant's with keys
-// owners, compiled for d with its placeholders after offset ones. It reads
-// no deleted column or policy: the owners are rows the write already
-// reached.
-func ownersWhere(d filtersql.Dialect, res *backend.Resource, tenant any, owners []core.Key, offset int) (string, []any, error) {
-	base := filter.BuildBaseConstraints(res.Tenant, tenant, "", false)
-	where, args, err := keysWhere(d, res, base, owners, offset)
-	return where, args, err
+// touchStatement writes touch, the stamps and counters of a write of res
+// (patch.ComposedPatch.Touch), into the rows of tenant's, by their keys, but for
+// those guard, a condition that follows the keys', leaves out.
+func touchStatement(d filtersql.Dialect, res *backend.Resource, tenant any, touch *patch.ComposedPatch, guard string) (Bound, error) {
+	set, err := patchsql.Render(touch, d, patchsql.WithTable(res.Table))
+	if err != nil {
+		err = fmt.Errorf("quarry: %s: touch: %w", res.Table, err)
+		return Bound{}, err
+	}
+	head := "UPDATE " + d.QuoteIdent(res.Table) + " SET " + set.SetClause + " WHERE "
+	b := lockedRows(d, res, tenant, head, guard+" RETURNING "+res.SQL.Projection, set.Args)
+	return b, nil
 }
 
 // renderOptions are the options an update of res's SQL is rendered with

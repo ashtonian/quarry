@@ -382,7 +382,7 @@ func wlCases() []wlCase {
 			// set's condition compiled. SQLite takes no row locks and does none
 			// of it.
 			allocating(map[kit.Kind]float64{kit.SQLite: 1100, kit.Postgres: 800}).
-			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 2, Acquires: 1}}),
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
 		wlRetagCase(),
 		wlCreateCase("create/row", 1, ids).allocating(map[kit.Kind]float64{kit.SQLite: 500, kit.Postgres: 350}).
 			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
@@ -910,8 +910,8 @@ func wlRetagCase() wlCase {
 			},
 		},
 	}
-	c = c.allocating(map[kit.Kind]float64{kit.SQLite: 50650, kit.Postgres: 27000, kit.Cockroach: 26950}).
-		sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 4, Acquires: 2}})
+	c = c.allocating(map[kit.Kind]float64{kit.SQLite: 50650, kit.Postgres: 20600, kit.Cockroach: 20600}).
+		sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 2, Acquires: 2}})
 	return c
 }
 

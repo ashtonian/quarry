@@ -54,7 +54,7 @@ err = shared.Commit(ctx)
 ```
 
 - **Both layers share one connection.** Their statements run on the transaction's connection, in the order the code calls them, and each sees the other's earlier writes.
-- **A failed quarry write leaves the transaction usable.** It runs under a savepoint, so the application decides whether to go on or roll back. A failed sqlc statement aborts a PostgreSQL transaction, as any failed statement does, so roll back after it.
+- **A failed quarry write leaves the transaction usable.** It runs under a savepoint, so the application decides whether to go on or roll back ([the exceptions](transactions.md)). A failed sqlc statement aborts a PostgreSQL transaction, as any failed statement does, so roll back after it.
   - The example rolls back after any failure, so the device and its audit entry are kept together or not at all.
   - Its tests prove it in both directions: a `CHECK` that refuses the audit entry rolls back the device quarry created, and a device quarry refuses writes no entry.
 - **Commit through quarry's `Tx`.** On PostgreSQL its `Commit` reports a COMMIT that went unanswered as `quarry.ErrCommitUnknown`: the connection failed, or the context `Commit` was given ended, while the database was committing. `tx.Commit` returns pgx's error alone. After `ErrCommitUnknown` the device and its entry may both be stored, so read the device back before registering it again. SQLite's commit never leaves its outcome unknown.

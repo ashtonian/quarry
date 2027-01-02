@@ -665,13 +665,9 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 				require.NoError(t, err)
 				_, _ = panics.Update(t.Context(), renaming, quarry.ByID("p1"), quarry.Scope{}, quarry.SkipUnchanged())
 			},
-			// Current is sent alone, its rows' keys binding Owner, so the
-			// panic ends the update before Owner starts.
-			want: on(
-				[]string{"begin", "current", "rollback"},
-				[]string{"acquire", "begin", "current", "rollback"},
-			),
-			panicked: on([]string{"current"}, []string{"current"})[0],
+			// SQLite runs Current before Owner starts.
+			want:     on([]string{"begin", "current", "rollback"}, []string{"acquire", "begin", "current", "owner"}),
+			panicked: "current",
 		},
 	}
 	for _, tc := range panicking {
@@ -769,6 +765,9 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 		}
 	})
 
+	// Where the release is sent with the write's last statement, it has run by the
+	// time that statement's stage ends: a panic from then until its own stage has
+	// begun aborts the transaction.
 	t.Run("a write in a transaction whose observer panics, the panic recovered and the transaction committed, is kept once its savepoint is released and not before", func(t *testing.T) {
 		write := func(t *testing.T, r *quarry.Resource[quarrytest.ExecItem], tx *quarry.Tx) {
 			scoped, err := r.In(tx)
@@ -802,7 +801,14 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 						return nil
 					}()
 					mistake.requirePanic(t, recovered)
-					require.NoError(t, tx.Commit(t.Context()), "the transaction stays usable")
+					releasing := stage.Name == observe.StageReleaseSavepoint && mistake != panicsAtEnd
+					answered := at+1 < len(stages) && stages[at+1].Name == observe.StageReleaseSavepoint && mistake == panicsAtEnd
+					err = tx.Commit(t.Context())
+					if b.PostgresFamily() && (releasing || answered) {
+						require.Error(t, err, "the transaction is aborted")
+					} else {
+						require.NoError(t, err, "the transaction stays usable")
+					}
 					after, err := r.Get(t.Context(), nil, quarry.Key{"e1"}, kit.ExecScope())
 					require.NoError(t, err)
 					released := stage.Name == observe.StageReleaseSavepoint && mistake == panicsAtEnd

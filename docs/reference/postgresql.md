@@ -43,6 +43,12 @@ sequenceDiagram
   - Declared JSON storage, the columns PostgreSQL types json or jsonb (`quarryplan.ScanJSON`, from the result's type OIDs) and, for a resource's own reads, a document pgx reads from no text in a column it types text use the checked JSON decoder described below ([json and text columns](value-model.md#documents-in-json-and-text-columns)).
   - A `timestamptz`, which pgx reads in the process's local zone, lands in UTC, in a nullable wrapper such as `sql.NullTime` and in an array too ([timestamps](value-types.md#timestamps)).
 
+### An idle connection
+
+The pool pings a connection that has been idle for longer than `ping_idle_time`, 1 second by default, before it gives it to a request. The ping is a round trip of its own, so a list or an update that takes one round trip on a connection just used takes two there, whatever its statements. A service that serves less than a request a second on each connection pays it on most requests.
+
+It finds a connection the server or a proxy closed while it sat idle, which the pool then replaces before a request fails on it. [`ping_idle_time`](../../quarrypgx/README.md#configuration) says when to raise it. A pool the application builds for `New` has pgx's default, also 1 second, unless it sets `ShouldPing`.
+
 ## List consistency
 
 The page, count (or estimate) and facet statements run in one batch, one round trip. The page's statement also reads its rows' includes and expansions, so they agree with the page ([a page and its relations](../internals/pgx-transport.md#a-page-and-its-relations)). On a pool each statement sees its own snapshot, so a write that commits between two can make the total or a facet disagree with the page.
@@ -83,11 +89,11 @@ Emit a per-row event for `Changed` and a membership event when `RelationRows` is
 Every write runs:
 
 - In a transaction of its own on a pool or connection: `BEGIN` leads its first batch and `COMMIT` ends its last, so an update of columns alone is one round trip.
-- Under a savepoint (`quarrypgx_update`) in a transaction the resource runs in (`In`), so that transaction can still roll it back.
+- Under a savepoint (`quarrypgx_update`) in a transaction the resource runs in (`In`), so that transaction can still roll it back. The `SAVEPOINT` leads its first batch and the release ends its last, once the connection has prepared the write's statements.
 
 A write changes the relation memberships of the rows the owner statement returned only (changed, then unchanged), never the requested keys.
 
-For a resource with [computed columns](../guides/response-fields.md#computed-columns) it then reads those rows again, in the batch that changes the memberships and after the changes, so a column over a relation's pairs returns them as the update left them rather than as the owner statement read them. The changed and the unchanged rows are read again apart, so each keeps its side of the split.
+For a resource with [computed columns](../guides/response-fields.md#computed-columns) it then reads those rows again, in the batch that changes the memberships and after the changes, so a column over a relation's pairs returns them as the update left them rather than as the owner statement read them. Each row keeps its side of the split.
 
 A [`SkipUnchanged`](../guides/updates.md#skipping-unchanged-rows) plan sends `plan.Current` and then the guarded `UPDATE` in one batch of the update's transaction: `Current` locks every target first, the update writes only the rows it changes, and the rows `Current` read and the update did not return are exactly `Unchanged`.
 
@@ -205,7 +211,7 @@ What each path needs of the connection, and so of a pooler between the provider 
 
 | Path | Runs as | Needs | PgBouncer statement mode |
 |---|---|---|---|
-| `List`, `ListPartial`, `Facets`, `quarryplan.QueryStatement` | One batch, or two for a list with includes; no transaction | Nothing: each statement reads its own snapshot | Runs |
+| `List`, `ListPartial`, `Facets`, `quarryplan.QueryStatement` | One batch, and a second for what [takes another round trip](#list-consistency); no transaction | Nothing: each statement reads its own snapshot | Runs |
 | `List` with `quarry.OneSnapshot()` | `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY` leading the first batch, `COMMIT` ending the last | One server connection for the transaction | Refused before anything is sent (`quarry.ErrUnsupported`) |
 | `Create`, `Replace`, `Update`, `UpdateBatch`, `Delete`, `Restore` | `BEGIN` leading the first batch, `COMMIT` ending the last | One server connection for the transaction: an update's `Current` and a delete's `lock` hold every target through the later sends, which keeps an update's changed and unchanged split exact | Refused before anything is sent (`quarry.ErrUnsupported`) |
 
@@ -213,9 +219,9 @@ Use a direct connection or a pooler in transaction (or session) mode for the sec
 
 - The provider refuses a write and a one-snapshot list before it sends anything: `quarry: devices: the postgres provider does not support a write behind PgBouncer in statement pooling mode`, and `one snapshot (quarry.OneSnapshot)` in place of `a write` for the list. `errors.Is` matches either to `quarry.ErrUnsupported`.
 - It reads the mode PgBouncer 1.26 and later report to each connection at login (`pgbouncer.pool_mode`), so it detects statement mode only on those.
-- An older PgBouncer reports none. It refuses the `BEGIN` of a write, or of a list with includes, and closes the client connection (`FATAL: transaction blocks not allowed in statement pooling mode (SQLSTATE 08P01)`), which the pool discards. A list of one batch, which holds its `BEGIN` and `COMMIT`, runs in one snapshot.
+- An older PgBouncer reports none. It refuses the `BEGIN` of a write, or of a list in one snapshot that takes a second batch, and closes the client connection (`FATAL: transaction blocks not allowed in statement pooling mode (SQLSTATE 08P01)`), which the pool discards. A list of one batch, which holds its `BEGIN` and `COMMIT`, runs in one snapshot.
 
-`TestPgBouncer_TransactionModeRunsEveryPath` and `TestPgBouncer_StatementModeRefusesTransactions` run these against PgBouncer 1.26.2 in each mode (`QUARRY_PGBOUNCER_TRANSACTION_DSN`, `QUARRY_PGBOUNCER_STATEMENT_DSN`; [build, run and test](../../quarrypgx/README.md#tests)). `TestUpdate_CurrentLocksHoldAcrossItsSends` holds the update's requirement: while a guarded update's membership changes wait, the target its owner statement left unchanged is still locked by `Current`.
+`TestPgBouncer_TransactionModeRunsEveryPath` and `TestPgBouncer_StatementModeRefusesTransactions` run these against PgBouncer 1.26.2 in each mode (`QUARRY_PGBOUNCER_TRANSACTION_DSN`, `QUARRY_PGBOUNCER_STATEMENT_DSN`; [build, run and test](../../quarrypgx/README.md#tests)). `TestUpdate_CurrentLocksHoldToItsEnd` holds the update's requirement: while a guarded update's membership changes wait, the target its owner statement left unchanged is still locked by `Current`.
 
 `pgx.NamedArgs` rewrites whole statements and cannot compose with the plans' positional placeholders; it is not used.
 

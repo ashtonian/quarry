@@ -8,6 +8,11 @@ What an application sees of it is in the [PostgreSQL provider](../reference/post
 
 The statements of one step go in one pgx batch, one round trip, and every result is read through its step, even past a step or an observer that panics, so the connection is left idle (`send`, `batchRead`).
 
+A batch is one round trip on a connection that is ready for it. Two things each cost one more, however many statements the batch holds:
+
+- **The first preparation.** pgx prepares the statements a connection has not run yet in a round trip of their own ahead of the batch, in the modes that prepare or describe ([execution modes](../reference/postgresql.md#execution-modes)).
+- **The ping.** The pool pings a connection idle for longer than `ping_idle_time` before it hands it out ([an idle connection](../reference/postgresql.md#an-idle-connection)).
+
 Every statement is a stage of the request it serves, reported to the provider's observer (`backend.Request`).
 
 - Each step's stage starts as its batch is sent and ends as its result is read. The `COMMIT` that ends a write's last batch is the exception: its stage starts once every statement ahead of it has been answered, and a write that fails before then reports no `commit`.
@@ -57,13 +62,43 @@ An interval is selected as the column itself where its field is a `rowtype.Inter
 
 A write (a create, replace, update, delete or restore, or a batch) runs in a transaction of its own (`pgxconn.DB.Transact`): `BEGIN` leads its first batch and `COMMIT` ends its last, so neither takes a round trip, and a write of one statement takes one in all.
 
-- The executor names the last batch, since it alone knows that nothing it reads afterwards can refuse a row the write wrote (`send`, in `internal/sqlexec`). The transaction takes it through `sqlexec.LastSender`, which `pgxconn`'s write transaction implements. SQLite's, a savepoint's and a composition's (`Executor.Atomic`) do not, and take the batch as any other.
-- The `COMMIT` is sent alone where Go decides after the last statement (`writeTx.commit`): a create under a policy, whose rows are read back through it, and one that skips existing rows; an upsert, which is a composition; an update of several rows that each have a precondition to meet; a hard delete that removes relation pairs, or that must reach every one of several keys; and a write whose last statement turned out to need no further one.
+- The executor names the last batch, since it alone knows that nothing it reads afterwards can refuse a row the write wrote (`send`, in `internal/sqlexec`). The transaction takes it through `sqlexec.LastSender`, which `pgxconn`'s write transaction implements. A savepoint's implements it too ([below](#a-write-in-a-callers-transaction)). SQLite's and a composition's (`Executor.Atomic`) do not, and take the batch as any other.
+- The `COMMIT` is sent alone where Go decides after the last statement (`writeTx.commit`): a create under a policy, whose rows are read back through it, and one that skips existing rows; an upsert, which is a composition; a hard delete that removes relation pairs, or that must reach every one of several keys; and a write whose last statement turned out to need no further one.
 - `BEGIN`, the statement and `COMMIT` are sent for a write of one statement too, though PostgreSQL would commit the statement by itself. An observer is told the same stages whatever a write sends, and the `COMMIT`'s own answer says whether a failure was the statement's or the commit's, which on CockroachDB decides whether the outcome is known.
 - Behind PgBouncer in statement pooling mode it is refused before anything is sent (`refuseStatementPooled`).
 
-- In a transaction the caller began, it runs under a savepoint the provider names, released once the write succeeds and rolled back to otherwise (`transaction.Transact`).
 - Each settling statement sent alone runs under `sqlexec.Settle`, past the caller's cancellation and bounded by the provider's settle timeout, as a settle stage of the request (`backend.Request.Settle`).
+
+### Keys handed on in the database
+
+A write that locks its rows first reaches those rows alone afterwards, and one that changes a relation writes the pairs of the rows it wrote, so their later statements need those rows' keys. The statement that read or wrote the rows leaves them in the database, where the later ones read them, and all go in one batch (`filtersql.HandedKeys`, `sqlplan.HandUpdate`, `sqlplan.HandDelete`, `sqlplan.RelateInsert`):
+
+- `set_config('quarry.keys_1', …, true)` keeps a key column's values, as an array's text, until the transaction ends, and `current_setting` cast to the column's type reads them back. Both planners read the setting as they estimate, so the later statements seek by key as they do with a bound array.
+- What Go would have refused between the statements, they hold themselves: the first hands on no key when it read more rows than the write may reach, and a `conflict` that returns a row takes the keys back. Go then reads the same answers and refuses the write as it would have, and nothing was written.
+- An update that changes a relation keeps three sets: the rows it targets, those whose columns it wrote, and those whose pairs moved, which each `relations` statement adds to. Its `touch` stamps the moved rows whose columns it did not write. The first statement to fill a set replaces what it held, with nothing where it reached no row, so no write reads the keys of an earlier one in the same transaction.
+- An upsert's merges are one update batch, whose rows each replace a relation's pairs with their own (`sqlplan.RelateBatch`). Its second batch holds the owner statements, one delete and one insert for each relation, the `touch` and the reread, each of all the rows, so the merge takes two round trips for one row or a hundred.
+- A create whose keys the application gives binds them to its pairs at once, where the column stores a key as it is sent (`filtersql.StoresAsSent`). One whose keys the database fills hands them on in the order of its rows, which PostgreSQL's `RETURNING` keeps. CockroachDB's does not, so each row is a statement of its own there, and past 64 of them the create waits for its rows instead: what the server copies grows with their square.
+- A statement that hands keys on answers as a `SELECT`, so its step says that the rows it returns are ones it wrote (`sqlexec.Step`).
+- SQLite binds the keys, since its statements cross no network. So does CockroachDB for a key column of text that may have a collation of its own, which the catalog does not name and the cast would lose.
+
+These writes still wait for Go between two batches:
+
+- **An update its caller judges, and an update batch.** Application code decides, from the rows as they stand, whether they may be written.
+- **An update of several keys under `quarry.RequireAll`.** Each key must have named a row before any is written.
+- **A change to the pairs of a relation whose table types its owner's key otherwise than the owner does**, a number held as text for one. Go puts the keys in the pair table's form.
+- **A create with a relation under a policy, and one that skips existing rows.** Which rows were written, and whether the policy passes them.
+- **A create with a relation whose keys its columns store otherwise than they are sent**, such as a `numeric(10,2)` or a `char(5)`. Its pairs name the keys as stored.
+- **A hard delete that removes pairs.** Only its `COMMIT` waits, for whether a row took another pair meanwhile.
+
+### A write in a caller's transaction
+
+It runs under a savepoint the provider names, so that a write that fails is undone and leaves the transaction usable (`transaction.Transact`, `sqlexec.UnderSavepoint`). The `SAVEPOINT` leads the write's first batch and its release ends the last, so neither takes a round trip (`savepoint`).
+
+- **The `SAVEPOINT` goes alone ahead of a statement the connection has not prepared.** pgx prepares a batch's statements before it sends any of them. One the database refuses there aborts the transaction, and only a savepoint already taken brings it back. The transport keeps the statements each connection has run (`preparedOn`), as many as its statement cache holds. `describe_exec` prepares every time, so there the `SAVEPOINT` always goes alone.
+- **A statement fails.** The server skips the rest of the batch, the release included, and the savepoint is rolled back to.
+- **Go fails on what the last statements returned**, a row it cannot read or an observer that panics. The release has run by then and the savepoint is gone. The rollback to it is refused, which aborts the transaction: it keeps nothing, and can only be rolled back. A write that wrote no row has nothing to undo and leaves the transaction usable.
+- **The caller's context ends.** The release runs under it, as the statements it is sent with do. Sent alone, it has the settle timeout.
+- **A write within a write** takes a savepoint of another name, so undoing it never undoes the outer one's statements alone.
 
 ### The last batch
 

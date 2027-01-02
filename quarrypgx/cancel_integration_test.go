@@ -17,6 +17,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgconn/ctxwatch"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -335,20 +336,22 @@ func TestList_OneSnapshotCancelledMidList(t *testing.T) {
 }
 
 // An update's statements run in one transaction on one connection, so the
-// row locks its Current statement takes hold through every later send: a
+// row locks its Current statement takes hold through every later one: a
 // guarded update whose membership changes wait still holds the target its
 // owner statement left unchanged, and another transaction cannot take it,
 // until its relation statements have moved that target's memberships and
 // its touch has written it. This is what keeps the changed and unchanged
 // split exact, and why a pooler that cannot hold a transaction (PgBouncer's
 // statement mode) refuses the update's BEGIN.
-func TestUpdate_CurrentLocksHoldAcrossItsSends(t *testing.T) {
+func TestUpdate_CurrentLocksHoldToItsEnd(t *testing.T) {
 	c := newCatalog(t)
 	ctx := testContext(t)
 	o := c.observed(t, 1)
+	p := mergePatch(t, o.products, `{"name":"a","labels":["new"]}`)
+	_, err := o.products.Update(ctx, p, quarry.ByIDs(uuid.New(), uuid.New()), c.scopeA, quarry.SkipUnchanged())
+	require.NoError(t, err, "of no row, which prepares the statements: one waits for the table as it is prepared too")
 	release := c.hold(t, ctx, `LOCK TABLE product_labels IN SHARE MODE`)
 
-	p := mergePatch(t, o.products, `{"name":"a","labels":["new"]}`)
 	var res quarry.UpdateResult[product]
 	done := make(chan error, 1)
 	go func() {

@@ -19,6 +19,14 @@ import (
 type Batch struct {
 	Chunks []Chunk
 	Owners []Owner
+
+	// pairs are the pairs its rows replace, by relation, and related the keys of
+	// the rows that replace any.
+	pairs   []patch.RelationPairs
+	related []core.Key
+	// touch writes a row whose pairs the batch moves and whose columns it did not
+	// write; nil where it stamps and counts nothing.
+	touch *patch.ComposedPatch
 }
 
 // Chunk is one read of a batch's rows as they stand, which locks them in key
@@ -60,7 +68,7 @@ func CompileBatch(untyped filtersql.Dialect, req backend.UpdateBatchRequest) (*B
 		if err != nil {
 			return nil, err
 		}
-		err = req.Resource.CheckBatchRow(row.Key, update)
+		err = req.Resource.CheckBatchRow(row.Key, update, req.ReplacesPairs)
 		if err != nil {
 			return nil, err
 		}
@@ -77,6 +85,9 @@ func CompileBatch(untyped filtersql.Dialect, req backend.UpdateBatchRequest) (*B
 	batch.Owners, err = c.writes()
 	if err != nil {
 		return nil, err
+	}
+	for i, update := range c.updates {
+		batch.replace(req.Rows[i].Key, update)
 	}
 	return batch, nil
 }

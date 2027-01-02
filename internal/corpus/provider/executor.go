@@ -137,6 +137,14 @@ func execPanics(p *quarry.Provider) *quarry.Resource[execPanicItem] {
 	return panics
 }
 
+// statementOf is the statement err, a *quarryerr.StatementError, names.
+func statementOf(t *testing.T, err error) string {
+	t.Helper()
+	failed, ok := errors.AsType[*quarryerr.StatementError](err)
+	require.True(t, ok, "a *quarry.StatementError: %v", err)
+	return failed.Statement
+}
+
 // callerTx runs fn in a transaction of the application's own, on one of
 // db's connections, as the engine's provider takes one (kit.Engine.CallerTx).
 // x reads and writes in that transaction beside the resources fn runs
@@ -167,6 +175,19 @@ func (x inTx) values(table, column, by, key string) []string {
 	x.t.Helper()
 	values := x.run("SELECT " + column + " FROM " + table + " WHERE " + by + " = '" + key + "' ORDER BY " + column)
 	return values
+}
+
+// keepsNothing holds the transaction to keeping nothing of an update that failed
+// as Go read the row it returned, one table's id named one: undone to its
+// savepoint, or, where the savepoint's release was sent with the update, aborted.
+func (x inTx) keepsNothing(b kit.SQLBackend, table, id string) {
+	x.t.Helper()
+	if !b.PostgresFamily() {
+		assert.Equal(x.t, []string{"one"}, x.values(table, "name", "id", id), "the caller's transaction is usable")
+		return
+	}
+	_, err := x.query("SELECT name FROM " + table)
+	require.ErrorContains(x.t, err, "25P02", "the caller's transaction is aborted")
 }
 
 // set writes value to column of table's row id, as the application's own
@@ -290,12 +311,6 @@ func runExecutorContract(t *testing.T, b kit.SQLBackend) {
 		t.Helper()
 		tags := kit.ColumnOf(t, b, db, "exec_tags", "tag_id", "item_id", id)
 		return tags
-	}
-	statementOf := func(t *testing.T, err error) string {
-		t.Helper()
-		failed, ok := errors.AsType[*quarryerr.StatementError](err)
-		require.True(t, ok, "a *quarry.StatementError: %v", err)
-		return failed.Statement
 	}
 
 	for _, tc := range []struct {
@@ -546,7 +561,8 @@ func runExecutorContract(t *testing.T, b kit.SQLBackend) {
 	// A returned row that fails to scan comes after the database applied the
 	// statement. SQLite's transaction is rolled back for it, as a caller's
 	// savepoint is; PostgreSQL's and CockroachDB's was sent its COMMIT with the
-	// statement, so the error says the update may be kept.
+	// statement, so the error says the update may be kept, and a caller's was
+	// sent the savepoint's release, so it is aborted.
 	t.Run("a row that fails to scan is undone where the COMMIT waits for it, and reported as unknown where it does not", func(t *testing.T) {
 		r, db := setup(t)
 		execDocs := quarry.MustNew[execDoc](r.Table().Provider(), "exec_docs")
@@ -570,13 +586,15 @@ func runExecutorContract(t *testing.T, b kit.SQLBackend) {
 			require.NoError(t, err)
 			_, err = scoped.Update(t.Context(), renaming, quarry.ByID("d1"), quarry.Scope{})
 			assert.Equal(t, "owner", statementOf(t, err))
-			assert.Equal(t, []string{"one"}, x.values("exec_docs", "name", "id", "d1"), "the caller's transaction is usable and keeps nothing")
+			x.keepsNothing(b, "exec_docs", "d1")
 		})
+		assert.Equal(t, []string{"one"}, kit.ColumnOf(t, b, db, "exec_docs", "name", "id", "d1"))
 	})
 
 	// A context that ends while the update runs undoes it in the caller's
-	// transaction, which stays usable; one that ends once every statement has
-	// run leaves the update finished and reported so.
+	// transaction, which stays usable. One that ends once every statement has
+	// run leaves the update finished and reported so, where the release is sent
+	// by itself: sent with the last statements, it is theirs to undo.
 	t.Run("a cancellation in the caller's transaction is reported as what it left", func(t *testing.T) {
 		for _, tc := range []struct {
 			name    string
@@ -584,7 +602,7 @@ func runExecutorContract(t *testing.T, b kit.SQLBackend) {
 			applied bool
 		}{
 			{"as the membership changes are sent", "exec_tags", false},
-			{"as the savepoint is released", "RELEASE SAVEPOINT", true},
+			{"as the savepoint is released", "RELEASE SAVEPOINT", !b.PostgresFamily()},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				r, db := setup(t)
@@ -618,52 +636,62 @@ func runExecutorContract(t *testing.T, b kit.SQLBackend) {
 
 	// Each statement that settles an update runs under the provider's settle
 	// timeout, from when it is sent; every other statement runs under the
-	// caller's context. SQLite's COMMIT and ROLLBACK of a transaction the
+	// caller's context, and so does a savepoint's release sent with the update's
+	// last statements. SQLite's COMMIT and ROLLBACK of a transaction the
 	// provider begins take no deadline, so the savepoint path is the one
 	// every provider shows.
 	t.Run("each statement that settles the update runs under the settle timeout", func(t *testing.T) {
 		const bound = time.Hour
-		p, db := b.OpenSettling(t, bound)
-		dbtest.Exec(t, db, kit.ExecFixture(timestamp)...)
-		r := quarrytest.ExecItems(p)
-		require.NoError(t, p.Check(t.Context()), "checked first, so the update's statements alone are timed")
-		renaming := parsed(t, r, `{"name":"renamed","tags":["blue"]}`)
-		type sent struct {
-			query    string
-			deadline time.Time
-			bounded  bool
+		released := []string{"RELEASE SAVEPOINT"}
+		if b.PostgresFamily() {
+			released = nil
 		}
-		var seen []sent
-		ctx := dbtest.OnStatement(t.Context(), func(ctx context.Context, query string) {
-			deadline, bounded := ctx.Deadline()
-			seen = append(seen, sent{query: query, deadline: deadline, bounded: bounded})
-		})
-		start := time.Now()
-		callerTx(t, b, db, func(tx *quarry.Tx, _ inTx) {
-			scoped, err := r.In(tx)
-			require.NoError(t, err)
-			_, err = scoped.Update(ctx, renaming, quarry.ByID("e1"), kit.ExecScope())
-			require.NoError(t, err)
-		})
-		end := time.Now()
-		settled := 0
-		for _, s := range seen {
-			if !strings.HasPrefix(s.query, "RELEASE SAVEPOINT") {
-				assert.False(t, s.bounded, "%s runs under the caller's context", s.query)
-				continue
-			}
-			settled++
-			require.True(t, s.bounded, "the release has a deadline")
-			assert.False(t, s.deadline.Before(start.Add(bound)), "the release's deadline is the settle timeout from when it is sent")
-			assert.False(t, s.deadline.After(end.Add(bound)), "the release's deadline is the settle timeout from when it is sent")
+		for _, tc := range []struct {
+			name, body string
+			// settling are the statements that settle the update, in order.
+			settling []string
+		}{
+			{"kept", `{"name":"renamed","tags":["blue"]}`, released},
+			{"undone", `{"name":"renamed","tags":["forbidden"]}`, []string{"ROLLBACK TO SAVEPOINT", "RELEASE SAVEPOINT"}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				p, db := b.OpenSettling(t, bound)
+				dbtest.Exec(t, db, kit.ExecFixture(timestamp)...)
+				r := quarrytest.ExecItems(p)
+				require.NoError(t, p.Check(t.Context()), "checked first, so the update's statements alone are timed")
+				writing := parsed(t, r, tc.body)
+				var settled []string
+				var deadlines []time.Time
+				ctx := dbtest.OnStatement(t.Context(), func(ctx context.Context, query string) {
+					deadline, bounded := ctx.Deadline()
+					if !bounded {
+						return
+					}
+					statement, _, _ := strings.Cut(query, " quarry")
+					settled = append(settled, statement)
+					deadlines = append(deadlines, deadline)
+				})
+				start := time.Now()
+				callerTx(t, b, db, func(tx *quarry.Tx, _ inTx) {
+					scoped, err := r.In(tx)
+					require.NoError(t, err)
+					_, err = scoped.Update(ctx, writing, quarry.ByID("e1"), kit.ExecScope())
+					assert.Equal(t, tc.name == "kept", err == nil, "%v", err)
+				})
+				end := time.Now()
+				assert.Equal(t, tc.settling, settled, "the statements with a deadline")
+				for _, deadline := range deadlines {
+					assert.False(t, deadline.Before(start.Add(bound)), "the settle timeout from when it is sent")
+					assert.False(t, deadline.After(end.Add(bound)), "the settle timeout from when it is sent")
+				}
+			})
 		}
-		assert.Equal(t, 1, settled, "the savepoint is released once")
 	})
 
 	// A panic as the update reads its rows — a stored document's own decoder,
 	// run as the owner statement's returned row is read — unwinds through
 	// the provider, which settles on the way out as it does for an error: the
-	// connection is free, and a caller's transaction is still usable. The owner
+	// connection is free, and a caller's transaction keeps nothing. The owner
 	// statement's write is undone but where its COMMIT was sent with it.
 	t.Run("a panic as a row is read settles the update on its way out", func(t *testing.T) {
 		r, db := setup(t)
@@ -695,8 +723,9 @@ func runExecutorContract(t *testing.T, b kit.SQLBackend) {
 			scoped, err := panics.In(tx)
 			require.NoError(t, err)
 			assert.PanicsWithValue(t, execPanicked, updating(scoped))
-			assert.Equal(t, []string{"one"}, x.values("exec_panics", "name", "id", "p1"), "the caller's transaction is usable and keeps nothing")
+			x.keepsNothing(b, "exec_panics", "p1")
 		})
+		assert.Equal(t, []string{"one"}, kit.ColumnOf(t, b, db, "exec_panics", "name", "id", "p1"))
 	})
 
 	// Two updates naming the same rows lock them in one order, so whichever

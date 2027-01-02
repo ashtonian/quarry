@@ -96,7 +96,7 @@ It compiles:
 
 - A list's page, fragment, count, facets and includes, and each expansion's statement, each owner's first pairs joined to the related rows.
 - An update's `Current`, `Conflict`, `Lock` and `Owner`, then its relation statements and rereads for its owners' keys.
-- An update batch's reads, in chunks bounded by the parameters each statement binds, and its writes, a statement for the rows that assign the same columns alike and one for each other row.
+- An update batch's reads, in chunks bounded by the parameters each statement binds, and its writes, a statement for the rows that assign the same columns alike and one for each other row. For an upsert's merges, the statements that replace the pairs of all its rows too (`sqlplan/batch_pairs.go`).
 - An insert's chunks, as many rows a statement as the dialect's parameter budget holds (`InsertRows`: one array per column on PostgreSQL and CockroachDB).
 - A delete's `Lock`, a target of several rows in key order and a filter target counted to one row past its bound, and its `DELETE … RETURNING`.
 
@@ -116,8 +116,8 @@ Each entry point compiles for the dialect the request's catalog types and refuse
 `sqlexec/` sends each request's statements in their order and round trips:
 
 - A list's page, count and facets, then its includes and expansions.
-- An update's `Current`, `Conflict`, `Lock` and `Owner`, then its relation statements and rereads.
-- A batch's every `Current`, then every `Owner`.
+- An update's `Current`, `Conflict`, `Lock` and `Owner`, its relation statements, its touch and its reread.
+- A batch's every `Current`, then every `Owner`, with the statements that replace its rows' pairs, their touch and their reread.
 
 It also holds:
 
@@ -153,7 +153,7 @@ It holds:
 - A provider that compiles statements for a dialect and runs none (`Compile`; a statement it would send fails with `ErrNoDatabase`) and a transaction of it (`Tx`).
 - A provider whose database answers every statement with a verdict the test names (`Refusing`).
 - A configuration struct's tag defaults (`Defaults`).
-- The savepoint cases every transport's transaction is held to (`SavepointStages`).
+- The savepoint cases of a transport that takes the savepoint by a statement of its own (`SavepointStages`), which `quarrysql`'s is.
 
 ### `corpus/`
 
@@ -275,6 +275,7 @@ It holds:
 | [`engine/expand.go`](engine/expand.go) | Expansions: an `Expandable` relation's declaration checks and the include it reads (a belongs-to through the owner's table), a list's `expand` and `fields[relation]` parsed against the caps, the target rows scanned under their mask, `_relations` and `_expanded` held to each other, each owner's share of the rows a read expands |
 | [`engine/rows.go`](engine/rows.go) | `RowSlice`, a result's rows as a `[]T` held in a `reflect.Value`, so the code that scans, keys, splits and pages rows compiles once for every row type; `RowsPage`, a page as the core builds it, its rows in presentation order |
 | [`engine/sink.go`](engine/sink.go) | The sinks a request carries to the executor |
+| [`engine/moved_rows.go`](engine/moved_rows.go) | What an update's and an update batch's sink keep of their relation changes: the owners of the pairs moved, and the rows read again |
 | [`engine/patch.go`](engine/patch.go) | Patches parsed and validated against the resource's patch schemas, a patch neither schema owns refused, and the patch options (`PatchOption`) |
 | [`engine/registry.go`](engine/registry.go) | `SchemaRegistry` and `EncodedSchema`; the versioned schema document, built as [`quarry/client`](../client/README.md)'s `Schema`, the type a Go client reads it into (`client.SchemaVersion`, its content-hash `Revision`) |
 | [`engine/schemacache.go`](engine/schemacache.go) | Each schema document built, hashed and encoded once per resource, view or model member, shared by a resource and its `In` views |

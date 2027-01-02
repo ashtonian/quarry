@@ -20,9 +20,25 @@ type Savepoint struct {
 	// transport marks a failed statement (quarry.ErrSerialization for a
 	// transaction the database aborted); nil leaves the failure as it is.
 	Classify func(error) error
+	// State, set by a transport whose tx takes the savepoint with the first
+	// statements sent in it, and may release it with the last, is what of that
+	// it has done. Nil takes the savepoint by a statement of its own.
+	State *SavepointState
 	// Failed reports a stage's failure as the transport reports every
 	// statement's (backend.StatementFailed), nil for a nil err.
 	Failed func(table string, stage observe.StageName, relation string, err error) error
+}
+
+// SavepointState is what a transport has read of a savepoint that travels with
+// the statements sent under it.
+type SavepointState struct {
+	// Taken is set once the database has answered the SAVEPOINT.
+	Taken bool
+	// Released is set once it has answered the release sent behind the last
+	// statements, what they returned read without a failure.
+	Released bool
+	// Wrote is set once a statement under the savepoint has written a row.
+	Wrote bool
 }
 
 // UnderSavepoint runs apply in tx, a transaction already open, after a
@@ -36,13 +52,24 @@ type Savepoint struct {
 // statement its own. Each is a stage of op, its failure named so. A failure
 // that ended the whole transaction (quarry.ErrTransactionRolledBack) took
 // the savepoint with it, and nothing is left to undo.
+//
+// A release sent with the last statements (Savepoint.State) has run by the time
+// what they returned is read. A failure or a panic from then on finds no
+// savepoint to roll back to, and the database, refusing the attempt, aborts the
+// transaction: it keeps nothing, and is no longer usable. A write that wrote no
+// row has nothing to undo and leaves it usable.
 func UnderSavepoint(ctx context.Context, op backend.Request, settle time.Duration, sp Savepoint, tx Conn, apply func(Conn, backend.Request) error) error {
-	taken, settled := false, false
+	state, settled := sp.State, false
+	if state == nil {
+		state = &SavepointState{}
+	}
 	undo := func(ctx context.Context) error {
 		settled = true
-		rollback := sp.settle(ctx, settle, "ROLLBACK TO SAVEPOINT "+sp.Name)
-		release := sp.settle(ctx, settle, "RELEASE SAVEPOINT "+sp.Name)
-		err := errors.Join(rollback, release)
+		err := sp.settle(ctx, settle, "ROLLBACK TO SAVEPOINT "+sp.Name)
+		if err != nil {
+			return err
+		}
+		err = sp.settle(ctx, settle, "RELEASE SAVEPOINT "+sp.Name)
 		return err
 	}
 	// undoSavepoint is the rollback to savepoint stage: together the
@@ -53,30 +80,33 @@ func UnderSavepoint(ctx context.Context, op backend.Request, settle time.Duratio
 		return failed
 	}
 	defer func() {
-		if taken && !settled {
+		if state.Taken && !state.Released && !settled {
 			// The panic goes on to the caller; the undo's error has nowhere
 			// to go.
 			_ = undoSavepoint()
 		}
 	}()
-	err := op.Run(ctx, observe.StageSavepoint, func(ctx context.Context) error {
-		execErr := sp.Exec(ctx, "SAVEPOINT "+sp.Name)
-		taken = execErr == nil
-		classified := sp.classified(execErr)
-		return classified
-	})
-	if err != nil {
-		failed := sp.Failed(op.Table, observe.StageSavepoint, "", err)
-		return failed
+	if sp.State == nil {
+		err := sp.Take(ctx, op, state)
+		if err != nil {
+			return err
+		}
 	}
-	err = apply(tx, op)
+	err := apply(tx, op)
 	if errors.Is(err, backend.ErrTransactionRolledBack) {
 		settled = true
+		return err
+	}
+	nothingToUndo := !state.Taken || (state.Released && !state.Wrote)
+	if err != nil && nothingToUndo {
 		return err
 	}
 	if err != nil {
 		err = backend.Undone(err, undoSavepoint())
 		return err
+	}
+	if !state.Taken || state.Released {
+		return nil
 	}
 	release := func(ctx context.Context) error {
 		settled = true
@@ -94,6 +124,19 @@ func UnderSavepoint(ctx context.Context, op backend.Request, settle time.Duratio
 		return err
 	}
 	return nil
+}
+
+// Take takes the savepoint by a statement of its own, a stage of op, and says so
+// in state.
+func (sp Savepoint) Take(ctx context.Context, op backend.Request, state *SavepointState) error {
+	err := op.Run(ctx, observe.StageSavepoint, func(ctx context.Context) error {
+		execErr := sp.Exec(ctx, "SAVEPOINT "+sp.Name)
+		state.Taken = execErr == nil
+		classified := sp.classified(execErr)
+		return classified
+	})
+	failed := sp.Failed(op.Table, observe.StageSavepoint, "", err)
+	return failed
 }
 
 // settle runs statement, one that settles the savepoint, under a settle

@@ -161,11 +161,10 @@ func (c *catalog) logged(t *testing.T, maxConns int32, log *stageLog, configure 
 }
 
 // The pool's wait for a connection runs under the acquire stage's context,
-// a statement sent alone (a write's COMMIT, a batch of one) under its own
-// stage's, and a batch of several, whose stages overlap, under the
-// request's: a span the observer starts for a stage is the parent of
-// whatever a pgx tracer records for it. A write's BEGIN leads its first
-// batch, so a write of one batch takes two round trips.
+// a statement sent alone (a batch of one) under its own stage's, and a batch
+// of several, whose stages overlap, under the request's: a span the observer
+// starts for a stage is the parent of whatever a pgx tracer records for it. A
+// write of one statement is one batch, its BEGIN and COMMIT in it.
 func TestObserver_StageContextReachesPgx(t *testing.T) {
 	c := newCatalog(t)
 	ctx := testContext(t)
@@ -178,7 +177,7 @@ func TestObserver_StageContextReachesPgx(t *testing.T) {
 	require.NoError(t, err)
 	names, _ := log.take(t)
 	assert.Equal(t, []string{"acquire", "begin", "owner", "commit"}, names)
-	assert.Equal(t, []string{"acquire acquire", "batch 2 ", "query commit commit"}, tracer.take())
+	assert.Equal(t, []string{"acquire acquire", "batch 3 "}, tracer.take())
 
 	_, err = listProducts(t, ctx, o.products, `include_total=exact`, c.scopeA)
 	require.NoError(t, err)

@@ -179,7 +179,7 @@ A key of a service file (`service`, `PGSERVICEFILE`) is the DSN's own, and refus
   - It takes the place of the DSN's ssl parameters: no host is tried without TLS, as `sslmode=prefer`, the default, would try one. `Open` refuses `sslmode=disable` beside it.
   - Each host's certificate is verified against its own name, unless `c` names a `ServerName`. A Unix socket stays as it is.
 - pgxpool's `PrepareConn`, `AfterRelease` and `BeforeClose` have no option, since they change which connection the provider's statements run on. Build the pool and hand it to `New` for one of them.
-- `SettleTimeout(d)`: the application's transaction (`Tx`) settles under the context it gives. A `COMMIT` still in flight when it runs out is `quarry.ErrCommitUnknown`.
+- `SettleTimeout(d)`: the application's transaction (`Tx`) settles under the context it gives. A `COMMIT` sent with a write's last statement is bounded from the moment only the `COMMIT` is left to answer, or the caller's context ends. A `COMMIT` still in flight when it runs out is `quarry.ErrCommitUnknown`.
 - `CatalogTimeout(d)` ([the catalog check](../docs/operations/catalog-check.md)):
   - It is the read's only bound, the wait for a pool connection inside it: one read answers every request waiting on it, so a caller whose context ends returns that error while the read goes on for the others.
   - A read it ends is not cached: the next `Check` or request reads again.
@@ -249,7 +249,7 @@ Every pgx `QueryExecMode` runs the plans, as on [PostgreSQL](../docs/reference/p
 | `workload_integration_test.go` | `TestWorkload` and `BenchmarkWorkload`: the corpus's database workload on CockroachDB, its plans, custom and from the plan cache, and its requests' allocations held to their budgets ([database workload](../docs/internals/database-workload.md)) |
 | `ambiguous_integration_test.go` | `COMMIT`s whose outcome is unknown: CockroachDB's ambiguous result (`40003`), injected into a `COMMIT`'s completion, stopping an update and running a one-snapshot list again; and a caller's `COMMIT` its `transaction_timeout` cut short, CockroachDB's `57014`, as `quarry.ErrCommitUnknown` |
 | `retry_integration_test.go` | Writes retried on injected `40001`s and in a caller's transaction, the cases listed below the table |
-| `bench_integration_test.go` | `BenchmarkTypedWrites`: creates, and updates by merge patch, of 1 to 500 rows over a column of each scalar type |
+| `bench_integration_test.go` | `BenchmarkTypedWrites`: creates, and updates by merge patch, of 1 to 500 rows over a column of each scalar type. `BenchmarkDistantWrites`: a create, an update and a delete of one row with a millisecond added to each round trip, and how many each takes |
 | `exec_mode_integration_test.go` | `CITEXT` and `CITEXT[]` columns, domain-typed ones and an enum in every pgx `QueryExecMode`, the cases listed below the table |
 | `isolation_integration_test.go` | Updates and batches at `READ COMMITTED`: the session's level kept, and concurrent writers of one row losing no write |
 | `open_integration_test.go` | A pool `Open` opens from a `cockroach://` URL running a resource, its pool settings applied; the reader's pool beside it, with its own limits, read-only, pinged and closed with it; follower reads' snapshot and staleness, and every write verb refused with no statement sent |

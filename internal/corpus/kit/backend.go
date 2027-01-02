@@ -124,6 +124,9 @@ type Variant struct {
 	// connections; 0 for the pool's default. SQLite's in-memory database
 	// is one connection whatever it says.
 	MaxConns int32
+	// Wire, when set, opens PostgreSQL's and CockroachDB's connections
+	// through it, which counts their round trips.
+	Wire *dbtest.Wire
 	// CatalogTimeout bounds each read of the catalog by the SQL providers
 	// (quarrysql.CatalogTimeout, quarrypgx.CatalogTimeout,
 	// quarrycrdb.CatalogTimeout); 0 for their default.
@@ -374,6 +377,27 @@ func SessionParams(engine Kind, params map[string]string) SQLBackendOption {
 // Observing reports every stage of the provider b opens to o.
 func Observing(o observe.Observer) SQLBackendOption {
 	backendOption := func(b *SQLBackend) { b.Variant.Observer = o }
+	return backendOption
+}
+
+// Injected opens CockroachDB's provider for r, which observes it: on one
+// connection, whose session holds no results, since CockroachDB runs an aborted
+// transaction again itself while it holds all of them.
+func Injected(r *RetryInjector) SQLBackendOption {
+	observing := Observing(r)
+	holdingNone := SessionParams(Cockroach, map[string]string{"results_buffer_size": "0"})
+	onePooled := OnePooledConnection()
+	option := func(b *SQLBackend) {
+		observing(b)
+		holdingNone(b)
+		onePooled(b)
+	}
+	return option
+}
+
+// Wired opens the provider's connections through w (Variant.Wire).
+func Wired(w *dbtest.Wire) SQLBackendOption {
+	backendOption := func(b *SQLBackend) { b.Variant.Wire = w }
 	return backendOption
 }
 

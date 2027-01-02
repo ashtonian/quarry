@@ -57,6 +57,8 @@ Tested by [`TestUpdate_ReadCommittedKeepsEveryWrite`](../../quarrycrdb/isolation
 
 When CockroachDB cannot order a transaction among concurrent ones it aborts it with `40001` (`restart transaction`), at a statement or at `COMMIT`, and running the whole transaction again usually succeeds. Under `READ COMMITTED` it retries a conflicting statement itself, up to `max_retries_for_read_committed` times (100 by default), so `40001` reaches the provider rarely.
 
+CockroachDB also runs a whole transaction again itself while it still holds all of its results. A write that quarry sends as one batch, its `BEGIN` and `COMMIT` in it, lets it do so as long as what the write returns fits `results_buffer_size` (16 KiB by default), and no abort reaches the provider ([`TestUpdate_OfOneBatchIsRetriedByCockroachDB`](../../quarrycrdb/retry_integration_test.go)).
+
 quarry marks that failure `quarry.ErrSerialization`, on both pgx providers (PostgreSQL's `40001` and `40P01` too), and this provider retries on it alone, but for a one-snapshot list's `COMMIT` whose outcome is unknown, which it retries too.
 
 | Where the write runs | On `40001` | What is kept | Tested by |

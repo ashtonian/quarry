@@ -874,6 +874,9 @@ type DeleteRequest struct {
 	// Relations is the scope Where's relation predicates reach related
 	// rows under.
 	Relations filtersql.RelationScope
+	// RequireAll says the sink refuses the delete when one of Keys reached no
+	// row (DeleteSink.Judge).
+	RequireAll bool
 	// MaxRows bounds a filter target, as UpdateRequest.MaxRows does: the
 	// executor reads at most MaxRows+1 of its rows, under the lock it
 	// takes, and refuses the delete with quarry.ErrTooManyRows, deleting

@@ -467,7 +467,7 @@ func judgeHoldsWritersOneAfterTheOther(t *testing.T, engine kit.Engine) {
 		}
 		go update()
 		if b.PostgresFamily() {
-			awaitRowLockWaiter(t, b, db, "jd_items")
+			kit.AwaitRowLockWaiter(t, b, db, "jd_items")
 		}
 		select {
 		case err := <-secondDone:
@@ -827,8 +827,10 @@ func judgeSeesTheDocumentItCannotAccept(t *testing.T, engine kit.Engine) {
 // the new attempt reads, and one the judge refuses is not run again,
 // though its error wraps quarry.ErrSerialization.
 func judgeRunsAgainWithTheUpdate(t *testing.T, engine kit.Engine) {
-	const setting = "inject_retry_errors_on_commit_enabled"
-	observer := &kit.RetryInjector{Setting: setting, Between: []string{`UPDATE jd_items SET name = 'between' WHERE id = 'j1'`}}
+	observer := &kit.RetryInjector{
+		Setting: "inject_retry_errors_on_commit_enabled",
+		Between: []string{`UPDATE jd_items SET name = 'between' WHERE id = 'j1'`},
+	}
 	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
 		r, db := openJudged(t, b)
 		t1 := quarry.Scope{Tenant: "t1"}
@@ -849,7 +851,7 @@ func judgeRunsAgainWithTheUpdate(t *testing.T, engine kit.Engine) {
 		assert.Same(t, refused.Err, err)
 		assert.Len(t, refused.Calls, 1, "a refusal is not run again")
 		assert.Equal(t, []string{"1 acquire", "1 begin", "1 current", "1 rollback"}, kit.AttemptStages(observer.Take(t)))
-	}, kit.Observing(observer), kit.SessionParams(kit.Cockroach, map[string]string{setting: "true"}), func(b *kit.SQLBackend) { b.Variant.MaxConns = 1 })
+	}, kit.Injected(observer))
 }
 
 // judgeSeesReplacesAndRestores: a replace's judge sees the row its body

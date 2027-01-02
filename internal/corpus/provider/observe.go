@@ -452,9 +452,7 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 			open := func(t *testing.T, failing int) (*quarry.Resource[quarrytest.ExecItem], *kit.RetryInjector) {
 				t.Helper()
 				obs := &kit.RetryInjector{Setting: inj.setting, Between: between}
-				injected := b.With(kit.Observing(obs), kit.SessionParams(kit.Cockroach, map[string]string{inj.setting: "true"}),
-					func(opened *kit.SQLBackend) { opened.Variant.MaxConns = 1 })
-				r, db := kit.OpenExec(t, injected)
+				r, db := kit.OpenExec(t, b.With(kit.Injected(obs)))
 				obs.Arm(t, db, failing)
 				return r, obs
 			}
@@ -528,6 +526,7 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 					assert.Equal(t, numbered(each...), kit.AttemptStages(tc.stages))
 					assert.Equal(t, failed, aborted(t, tc.stages), "each attempt ends at its own failure")
 				}
+				obs.Disarm(t)
 				e1 := kit.ListPage(t, r, req, kit.ExecScope()).Items[0]
 				assert.Equal(t, "one", e1.Name, "no attempt wrote")
 				assert.Equal(t, int64(1), e1.Version)
@@ -617,7 +616,8 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 	// A panic as a row is read ends the stage it ran in as panicked and
 	// every later stage of its batch as not run: each stage the request
 	// started ends once, and the transaction the request began is rolled
-	// back.
+	// back, unless the batch held its COMMIT, which the server runs as the
+	// rest of the batch is read off the connection.
 	panicking := []struct {
 		name string
 		run  func(t *testing.T, panics *quarry.Resource[execPanicItem])
@@ -642,9 +642,6 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 				require.NoError(t, err)
 				_, _ = panics.List(t.Context(), req, quarry.Scope{}, quarry.OneSnapshot())
 			},
-			// PostgreSQL's one batch holds the snapshot's COMMIT, which the
-			// server runs as the rest of the batch is read off the
-			// connection, so the transaction needs no rollback.
 			want: on(
 				[]string{"begin", "page", "rollback"},
 				[]string{"acquire", "begin", "page", "count", "commit"},
@@ -658,7 +655,7 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 				require.NoError(t, err)
 				_, _ = panics.Update(t.Context(), renaming, quarry.ByID("p1"), quarry.Scope{})
 			},
-			want:     on([]string{"begin", "owner", "rollback"}, []string{"acquire", "begin", "owner", "rollback"}),
+			want:     on([]string{"begin", "owner", "rollback"}, []string{"acquire", "begin", "owner"}),
 			panicked: "owner",
 		},
 		{

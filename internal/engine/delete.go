@@ -192,6 +192,7 @@ func (r *Core) Delete(ctx context.Context, target Target, s Scope, opts []Delete
 		}
 		res.Deleted, match = sink.changed, sink.match
 	} else {
+		composed.hard.RequireAll = require != nil
 		sink := &deleteSink{r: r, pairs: pairs, require: require}
 		err = r.exec.Delete(ctx, *composed.hard, sink)
 		if err != nil {

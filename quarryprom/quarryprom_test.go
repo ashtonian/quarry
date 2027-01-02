@@ -98,6 +98,31 @@ func TestNew_Refuses(t *testing.T) {
 	assert.Len(t, families, 1)
 }
 
+// Two databases of one kind report under one provider name, so each has an
+// observer of its own, on a registerer that labels its series.
+func TestNew_AnObserverForEachDatabase(t *testing.T) {
+	registry := prometheus.NewRegistry()
+	for rows, database := range []string{"billing", "orders"} {
+		labelled := prometheus.WrapRegistererWith(prometheus.Labels{"database": database}, registry)
+		o, err := New(labelled)
+		require.NoError(t, err)
+		o.StageEnd(t.Context(), observe.Stage{Provider: "postgres"}, observe.StageEnd{Rows: int64(rows + 1)})
+	}
+	families, err := registry.Gather()
+	require.NoError(t, err)
+	require.Len(t, families, 1)
+	got := map[string]float64{}
+	for _, series := range families[0].GetMetric() {
+		database := series.GetLabel()[0]
+		require.Equal(t, "database", database.GetName())
+		got[database.GetValue()] = series.GetCounter().GetValue()
+	}
+	assert.Equal(t, map[string]float64{"billing": 1, "orders": 2}, got)
+
+	_, err = New(registry)
+	require.Error(t, err, "every observer on the registry has the label, or none has")
+}
+
 // Prometheus takes a histogram's bounds as they are and panics once a stage is
 // measured, which is inside a request.
 func TestNew_RefusesBucketsThatDoNotAscend(t *testing.T) {

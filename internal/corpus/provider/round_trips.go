@@ -87,7 +87,7 @@ func writesTakeTheRoundTripsOfTheirStatements(t *testing.T, engine kit.Engine) {
 				"an update that reads its rows first", func(t *testing.T, id string) { create(t, nil, id) },
 				func(t *testing.T, id string) {
 					update(t, `{"name":"renamed"}`, quarry.ByID(id), quarry.SkipUnchanged())
-				}, 2,
+				}, 1,
 			},
 			{
 				"an update of a relation", func(t *testing.T, id string) { create(t, nil, id) },
@@ -112,7 +112,7 @@ func writesTakeTheRoundTripsOfTheirStatements(t *testing.T, engine kit.Engine) {
 				func(t *testing.T, id string) {
 					_, err := r.Restore(ctx, quarry.ByID(id), scope)
 					require.NoError(t, err)
-				}, 2,
+				}, 1,
 			},
 		} {
 			t.Run(tt.name, func(t *testing.T) {

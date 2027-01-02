@@ -25,9 +25,10 @@ import (
 // to match it in between, here one another transaction restored: it would
 // lock that row after rows of higher keys, and deadlock with a write that
 // locks the same rows in key order, or write a row its judge never read.
-// Each case holds the write between its first statement and the next
-// (pauseAt) while another transaction restores the row; nothing depends on
-// timing.
+// Each case holds the write between its first statement and the next, by a lock
+// the next waits for (restoredWhile) or, where the write's judge runs between
+// them, by pauseAt, while another transaction restores the row; nothing depends
+// on timing.
 
 // pauseAt holds the first stage named stage, at its start or, when atEnd,
 // at its end, until resume.
@@ -87,8 +88,8 @@ func await[T any](t *testing.T, ctx context.Context, ch <-chan T, what string) T
 }
 
 // lockedTargets is the catalog with a provider over o's pool that holds
-// the first write at pause, d and e of tenant A, d deleted and e live,
-// and the filter target of both.
+// the first write at pause, nil for none, d and e of tenant A, d deleted and e
+// live, and the filter target of both.
 type lockedTargets struct {
 	c      *catalog
 	o      observed
@@ -97,35 +98,28 @@ type lockedTargets struct {
 	both   quarry.Target
 }
 
-func newLockedTargets(t *testing.T, pause *pauseAt) lockedTargets {
+func newLockedTargets(t *testing.T, conns int32, pause *pauseAt) lockedTargets {
 	t.Helper()
 	c := newCatalog(t)
-	o := c.observed(t, 4)
-	paused := newProducts(provider(t, testContext(t), o.pool, quarrypgx.Observer(pause)))
+	o := c.observed(t, conns)
+	paused := o.products
+	if pause != nil {
+		paused = newProducts(provider(t, testContext(t), o.pool, quarrypgx.Observer(pause)))
+	}
 	d, e := c.ids["d"], c.ids["e"]
 	require.Less(t, d.String(), e.String(), "d's key orders before e's")
-	filter, err := paused.Table().ParseFilterMap(map[string]any{"id": map[string]any{"$in": []string{d.String(), e.String()}}})
-	require.NoError(t, err)
-	lt := lockedTargets{c: c, o: o, paused: paused, d: d, e: e, both: quarry.ByFilter(filter)}
+	lt := lockedTargets{c: c, o: o, paused: paused, d: d, e: e}
+	lt.both = lt.targets(t, d, e)
 	return lt
 }
 
-// restoreThenLockBoth restores d, then starts an update of d and e on o's
-// pool that locks them in key order: it takes d and waits for e, which the
-// held write locked. The update's outcome is sent on the channel returned.
-func (lt lockedTargets) restoreThenLockBoth(t *testing.T, ctx context.Context) <-chan updated {
+// targets is the filter target of the rows a and b.
+func (lt lockedTargets) targets(t *testing.T, a, b uuid.UUID) quarry.Target {
 	t.Helper()
-	_, err := lt.c.products.Restore(ctx, quarry.ByKey(quarry.Key{lt.d}), lt.c.scopeA)
+	filter, err := lt.paused.Table().ParseFilterMap(map[string]any{"id": map[string]any{"$in": []string{a.String(), b.String()}}})
 	require.NoError(t, err)
-	price, err := lt.o.products.Table().ParseMergePatch([]byte(`{"price":2}`))
-	require.NoError(t, err)
-	done := make(chan updated, 1)
-	go func() {
-		res, err := lt.o.products.Update(ctx, price, quarry.ByKeys(quarry.Key{lt.d}, quarry.Key{lt.e}), lt.c.scopeA)
-		done <- updated{res: res, err: err}
-	}()
-	lt.o.await(t, ctx, lt.c, "wait_event_type = 'Lock'", 1)
-	return done
+	target := quarry.ByFilter(filter)
+	return target
 }
 
 type updated struct {
@@ -133,29 +127,46 @@ type updated struct {
 	err error
 }
 
+// restoredWhile runs write, whose first statement takes locks alone, while another
+// transaction holds table in a mode the write's next statement waits for, and
+// returns once that transaction has restored d and committed: the restore falls
+// between the two statements, which are sent together. Both are prepared on the
+// pool's one connection already, since a statement waits for the table as it is
+// prepared too.
+func (lt lockedTargets) restoredWhile(t *testing.T, ctx context.Context, table string, write func()) {
+	t.Helper()
+	restoring, err := lt.c.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = restoring.Rollback(context.WithoutCancel(ctx)) }()
+	_, err = restoring.Exec(ctx, `LOCK TABLE `+table+` IN SHARE MODE`)
+	require.NoError(t, err)
+	go write()
+	lt.o.await(t, ctx, lt.c, "wait_event_type = 'Lock'", 1)
+	_, err = restoring.Exec(ctx, `UPDATE products SET deleted_at = NULL WHERE id = $1`, lt.d)
+	require.NoError(t, err)
+	require.NoError(t, restoring.Commit(ctx))
+}
+
 // An update of a filter target locks it first (Lock), in key order; a row
 // restored once Lock ran is not the update's.
 func TestLockedTargets_AnUpdateWritesTheRowsItsLockLocked(t *testing.T) {
 	ctx := testContext(t)
-	pause := newPauseAt(t, observe.StageOwner, false)
-	lt := newLockedTargets(t, pause)
-	price, err := lt.paused.Table().ParseMergePatch([]byte(`{"price":1}`))
+	lt := newLockedTargets(t, 1, nil)
+	price, err := lt.o.products.Table().ParseMergePatch([]byte(`{"price":1}`))
 	require.NoError(t, err)
-	first := make(chan updated, 1)
-	go func() {
-		res, err := lt.paused.Update(ctx, price, lt.both, lt.c.scopeA)
-		first <- updated{res: res, err: err}
-	}()
-	await(t, ctx, pause.reached, "the update's owner statement")
-
-	second := lt.restoreThenLockBoth(t, ctx)
-	pause.resume()
-	got := await(t, ctx, first, "the held update")
-	require.NoError(t, got.err, "the held update")
+	_, err = lt.o.products.Update(ctx, price, lt.targets(t, uuid.New(), uuid.New()), lt.c.scopeA)
+	require.NoError(t, err, "of no row, which prepares the statements")
+	done := make(chan updated, 1)
+	lt.restoredWhile(t, ctx, "products", func() {
+		res, err := lt.o.products.Update(ctx, price, lt.both, lt.c.scopeA)
+		done <- updated{res: res, err: err}
+	})
+	got := await(t, ctx, done, "the update")
+	require.NoError(t, got.err)
 	assert.Equal(t, []uuid.UUID{lt.e}, productIDs(got.res.Changed), "the row its Lock locked, not the one restored since")
-	then := await(t, ctx, second, "the update of both")
-	require.NoError(t, then.err, "the update of both")
-	assert.ElementsMatch(t, []uuid.UUID{lt.d, lt.e}, productIDs(then.res.Changed))
+	restored, err := lt.c.products.Get(ctx, nil, quarry.Key{lt.d}, lt.c.scopeA)
+	require.NoError(t, err)
+	assert.NotEqual(t, 1.0, restored.Item.Price)
 }
 
 // A replace that holds members to the stored row reads it first (Current)
@@ -164,7 +175,7 @@ func TestLockedTargets_AnUpdateWritesTheRowsItsLockLocked(t *testing.T) {
 func TestLockedTargets_AJudgedReplaceWritesNoRowItsJudgeDidNotRead(t *testing.T) {
 	ctx := testContext(t)
 	pause := newPauseAt(t, observe.StageCurrent, true)
-	lt := newLockedTargets(t, pause)
+	lt := newLockedTargets(t, 4, pause)
 	body := fmt.Sprintf(`{"id":%q,"name":"replaced","category":"toys","price":3,"sizes":["m"]}`, lt.d)
 	req, err := lt.paused.Table().ParseReplace([]byte(body))
 	require.NoError(t, err)
@@ -194,27 +205,23 @@ func TestLockedTargets_AJudgedReplaceWritesNoRowItsJudgeDidNotRead(t *testing.T)
 // delete's.
 func TestLockedTargets_AHardDeleteRemovesTheRowsItsLockLocked(t *testing.T) {
 	ctx := testContext(t)
-	pause := newPauseAt(t, observe.StageRelations, false)
-	lt := newLockedTargets(t, pause)
+	lt := newLockedTargets(t, 1, nil)
 	type deleted struct {
 		res quarry.DeleteResult[product]
 		err error
 	}
-	first := make(chan deleted, 1)
-	go func() {
-		res, err := lt.paused.Delete(ctx, lt.both, lt.c.scopeA, quarry.Hard())
-		first <- deleted{res: res, err: err}
-	}()
-	await(t, ctx, pause.reached, "the delete's pair removal")
-
-	second := lt.restoreThenLockBoth(t, ctx)
-	pause.resume()
-	got := await(t, ctx, first, "the held delete")
-	require.NoError(t, got.err, "the held delete")
+	_, err := lt.o.products.Delete(ctx, lt.targets(t, uuid.New(), uuid.New()), lt.c.scopeA, quarry.Hard())
+	require.NoError(t, err, "of no row, which prepares the statements")
+	done := make(chan deleted, 1)
+	lt.restoredWhile(t, ctx, "product_labels", func() {
+		res, err := lt.o.products.Delete(ctx, lt.both, lt.c.scopeA, quarry.Hard())
+		done <- deleted{res: res, err: err}
+	})
+	got := await(t, ctx, done, "the delete")
+	require.NoError(t, got.err)
 	assert.Equal(t, []uuid.UUID{lt.e}, productIDs(got.res.Deleted), "the row its Lock locked, not the one restored since")
-	then := await(t, ctx, second, "the update of both")
-	require.NoError(t, then.err, "the update of both")
-	assert.Equal(t, []uuid.UUID{lt.d}, productIDs(then.res.Changed), "e is gone")
+	_, err = lt.c.products.Get(ctx, nil, quarry.Key{lt.d}, lt.c.scopeA)
+	require.NoError(t, err, "the restored row is there")
 }
 
 // A row of the delete's that a write pairs once the delete has begun to

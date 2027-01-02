@@ -151,6 +151,7 @@ See [trust boundaries](../../docs/operations/trust-boundaries.md).
 | `include.go` | `include` relation projections and `expand` rows (`ExpandQuery`, `ExpandColumn`), capped per owner (`DefaultMaxIncludePerRelation`) and per list (`MaxIncludes`) |
 | `include_sql.go` | The include's and expansion's statements per dialect; the computed columns' names |
 | `include_cockroach.go` | CockroachDB includes and expansions: a correlated capped array of native SQL tuples per owner, materialized once and unpacked with ordinality; one array per owner-key column and shared scope parameters, with statement text independent of owner count |
+| `handed_keys.go` | `HandedKeys`, `NewHandedKeys`: the keys one statement of a transaction leaves in it for the next, on PostgreSQL and CockroachDB |
 | `page_read.go` | `PageRead`: one statement that reads a page, then its includes and expansions, on PostgreSQL and CockroachDB |
 | `key_set.go` | A key constraint's SQL: a row-value `IN` over a set bound as one parameter, through `Dialect.KeyIn` |
 | `key_compare.go` | One comparison rule for keys of every scalar type |

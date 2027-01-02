@@ -665,13 +665,9 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 				require.NoError(t, err)
 				_, _ = panics.Update(t.Context(), renaming, quarry.ByID("p1"), quarry.Scope{}, quarry.SkipUnchanged())
 			},
-			// Current is sent alone, its rows' keys binding Owner, so the
-			// panic ends the update before Owner starts.
-			want: on(
-				[]string{"begin", "current", "rollback"},
-				[]string{"acquire", "begin", "current", "rollback"},
-			),
-			panicked: on([]string{"current"}, []string{"current"})[0],
+			// SQLite runs Current before Owner starts.
+			want:     on([]string{"begin", "current", "rollback"}, []string{"acquire", "begin", "current", "owner"}),
+			panicked: "current",
 		},
 	}
 	for _, tc := range panicking {

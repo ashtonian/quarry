@@ -383,6 +383,10 @@ func (e Executor) Update(ctx context.Context, req backend.UpdateRequest, sink ba
 	if err != nil {
 		return err
 	}
+	handed, hands, err := sqlplan.HandUpdate(e.dialect, req, plan)
+	if err != nil {
+		return err
+	}
 	op := e.request(req.Resource.Table, req.Op())
 	violated := e.violation(req.Resource, rows)
 	related := e.violation(req.Resource, pairs)
@@ -392,7 +396,12 @@ func (e Executor) Update(ctx context.Context, req backend.UpdateRequest, sink ba
 			sink.Reset()
 		}
 		compare := e.compareTexts(ctx, tx, op, req.Resource, req.Catalog, req.Resource.Table)
-		attemptErr := updateTargets(ctx, tx, op, plan, sink, compare, violated)
+		var attemptErr error
+		if hands {
+			attemptErr = updateHanded(ctx, tx, op, plan, handed, sink, compare, violated)
+		} else {
+			attemptErr = updateTargets(ctx, tx, op, plan, sink, compare, violated)
+		}
 		if attemptErr != nil {
 			return attemptErr
 		}
@@ -437,18 +446,7 @@ func updateTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlpl
 		if err != nil {
 			return err
 		}
-		steps = append(steps, rowsStep(observe.StageConflict, conflict, func(rows backend.Rows) error {
-			if rows.Next() {
-				var index int64
-				scanErr := rows.Scan(&index)
-				if scanErr != nil {
-					return scanErr
-				}
-				unmet = &index
-			}
-			rowsErr := rows.Err()
-			return rowsErr
-		}))
+		steps = append(steps, conflictStep(conflict, &unmet))
 	}
 	var owner sqlplan.Statement
 	owner, err = plan.Owner.For(locked)
@@ -461,7 +459,7 @@ func updateTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlpl
 	if plan.Assigns {
 		read = sink.Changed
 	}
-	bound := &targetBound{max: plan.MaxRows, refusal: plan.TooManyRows, counts: plan.Stale != nil}
+	bound := boundOf(plan)
 	ownerStep := rowsStep(observe.StageOwner, owner, bound.counted(read))
 	ownerStep.Violation = violated
 	steps = append(steps, ownerStep)
@@ -496,6 +494,87 @@ func updateTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlpl
 		return nil
 	}
 	err = judgeTargets(sink, compare)
+	return err
+}
+
+// updateHanded runs plan's statements up to its owner statement in one batch of tx
+// (sqlplan.HandedUpdate): the rows the first locks are the update's targets, and
+// those after it reach no other. What updateTargets refuses between the two it
+// refuses after both, in the same order, when none of them has written: the
+// statements hold the same conditions.
+func updateHanded(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.Update, handed sqlplan.HandedUpdate, sink backend.UpdateSink, compare backend.CompareTexts, violated func(backend.Violation) error) error {
+	bound := boundOf(plan)
+	steps := []Step{firstStep(plan, handed.First, bound, sink)}
+	var unmet *int64
+	if handed.Conflict != nil {
+		steps = append(steps, conflictStep(*handed.Conflict, &unmet))
+	}
+	ownerStep := rowsStep(observe.StageOwner, handed.Owner, sink.Changed)
+	ownerStep.Violation = violated
+	steps = append(steps, ownerStep)
+	err := send(ctx, tx, op, !plan.HasRelations(), steps...)
+	if unmet != nil {
+		err = plan.ConflictError(*unmet)
+		return err
+	}
+	if err != nil {
+		return err
+	}
+	err = refuseTargets(ctx, tx, op, plan, bound, sink, compare)
+	return err
+}
+
+// conflictStep reads the position of the precondition a Conflict statement
+// returns, if any, into unmet.
+func conflictStep(conflict sqlplan.Statement, unmet **int64) Step {
+	step := rowsStep(observe.StageConflict, conflict, func(rows backend.Rows) error {
+		if rows.Next() {
+			var index int64
+			err := rows.Scan(&index)
+			if err != nil {
+				return err
+			}
+			*unmet = &index
+		}
+		err := rows.Err()
+		return err
+	})
+	return step
+}
+
+// boundOf counts the rows plan's first statement, or its owner statement
+// without one, reads.
+func boundOf(plan *sqlplan.Update) *targetBound {
+	bound := &targetBound{max: plan.MaxRows, refusal: plan.TooManyRows, counts: plan.Stale != nil}
+	return bound
+}
+
+// firstStep is the step of plan's first statement, its Current or its Lock, as
+// stmt runs it.
+func firstStep(plan *sqlplan.Update, stmt sqlplan.Statement, bound *targetBound, sink backend.UpdateSink) Step {
+	if plan.Current != nil {
+		current := rowsStep(observe.StageCurrent, stmt, bound.counted(sink.Targets))
+		return current
+	}
+	lock := rowsStep(observe.StageLock, stmt, bound.counted(sink.Locked))
+	return lock
+}
+
+// refuseTargets refuses plan's update for the rows its first statement read: more
+// than its bound (sqlplan.Update.MaxRows) is ErrTooManyRows, a row that does
+// not hold what the update expects of it is E2094 (refuseStale), and a key that
+// reached no row of an update that requires every one is refused
+// (requireTargets).
+func refuseTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.Update, bound *targetBound, sink backend.UpdateSink, compare backend.CompareTexts) error {
+	err := bound.check()
+	if err != nil {
+		return err
+	}
+	err = refuseStale(ctx, tx, op, plan.Stale, bound.read, plan.StaleError)
+	if err != nil {
+		return err
+	}
+	err = requireTargets(plan, sink, compare)
 	return err
 }
 
@@ -563,33 +642,20 @@ func countStale(ctx context.Context, tx Conn, op backend.Request, stmts ...sqlpl
 
 // lockTargets sends plan's first statement, Current or Lock, alone and
 // returns the keys of the rows it locked, which the update's later
-// statements are bound to. A filter target that reads more rows than its
-// bound (sqlplan.Update.MaxRows) is ErrTooManyRows, a row that does not hold
-// what the update expects of it is E2094 (refuseStale), a key that reached no
-// row of an update that requires every one is refused (requireTargets), and a
-// judged update's targets are judged (judgeTargets), before anything is
+// statements are bound to. The update is refused for them (refuseTargets), and
+// a judged update's targets are judged (judgeTargets), before anything is
 // written.
 func lockTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.Update, sink backend.UpdateSink, compare backend.CompareTexts) ([]core.Key, error) {
-	bound := &targetBound{max: plan.MaxRows, refusal: plan.TooManyRows, counts: plan.Stale != nil}
-	var first Step
+	bound := boundOf(plan)
+	first := plan.Lock
 	if plan.Current != nil {
-		first = rowsStep(observe.StageCurrent, *plan.Current, bound.counted(sink.Targets))
-	} else {
-		first = rowsStep(observe.StageLock, *plan.Lock, bound.counted(sink.Locked))
+		first = plan.Current
 	}
-	err := tx.Send(ctx, op, first)
+	err := tx.Send(ctx, op, firstStep(plan, *first, bound, sink))
 	if err != nil {
 		return nil, err
 	}
-	err = bound.check()
-	if err != nil {
-		return nil, err
-	}
-	err = refuseStale(ctx, tx, op, plan.Stale, bound.read, plan.StaleError)
-	if err != nil {
-		return nil, err
-	}
-	err = requireTargets(plan, sink, compare)
+	err = refuseTargets(ctx, tx, op, plan, bound, sink, compare)
 	if err != nil {
 		return nil, err
 	}
@@ -1033,6 +1099,10 @@ func (e Executor) Delete(ctx context.Context, req backend.DeleteRequest, sink ba
 	if err != nil {
 		return err
 	}
+	handed, hands, err := sqlplan.HandDelete(e.dialect, req, plan)
+	if err != nil {
+		return err
+	}
 	op := e.request(req.Resource.Table, observe.OperationDelete)
 	violated := e.violation(req.Resource, valueless(req.Constraints))
 	// Of several keys the sink finds one that reached no row once the others'
@@ -1042,31 +1112,18 @@ func (e Executor) Delete(ctx context.Context, req backend.DeleteRequest, sink ba
 		if op.Attempt > 1 {
 			sink.Reset()
 		}
-		var locked []core.Key
-		if plan.Lock != nil {
-			bound := &targetBound{max: plan.MaxRows, refusal: plan.TooManyRows}
-			lockErr := tx.Send(ctx, op, rowsStep(observe.StageLock, *plan.Lock, bound.counted(sink.Locked)))
-			if lockErr != nil {
-				return lockErr
-			}
-			lockErr = bound.check()
-			if lockErr != nil {
-				return lockErr
-			}
-			locked, lockErr = sink.LockedKeys()
-			if lockErr != nil {
-				return lockErr
-			}
+		d := &deletion{tx: tx, op: op, plan: plan, sink: sink, violated: violated, last: !refusesDeleted}
+		var reached int
+		var attemptErr error
+		if hands {
+			reached, attemptErr = d.handing(ctx, handed)
+		} else {
+			reached, attemptErr = d.locking(ctx)
 		}
-		reached := len(locked)
-		if plan.Lock == nil || len(locked) > 0 {
-			deleted, deleteErr := deleteRows(ctx, tx, op, !refusesDeleted, plan, sink, locked, violated)
-			if deleteErr != nil {
-				return deleteErr
-			}
-			reached = max(reached, deleted)
+		if attemptErr != nil {
+			return attemptErr
 		}
-		attemptErr := refuseStale(ctx, tx, op, plan.Stale, reached, plan.StaleError)
+		attemptErr = refuseStale(ctx, tx, op, plan.Stale, reached, plan.StaleError)
 		if attemptErr != nil {
 			return attemptErr
 		}
@@ -1080,81 +1137,189 @@ func (e Executor) Delete(ctx context.Context, req backend.DeleteRequest, sink ba
 	return transactErr
 }
 
-// deleteRows sends plan's reread, when it has one, its pair removals and
-// then its DELETE, over the rows with keys locked, each pair removed counted
-// into the sink's relation rows. The DELETE leaves a row that holds a pair
-// again, one another transaction committed since the removal without locking
-// the row, and the row's earlier pairs are gone by then; so while locked rows
-// are left (sqlplan.Delete.Left), it removes their pairs and deletes them
-// again. Each further run is one more such pair, so ctx is the only bound the
-// loop needs. A repeated run that found neither a pair nor a row to delete
-// leaves rows that are the database's to keep: they fail the delete once it
-// has removed pairs (sqlplan.Delete.Kept), and are missing otherwise. last says
-// that a DELETE nothing follows is the delete's last statement (send). It
-// returns how many rows it deleted.
-func deleteRows(ctx context.Context, tx Conn, op backend.Request, last bool, plan *sqlplan.Delete, sink backend.DeleteSink, locked []core.Key, violated func(backend.Violation) error) (int, error) {
-	var lead []Step
-	if plan.Reread != nil {
-		reread, err := plan.Reread.For(locked)
+// deletion is one attempt at a delete, in its transaction.
+type deletion struct {
+	tx       Conn
+	op       backend.Request
+	plan     *sqlplan.Delete
+	sink     backend.DeleteSink
+	violated func(backend.Violation) error
+	// last says that a DELETE nothing follows is the delete's last statement
+	// (send).
+	last bool
+	// unpaired are the pairs removed so far.
+	unpaired int64
+}
+
+// run is what a run of the delete's statements found: the pairs it removed and
+// the rows it deleted.
+type run struct {
+	moved   int64
+	deleted int
+}
+
+// locking runs the delete with its Lock, if it has one, sent alone: the rows it
+// locks are the delete's, and a filter target past its bound is refused before
+// any goes. It returns how many rows the delete reached.
+func (d *deletion) locking(ctx context.Context) (int, error) {
+	var locked []core.Key
+	if d.plan.Lock != nil {
+		bound, step := d.lockStep(*d.plan.Lock)
+		err := d.tx.Send(ctx, d.op, step)
 		if err != nil {
 			return 0, err
 		}
-		lead = append(lead, rowsStep(observe.StageReread, reread, sink.Reread))
+		locked, err = d.locked(bound)
+		if err != nil || len(locked) == 0 {
+			return 0, err
+		}
 	}
-	var unpaired int64
-	repeated := false
-	total := 0
-	for {
-		var moved int64
-		removed := func(n int64) {
-			sink.RelationRows(n)
-			unpaired += n
-			moved += n
-		}
-		steps := make([]Step, 0, len(lead)+len(plan.Pairs)+1)
-		steps = append(steps, lead...)
-		lead = nil
-		for _, pairs := range plan.Pairs {
-			removal, err := pairs.For(locked)
-			if err != nil {
-				return total, err
-			}
-			steps = append(steps, Step{Name: observe.StageRelations, SQL: removal.SQL, Args: removal.Args, Changed: removed})
-		}
-		owner, err := plan.Owner.For(locked)
+	steps, err := d.boundSteps(locked, d.plan.Reread)
+	if err != nil {
+		return 0, err
+	}
+	first := &run{}
+	err = d.send(ctx, first, nil, steps)
+	if err != nil {
+		return 0, err
+	}
+	reached, err := d.settle(ctx, locked, first)
+	return reached, err
+}
+
+// handing runs the delete with its Lock in the batch of the statements that
+// reach the rows it locks (sqlplan.HandedDelete), which reach none of a filter
+// target past its bound: the delete is refused after them as locking refuses it
+// before. It returns how many rows the delete reached.
+func (d *deletion) handing(ctx context.Context, handed sqlplan.HandedDelete) (int, error) {
+	bound, lock := d.lockStep(handed.Lock)
+	first := &run{}
+	err := d.send(ctx, first, []Step{lock}, deleteSteps{reread: handed.Reread, pairs: handed.Pairs, owner: handed.Owner})
+	if err != nil {
+		return 0, err
+	}
+	locked, err := d.locked(bound)
+	if err != nil || len(locked) == 0 {
+		return 0, err
+	}
+	reached, err := d.settle(ctx, locked, first)
+	return reached, err
+}
+
+// lockStep is the step of the delete's Lock as stmt runs it, and the count of
+// the rows it reads.
+func (d *deletion) lockStep(stmt sqlplan.Statement) (*targetBound, Step) {
+	bound := &targetBound{max: d.plan.MaxRows, refusal: d.plan.TooManyRows}
+	step := rowsStep(observe.StageLock, stmt, bound.counted(d.sink.Locked))
+	return bound, step
+}
+
+// locked are the keys of the rows the delete's Lock locked, as bound admits them.
+func (d *deletion) locked(bound *targetBound) ([]core.Key, error) {
+	err := bound.check()
+	if err != nil {
+		return nil, err
+	}
+	keys, err := d.sink.LockedKeys()
+	return keys, err
+}
+
+// deleteSteps are the statements of one run: the reread, for a delete that has
+// one, the pair removals and the DELETE.
+type deleteSteps struct {
+	reread *sqlplan.Statement
+	pairs  []sqlplan.Statement
+	owner  sqlplan.Statement
+}
+
+// boundSteps are a run's statements bound to the keys locked.
+func (d *deletion) boundSteps(locked []core.Key, rereads *sqlplan.Bound) (deleteSteps, error) {
+	steps := deleteSteps{pairs: make([]sqlplan.Statement, len(d.plan.Pairs))}
+	if rereads != nil {
+		reread, err := rereads.For(locked)
 		if err != nil {
-			return total, err
+			return deleteSteps{}, err
 		}
-		deleted := 0
-		deleteStep := rowsStep(observe.StageDelete, owner, func(rows backend.Rows) error {
-			counted := &countedRows{Rows: rows, n: &deleted}
-			deletedErr := sink.Deleted(counted)
-			return deletedErr
-		})
-		deleteStep.Violation = violated
-		steps = append(steps, deleteStep)
-		err = send(ctx, tx, op, last && len(plan.Pairs) == 0, steps...)
+		steps.reread = &reread
+	}
+	for i, pairs := range d.plan.Pairs {
+		removal, err := pairs.For(locked)
 		if err != nil {
-			return total, err
+			return deleteSteps{}, err
 		}
-		total += deleted
-		if len(plan.Pairs) == 0 || deleted == len(locked) {
-			return total, nil
-		}
-		left, err := lockedLeft(ctx, tx, op, plan, sink, locked)
+		steps.pairs[i] = removal
+	}
+	owner, err := d.plan.Owner.For(locked)
+	if err != nil {
+		return deleteSteps{}, err
+	}
+	steps.owner = owner
+	return steps, nil
+}
+
+// send sends a run's statements after lead and counts what they did into r, each
+// pair removed into the sink's relation rows.
+func (d *deletion) send(ctx context.Context, r *run, lead []Step, stmts deleteSteps) error {
+	steps := make([]Step, 0, len(lead)+len(stmts.pairs)+2)
+	steps = append(steps, lead...)
+	if stmts.reread != nil {
+		steps = append(steps, rowsStep(observe.StageReread, *stmts.reread, d.sink.Reread))
+	}
+	removed := func(n int64) {
+		d.sink.RelationRows(n)
+		d.unpaired += n
+		r.moved += n
+	}
+	for _, removal := range stmts.pairs {
+		steps = append(steps, Step{Name: observe.StageRelations, SQL: removal.SQL, Args: removal.Args, Changed: removed})
+	}
+	deleteStep := rowsStep(observe.StageDelete, stmts.owner, func(rows backend.Rows) error {
+		counted := &countedRows{Rows: rows, n: &r.deleted}
+		err := d.sink.Deleted(counted)
+		return err
+	})
+	deleteStep.Violation = d.violated
+	steps = append(steps, deleteStep)
+	err := send(ctx, d.tx, d.op, d.last && len(stmts.pairs) == 0, steps...)
+	return err
+}
+
+// settle ends a delete whose first run over the rows with keys locked is done.
+// The DELETE leaves a row that holds a pair again, one another transaction
+// committed since the removal without locking the row, and the row's earlier
+// pairs are gone by then; so while locked rows are left (sqlplan.Delete.Left), it
+// removes their pairs and deletes them again. Each further run is one more such
+// pair, so ctx is the only bound the loop needs. A repeated run that found
+// neither a pair nor a row to delete leaves rows that are the database's to keep:
+// they fail the delete once it has removed pairs (sqlplan.Delete.Kept), and are
+// missing otherwise. It returns how many rows the delete reached.
+func (d *deletion) settle(ctx context.Context, locked []core.Key, first *run) (int, error) {
+	reached := max(len(locked), first.deleted)
+	last := first
+	for repeated := false; len(d.plan.Pairs) > 0 && last.deleted != len(locked); repeated = true {
+		left, err := lockedLeft(ctx, d.tx, d.op, d.plan, d.sink, locked)
 		if err != nil || len(left) == 0 {
-			return total, err
+			return reached, err
 		}
-		if repeated && moved == 0 && deleted == 0 {
-			if unpaired == 0 {
-				return total, nil
+		if repeated && last.moved == 0 && last.deleted == 0 {
+			if d.unpaired == 0 {
+				return reached, nil
 			}
-			err = plan.Kept(len(left))
-			return total, err
+			err = d.plan.Kept(len(left))
+			return reached, err
 		}
-		repeated = true
 		locked = left
+		steps, err := d.boundSteps(locked, nil)
+		if err != nil {
+			return reached, err
+		}
+		last = &run{}
+		err = d.send(ctx, last, nil, steps)
+		if err != nil {
+			return reached, err
+		}
 	}
+	return reached, nil
 }
 
 // lockedLeft are the keys of the rows with keys locked that are still

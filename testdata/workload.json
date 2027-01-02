@@ -1,4 +1,283 @@
 {
+  "create/batch": {
+    "created": [
+      {
+        "id": 1,
+        "tenant_id": 4,
+        "supplier_id": 179,
+        "name": "Cog Anvil 00004",
+        "status": "active",
+        "price": 84.82,
+        "rating": 1.7,
+        "created_at": "2026-10-05T18:50:26Z",
+        "attrs": {
+          "color": "Ruby",
+          "labels": [
+            "local"
+          ],
+          "size": 4,
+          "sku": "sku-00004"
+        },
+        "released_on": "2023-07-14",
+        "cutoff": "04:15:00",
+        "cost": "92.8973",
+        "lead_time": "P14D",
+        "source_ip": "198.51.100.5",
+        "external_id": "c52edbf6-6758-59d3-8892-f59036562165"
+      },
+      {
+        "id": 2,
+        "tenant_id": 4,
+        "supplier_id": 173,
+        "name": "hinge Écrou 00008",
+        "status": "active",
+        "price": 70.55,
+        "rating": 3.3,
+        "created_at": "2026-03-28T00:45:36Z",
+        "attrs": {
+          "color": "teal",
+          "labels": [
+            "local",
+            "sale"
+          ],
+          "size": 4,
+          "sku": "sku-00008"
+        },
+        "released_on": "2022-03-23",
+        "cutoff": "10:20:00",
+        "cost": "2.4428",
+        "lead_time": "P59D",
+        "source_ip": "198.51.100.68",
+        "external_id": "6df9248a-0d2f-5e97-9b82-f399e881eeb1"
+      },
+      {
+        "id": 3,
+        "tenant_id": 4,
+        "supplier_id": 174,
+        "name": "Lever Anvil 00012",
+        "status": "active",
+        "price": 75.45,
+        "rating": null,
+        "created_at": "2026-11-14T06:38:52Z",
+        "attrs": {
+          "color": "teal",
+          "labels": [
+            "fragile",
+            "sale"
+          ],
+          "size": 1,
+          "sku": "sku-00012"
+        },
+        "released_on": "2023-08-31",
+        "cutoff": "06:24:00",
+        "cost": "86.0124",
+        "lead_time": "P71D",
+        "source_ip": "192.0.2.118",
+        "external_id": "75557271-f94c-5cf6-af92-1ec20239d231"
+      },
+      {
+        "id": 4,
+        "tenant_id": 4,
+        "supplier_id": 196,
+        "name": "Cog bracket 00016",
+        "status": "active",
+        "price": 104.58,
+        "rating": 0.2,
+        "created_at": "2026-12-11T21:00:12Z",
+        "attrs": {
+          "color": "black",
+          "labels": [
+            "imported"
+          ],
+          "size": 1,
+          "sku": "sku-00016"
+        },
+        "released_on": "2025-11-12",
+        "cutoff": "13:51:00",
+        "cost": "6.773",
+        "lead_time": "P81D",
+        "source_ip": "203.0.113.137",
+        "external_id": "59513a29-9cbf-5c1c-8441-67965545013b"
+      },
+      {
+        "id": 5,
+        "tenant_id": 4,
+        "supplier_id": 195,
+        "name": "bracket Anvil 00020",
+        "status": "active",
+        "price": 89.68,
+        "rating": 1.6,
+        "created_at": "2026-10-19T19:33:36Z",
+        "attrs": {
+          "color": "white",
+          "labels": [
+            "local",
+            "bulk"
+          ],
+          "size": 3,
+          "sku": "sku-00020"
+        },
+        "released_on": "2023-02-18",
+        "cutoff": "03:00:00",
+        "cost": "78.3196",
+        "lead_time": "P65D",
+        "source_ip": "192.0.2.122",
+        "external_id": "da06bb81-6d92-5955-b4dd-a52a26fd871f"
+      },
+      {
+        "id": 6,
+        "tenant_id": 4,
+        "supplier_id": 159,
+        "name": "hinge bracket 00024",
+        "status": "active",
+        "price": 64.32,
+        "rating": null,
+        "created_at": "2026-11-09T23:57:52Z",
+        "attrs": {
+          "color": "olive",
+          "labels": [
+            "new"
+          ],
+          "size": 2,
+          "sku": "sku-00024"
+        },
+        "released_on": "2022-11-06",
+        "cutoff": "15:15:00",
+        "cost": "82.7232",
+        "lead_time": "P42D",
+        "source_ip": "203.0.113.237",
+        "external_id": "0013cd43-43e9-5029-851d-8979a9ac6fca"
+      },
+      {
+        "id": 7,
+        "tenant_id": 4,
+        "supplier_id": 197,
+        "name": "flange bracket 00028",
+        "status": "active",
+        "price": 32.84,
+        "rating": 0.9,
+        "created_at": "2026-10-20T03:52:42Z",
+        "attrs": {
+          "color": "red",
+          "labels": [
+            "eco",
+            "sale"
+          ],
+          "size": 3,
+          "sku": "sku-00028"
+        },
+        "released_on": "2024-08-19",
+        "cutoff": "13:39:00",
+        "cost": "44.3704",
+        "lead_time": "P58D",
+        "source_ip": "198.51.100.2",
+        "external_id": "3dcd995b-1988-5da4-a4b3-e9c92aa10156"
+      },
+      {
+        "id": 8,
+        "tenant_id": 4,
+        "supplier_id": 152,
+        "name": "flange Cog 00032",
+        "status": "draft",
+        "price": 62.61,
+        "rating": 0.8,
+        "created_at": "2026-12-23T22:07:35Z",
+        "attrs": {
+          "color": "Ruby",
+          "labels": [
+            "new",
+            "local"
+          ],
+          "size": 1,
+          "sku": "sku-00032"
+        },
+        "released_on": "2025-11-13",
+        "cutoff": "04:34:00",
+        "cost": "32.8385",
+        "lead_time": "P1M",
+        "source_ip": "198.51.100.194",
+        "external_id": "930748f9-be0f-5282-9cd1-b642d23aa479"
+      },
+      {
+        "id": 9,
+        "tenant_id": 4,
+        "supplier_id": 172,
+        "name": "Cog Écrou 00036",
+        "status": "active",
+        "price": 139.27,
+        "rating": 3.9,
+        "created_at": "2026-04-30T22:52:25Z",
+        "attrs": {
+          "color": "black",
+          "labels": [
+            "sale",
+            "local"
+          ],
+          "size": 3,
+          "sku": "sku-00036"
+        },
+        "released_on": "2024-01-12",
+        "cutoff": "10:21:00",
+        "cost": "66.7788",
+        "lead_time": "P61D",
+        "source_ip": "203.0.113.159",
+        "external_id": "ed9c4f23-1d5c-5695-99d3-46b2020bd988"
+      },
+      {
+        "id": 10,
+        "tenant_id": 4,
+        "supplier_id": 199,
+        "name": "bracket bracket 00040",
+        "status": "active",
+        "price": 2.04,
+        "rating": 2.3,
+        "created_at": "2026-01-22T02:55:07Z",
+        "attrs": {
+          "color": "black",
+          "labels": [
+            "local",
+            "bulk"
+          ],
+          "size": 2,
+          "sku": "sku-00040"
+        },
+        "released_on": "2024-07-22",
+        "cutoff": "15:47:00",
+        "cost": "22.1467",
+        "lead_time": "P85D",
+        "source_ip": "192.0.2.172",
+        "external_id": "0ae31627-dd1f-5687-98f2-b32924ef0e90"
+      }
+    ]
+  },
+  "create/row": {
+    "created": [
+      {
+        "id": 1,
+        "tenant_id": 4,
+        "supplier_id": 179,
+        "name": "Cog Anvil 00004",
+        "status": "active",
+        "price": 84.82,
+        "rating": 1.7,
+        "created_at": "2026-10-05T18:50:26Z",
+        "attrs": {
+          "color": "Ruby",
+          "labels": [
+            "local"
+          ],
+          "size": 4,
+          "sku": "sku-00004"
+        },
+        "released_on": "2023-07-14",
+        "cutoff": "04:15:00",
+        "cost": "92.8973",
+        "lead_time": "P14D",
+        "source_ip": "198.51.100.5",
+        "external_id": "c52edbf6-6758-59d3-8892-f59036562165"
+      }
+    ]
+  },
   "facets/status-supplier-tags": {
     "facets": {
       "status": [

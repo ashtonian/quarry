@@ -3,6 +3,7 @@
 package plans
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"database/sql"
@@ -20,6 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/corpus/kit"
 	"github.com/ashtonian/quarry/patch"
@@ -27,11 +29,13 @@ import (
 )
 
 // The tenants the workload reads and writes: lists and facets read one,
-// updates write another, so a timed update never changes what a list
-// answers. wlPageLen is the products' default page size.
+// updates write another and creates add to a third, so a timed write never
+// changes what another case answers. wlPageLen is the products' default page
+// size.
 const (
 	wlReader  = 2
 	wlWriter  = 3
+	wlCreator = 4
 	wlPageLen = 25
 )
 
@@ -42,6 +46,11 @@ func wlReadScope() quarry.Scope {
 
 func wlWriteScope() quarry.Scope {
 	scope := quarry.Scope{Tenant: strconv.Itoa(wlWriter)}
+	return scope
+}
+
+func wlCreateScope() quarry.Scope {
+	scope := quarry.Scope{Tenant: strconv.Itoa(wlCreator)}
 	return scope
 }
 
@@ -66,9 +75,12 @@ func wlBatch() []int64 {
 	return ids
 }
 
-// wlCases are the workload's requests, each a page, facets or update a
-// catalog API serves.
+// wlCases are the workload's requests, each a page, facets, update or create
+// a catalog API serves. The creates are last: each run of one adds rows, and
+// the plans of the cases before them are read over the table as it was
+// seeded.
 func wlCases() []wlCase {
+	ids := wlNewIDs()
 	recent := func(q wlSQL) (string, []any) {
 		args := []any{wlReader, "active"}
 		return "WHERE tenant_id = {1} AND status = {2} ORDER BY created_at DESC, id DESC", args
@@ -239,6 +251,10 @@ func wlCases() []wlCase {
 			allocating(map[kit.Kind]float64{kit.SQLite: 1100, kit.Postgres: 1550}).
 			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 2, Acquires: 1}}),
 		wlRetagCase(),
+		wlCreateCase("create/row", 1, ids).allocating(map[kit.Kind]float64{kit.SQLite: 500, kit.Postgres: 550}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 2, Acquires: 1}}),
+		wlCreateCase("create/batch", 10, ids).allocating(map[kit.Kind]float64{kit.SQLite: 3650, kit.Postgres: 4200}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 2, Acquires: 1}}),
 	}
 	return cases
 }
@@ -703,6 +719,177 @@ func wlRetagCase() wlCase {
 	c = c.allocating(map[kit.Kind]float64{kit.SQLite: 50650, kit.Postgres: 65650, kit.Cockroach: 65700}).
 		sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 4, Acquires: 2}})
 	return c
+}
+
+// wlNewIDs hands out the ids of products no row has yet, n in a row from the
+// one it returns. Every create of one catalog takes its ids from the same one.
+func wlNewIDs() func(n int) int64 {
+	last := int64(wlTenants * wlProductsEach)
+	take := func(n int) int64 {
+		first := last + 1
+		last += int64(n)
+		return first
+	}
+	return take
+}
+
+// wlCreateCase creates n of the creator's products: copies of its first n
+// under ids of their own, every column a client writes named in the body. One
+// is sent as an object and several as an array, which the pgx providers bind
+// each in a form of its own. Each run stores rows alike but for their ids.
+func wlCreateCase(name string, n int, ids func(n int) int64) wlCase {
+	c := wlCase{
+		name: name,
+		quarry: func(t testing.TB, c wlCatalog) wlRun {
+			t.Helper()
+			members := wlCreateMembers(t, n)
+			fn := func(ctx context.Context) (wlAnswer, error) {
+				first := ids(n)
+				body := wlCreateBody(first, members)
+				rows, err := c.products.Table().ParseCreateRequest("application/json", bytes.NewReader(body))
+				if err != nil {
+					return wlAnswer{}, err
+				}
+				res, err := c.products.Create(ctx, rows, wlCreateScope())
+				if err != nil {
+					return wlAnswer{}, err
+				}
+				created := wlCreatedAnswer(res.Created, first)
+				return created, nil
+			}
+			return fn
+		},
+		hand: func(t testing.TB, q wlSQL) wlRun {
+			copied := wlCreatedFrom(n)
+			hand := func(ctx context.Context) (wlAnswer, error) {
+				first := ids(n)
+				products := slices.Clone(copied)
+				for i := range products {
+					products[i].ID = first + int64(i)
+				}
+				created, err := q.create(ctx, products)
+				if err != nil {
+					return wlAnswer{}, err
+				}
+				answer := wlCreatedAnswer(created, first)
+				return answer, nil
+			}
+			return hand
+		},
+	}
+	return c
+}
+
+// wlCreatedFrom are the products a create of n copies, the creator's first.
+func wlCreatedFrom(n int) []wlProduct {
+	products := slices.DeleteFunc(wlProducts(), func(p wlProduct) bool {
+		other := p.TenantID != wlCreator
+		return other
+	})
+	copied := products[:n]
+	return copied
+}
+
+// wlCreateMembers are the members of a create's body for each product it
+// copies but its id, which a run adds: the whole row but its tenant, which the
+// scope names.
+func wlCreateMembers(t testing.TB, n int) [][]byte {
+	t.Helper()
+	members := make([][]byte, n)
+	for i, p := range wlCreatedFrom(n) {
+		row, err := json.Marshal(p)
+		require.NoError(t, err)
+		var fields map[string]json.RawMessage
+		require.NoError(t, json.Unmarshal(row, &fields))
+		delete(fields, "id")
+		delete(fields, "tenant_id")
+		members[i], err = json.Marshal(fields)
+		require.NoError(t, err)
+	}
+	return members
+}
+
+// wlCreateBody is the body that creates a product of each of members, their
+// ids counted from first: an object for one and an array for several.
+func wlCreateBody(first int64, members [][]byte) []byte {
+	size := len("[]")
+	for _, m := range members {
+		size += len(`{"id":,`) + len("9223372036854775807") + len(m)
+	}
+	body := make([]byte, 0, size)
+	if len(members) > 1 {
+		body = append(body, '[')
+	}
+	for i, m := range members {
+		if i > 0 {
+			body = append(body, ',')
+		}
+		body = append(body, `{"id":`...)
+		body = strconv.AppendInt(body, first+int64(i), 10)
+		body = append(body, ',')
+		body = append(body, m[1:]...)
+	}
+	if len(members) > 1 {
+		body = append(body, ']')
+	}
+	return body
+}
+
+// wlCreatedAnswer is the products a create stored, whose ids count from
+// first, in the order of their ids, each with its place for its id.
+func wlCreatedAnswer(products []wlProduct, first int64) wlAnswer {
+	for i := range products {
+		products[i].ID -= first - 1
+		products[i].CreatedAt = products[i].CreatedAt.UTC()
+	}
+	answer := wlAnswer{Created: products}
+	return answer
+}
+
+// create inserts products in one statement, as written by hand, and is the
+// rows as stored, by id.
+func (q wlSQL) create(ctx context.Context, products []wlProduct) ([]wlProduct, error) {
+	tuples := make([]string, len(products))
+	var args []any
+	for i, p := range products {
+		values, err := q.values(p)
+		if err != nil {
+			return nil, err
+		}
+		phs := make([]string, len(values))
+		for j := range values {
+			phs[j] = "{" + strconv.Itoa(len(args)+j+1) + "}"
+		}
+		tuples[i] = "(" + strings.Join(phs, ", ") + ")"
+		args = append(args, values...)
+	}
+	rows, err := q.products(ctx, "INSERT INTO wl_products ("+wlColumns+") VALUES "+strings.Join(tuples, ", ")+" RETURNING "+wlColumns, args...)
+	if err != nil {
+		return nil, err
+	}
+	created := make([]wlProduct, len(rows))
+	for i, r := range rows {
+		created[i] = r.wlProduct
+	}
+	slices.SortFunc(created, func(a, b wlProduct) int {
+		compare := cmp.Compare(a.ID, b.ID)
+		return compare
+	})
+	return created, nil
+}
+
+// values are p's columns in wlColumns' order, as the engine's driver binds
+// them: a creation time on SQLite as the text quarry stores.
+func (q wlSQL) values(p wlProduct) ([]any, error) {
+	created, err := q.dialect.MarshalValue(p.CreatedAt, core.TypeInfo{Type: core.FieldTypeTimestamp})
+	if err != nil {
+		return nil, err
+	}
+	values := []any{
+		p.ID, p.TenantID, p.SupplierID, p.Name, p.Status, p.Price, p.Rating, created, string(p.Attrs),
+		p.ReleasedOn, p.Cutoff, p.Cost, p.LeadTime, p.SourceIP, p.ExternalID,
+	}
+	return values, nil
 }
 
 // retag is a replacement of the tags of wlRetagCase's products with tags, as

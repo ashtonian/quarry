@@ -24,6 +24,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"uuid"
 
 	"github.com/jackc/pgx/v5"
 
@@ -36,6 +37,7 @@ import (
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/observe"
 	"github.com/ashtonian/quarry/quarryerr"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // SQLSTATE codes the transport reads.
@@ -854,26 +856,70 @@ type batchRead struct {
 	unwinding bool
 }
 
-// pgxArgs are args as pgx writes them in binary in every query mode: a
-// dialect's array of UUIDs as one of pgtype's. pgx would otherwise bind the
-// literal the array's Value is, which the database parses.
+// pgxArgs are args as pgx writes them in binary, in every query mode that
+// sends any: a dialect.ArrayParam as one of pgtype's values. pgx would otherwise
+// bind the literal the array's Value is, which the database parses.
 func pgxArgs(args []any) []any {
 	converted := args
 	for i, arg := range args {
-		held, ok := arg.(dialect.UUIDs)
-		if !ok {
+		var array any
+		switch held := arg.(type) {
+		case dialect.ArrayParam[uuid.UUID]:
+			array = pgtypeArray(held, pgUUID)
+		case dialect.ArrayParam[dialect.Date]:
+			array = pgtypeArray(held, pgDate)
+		case dialect.ArrayParam[dialect.Timestamp]:
+			array = pgtypeArray(held, pgTimestamp)
+		case dialect.ArrayParam[dialect.TimeOfDay]:
+			array = pgtypeArray(held, pgTime)
+		case dialect.ArrayParam[rowtype.Interval]:
+			array = pgtypeArray(held, pgInterval)
+		default:
 			continue
-		}
-		ids := make([]pgtype.UUID, len(held))
-		for j, id := range held {
-			ids[j] = pgtype.UUID{Bytes: id.V, Valid: id.Valid}
 		}
 		if &converted[0] == &args[0] {
 			converted = slices.Clone(args)
 		}
-		converted[i] = ids
+		converted[i] = array
 	}
 	return converted
+}
+
+// pgtypeArray is held as pgtype's values, a NULL the type's zero value, which is
+// invalid.
+func pgtypeArray[T dialect.Element, P any](held dialect.ArrayParam[T], valueOf func(T) P) []P {
+	values := make([]P, len(held))
+	for i, element := range held {
+		if element.Valid {
+			values[i] = valueOf(element.V)
+		}
+	}
+	return values
+}
+
+func pgUUID(id uuid.UUID) pgtype.UUID {
+	value := pgtype.UUID{Bytes: id, Valid: true}
+	return value
+}
+
+func pgDate(d dialect.Date) pgtype.Date {
+	value := pgtype.Date{Time: time.Time(d), Valid: true}
+	return value
+}
+
+func pgTimestamp(t dialect.Timestamp) pgtype.Timestamp {
+	value := pgtype.Timestamp{Time: time.Time(t), Valid: true}
+	return value
+}
+
+func pgTime(t dialect.TimeOfDay) pgtype.Time {
+	value := pgtype.Time{Microseconds: time.Duration(t).Microseconds(), Valid: true}
+	return value
+}
+
+func pgInterval(iv rowtype.Interval) pgtype.Interval {
+	value := pgtype.Interval{Months: iv.Months, Days: iv.Days, Microseconds: iv.Microseconds, Valid: true}
+	return value
 }
 
 // queue queues step i on b, its result read through a callback that ends

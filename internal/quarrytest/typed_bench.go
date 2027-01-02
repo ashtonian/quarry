@@ -15,18 +15,22 @@ import (
 	"github.com/ashtonian/quarry/rowtype"
 )
 
-// TypedRow is a row of typed_rows: one column of each scalar type a
-// parameter binds as its own type, so a write of every column measures
+// TypedRow is a row of typed_rows: one column of each type a parameter binds
+// in a form of its own, and a list, so a write of every column measures
 // what binding its values costs.
 type TypedRow struct {
-	ID   int64           `json:"id"   db:"id"   quarry:"filter,sort"`
-	I8   int64           `json:"i8"   db:"i8"   quarry:"patch"`
-	F8   float64         `json:"f8"   db:"f8"   quarry:"patch"`
-	Num  decimal.Decimal `json:"num"  db:"num"  quarry:"patch"`
-	At   time.Time       `json:"at"   db:"at"   quarry:"patch"`
-	Day  rowtype.Date    `json:"day"  db:"day"  quarry:"patch"`
-	U    uuid.UUID       `json:"u"    db:"u"    quarry:"patch"`
-	Flag bool            `json:"flag" db:"flag" quarry:"patch"`
+	ID    int64             `json:"id"    db:"id"    quarry:"filter,sort"`
+	I8    int64             `json:"i8"    db:"i8"    quarry:"patch"`
+	F8    float64           `json:"f8"    db:"f8"    quarry:"patch"`
+	Num   decimal.Decimal   `json:"num"   db:"num"   quarry:"patch"`
+	At    time.Time         `json:"at"    db:"at"    quarry:"patch"`
+	Local time.Time         `json:"local" db:"local" quarry:"patch"`
+	Day   rowtype.Date      `json:"day"   db:"day"   quarry:"patch"`
+	Clock rowtype.LocalTime `json:"clock" db:"clock" quarry:"patch"`
+	Span  rowtype.Interval  `json:"span"  db:"span"  quarry:"patch"`
+	U     uuid.UUID         `json:"u"     db:"u"     quarry:"patch"`
+	Flag  bool              `json:"flag"  db:"flag"  quarry:"patch"`
+	Names []string          `json:"names" db:"names" quarry:"patch"`
 }
 
 // TypedTable creates typed_rows on PostgreSQL and CockroachDB, and
@@ -34,17 +38,19 @@ type TypedRow struct {
 const (
 	TypedTable = `CREATE TABLE typed_rows (
 		id bigint PRIMARY KEY, i8 bigint NOT NULL, f8 double precision NOT NULL, num numeric NOT NULL,
-		at timestamptz NOT NULL, day date NOT NULL, u uuid NOT NULL, flag boolean NOT NULL)`
+		at timestamptz NOT NULL, local timestamp NOT NULL, day date NOT NULL, clock time NOT NULL, span interval NOT NULL,
+		u uuid NOT NULL, flag boolean NOT NULL, names text[] NOT NULL)`
 	TypedTableSQLite = `CREATE TABLE typed_rows (
 		id INTEGER PRIMARY KEY, i8 INTEGER NOT NULL, f8 REAL NOT NULL, num TEXT NOT NULL,
-		at DATETIME NOT NULL, day TEXT NOT NULL, u TEXT NOT NULL, flag BOOLEAN NOT NULL)`
+		at DATETIME NOT NULL, local DATETIME NOT NULL, day TEXT NOT NULL, clock TEXT NOT NULL, span TEXT NOT NULL,
+		u TEXT NOT NULL, flag BOOLEAN NOT NULL, names TEXT NOT NULL)`
 )
 
 // typedBenchMembers are the members of TypedRow but its key, for row id of
 // one of the sets of values the benchmarks alternate between.
 func typedBenchMembers(id int64, set int) string {
-	members := fmt.Sprintf(`"i8":%d,"f8":%v,"num":"%d.%03d","at":"2026-0%d-02T03:04:05.123456Z","day":"2026-0%d-%02d","u":"%s","flag":%t`,
-		typedBenchInteger(id, set), float64(id)/float64(set+7), id, set+2, set+2, set+2, id%28+1,
+	members := fmt.Sprintf(`"i8":%d,"f8":%v,"num":"%d.%03d","at":"2026-0%d-02T03:04:05.123456Z","local":"2026-0%d-03T03:04:05.123456Z","day":"2026-0%d-%02d","clock":"10:3%d:%02d.000001","span":"P%dDT4H5M","names":["alpha","beta %d"],"u":"%s","flag":%t`,
+		typedBenchInteger(id, set), float64(id)/float64(set+7), id, set+2, set+2, set+2, set+2, id%28+1, set, id%60, id%28+int64(set)+1, set,
 		uuid.NewSHA1(uuid.NameSpaceURL, fmt.Appendf(nil, "%d/%d", set, id)), set == 0)
 	return members
 }

@@ -1,4 +1,4 @@
-package corebase
+package coretext
 
 import (
 	"fmt"
@@ -17,7 +17,7 @@ type NumberLiteral struct {
 
 // ScanNumber splits s when it is one JSON number literal (RFC 8259 §6),
 // -?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?, and nothing else. It is
-// the package's one number grammar: strconv and math/big read Go's, which
+// quarry's one number grammar: strconv and math/big read Go's, which
 // also admits hexadecimal, a leading "+" or ".", leading zeros, digit
 // separators and the names of infinity and NaN, so every literal passes
 // through here before either sees it.
@@ -82,6 +82,12 @@ func NotNumberError(s string) error {
 // value it changes needs about 2^40 digits, far more than memory holds.
 const maxExponent = 1 << 40
 
+// HasExponent reports a literal written with an exponent, e0 included.
+func (l NumberLiteral) HasExponent() bool {
+	has := l.exp != ""
+	return has
+}
+
 // Exponent is the literal's exponent, 0 without one, saturated at
 // ±maxExponent.
 func (l NumberLiteral) Exponent() int64 {
@@ -121,15 +127,8 @@ func ExponentBeyondInt32Error(s string) error {
 	return err
 }
 
-// LiteralInteger is how a literal reads as a 64-bit integer.
-type LiteralInteger uint8
-
-const (
-	// IntegerExact: an integer within int64 or, above it, uint64.
-	IntegerExact LiteralInteger = iota
-	// IntegerFraction: not an integer.
-	IntegerFraction
-	// IntegerOverflow: an integer below math.MinInt64 or above
-	// math.MaxUint64.
-	IntegerOverflow
-)
+// IsDigit reports an ASCII digit.
+func IsDigit(c byte) bool {
+	ok := '0' <= c && c <= '9'
+	return ok
+}

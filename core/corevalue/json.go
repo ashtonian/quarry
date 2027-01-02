@@ -83,9 +83,9 @@ func jsonNumber(v any) (any, error) {
 		return number, err
 	}
 	s := string(n)
-	lit, ok := corebase.ScanNumber(s)
+	lit, ok := coretext.ScanNumber(s)
 	if !ok {
-		err := corebase.NotNumberError(s)
+		err := coretext.NotNumberError(s)
 		return nil, err
 	}
 	x, r := exactInteger(lit)

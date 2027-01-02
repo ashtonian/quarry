@@ -9,8 +9,6 @@ import (
 	"strconv"
 	"sync"
 	"unicode/utf8"
-
-	"github.com/ashtonian/quarry/internal/corebase"
 )
 
 // An encoder kept between documents holds at most these many bytes of text
@@ -33,21 +31,25 @@ var documentEncoders = sync.Pool{New: func() any {
 //
 // Its methods report false for what they leave to encoding/json: a value
 // encoding/json refuses, whose error is then its own, and a document nested
-// deeper than corebase.StoredDocumentDepth, as one that holds itself is. What
-// was written by then is no document.
+// deeper than limit, as one that holds itself is. What was written by then is
+// no document.
 type documentEncoder struct {
 	text []byte
 	// names are the sorted member names of the objects being written, the
 	// innermost object's last.
 	names []string
+	// limit is the most arrays and objects one value of the document stands in.
+	limit int
 	// strict leaves text that is not valid UTF-8 to encoding/json, where
 	// the encoder otherwise writes U+FFFD in its place.
 	strict bool
 }
 
-// newDocumentEncoder is an encoder of one document, for its caller to release.
-func newDocumentEncoder(strict bool) *documentEncoder {
+// newDocumentEncoder is an encoder of one document nested at most limit deep,
+// for its caller to release.
+func newDocumentEncoder(limit int, strict bool) *documentEncoder {
 	e, _ := documentEncoders.Get().(*documentEncoder)
+	e.limit = limit
 	e.strict = strict
 	return e
 }
@@ -107,7 +109,7 @@ func (e *documentEncoder) object(members map[string]any, depth int) bool {
 		e.text = append(e.text, "null"...)
 		return true
 	}
-	if depth == corebase.StoredDocumentDepth {
+	if depth == e.limit {
 		return false
 	}
 	first := len(e.names)
@@ -141,7 +143,7 @@ func (e *documentEncoder) array(elements []any, depth int) bool {
 		e.text = append(e.text, "null"...)
 		return true
 	}
-	if depth == corebase.StoredDocumentDepth {
+	if depth == e.limit {
 		return false
 	}
 	e.text = append(e.text, '[')
@@ -169,7 +171,7 @@ func (e *documentEncoder) goValue(v any, depth int) bool {
 	if err != nil {
 		return false
 	}
-	ok := nestedWithin(e.text[start:], corebase.StoredDocumentDepth-depth)
+	ok := nestedWithin(e.text[start:], e.limit-depth)
 	return ok
 }
 
@@ -185,7 +187,7 @@ func (e *documentEncoder) number(n json.Number) bool {
 		e.text = append(e.text, '0')
 		return true
 	}
-	_, ok := corebase.ScanNumber(string(n))
+	_, ok := ScanNumber(string(n))
 	if !ok {
 		return false
 	}

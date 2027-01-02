@@ -160,7 +160,7 @@ func StorageValue(t core.TypeInfo, v any) (driver.Value, error) {
 				return nil, err
 			}
 		}
-		text, within, err := coretext.MarshalStored(v)
+		text, within, err := coretext.MarshalWithin(v, corebase.StoredDocumentDepth)
 		if err != nil {
 			return nil, err
 		}

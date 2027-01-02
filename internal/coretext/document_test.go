@@ -13,8 +13,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/ashtonian/quarry/internal/corebase"
 )
 
 // nested is a document of n lists, one in another, around value.
@@ -118,7 +116,7 @@ func TestMarshal_WritesADocumentAsEncodingJSONDoes(t *testing.T) {
 				require.NoError(t, err)
 				assert.Equal(t, string(want), string(got))
 
-				stored, within, err := MarshalStored(value)
+				stored, within, err := MarshalWithin(value, maxDocumentDepth)
 				require.NoError(t, err)
 				assert.True(t, within)
 				assert.Equal(t, string(want), stored)
@@ -190,10 +188,10 @@ func TestEncodeJSON_RefusesInvalidUTF8InADocument(t *testing.T) {
 	}
 }
 
-// A document is written at any depth encoding/json writes, and MarshalStored
+// A document is written at any depth encoding/json writes, and MarshalWithin
 // says where it is deeper than one may be stored, whatever wrote its levels.
-func TestMarshalStored_SaysWhatNestsTooDeep(t *testing.T) {
-	const limit = corebase.StoredDocumentDepth
+func TestMarshalWithin_SaysWhatNestsTooDeep(t *testing.T) {
+	const limit = 1000
 	raw := func(n int) json.RawMessage {
 		text := json.RawMessage(strings.Repeat("[", n) + `"[{"` + strings.Repeat("]", n))
 		return text
@@ -220,7 +218,7 @@ func TestMarshalStored_SaysWhatNestsTooDeep(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			want, err := json.Marshal(tt.value)
 			require.NoError(t, err)
-			text, within, err := MarshalStored(tt.value)
+			text, within, err := MarshalWithin(tt.value, limit)
 			require.NoError(t, err)
 			assert.Equal(t, tt.within, within)
 			assert.Equal(t, string(want), text)

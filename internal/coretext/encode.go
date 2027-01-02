@@ -9,8 +9,6 @@ import (
 	"maps"
 	"reflect"
 	"slices"
-
-	"github.com/ashtonian/quarry/internal/corebase"
 )
 
 // MemberError is the refusal of a text inside a Go value written as JSON.
@@ -33,10 +31,10 @@ func (e *MemberError) Error() string {
 
 func (e *MemberError) Unwrap() error { return e.Err }
 
-// maxAddressedDepth is how deep Addressed looks for values in a document
-// of maps and lists: past encoding/json's own depth for finding one that
-// holds itself, which it then refuses.
-const maxAddressedDepth = 1000
+// maxDocumentDepth is how deep a document of maps and lists is read here: to
+// encoding/json's own depth for finding one that holds itself, which it then
+// refuses.
+const maxDocumentDepth = 1000
 
 // Addressed is v as encoding/json writes a value it can address: it calls a
 // MarshalJSON or a MarshalText declared on a type's pointer only for a value
@@ -46,7 +44,7 @@ const maxAddressedDepth = 1000
 // itself is left as it was. What a map of another type holds stays as
 // encoding/json writes it, without the method.
 func Addressed(v any) any {
-	addressed, _, ok := addressedWithin(v, maxAddressedDepth)
+	addressed, _, ok := addressedWithin(v, maxDocumentDepth)
 	if !ok {
 		return v
 	}
@@ -121,7 +119,7 @@ func addressedWithin(v any, depth int) (addressed any, changed, ok bool) {
 
 // Marshal is v as encoding/json writes a value it can address (Addressed).
 func Marshal(v any) ([]byte, error) {
-	e := newDocumentEncoder(false)
+	e := newDocumentEncoder(maxDocumentDepth, false)
 	defer e.release()
 	if e.document(v) {
 		data := bytes.Clone(e.text)
@@ -131,10 +129,10 @@ func Marshal(v any) ([]byte, error) {
 	return data, err
 }
 
-// MarshalStored is Marshal's text, and whether it nests no deeper than a
-// stored document may (corebase.StoredDocumentDepth).
-func MarshalStored(v any) (text string, within bool, err error) {
-	e := newDocumentEncoder(false)
+// MarshalWithin is Marshal's text, and whether it nests at most limit arrays
+// and objects deep.
+func MarshalWithin(v any, limit int) (text string, within bool, err error) {
+	e := newDocumentEncoder(limit, false)
 	defer e.release()
 	if e.document(v) {
 		text = string(e.text)
@@ -144,7 +142,7 @@ func MarshalStored(v any) (text string, within bool, err error) {
 	if err != nil {
 		return "", false, err
 	}
-	within = nestedWithin(data, corebase.StoredDocumentDepth)
+	within = nestedWithin(data, limit)
 	text = string(data)
 	return text, within, nil
 }
@@ -154,7 +152,7 @@ func MarshalStored(v any) (text string, within bool, err error) {
 // text's place, which no later check tells from what the caller meant. Every
 // other error is encoding/json's.
 func EncodeJSON(v any) ([]byte, error) {
-	e := newDocumentEncoder(true)
+	e := newDocumentEncoder(maxDocumentDepth, true)
 	defer e.release()
 	if e.document(v) {
 		data := bytes.Clone(e.text)

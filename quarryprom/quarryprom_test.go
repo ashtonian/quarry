@@ -85,6 +85,9 @@ func TestNew_Refuses(t *testing.T) {
 	_, err = New(nil)
 	require.EqualError(t, err, "quarryprom: nil registerer")
 
+	_, err = New(prometheus.NewRegistry(), Clock(nil))
+	require.EqualError(t, err, "quarryprom: nil clock")
+
 	// A name the application took leaves neither metric registered.
 	taken := prometheus.NewRegistry()
 	taken.MustRegister(prometheus.NewCounter(prometheus.CounterOpts{Name: RowsName, Help: "The application's own."}))

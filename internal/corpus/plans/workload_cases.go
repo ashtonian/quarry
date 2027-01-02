@@ -344,7 +344,7 @@ func wlCases() []wlCase {
 			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
 		wlFacetsCase().allocating(map[kit.Kind]float64{kit.SQLite: 950, kit.Postgres: 1150}).
 			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
-		wlIncludeCase().allocating(map[kit.Kind]float64{kit.SQLite: 1850, kit.Postgres: 1100, kit.Cockroach: 1200}).
+		wlIncludeCase().allocating(map[kit.Kind]float64{kit.SQLite: 1850, kit.Postgres: 1100, kit.Cockroach: 1350}).
 			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 2, Acquires: 2}}),
 		wlUpdateCase("update/price", []int64{wlRepriced}, `{"price":12.5}`, `{"price":13.5}`,
 			func(q wlSQL, alt bool) (string, []any) {
@@ -737,8 +737,9 @@ func wlIncludeCase() wlCase {
 			// generic plan, which binds no tenant, the primary key's,
 			// (product_id, tag_id).
 			kit.Cockroach: {
-				"page":    {indexes: []string{"wl_products_status_created"}, rows: 30},
-				"include": {rows: 150, sorted: "the pairs are ranked per product, at most the include limit each"},
+				"page": {indexes: []string{"wl_products_status_created"}, rows: 30},
+				"include": {rows: 150, sorted: "the pairs are ranked per product, at most the include limit each",
+					estimates: "CockroachDB takes a correlated limit's rows for the limit itself, the include limit of every product"},
 			},
 		},
 	}

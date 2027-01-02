@@ -797,125 +797,13 @@ func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error
 
 	run := &jsonPatchRun{operations: ops, copyBudget: a.copyBudget}
 	for i := 0; i < len(ops); {
-		op := ops[i]
-		err = checkIndexes(doc, op, i)
+		err = checkIndexes(doc, ops[i], i)
 		if err != nil {
 			return err
 		}
-		switch {
-		case op.changesMembership():
-			err = a.applyMembership(out, doc, op)
-			if err != nil {
-				return err
-			}
-			i++
-		case op.Merge:
-			// RFC 7396: nested keys merge, nested nulls delete, siblings
-			// survive. Merge operations are top-level.
-			tokens, pointerErr := core.ParsePointer(op.Path)
-			if pointerErr != nil || len(tokens) != 1 {
-				err = fmt.Errorf("patch: merge path %q is not a top-level field", op.Path)
-				return err
-			}
-			value, err := wireValue(op)
-			if err != nil {
-				return err
-			}
-			merged, err := mergeField(op, doc[tokens[0]], value)
-			if err != nil {
-				return err
-			}
-			doc[tokens[0]] = merged
-			i++
-		case op.Op == PatchOpTest:
-			// RFC 6902 §4.6: the target must exist and equal the value as
-			// JSON — numbers by value, so 1.0 equals 1. json-patch compares
-			// numbers by their spelling and treats a missing member as null,
-			// so the test is decided here, against the document as it stands
-			// at this step.
-			err = testValue(doc, op, i)
-			if err != nil {
-				return err
-			}
-			i++
-		case op.Op == PatchOpCopy || op.Op == PatchOpMove:
-			value, exists := pointerValue(doc, op.From)
-			if exists {
-				err = a.transfers.checkTransfer(op, value, i)
-				if err != nil {
-					return err
-				}
-			}
-			w, err := wireOp(op)
-			if err != nil {
-				return err
-			}
-			if exists && op.Op == PatchOpMove && respellsIndex(op) {
-				// RFC 6902 §4.4: a move removes its source, then adds it,
-				// and an array's later elements move up in between. What
-				// the destination names is judged there.
-				removal := map[string]any{memberOp: string(PatchOpRemove), memberPath: op.From}
-				doc, err = run.apply(doc, []map[string]any{removal}, []int{i})
-				if err != nil {
-					return err
-				}
-				err = checkIndexes(doc, op, i)
-				if err != nil {
-					return err
-				}
-				w = addOp(op.Path, value)
-			}
-			doc, err = run.apply(doc, []map[string]any{w}, []int{i})
-			if err != nil {
-				return err
-			}
-			i++
-		case op.appends():
-			// An append, and an add at a native array's end, is `add
-			// <array>/-`, preceded by `add <array> []` when the array is
-			// missing or null at this step: the SQL backends' COALESCE to
-			// empty.
-			array := op.arrayPath()
-			steps := []map[string]any{addOp(array+"/-", op.appended())}
-			current, ok := pointerValue(doc, array)
-			_, isArray := current.([]any)
-			missing := !ok || current == nil
-			if missing {
-				steps = append([]map[string]any{addOp(array, []any{})}, steps...)
-			} else if !isArray {
-				// RFC 6902 adds a member named "-" to an object.
-				err = appendTargetError(op, array, i)
-				return err
-			}
-			doc, err = run.apply(doc, steps, slices.Repeat([]int{i}, len(steps)))
-			if err != nil {
-				return err
-			}
-			i++
-		default:
-			j := i
-			var (
-				wire    []map[string]any
-				indexes []int
-			)
-			for j < len(ops) && appliesAsGiven(ops[j]) {
-				if j > i && respellsIndex(ops[j]) {
-					// Judged against the document this run leaves.
-					break
-				}
-				w, err := wireOp(ops[j])
-				if err != nil {
-					return err
-				}
-				wire = append(wire, w)
-				indexes = append(indexes, j)
-				j++
-			}
-			doc, err = run.apply(doc, wire, indexes)
-			if err != nil {
-				return err
-			}
-			i = j
+		doc, i, err = a.applyStep(run, out, doc, i)
+		if err != nil {
+			return err
 		}
 	}
 	// What the patch leaves empty of the maps and lists a type leaves out
@@ -932,9 +820,165 @@ func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error
 		}
 	}
 
-	storage := make(map[string]core.SQLType)
-	var names []string
-	for _, op := range parsed.inOrder() {
+	changed, err := a.changedFields(ops)
+	if err != nil {
+		return err
+	}
+	// Decode only changed fields: an unrelated custom decoder must neither
+	// transform untouched state nor reject an otherwise valid update.
+	for _, field := range changed {
+		err = a.assignField(out, doc, field)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// applyStep applies run's operation i to doc, with those after it that apply
+// in one run, a change of a relation's membership to its field of out. It
+// returns the document it leaves and the index of the operation after.
+func (a *applier) applyStep(run *jsonPatchRun, out *workingCopy, doc map[string]any, i int) (map[string]any, int, error) {
+	op := run.operations[i]
+	next := i + 1
+	var err error
+	switch {
+	case op.changesMembership():
+		err = a.applyMembership(out, doc, op)
+	case op.Merge:
+		err = applyMerge(doc, op)
+	case op.Op == PatchOpTest:
+		// RFC 6902 §4.6: the target must exist and equal the value as
+		// JSON — numbers by value, so 1.0 equals 1. json-patch compares
+		// numbers by their spelling and treats a missing member as null,
+		// so the test is decided here, against the document as it stands
+		// at this step.
+		err = testValue(doc, op, i)
+	case op.Op == PatchOpCopy || op.Op == PatchOpMove:
+		doc, err = a.applyTransfer(run, doc, i)
+	case op.appends():
+		doc, err = applyAppend(run, doc, i)
+	default:
+		doc, next, err = applyGiven(run, doc, i)
+	}
+	return doc, next, err
+}
+
+// applyMerge merges op's object into its field of doc (RFC 7396): nested keys
+// merge, nested nulls delete, siblings survive. Merge operations are
+// top-level.
+func applyMerge(doc map[string]any, op *PatchOperation) error {
+	tokens, err := core.ParsePointer(op.Path)
+	if err != nil || len(tokens) != 1 {
+		err = fmt.Errorf("patch: merge path %q is not a top-level field", op.Path)
+		return err
+	}
+	value, err := wireValue(op)
+	if err != nil {
+		return err
+	}
+	merged, err := mergeField(op, doc[tokens[0]], value)
+	if err != nil {
+		return err
+	}
+	doc[tokens[0]] = merged
+	return nil
+}
+
+// applyTransfer applies run's operation i, a copy or a move, to doc and
+// returns the document it leaves.
+func (a *applier) applyTransfer(run *jsonPatchRun, doc map[string]any, i int) (map[string]any, error) {
+	op := run.operations[i]
+	value, exists := pointerValue(doc, op.From)
+	if exists {
+		err := a.transfers.checkTransfer(op, value, i)
+		if err != nil {
+			return nil, err
+		}
+	}
+	wire, err := wireOp(op)
+	if err != nil {
+		return nil, err
+	}
+	if exists && op.Op == PatchOpMove && respellsIndex(op) {
+		// RFC 6902 §4.4: a move removes its source, then adds it, and an
+		// array's later elements move up in between. What the destination
+		// names is judged there.
+		removal := map[string]any{memberOp: string(PatchOpRemove), memberPath: op.From}
+		doc, err = run.apply(doc, []map[string]any{removal}, []int{i})
+		if err != nil {
+			return nil, err
+		}
+		err = checkIndexes(doc, op, i)
+		if err != nil {
+			return nil, err
+		}
+		wire = addOp(op.Path, value)
+	}
+	moved, err := run.apply(doc, []map[string]any{wire}, []int{i})
+	return moved, err
+}
+
+// applyAppend applies run's operation i, an append or an add at a native
+// array's end, to doc and returns the document it leaves. It is `add
+// <array>/-`, preceded by `add <array> []` when the array is missing or null
+// at this step: the SQL backends' COALESCE to empty.
+func applyAppend(run *jsonPatchRun, doc map[string]any, i int) (map[string]any, error) {
+	op := run.operations[i]
+	array := op.arrayPath()
+	steps := []map[string]any{addOp(array+"/-", op.appended())}
+	current, ok := pointerValue(doc, array)
+	_, isArray := current.([]any)
+	missing := !ok || current == nil
+	if missing {
+		steps = append([]map[string]any{addOp(array, []any{})}, steps...)
+	} else if !isArray {
+		// RFC 6902 adds a member named "-" to an object.
+		err := appendTargetError(op, array, i)
+		return nil, err
+	}
+	appended, err := run.apply(doc, steps, slices.Repeat([]int{i}, len(steps)))
+	return appended, err
+}
+
+// applyGiven applies run's operations from i on that apply as they were sent
+// to doc, in one run. It returns the document they leave and the index of the
+// operation after them.
+func applyGiven(run *jsonPatchRun, doc map[string]any, i int) (map[string]any, int, error) {
+	var wire []map[string]any
+	var indexes []int
+	next := i
+	for next < len(run.operations) && appliesAsGiven(run.operations[next]) {
+		op := run.operations[next]
+		if next > i && respellsIndex(op) {
+			// Judged against the document this run leaves.
+			break
+		}
+		w, err := wireOp(op)
+		if err != nil {
+			return nil, 0, err
+		}
+		wire = append(wire, w)
+		indexes = append(indexes, next)
+		next++
+	}
+	applied, err := run.apply(doc, wire, indexes)
+	return applied, next, err
+}
+
+// changedField is a field a patch changes: its external name and the SQL type
+// it is stored as.
+type changedField struct {
+	name    string
+	storage core.SQLType
+}
+
+// changedFields are the fields ops change through the document, each once, in
+// the order they name them.
+func (a *applier) changedFields(ops []*PatchOperation) ([]changedField, error) {
+	seen := make(map[string]bool)
+	var changed []changedField
+	for _, op := range ops {
 		if op.Op == PatchOpTest || op.changesMembership() {
 			continue
 		}
@@ -946,53 +990,50 @@ func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error
 			tokens, err := core.ParsePointer(path)
 			if err != nil || len(tokens) == 0 {
 				err = fmt.Errorf("patch: invalid field path %q", path)
-				return err
+				return nil, err
 			}
 			name := tokens[0]
 			field, ok := a.fields[name]
 			if !ok {
 				err = quarryerr.NewError(quarryerr.CodePatchFieldNotFound, fmt.Sprintf("patch path %q has no writable struct field", path),
 					quarryerr.WithPath(path))
-				return err
+				return nil, err
 			}
-			_, seen := storage[name]
-			if !seen {
-				info, err := a.gen.FieldType(field)
-				if err != nil {
-					err = fmt.Errorf("patch: field %s: %w", name, err)
-					return err
-				}
-				storage[name] = info.SQLType
-				names = append(names, name)
+			if seen[name] {
+				continue
 			}
+			info, err := a.gen.FieldType(field)
+			if err != nil {
+				err = fmt.Errorf("patch: field %s: %w", name, err)
+				return nil, err
+			}
+			seen[name] = true
+			changed = append(changed, changedField{name: name, storage: info.SQLType})
 		}
 	}
-	// Decode only changed fields: an unrelated custom decoder must neither
-	// transform untouched state nor reject an otherwise valid update.
-	for _, name := range names {
-		pointer := core.FormatPointer(name)
-		dst, err := a.writable(out, name, pointer)
-		if err != nil {
-			return err
-		}
-		value, exists := doc[name]
-		if storage[name].IsJSON() {
-			err = assignStoredJSON(dst, value)
-			if err != nil {
-				refusal := unsetField(pointer, err)
-				return refusal
-			}
-			continue
-		}
-		if !exists {
-			dst.SetZero()
-			continue
-		}
-		err = a.setField(dst, a.fields[name], value)
-		if err != nil {
-			refusal := unsetField(pointer, err)
-			return refusal
-		}
+	return changed, nil
+}
+
+// assignField decodes what doc holds of field into out, its zero value where
+// doc holds none.
+func (a *applier) assignField(out *workingCopy, doc map[string]any, field changedField) error {
+	pointer := core.FormatPointer(field.name)
+	dst, err := a.writable(out, field.name, pointer)
+	if err != nil {
+		return err
+	}
+	value, exists := doc[field.name]
+	switch {
+	case field.storage.IsJSON():
+		err = assignStoredJSON(dst, value)
+	case exists:
+		err = a.setField(dst, a.fields[field.name], value)
+	default:
+		dst.SetZero()
+	}
+	if err != nil {
+		refusal := unsetField(pointer, err)
+		return refusal
 	}
 	return nil
 }

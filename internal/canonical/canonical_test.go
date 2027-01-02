@@ -136,7 +136,7 @@ func TestValue_ComparesAScalarThatHoldsNoValueAsStored(t *testing.T) {
 		{"a BLOB of JSON text", Document, []byte(`{"b":1, "a":2}`), `{"a":2,"b":1}`},
 		{"an array", "array:uuid", `["0190A5B4-7C1E-7D8A-9B2C-3D4E5F6A7B8C"]`, `["0190a5b4-7c1e-7d8a-9b2c-3d4e5f6a7b8c"]`},
 		{"text that is no UUID", "uuid", "ten", "ten"},
-		{"a legacy midnight timestamp in a date column", "date", "2026-01-02T00:00:00Z", "2026-01-02T00:00:00Z"},
+		{"a midnight timestamp in a date column", "date", "2026-01-02T00:00:00Z", "2026-01-02T00:00:00Z"},
 		{"a BLOB that is no decimal", "decimal", []byte("1.5"), []byte("1.5")},
 		{"a REAL decimal", "decimal", 1.5, "1.5"},
 	} {
@@ -217,7 +217,7 @@ func TestKindOf(t *testing.T) {
 		{core.TypeInfo{Type: core.FieldTypeDecimal}, "decimal"},
 		{core.TypeInfo{Type: core.FieldTypeUUID}, "uuid"},
 		{core.TypeInfo{Type: core.FieldTypeTimestamp}, "timestamp"},
-		{core.TypeInfo{Type: core.FieldTypeDate, SQLType: core.SQLDate}, "date"},
+		{core.TypeInfo{Type: core.FieldTypeDate}, "date"},
 		{core.TypeInfo{Type: core.FieldTypeMACAddr}, "macaddr"},
 	} {
 		t.Run(string(tc.want), func(t *testing.T) {

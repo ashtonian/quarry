@@ -3,8 +3,6 @@ package core
 import (
 	"fmt"
 	"maps"
-
-	"github.com/ashtonian/pkg/gowalker"
 )
 
 // WithColumnTypes supplies physical storage declarations keyed by column name.
@@ -67,10 +65,6 @@ func (g *SchemaGenerator) FieldType(field *Field) (TypeInfo, error) {
 		err = fmt.Errorf("column %q declares type %q, which has no read rule", column, storage)
 		return TypeInfo{}, err
 	}
-	if storage == SQLDate && info.Type != FieldTypeDate {
-		err = fmt.Errorf("column %q declares a civil date; use rowtype.Date, not %s", column, gowalker.TypeText(field.typ))
-		return TypeInfo{}, err
-	}
 	err = CheckValueStorage(column, info, storage)
 	if err != nil {
 		return TypeInfo{}, err
@@ -130,8 +124,8 @@ func (g *SchemaGenerator) declaredColumnType(field *Field) (column string, stora
 // native array of the type.
 var (
 	valueStorage = map[FieldType]SQLType{ //nolint:gochecknoglobals // read-only
-		FieldTypeDate: SQLDate, FieldTypeInterval: SQLInterval, FieldTypeInet: SQLInet, FieldTypeCIDR: SQLCIDR,
-		FieldTypeTime: "", FieldTypeMACAddr: "",
+		FieldTypeInterval: SQLInterval, FieldTypeInet: SQLInet, FieldTypeCIDR: SQLCIDR,
+		FieldTypeDate: "", FieldTypeTime: "", FieldTypeMACAddr: "",
 	}
 	valueArrayStorage = map[FieldType]SQLType{ //nolint:gochecknoglobals // read-only
 		FieldTypeInterval: SQLIntervalArray, FieldTypeInet: SQLInetArray, FieldTypeCIDR: SQLCIDRArray,
@@ -174,13 +168,11 @@ func CheckValueStorage(column string, info TypeInfo, storage SQLType) error {
 }
 
 // ImpliedSQLType is the declaration a column of a value type takes when it
-// declares none: SQLDate for a Date, and SQLInterval or SQLIntervalArray for
-// an Interval or an array of them, which PostgreSQL then reads as ISO 8601
-// text under any IntervalStyle. Other types imply none.
+// declares none: SQLInterval or SQLIntervalArray for an Interval or an array
+// of them, which PostgreSQL then reads as ISO 8601 text under any
+// IntervalStyle. Other types imply none.
 func ImpliedSQLType(info TypeInfo) (SQLType, bool) {
 	switch {
-	case info.Type == FieldTypeDate:
-		return SQLDate, true
 	case info.Type == FieldTypeInterval:
 		return SQLInterval, true
 	case info.Type == FieldTypeArray && info.Elem == FieldTypeInterval:

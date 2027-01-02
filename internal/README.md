@@ -116,7 +116,7 @@ Each entry point compiles for the dialect the request's catalog types and refuse
 `sqlexec/` sends each request's statements in their order and round trips:
 
 - A list's page, count and facets, then its includes and expansions.
-- An update's `Current`, `Conflict`, `Lock` and `Owner`, then its relation statements and rereads.
+- An update's `Current`, `Conflict`, `Lock` and `Owner`, its relation statements, its touch and its reread.
 - A batch's every `Current`, then every `Owner`.
 
 It also holds:

@@ -910,8 +910,8 @@ func wlRetagCase() wlCase {
 			},
 		},
 	}
-	c = c.allocating(map[kit.Kind]float64{kit.SQLite: 50650, kit.Postgres: 27000, kit.Cockroach: 26950}).
-		sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 4, Acquires: 2}})
+	c = c.allocating(map[kit.Kind]float64{kit.SQLite: 50650, kit.Postgres: 20600, kit.Cockroach: 20600}).
+		sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 2, Acquires: 2}})
 	return c
 }
 

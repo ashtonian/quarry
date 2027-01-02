@@ -220,6 +220,8 @@ type updateSink struct {
 	// paired are the owners of the pairs the update's relation changes moved,
 	// by relation (Paired).
 	paired []*pairedOwners
+	// reread are the rows Reread scanned, in the order it did.
+	reread RowSlice
 	// pairs are the target's keys, nil for a filter's target, and match the
 	// rows they selected (Pair).
 	pairs *keyPairs
@@ -416,32 +418,41 @@ func (s *updateSink) Moved(compare func(table string) backend.CompareTexts) (mov
 	return moved, left, err
 }
 
-// Touched replaces the changed rows of the keys of the rows it scans with
-// them: the rows as the update's touch of them left them.
-func (s *updateSink) Touched(rows backend.Rows) error {
-	items, err := s.r.scanRowsOver(rows, nil, s.changed.Len())
-	if err != nil {
+func (s *updateSink) Reread(rows backend.Rows) error {
+	items, err := s.r.scanRowsOver(rows, nil, s.most())
+	held := s.reread.Len()
+	if held == 0 {
+		s.reread = items
 		return err
 	}
-	touched := make(map[string]int, items.Len())
-	for i := range items.Len() {
-		var id string
-		id, err = s.r.rowKey(items.at(i))
-		if err != nil {
-			return err
-		}
-		touched[id] = i
+	s.reread.pushAll(items)
+	return err
+}
+
+func (s *updateSink) Settle() error {
+	held := s.reread.Len()
+	if held == 0 {
+		return nil
 	}
-	for i := range s.changed.Len() {
-		row := s.changed.at(i)
-		var id string
-		id, err = s.r.rowKey(row)
+	last := make(map[string]int, held)
+	for i := range held {
+		id, err := s.r.rowKey(s.reread.at(i))
 		if err != nil {
 			return err
 		}
-		at, ok := touched[id]
-		if ok {
-			row.Set(items.at(at))
+		last[id] = i
+	}
+	for _, side := range []RowSlice{s.changed, s.unchanged} {
+		for i := range side.Len() {
+			row := side.at(i)
+			id, err := s.r.rowKey(row)
+			if err != nil {
+				return err
+			}
+			at, ok := last[id]
+			if ok {
+				row.Set(s.reread.at(at))
+			}
 		}
 	}
 	return nil

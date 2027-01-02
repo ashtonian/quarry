@@ -138,7 +138,7 @@ Every provider decides it by the same rows:
 - The rows whose columns `Owner` wrote are written already, whatever their memberships do.
 - A relation's memberships change by one `DELETE` and one `INSERT` over every target, however many there are. The rows they affect say whether one target's memberships moved. Of several targets, some of which `Owner` left unwritten, they return the key of each pair they delete or insert, which says whose did.
   - A pair may spell its row's key as the row does not, under a collation that holds the two equal. Where a returned key is no target's text, the stage `keys` asks the database which target it equals ([how keys compare](keys.md#how-keys-compare)).
-- Then one `touch` statement, `plan.Touch(owners)`, writes the rows whose did, in the update's transaction, in the round trip after the relation statements: `UPDATE … SET <stamps and counters> WHERE <tenant> AND <key> = ANY(<owners>) RETURNING <columns>`. Its `SET` clause is the one `Owner` stamps and counts by (`patch.ComposedPatch.Touch`).
+- Then one `touch` statement, `plan.Touch(owners)`, writes the rows whose did, in the update's transaction, after the relation statements: `UPDATE … SET <stamps and counters> WHERE <tenant> AND <key> = ANY(<owners>) RETURNING <columns>`. Its `SET` clause is the one `Owner` stamps and counts by (`patch.ComposedPatch.Touch`).
 - In a `ByIDs`, `ByKeys` or `ByFilter` target only the rows whose memberships moved are touched; the others stay `Unchanged`.
 - A resource that declares no `UpdatedAt` or `VersionColumn`, under a call with no `Stamp` or `Increment`, has nothing to touch: `plan.Touch` is nil and the moved rows are `Changed` as `Current` or `Owner` read them.
 
@@ -352,7 +352,7 @@ An application that runs the plan itself takes the keys from the first statement
 - `Lock` returns the key columns alone, in key order, which `quarryplan.NewKeyScanner(products)` scans, its `Scan` returning each row's `quarry.Key`.
 - `Current` returns the resource's `Columns`, scanned with `quarryplan.NewRowScanner(products)`, each row's key `products.Table().Key(row)`.
 
-`Update` binds no keys on PostgreSQL and CockroachDB, where that would cost a round trip: the first statement leaves them in the transaction and the rest read them there, in the same batch. Two updates still wait for the first statement's rows, and send two batches:
+`Update` binds no keys on PostgreSQL and CockroachDB, where that would cost a round trip: the first statement leaves them in the transaction and the rest read them there, in the same batch. The statements that change a relation, and the `touch` after them, go in it too. Two updates still wait for the first statement's rows, and send two batches:
 
 - One its caller judges (`quarry.Judge`, or a patch's rules that read the stored row), which decides from those rows whether to write.
 - One of several keys under `quarry.RequireAll`, which refuses the update before it writes when a key named no row.

@@ -100,8 +100,10 @@ func membershipPairsBounded(t *testing.T, engine kit.Engine) {
 			for _, s := range recorder.Take(t) {
 				names = append(names, s.Name)
 			}
-			assert.NotContains(t, names, observe.StageRelations, "no pair is written")
-			assert.NotContains(t, names, observe.StageTouch, "no row is written")
+			if !b.PostgresFamily() {
+				assert.NotContains(t, names, observe.StageRelations, "no pair is written")
+				assert.NotContains(t, names, observe.StageTouch, "no row is written")
+			}
 			assert.Equal(t, pairsHeld, f.pairs(t, b), "nothing is written")
 		})
 

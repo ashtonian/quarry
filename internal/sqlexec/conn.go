@@ -28,6 +28,9 @@ type Step struct {
 	// Read reads the statement's rows; the provider closes them after. A
 	// statement without Read is run for the rows it changes (Changed).
 	Read func(backend.Rows) error
+	// Writes reports that the statement wrote each row it returns, for a write
+	// that its command tag calls a SELECT (filtersql.HandedKeys).
+	Writes bool
 	// Changed, when set, is given the number of rows a statement without
 	// Read changed.
 	Changed func(int64)

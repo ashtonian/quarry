@@ -87,7 +87,7 @@ Every write runs:
 
 A write changes the relation memberships of the rows the owner statement returned only (changed, then unchanged), never the requested keys.
 
-For a resource with [computed columns](../guides/response-fields.md#computed-columns) it then reads those rows again, in the batch that changes the memberships and after the changes, so a column over a relation's pairs returns them as the update left them rather than as the owner statement read them. The changed and the unchanged rows are read again apart, so each keeps its side of the split.
+For a resource with [computed columns](../guides/response-fields.md#computed-columns) it then reads those rows again, in the batch that changes the memberships and after the changes, so a column over a relation's pairs returns them as the update left them rather than as the owner statement read them. Each row keeps its side of the split.
 
 A [`SkipUnchanged`](../guides/updates.md#skipping-unchanged-rows) plan sends `plan.Current` and then the guarded `UPDATE` in one batch of the update's transaction: `Current` locks every target first, the update writes only the rows it changes, and the rows `Current` read and the update did not return are exactly `Unchanged`.
 
@@ -215,7 +215,7 @@ Use a direct connection or a pooler in transaction (or session) mode for the sec
 - It reads the mode PgBouncer 1.26 and later report to each connection at login (`pgbouncer.pool_mode`), so it detects statement mode only on those.
 - An older PgBouncer reports none. It refuses the `BEGIN` of a write, or of a list with includes, and closes the client connection (`FATAL: transaction blocks not allowed in statement pooling mode (SQLSTATE 08P01)`), which the pool discards. A list of one batch, which holds its `BEGIN` and `COMMIT`, runs in one snapshot.
 
-`TestPgBouncer_TransactionModeRunsEveryPath` and `TestPgBouncer_StatementModeRefusesTransactions` run these against PgBouncer 1.26.2 in each mode (`QUARRY_PGBOUNCER_TRANSACTION_DSN`, `QUARRY_PGBOUNCER_STATEMENT_DSN`; [build, run and test](../../quarrypgx/README.md#tests)). `TestUpdate_CurrentLocksHoldAcrossItsSends` holds the update's requirement: while a guarded update's membership changes wait, the target its owner statement left unchanged is still locked by `Current`.
+`TestPgBouncer_TransactionModeRunsEveryPath` and `TestPgBouncer_StatementModeRefusesTransactions` run these against PgBouncer 1.26.2 in each mode (`QUARRY_PGBOUNCER_TRANSACTION_DSN`, `QUARRY_PGBOUNCER_STATEMENT_DSN`; [build, run and test](../../quarrypgx/README.md#tests)). `TestUpdate_CurrentLocksHoldToItsEnd` holds the update's requirement: while a guarded update's membership changes wait, the target its owner statement left unchanged is still locked by `Current`.
 
 `pgx.NamedArgs` rewrites whole statements and cannot compose with the plans' positional placeholders; it is not used.
 

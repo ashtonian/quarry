@@ -1038,10 +1038,14 @@ type UpdateSink interface {
 	// left unchanged. compare is how a pair table compares texts, asked where
 	// a pair spells its owner's key otherwise than the row does.
 	Moved(compare func(table string) CompareTexts) (moved, left []core.Key, err error)
-	// Touched scans the rows the update's touch (patch.ComposedPatch.Touch)
-	// wrote, rows Moved made changed, as it left them: each replaces the
-	// changed row of its key.
-	Touched(Rows) error
+	// Reread scans target rows as a statement after the relation changes read or
+	// left them: those the update's touch (patch.ComposedPatch.Touch) wrote, and
+	// those it read again. They are kept until Settle.
+	Reread(Rows) error
+	// Settle replaces each changed and unchanged row with the last Reread
+	// scanned of its key, if any. The executor calls it once Split has run and,
+	// where the update's relation changes may have moved rows, Moved.
+	Settle() error
 	// Reset discards everything the sink kept, for an executor that runs
 	// the update again from its start after the database aborted its
 	// transaction (quarry.ErrSerialization).

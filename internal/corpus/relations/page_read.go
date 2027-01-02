@@ -21,7 +21,7 @@ import (
 // pageOwner and pageTag are paired by read_pairs.
 type pageOwner struct {
 	ID   string `json:"id"   db:"id"   quarry:"filter,sort"`
-	Rank int64  `json:"rank" db:"rank" quarry:"filter,sort"`
+	Rank int64  `json:"rank" db:"rank" quarry:"filter,sort,patch"`
 }
 
 type pageTag struct {
@@ -181,6 +181,49 @@ func includesOfACollatedKey(t *testing.T, engine kit.Engine) {
 		page, err := r.List(t.Context(), req, quarry.Scope{})
 		require.NoError(t, err)
 		assert.Equal(t, map[string][]string{"o1": {"t1"}}, page.Relations["tags"])
+	})
+}
+
+// writesOfACollatedKey: an update that reads its row first, and one that changes
+// its relation, reach a row whose key is of a collation of its own, paired by a
+// column of plain text.
+func writesOfACollatedKey(t *testing.T, engine kit.Engine) {
+	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
+		p, db := b.Open(t)
+		collated := `"C"`
+		if b.Engine == kit.Cockroach {
+			collated = `"und-u-ks-level2"`
+		}
+		for _, statement := range []string{
+			"CREATE TABLE read_owners (id TEXT COLLATE " + collated + " PRIMARY KEY, rank BIGINT NOT NULL)",
+			"CREATE TABLE read_tags (id TEXT PRIMARY KEY)",
+			"CREATE TABLE read_pairs (owner_id TEXT NOT NULL, tag_id TEXT NOT NULL, PRIMARY KEY (owner_id, tag_id))",
+			"INSERT INTO read_owners VALUES ('o1', 1)",
+			"INSERT INTO read_tags VALUES ('t1'), ('t2')",
+			"INSERT INTO read_pairs VALUES ('o1', 't1')",
+		} {
+			_, err := db.ExecContext(t.Context(), statement)
+			require.NoError(t, err)
+		}
+		owners := quarry.MustDefine[pageOwner]("read_owners")
+		tags := quarry.MustDefine[pageTag]("read_tags")
+		model := quarry.MustModel(quarry.Related(owners, "tags", quarry.ManyToMany(tags, quarry.Through("read_pairs", "owner_id", "tag_id"), quarry.Writable())))
+		r := quarry.Of(quarrytest.BindModel(t, model, p), owners)
+		for _, write := range []struct {
+			body string
+			opts []quarry.UpdateOption
+		}{
+			{`{"rank":2}`, []quarry.UpdateOption{quarry.SkipUnchanged()}},
+			{`{"tags":["t2"]}`, nil},
+		} {
+			parsed, err := r.Table().ParseMergePatch([]byte(write.body))
+			require.NoError(t, err)
+			res, err := r.Update(t.Context(), parsed, quarry.ByID("o1"), quarry.Scope{}, write.opts...)
+			require.NoError(t, err, write.body)
+			require.Len(t, res.Changed, 1, write.body)
+			assert.Equal(t, int64(2), res.Changed[0].Rank)
+		}
+		assert.Equal(t, []string{"t2"}, kit.ColumnOf(t, b, db, "read_pairs", "tag_id", "owner_id", "o1"))
 	})
 }
 

@@ -956,10 +956,12 @@ type batchRead struct {
 	ahead        int
 }
 
-// stepRead counts a step read through, whose statement tag describes.
-func (r *batchRead) stepRead(tag pgconn.CommandTag) {
+// stepRead counts a step read to its end, and the rows its statement wrote: those
+// of tag, unless it is a SELECT's and the step does not say it wrote them
+// (sqlexec.Step.Writes).
+func (r *batchRead) stepRead(tag pgconn.CommandTag, writes bool) {
 	r.done++
-	if !tag.Select() {
+	if writes || !tag.Select() {
 		r.written += tag.RowsAffected()
 	}
 	if r.settlingLeft != nil && r.done == r.ahead {
@@ -1066,12 +1068,12 @@ func (r *batchRead) queue(b *pgx.Batch, i int, step sqlexec.Step) {
 			span := r.span(i)
 			span.SetRows(n)
 			span.End(nil)
-			r.stepRead(tag)
+			r.stepRead(tag, false)
 			return nil
 		})
 		return
 	}
-	reads := readingOf(i, step)
+	reads, writes := readingOf(i, step), step.Writes
 	queued.Query(func(rs pgx.Rows) error {
 		if r.unwinding {
 			return errUnwinding
@@ -1080,7 +1082,7 @@ func (r *batchRead) queue(b *pgx.Batch, i int, step sqlexec.Step) {
 		if err != nil {
 			return err
 		}
-		r.stepRead(rs.CommandTag())
+		r.stepRead(rs.CommandTag(), writes)
 		return nil
 	})
 }

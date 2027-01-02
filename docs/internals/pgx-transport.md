@@ -66,18 +66,22 @@ A write (a create, replace, update, delete or restore, or a batch) runs in a tra
 
 ### Keys handed on in the database
 
-A write that locks its rows first reaches those rows alone afterwards, so its later statements need their keys. The first statement leaves them in the database, where the later ones read them, and all go in one batch (`filtersql.HandedKeys`, `sqlplan.HandUpdate`, `sqlplan.HandDelete`):
+A write that locks its rows first reaches those rows alone afterwards, and one that changes a relation writes the pairs of the rows it wrote, so their later statements need those rows' keys. The statement that read or wrote the rows leaves them in the database, where the later ones read them, and all go in one batch (`filtersql.HandedKeys`, `sqlplan.HandUpdate`, `sqlplan.HandDelete`, `sqlplan.RelateInsert`):
 
 - `set_config('quarry.keys_1', …, true)` keeps a key column's values, as an array's text, until the transaction ends, and `current_setting` cast to the column's type reads them back. Both planners read the setting as they estimate, so the later statements seek by key as they do with a bound array.
 - What Go would have refused between the statements, they hold themselves: the first hands on no key when it read more rows than the write may reach, and a `conflict` that returns a row takes the keys back. Go then reads the same answers and refuses the write as it would have, and nothing was written.
+- An update that changes a relation keeps three sets: the rows it targets, those whose columns it wrote, and those whose pairs moved, which each `relations` statement adds to. Its `touch` stamps the moved rows whose columns it did not write. Each write empties the sets it uses, so none reads those of an earlier write in the same transaction.
+- A create whose keys the application gives binds them to its pairs at once, where the column stores a key as it is sent (`filtersql.StoresAsSent`). One whose keys the database fills hands them on in the order of its rows, which PostgreSQL's `RETURNING` keeps. CockroachDB's does not, so each row is a statement of its own there, and past 64 of them the create waits for its rows instead: what the server copies grows with their square.
+- A statement that hands keys on answers as a `SELECT`, so its step says that the rows it returns are ones it wrote (`sqlexec.Step`).
 - SQLite binds the keys, since its statements cross no network. So does CockroachDB for a key column of text that may have a collation of its own, which the catalog does not name and the cast would lose.
 
 These writes still wait for Go between two batches:
 
 - **An update its caller judges, and an update batch.** Application code decides, from the rows as they stand, whether they may be written.
 - **An update of several keys under `quarry.RequireAll`.** Each key must have named a row before any is written.
-- **A change to a relation's pairs.** Go decides nothing: the statements bind the keys of the rows written.
-- **A create under a policy, and one that skips existing rows.** Which rows were written, and whether the policy passes them.
+- **A change to the pairs of a relation whose table types its owner's key otherwise than the owner does**, a number held as text for one. Go puts the keys in the pair table's form.
+- **A create with a relation under a policy, and one that skips existing rows.** Which rows were written, and whether the policy passes them.
+- **A create with a relation whose keys its columns store otherwise than they are sent**, such as a `numeric(10,2)` or a `char(5)`. Its pairs name the keys as stored.
 - **A hard delete that removes pairs.** Only its `COMMIT` waits, for whether a row took another pair meanwhile.
 
 ### A write in a caller's transaction

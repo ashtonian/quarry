@@ -12,6 +12,7 @@ import (
 	"github.com/ashtonian/quarry/internal/sqlplan"
 	"github.com/ashtonian/quarry/internal/violation"
 	"github.com/ashtonian/quarry/observe"
+	"github.com/ashtonian/quarry/patch/patchsql"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -398,7 +399,7 @@ func (e Executor) Update(ctx context.Context, req backend.UpdateRequest, sink ba
 		compare := e.compareTexts(ctx, tx, op, req.Resource, req.Catalog, req.Resource.Table)
 		var attemptErr error
 		if hands {
-			attemptErr = updateHanded(ctx, tx, op, plan, handed, sink, compare, violated)
+			attemptErr = updateHanded(ctx, tx, op, plan, handed, sink, compare, violated, related)
 		} else {
 			attemptErr = updateTargets(ctx, tx, op, plan, sink, compare, violated)
 		}
@@ -413,7 +414,17 @@ func (e Executor) Update(ctx context.Context, req backend.UpdateRequest, sink ba
 		if attemptErr != nil || !plan.HasRelations() {
 			return attemptErr
 		}
-		attemptErr = e.relate(ctx, tx, op, req, plan, sink, related)
+		if !handed.Related {
+			attemptErr = e.relate(ctx, tx, op, req, plan, sink, related)
+			return attemptErr
+		}
+		if handed.Splits {
+			_, _, attemptErr = sink.Moved(e.comparePairs(ctx, tx, op, req))
+			if attemptErr != nil {
+				return attemptErr
+			}
+		}
+		attemptErr = sink.Settle()
 		return attemptErr
 	})
 	return transactErr
@@ -497,31 +508,98 @@ func updateTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlpl
 	return err
 }
 
-// updateHanded runs plan's statements up to its owner statement in one batch of tx
+// updateHanded runs the update's statements in one batch of tx
 // (sqlplan.HandedUpdate): the rows the first locks are the update's targets, and
 // those after it reach no other. What updateTargets refuses between the two it
 // refuses after both, in the same order, when none of them has written: the
-// statements hold the same conditions.
-func updateHanded(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.Update, handed sqlplan.HandedUpdate, sink backend.UpdateSink, compare backend.CompareTexts, violated func(backend.Violation) error) error {
+// statements hold the same conditions. An update that waits for its first
+// statement's rows sends that one alone, and nothing more when it read none.
+func updateHanded(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.Update, handed sqlplan.HandedUpdate, sink backend.UpdateSink, compare backend.CompareTexts, violated, related func(backend.Violation) error) error {
 	bound := boundOf(plan)
-	steps := []Step{firstStep(plan, handed.First, bound, sink)}
+	bound.counts = bound.counts || handed.Waits
+	// The rows an UPDATE returns are the ones it wrote; a SELECT's are the
+	// targets it left.
+	readOwner := sink.Unchanged
+	if plan.Assigns {
+		readOwner = sink.Changed
+	}
+	var steps []Step
+	if handed.First != nil {
+		steps = append(steps, firstStep(plan, *handed.First, bound, sink))
+	} else {
+		readOwner = bound.counted(readOwner)
+	}
 	var unmet *int64
 	if handed.Conflict != nil {
 		steps = append(steps, conflictStep(*handed.Conflict, &unmet))
 	}
-	ownerStep := rowsStep(observe.StageOwner, handed.Owner, sink.Changed)
-	ownerStep.Violation = violated
-	steps = append(steps, ownerStep)
-	err := send(ctx, tx, op, !plan.HasRelations(), steps...)
+	owner := rowsStep(observe.StageOwner, handed.Owner, readOwner)
+	owner.Violation, owner.Writes = violated, plan.Assigns
+	steps = append(steps, owner)
+	steps = append(steps, relatedSteps(handed, sink, violated, related)...)
+	if handed.Waits {
+		err := tx.Send(ctx, op, steps[0])
+		if err != nil {
+			return err
+		}
+		err = refuseTargets(ctx, tx, op, plan, bound, sink, compare)
+		if err != nil {
+			return err
+		}
+		if plan.Judged {
+			err = judgeTargets(sink, compare)
+			if err != nil {
+				return err
+			}
+		}
+		steps = steps[1:]
+		if bound.read == 0 || len(steps) == 0 {
+			return nil
+		}
+	}
+	err := send(ctx, tx, op, handed.Related || !plan.HasRelations(), steps...)
 	if unmet != nil {
 		err = plan.ConflictError(*unmet)
 		return err
 	}
-	if err != nil {
+	if err != nil || handed.Waits {
 		return err
 	}
 	err = refuseTargets(ctx, tx, op, plan, bound, sink, compare)
 	return err
+}
+
+// relatedSteps are the steps of handed's relation changes and of what follows
+// them.
+func relatedSteps(handed sqlplan.HandedUpdate, sink backend.UpdateSink, violated, related func(backend.Violation) error) []Step {
+	steps := make([]Step, 0, len(handed.Relations)+2)
+	for _, stmt := range handed.Relations {
+		steps = append(steps, relationStep(stmt, handed.Splits, sink, related))
+	}
+	if handed.Touch != nil {
+		touch := rowsStep(observe.StageTouch, *handed.Touch, sink.Reread)
+		touch.Violation = violated
+		steps = append(steps, touch)
+	}
+	if handed.Reread != nil {
+		steps = append(steps, rowsStep(observe.StageReread, *handed.Reread, sink.Reread))
+	}
+	return steps
+}
+
+// relationStep is the step of stmt, a relation change, which returns the owner of
+// every pair it changes where returned.
+func relationStep(stmt sqlplan.RelationStatement, returned bool, sink backend.UpdateSink, violated func(backend.Violation) error) Step {
+	step := Step{Name: observe.StageRelations, SQL: stmt.SQL, Args: stmt.Args, Violation: violated, Writes: returned}
+	if !returned {
+		step.Changed = sink.RelationRows
+		return step
+	}
+	step.Read = func(rows backend.Rows) error {
+		err := sink.Paired(stmt.Relation, rows)
+		return err
+	}
+	return step
 }
 
 // conflictStep reads the position of the precondition a Conflict statement
@@ -748,84 +826,72 @@ func (e Executor) relate(ctx context.Context, tx Conn, op backend.Request, req b
 	if err != nil || len(relations) == 0 {
 		return err
 	}
-	steps := make([]Step, 0, len(relations))
+	steps := make([]Step, 0, len(relations)+1)
 	for _, stmt := range relations {
-		step := Step{Name: observe.StageRelations, SQL: stmt.SQL, Args: stmt.Args, Violation: violated}
-		if returned {
-			step.Read = func(rows backend.Rows) error {
-				pairedErr := sink.Paired(stmt.Relation, rows)
-				return pairedErr
-			}
-		} else {
-			step.Changed = sink.RelationRows
-		}
-		steps = append(steps, step)
+		steps = append(steps, relationStep(stmt, returned, sink, violated))
 	}
-	if len(unchanged) == 0 {
-		// Every owner is changed already: no row's side of the split waits
-		// on its membership changes, so the rereads go with them.
-		var rereads []Step
-		rereads, err = e.rereadSteps(req, plan, changed, nil, sink)
+	reread, err := sqlplan.Reread(e.dialect, req, plan, owners)
+	if err != nil {
+		return err
+	}
+	var rereads []Step
+	if reread != nil {
+		rereads = []Step{rowsStep(observe.StageReread, *reread, sink.Reread)}
+	}
+	if len(unchanged) == 0 || !plan.Touches() {
+		// No statement waits for the rows the membership changes moved.
+		steps = append(steps, rereads...)
+		err = send(ctx, tx, op, true, steps...)
 		if err != nil {
 			return err
 		}
-		steps = append(steps, rereads...)
-		err = send(ctx, tx, op, true, steps...)
+		if len(unchanged) > 0 {
+			_, _, err = sink.Moved(e.comparePairs(ctx, tx, op, req))
+			if err != nil {
+				return err
+			}
+		}
+		err = sink.Settle()
 		return err
 	}
-	last := !plan.Touches() && !req.Resource.Computed
-	err = send(ctx, tx, op, last, steps...)
+	err = send(ctx, tx, op, false, steps...)
 	if err != nil {
 		return err
 	}
-	touched, left, err := sink.Moved(func(table string) backend.CompareTexts {
-		compare := e.compareTexts(ctx, tx, op, req.Resource, req.Catalog, table)
-		return compare
-	})
+	moved, _, err := sink.Moved(e.comparePairs(ctx, tx, op, req))
 	if err != nil {
 		return err
 	}
-	touch, err := sqlplan.Touch(e.dialect, req, plan, touched)
+	touch, err := sqlplan.Touch(e.dialect, req, plan, moved)
 	if err != nil {
 		return err
 	}
 	var after []Step
 	if touch != nil {
-		touchStep := rowsStep(observe.StageTouch, *touch, sink.Touched)
+		touchStep := rowsStep(observe.StageTouch, *touch, sink.Reread)
 		touchStep.Violation = violated
 		after = append(after, touchStep)
-	}
-	rereads, err := e.rereadSteps(req, plan, slices.Concat(changed, touched), left, sink)
-	if err != nil {
-		return err
 	}
 	after = append(after, rereads...)
 	if len(after) == 0 {
 		return nil
 	}
 	err = send(ctx, tx, op, true, after...)
+	if err != nil {
+		return err
+	}
+	err = sink.Settle()
 	return err
 }
 
-// rereadSteps read the changed and the unchanged rows again apart, for a
-// resource with computed columns; none for one without.
-func (e Executor) rereadSteps(req backend.UpdateRequest, plan *sqlplan.Update, changed, unchanged []core.Key, sink backend.UpdateSink) ([]Step, error) {
-	rereadChanged, err := sqlplan.Reread(e.dialect, req, plan, changed)
-	if err != nil {
-		return nil, err
+// comparePairs is how each pair table of req's relations compares texts
+// (backend.UpdateSink.Moved), asked in tx.
+func (e Executor) comparePairs(ctx context.Context, tx Conn, op backend.Request, req backend.UpdateRequest) func(table string) backend.CompareTexts {
+	compared := func(table string) backend.CompareTexts {
+		compare := e.compareTexts(ctx, tx, op, req.Resource, req.Catalog, table)
+		return compare
 	}
-	rereadUnchanged, err := sqlplan.Reread(e.dialect, req, plan, unchanged)
-	if err != nil {
-		return nil, err
-	}
-	var steps []Step
-	if rereadChanged != nil {
-		steps = append(steps, rowsStep(observe.StageReread, *rereadChanged, sink.Changed))
-	}
-	if rereadUnchanged != nil {
-		steps = append(steps, rowsStep(observe.StageReread, *rereadUnchanged, sink.Unchanged))
-	}
-	return steps, nil
+	return compared
 }
 
 // UpdateBatch runs the batch in one transaction, held as Update holds its
@@ -972,14 +1038,22 @@ func (e Executor) Insert(ctx context.Context, req backend.InsertRequest, form *s
 	if err != nil {
 		return err
 	}
+	related, relates, err := sqlplan.RelateInsert(e.dialect, req, plan)
+	if err != nil {
+		return err
+	}
 	op := e.request(req.Resource.Table, observe.OperationCreate)
 	steps := make([]Step, len(plan.Chunks))
 	for i, chunk := range plan.Chunks {
-		first := chunk.First
-		steps[i] = rowsStep(observe.StageInsert, chunk.Statement, func(rows backend.Rows) error {
+		first, stmt := chunk.First, chunk.Statement
+		if relates {
+			stmt = related.Chunks[i]
+		}
+		steps[i] = rowsStep(observe.StageInsert, stmt, func(rows backend.Rows) error {
 			insertedErr := sink.Inserted(first, rows)
 			return insertedErr
 		})
+		steps[i].Writes = true
 		steps[i].Violation = e.violation(req.Resource, func() violation.Written {
 			w := violation.OfInsert(req, first, chunk.Rows)
 			return w
@@ -990,17 +1064,20 @@ func (e Executor) Insert(ctx context.Context, req backend.InsertRequest, form *s
 	// (InsertSink.Pair), and one under a policy a row the policy does not admit
 	// (InsertSink.Admitted): each refuses the rows once they are written.
 	refusesWritten := req.Admit != nil || len(req.SkipConflicts) > 0
-	paired := req.HasPairs()
+	waits := req.HasPairs() && !relates
+	if relates {
+		steps = append(steps, e.pairSteps(req, related.Relations, related.Reread, sink)...)
+	}
 	transactErr := e.conn.Transact(ctx, op, e.settle, violated, func(tx Conn, op backend.Request) error {
 		if op.Attempt > 1 {
 			sink.Reset()
 		}
-		attemptErr := send(ctx, tx, op, !refusesWritten && !paired, steps...)
+		attemptErr := send(ctx, tx, op, !refusesWritten && !waits, steps...)
 		if attemptErr != nil {
 			return attemptErr
 		}
 		attemptErr = sink.Pair(e.compareTexts(ctx, tx, op, req.Resource, req.Catalog, req.Resource.Table))
-		if attemptErr != nil {
+		if attemptErr != nil || relates {
 			return attemptErr
 		}
 		after, attemptErr := e.afterInsertSteps(req, sink)
@@ -1043,6 +1120,13 @@ func (e Executor) afterInsertSteps(req backend.InsertRequest, sink backend.Inser
 	if err != nil {
 		return nil, err
 	}
+	steps := e.pairSteps(req, relations, reread, sink)
+	return steps, nil
+}
+
+// pairSteps are the steps of an insert's pairs, relations, and of reread, which
+// reads its rows again once they are written, nil for none.
+func (e Executor) pairSteps(req backend.InsertRequest, relations []patchsql.RelationStatement, reread *sqlplan.Statement, sink backend.InsertSink) []Step {
 	violated := e.violation(req.Resource, func() violation.Written {
 		w := violation.OfInsertRelations(req)
 		return w
@@ -1054,7 +1138,7 @@ func (e Executor) afterInsertSteps(req backend.InsertRequest, sink backend.Inser
 	if reread != nil {
 		steps = append(steps, rowsStep(observe.StageReread, *reread, sink.Reread))
 	}
-	return steps, nil
+	return steps
 }
 
 // Atomic runs compose, requests a caller composes from what earlier ones

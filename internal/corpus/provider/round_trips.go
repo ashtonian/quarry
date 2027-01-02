@@ -72,8 +72,12 @@ func writesTakeTheRoundTripsOfTheirStatements(t *testing.T, engine kit.Engine) {
 			{"a create of one row", nil, func(t *testing.T, id string) { create(t, nil, id) }, 1},
 			{"a create of several rows", nil, func(t *testing.T, id string) { create(t, nil, id, id+"b", id+"c") }, 1},
 			{
-				"a create with relations, whose pairs hold the keys it returned", nil,
-				func(t *testing.T, id string) { create(t, []string{"red"}, id) }, 2,
+				"a create with relations", nil,
+				func(t *testing.T, id string) { create(t, []string{"red"}, id) }, 1,
+			},
+			{
+				"a create of several rows with relations", nil,
+				func(t *testing.T, id string) { create(t, []string{"red"}, id, id+"b", id+"c") }, 1,
 			},
 			{
 				"an update", func(t *testing.T, id string) { create(t, nil, id) },
@@ -93,7 +97,18 @@ func writesTakeTheRoundTripsOfTheirStatements(t *testing.T, engine kit.Engine) {
 			},
 			{
 				"an update of a relation", func(t *testing.T, id string) { create(t, nil, id) },
-				func(t *testing.T, id string) { update(t, `{"name":"renamed","tags":["blue"]}`, quarry.ByID(id)) }, 2,
+				func(t *testing.T, id string) { update(t, `{"name":"renamed","tags":["blue"]}`, quarry.ByID(id)) }, 1,
+			},
+			{
+				"an update of a relation alone", func(t *testing.T, id string) { create(t, nil, id) },
+				func(t *testing.T, id string) { update(t, `{"tags":["blue"]}`, quarry.ByID(id)) }, 1,
+			},
+			{
+				"an update of several rows and a relation, that skips unchanged rows",
+				func(t *testing.T, id string) { create(t, nil, id, id+"b") },
+				func(t *testing.T, id string) {
+					update(t, `{"name":"renamed","tags":["blue"]}`, quarry.ByKeys(quarry.Key{id}, quarry.Key{id + "b"}), quarry.SkipUnchanged())
+				}, 1,
 			},
 			{
 				"a batch", func(t *testing.T, id string) { create(t, nil, id, id+"b") },

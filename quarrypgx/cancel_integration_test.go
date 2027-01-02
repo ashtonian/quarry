@@ -288,8 +288,8 @@ func TestList_OneSnapshotCancelledMidList(t *testing.T) {
 			o := c.observed(t, 1, tc.configure...)
 			req := listRequest(t, o.products, walkQuery)
 			// The pool's one connection prepares the list's statements now,
-			// so the includes wait at their execution, after the page's
-			// batch has begun the transaction.
+			// so they wait at their execution, after the batch has begun the
+			// transaction.
 			_, err := o.products.List(ctx, req, c.scopeA, quarry.OneSnapshot())
 			require.NoError(t, err)
 			before := o.await(t, ctx, c, "true", 1)
@@ -310,7 +310,7 @@ func TestList_OneSnapshotCancelledMidList(t *testing.T) {
 			if tc.kept {
 				failed, ok := errors.AsType[*quarryerr.StatementError](err)
 				require.True(t, ok, "%v", err)
-				assert.Equal(t, "include labels", failed.Statement)
+				assert.Equal(t, "page", failed.Statement, "the statement that reads the page and its includes")
 				pgErr, ok := errors.AsType[*pgconn.PgError](err)
 				require.True(t, ok, "%v", err)
 				assert.Equal(t, "57014", pgErr.Code)

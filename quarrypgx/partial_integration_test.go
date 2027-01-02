@@ -5,7 +5,6 @@ package quarrypgx_test
 import (
 	"context"
 	"net/url"
-	"strings"
 	"sync"
 	"testing"
 
@@ -91,7 +90,7 @@ func TestListPartial_SelectsTheMasksColumns(t *testing.T) {
 
 			sent := traced.taken()
 			require.NotEmpty(t, sent)
-			assert.True(t, strings.HasPrefix(sent[0], "SELECT "+tc.columns+` FROM "products" WHERE `), sent[0])
+			assert.Contains(t, sent[0], "(SELECT "+tc.columns+` FROM "products" WHERE `)
 			assert.Equal(t, plain.PageInfo, page.PageInfo)
 			assert.Equal(t, plain.Relations, page.Relations)
 			require.Len(t, page.Items, len(plain.Items))

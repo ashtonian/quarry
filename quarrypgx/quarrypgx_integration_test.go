@@ -445,10 +445,13 @@ type facetedProduct struct {
 // the writer then deletes e, labels a green and commits, before the facets
 // and the includes read.
 func TestList_OneSnapshot(t *testing.T) {
-	const query = `sort=name&include_total=exact&facets=category,labels&include=labels`
+	const query = `sort=name&include_total=exact&facets=category,labels`
 	for _, tc := range []struct {
 		name string
 		opts []quarry.ListOption
+		// include asks for the labels, which the page's statement reads, so
+		// that one waits for the writer too.
+		include string
 		// faceted is the population the category facet counts, green
 		// whether the labels facet counts a green, and aLabels a's
 		// included labels.
@@ -456,8 +459,8 @@ func TestList_OneSnapshot(t *testing.T) {
 		green   bool
 		aLabels []string
 	}{
-		{name: "one snapshot", opts: []quarry.ListOption{quarry.OneSnapshot()}, faceted: 5, aLabels: []string{"blue", "red"}},
-		{name: "a snapshot per statement", faceted: 4, green: true, aLabels: []string{"blue", "green", "red"}},
+		{name: "one snapshot", opts: []quarry.ListOption{quarry.OneSnapshot()}, include: "&include=labels", faceted: 5, aLabels: []string{"blue", "red"}},
+		{name: "a snapshot per statement", faceted: 4, green: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := newCatalog(t)
@@ -465,7 +468,7 @@ func TestList_OneSnapshot(t *testing.T) {
 			o := c.observed(t, 1)
 			products := quarry.MustNew[facetedProduct](provider(t, ctx, o.pool), "products",
 				quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"), quarry.PageSize(2, 10))
-			req := listRequest(t, products, query)
+			req := listRequest(t, products, query+tc.include)
 			// The pool's one connection prepares the list's statements now:
 			// one it prepares while the writer holds the table waits at its
 			// parse, before any statement of the batch has read.
@@ -644,9 +647,8 @@ func TestList_OneSnapshotFailureRollsBack(t *testing.T) {
 		table, column string
 		statement     string
 	}{
-		{"the first of two batches", walkQuery, "products", "category", "page"},
-		{"the last of two batches", walkQuery, "product_labels", "label_id", "include labels"},
-		{"the only batch", strings.Replace(walkQuery, "&include=labels", "", 1), "products", "category", "page"},
+		{"the page", walkQuery, "products", "category", "page"},
+		{"an include the page's statement reads", walkQuery, "product_labels", "label_id", "page"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := newCatalog(t)

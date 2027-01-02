@@ -352,7 +352,8 @@ func runExecutorContract(t *testing.T, b kit.SQLBackend) {
 
 	// The resource on a table dropped since its check fails at its first
 	// statement, and a list's include over a dropped junction table, or its
-	// expansion of a dropped table's rows, once the page has read.
+	// expansion of a dropped table's rows, once the page has read, or as the
+	// page where its statement reads them.
 	t.Run("a statement that fails is named", func(t *testing.T) {
 		r, db := setup(t)
 		on := func(table string) *quarry.Resource[execMissing] {
@@ -377,9 +378,9 @@ func runExecutorContract(t *testing.T, b kit.SQLBackend) {
 		droppedAfterCheck(t, b, r.Table().Provider(), db)
 		facets, err := missing.Table().ParseFacets(url.Values{filter.ParamFacets: {"name"}})
 		require.NoError(t, err)
-		lock := "owner"
+		lock, included, expanded := "owner", "include tags", "expand missing"
 		if b.PostgresFamily() {
-			lock = "lock"
+			lock, included, expanded = "lock", "page", "page"
 		}
 		for _, tc := range []struct {
 			name, want string
@@ -389,11 +390,11 @@ func runExecutorContract(t *testing.T, b kit.SQLBackend) {
 				_, err := missing.List(ctx, nil, kit.ExecScope())
 				return err
 			}},
-			{"a list's include", "include tags", func(ctx context.Context) error {
+			{"a list's include", included, func(ctx context.Context) error {
 				_, err := orphans.List(ctx, include, kit.ExecScope())
 				return err
 			}},
-			{"a list's expansion", "expand missing", func(ctx context.Context) error {
+			{"a list's expansion", expanded, func(ctx context.Context) error {
 				_, err := expanding.List(ctx, expand, kit.ExecScope())
 				return err
 			}},

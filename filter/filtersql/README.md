@@ -63,6 +63,7 @@ The first line is PostgreSQL's `WHERE` with its arguments, and the second counts
 | Count facets | `BuildFacetQuery`, `FacetRequest`, `BuildFacetQueryOption`, `ScanFacetUnion`, `CheckFacets` | [Search and facets](../../docs/guides/search-and-facets.md) |
 | Group and aggregate | `ListGroups`, `GroupQuery`, `CheckGroups` | [Groups and aggregates](../../docs/guides/groups-and-aggregates.md) |
 | Include related keys and expand related rows | `ParseIncludes`, `BuildIncludeQuery`, `IncludeQueryOption`, `BuildExpandQuery`, `ExpandPairs` | [Related rows](../../docs/guides/related-rows.md), [pair tables](../../docs/guides/pair-tables.md) |
+| Read them in the page's own statement | `NewPageRead`, `WithPageOwners`, `OwnedByPage` | [A page and its relations](../../docs/internals/pgx-transport.md#a-page-and-its-relations) |
 | Scope relations to a tenant and to related policies | `RelationScope`, `VisibleRelated` | [Relations](../../docs/guides/relations.md), [tenancy](../../docs/guides/tenancy.md) |
 | Read a field's value expression | `FieldExpr` | [Query JSON documents](../../docs/guides/json-documents.md#json-paths) |
 
@@ -150,6 +151,7 @@ See [trust boundaries](../../docs/operations/trust-boundaries.md).
 | `include.go` | `include` relation projections and `expand` rows (`ExpandQuery`, `ExpandColumn`), capped per owner (`DefaultMaxIncludePerRelation`) and per list (`MaxIncludes`) |
 | `include_sql.go` | The include's and expansion's statements per dialect; the computed columns' names |
 | `include_cockroach.go` | CockroachDB includes and expansions: a correlated capped array of native SQL tuples per owner, materialized once and unpacked with ordinality; one array per owner-key column and shared scope parameters, with statement text independent of owner count |
+| `page_read.go` | `PageRead`: one statement that reads a page, then its includes and expansions, on PostgreSQL and CockroachDB |
 | `key_set.go` | A key constraint's SQL: a row-value `IN` over a set bound as one parameter, through `Dialect.KeyIn` |
 | `key_compare.go` | One comparison rule for keys of every scalar type |
 | `key_read.go` | A WHERE that lists its rows by the key or by a unique constraint's columns (`filter.UniqueColumns`), told apart from any other so SQLite looks each one up (`buildWhere`) |

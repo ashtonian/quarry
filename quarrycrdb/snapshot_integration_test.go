@@ -17,25 +17,46 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/observe"
 	"github.com/ashtonian/quarry/quarrycrdb"
 	"github.com/ashtonian/quarry/quarrycrdb/internal/crdbtest"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
-// labelsList lists the accounts with their total and their labels: the
-// page and the total in a first batch, the labels in a second.
+// kinLabels is the path of the labels of the accounts that are an account's
+// kin, whose keys a list's first batch reads.
+const kinLabels = "kin.labels"
+
+// kinAccounts is accounts with their kin, each its own in the ledger, and the
+// kin's labels.
+func kinAccounts(t *testing.T, pool *pgxpool.Pool, opts ...quarrycrdb.Option) *quarry.Resource[account] {
+	t.Helper()
+	accounts := quarry.MustDefine[account]("accounts", quarry.ExpandDepth(2))
+	kin := quarry.Junction{Table: "account_kin", Source: []string{"account_id"}, Target: []string{"kin_id"}}
+	pairs := quarry.Junction{Table: "account_labels", Source: []string{"account_id"}, Target: []string{"label_id"}}
+	model := quarry.MustModel(
+		quarry.Related(accounts, "kin", quarry.ManyToMany(accounts, kin, quarry.Expandable())),
+		quarry.Related(accounts, "labels", quarry.ManyToMany(quarry.MustDefine[label]("labels"), pairs, quarry.Expandable())),
+	)
+	r := quarry.Of(quarrytest.BindModel(t, model, accountsProvider(t, pool, opts...)), accounts)
+	checked(t, r)
+	return r
+}
+
+// labelsList lists the accounts with their total and their kin's labels: the
+// page, its kin and the total in a first batch, the labels in a second.
 func labelsList(t *testing.T, r *quarry.Resource[account]) *quarry.ListRequest {
 	t.Helper()
-	req, err := r.Table().ParseList(url.Values{filter.ParamSort: {"id"}, filter.ParamIncludeTotal: {"exact"}, filter.ParamInclude: {"labels"}})
+	req, err := r.Table().ParseList(url.Values{filter.ParamSort: {"id"}, filter.ParamIncludeTotal: {"exact"}, filter.ParamExpand: {kinLabels}})
 	require.NoError(t, err)
 	return req
 }
 
 // writeBetween gives account a the blue label and a balance of 11, in a
-// transaction committed on pool, once: as the first attempt's page stage of
+// transaction committed on pool, once: as the first attempt's count stage of
 // a list ends, after the list's first batch has read and before its second,
-// which holds the includes, is sent.
+// which reads the labels, is sent.
 type writeBetween struct {
 	pool  *pgxpool.Pool
 	wrote bool
@@ -43,7 +64,7 @@ type writeBetween struct {
 }
 
 func (w *writeBetween) ended(ctx context.Context, s observe.Stage, end observe.StageEnd) {
-	if w.wrote || s.Name != observe.StagePage || s.Attempt != 1 || end.Err != nil {
+	if w.wrote || s.Name != observe.StageCount || s.Attempt != 1 || end.Err != nil {
 		return
 	}
 	w.wrote = true
@@ -64,26 +85,25 @@ func (w *writeBetween) requireWrote(t *testing.T) {
 	require.True(t, w.wrote, "the write committed between the list's batches")
 }
 
-// observedLedger is labelledAccounts on pool, observed by a trail whose
+// observedLedger is kinAccounts on pool, observed by a trail whose
 // writer writes between a list's batches.
 func observedLedger(t *testing.T, l *ledger, pool *pgxpool.Pool, opts ...quarrycrdb.Option) (*quarry.Resource[account], *trail, *writeBetween) {
 	t.Helper()
 	writer := &writeBetween{pool: l.pool}
 	tr := &trail{ended: writer.ended}
-	r := labelledAccounts(t, pool, append(opts, quarrycrdb.Observer(tr))...)
+	r := kinAccounts(t, pool, append(opts, quarrycrdb.Observer(tr))...)
 	tr.checked(t)
 	return r, tr, writer
 }
 
 // A list that asks for one snapshot (quarry.OneSnapshot) reads its page, its
-// total and its includes at one timestamp, so a label committed between
-// its two batches is not included. On the pool its BEGIN ISOLATION LEVEL
+// total and its expansions at one timestamp, so a label committed between
+// its two batches is not read. On the pool its BEGIN ISOLATION LEVEL
 // REPEATABLE READ READ ONLY, which CockroachDB runs SERIALIZABLE, rides in
 // its first batch and its COMMIT in its last, whatever isolation the
 // session defaults to. In a SERIALIZABLE transaction, a follower read's
 // included, the isolation check leads its first batch and passes. A list
-// without it reads each batch at a timestamp of its own and includes the
-// label.
+// without it reads each batch at a timestamp of its own, and the label.
 func TestList_OneSnapshot(t *testing.T) {
 	inThe := func(begin func(ctx context.Context, p *quarry.Provider, pool *pgxpool.Pool) (*quarry.Tx, error)) func(*testing.T, context.Context, *quarry.Resource[account], *pgxpool.Pool) *quarry.Resource[account] {
 		fn := func(t *testing.T, ctx context.Context, r *quarry.Resource[account], pool *pgxpool.Pool) *quarry.Resource[account] {
@@ -108,8 +128,8 @@ func TestList_OneSnapshot(t *testing.T) {
 		}
 		return callers
 	}
-	onThePool := []string{"1 acquire", "1 begin", "1 page", "1 count", "1 include labels", "1 commit"}
-	inATransaction := []string{"1 snapshot", "1 page", "1 count", "1 include labels"}
+	onThePool := []string{"1 acquire", "1 begin", "1 page", "1 expand kin", "1 count", "1 expand kin.labels", "1 commit"}
+	inATransaction := []string{"1 snapshot", "1 page", "1 expand kin", "1 count", "1 expand kin.labels"}
 	for _, tc := range []struct {
 		name string
 		// readCommitted opens the provider on sessions that default to READ
@@ -120,14 +140,14 @@ func TestList_OneSnapshot(t *testing.T) {
 		in    func(*testing.T, context.Context, *quarry.Resource[account], *pgxpool.Pool) *quarry.Resource[account]
 		opts  []quarry.ListOption
 		steps []string
-		// labels are a's included labels.
+		// labels are a's, as its own kin.
 		labels []string
 	}{
 		{name: "on the pool", opts: []quarry.ListOption{quarry.OneSnapshot()}, steps: onThePool, labels: []string{"red"}},
 		{name: "on the pool, sessions at READ COMMITTED", readCommitted: true, opts: []quarry.ListOption{quarry.OneSnapshot()}, steps: onThePool, labels: []string{"red"}},
 		{
 			name:   "a snapshot per batch",
-			steps:  []string{"1 acquire", "1 page", "1 count", "1 acquire", "1 include labels"},
+			steps:  []string{"1 acquire", "1 page", "1 expand kin", "1 count", "1 expand kin.labels"},
 			labels: []string{"blue", "red"},
 		},
 		{
@@ -171,7 +191,7 @@ func TestList_OneSnapshot(t *testing.T) {
 			writer.requireWrote(t)
 			assert.Equal(t, []account{{ID: "a", Balance: 10, Version: 1}, {ID: "b", Balance: 20, Version: 1}}, page.Items)
 			assert.EqualValues(t, 2, *page.PageInfo.TotalCount)
-			assert.Equal(t, tc.labels, page.Relations["labels"]["a"])
+			assert.Equal(t, tc.labels, page.Relations[kinLabels]["a"])
 			steps, stages := tr.take(t)
 			assert.Equal(t, tc.steps, steps)
 			for _, s := range stages {
@@ -186,8 +206,8 @@ func TestList_OneSnapshot(t *testing.T) {
 // it, is refused with quarry.ErrSnapshotIsolation by the isolation check
 // that leads its first batch, before any row reaches the page; the rest of
 // that batch ends not run. The transaction stays usable, and a list without
-// it there reads each statement at a snapshot of its own, including a label
-// committed between its batches.
+// it there reads each statement at a snapshot of its own, a label committed
+// between its batches among them.
 func TestList_OneSnapshotRefusedAtReadCommitted(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -225,7 +245,7 @@ func TestList_OneSnapshotRefusedAtReadCommitted(t *testing.T) {
 			require.ErrorContains(t, err, "(READ COMMITTED)")
 			assert.Nil(t, page)
 			steps, stages := tr.take(t)
-			assert.Equal(t, append(tc.began, "1 snapshot", "1 page", "1 count"), steps)
+			assert.Equal(t, append(tc.began, "1 snapshot", "1 page", "1 count", "1 expand kin"), steps)
 			ended := stages[len(tc.began):]
 			require.ErrorIs(t, ended[0].Err, quarry.ErrSnapshotIsolation)
 			_, named := errors.AsType[*quarryerr.StatementError](ended[0].Err)
@@ -237,9 +257,9 @@ func TestList_OneSnapshotRefusedAtReadCommitted(t *testing.T) {
 			page, err = scoped.List(ctx, req, quarry.Scope{})
 			require.NoError(t, err, "the transaction is usable")
 			writer.requireWrote(t)
-			assert.Equal(t, []string{"blue", "red"}, page.Relations["labels"]["a"], "the includes read after the label committed")
+			assert.Equal(t, []string{"blue", "red"}, page.Relations[kinLabels]["a"], "the labels are read after the new one committed")
 			steps, _ = tr.take(t)
-			assert.Equal(t, []string{"1 page", "1 count", "1 include labels"}, steps)
+			assert.Equal(t, []string{"1 page", "1 expand kin", "1 count", "1 expand kin.labels"}, steps)
 		})
 	}
 }
@@ -260,36 +280,35 @@ func TestList_OneSnapshotRetriesSerializationFailures(t *testing.T) {
 		// batch it left unread.
 		failed string
 		notRun []string
-		// balance and labels are a's, and included the rows each attempt's
-		// include read.
-		balance  int64
-		labels   []string
-		included map[string]int64
+		// balance and labels are a's, and read the labels each attempt read.
+		balance int64
+		labels  []string
+		read    map[string]int64
 	}{
 		{
 			name:    "at a statement",
 			setting: "inject_retry_errors_enabled",
 			steps: []string{
-				"1 acquire", "1 begin", "1 page", "1 count", "1 rollback",
-				"2 acquire", "2 begin", "2 page", "2 count", "2 include labels", "2 commit",
+				"1 acquire", "1 begin", "1 page", "1 expand kin", "1 count", "1 rollback",
+				"2 acquire", "2 begin", "2 page", "2 expand kin", "2 count", "2 expand kin.labels", "2 commit",
 			},
-			failed:   "1 page",
-			notRun:   []string{"1 count"},
-			balance:  10,
-			labels:   []string{"red"},
-			included: map[string]int64{"2 include labels": 1},
+			failed:  "1 expand kin",
+			notRun:  []string{"1 count"},
+			balance: 10,
+			labels:  []string{"red"},
+			read:    map[string]int64{"2 expand kin.labels": 1},
 		},
 		{
 			name:    "at the commit",
 			setting: "inject_retry_errors_on_commit_enabled",
 			steps: []string{
-				"1 acquire", "1 begin", "1 page", "1 count", "1 include labels", "1 commit",
-				"2 acquire", "2 begin", "2 page", "2 count", "2 include labels", "2 commit",
+				"1 acquire", "1 begin", "1 page", "1 expand kin", "1 count", "1 expand kin.labels", "1 commit",
+				"2 acquire", "2 begin", "2 page", "2 expand kin", "2 count", "2 expand kin.labels", "2 commit",
 			},
-			failed:   "1 commit",
-			balance:  11,
-			labels:   []string{"blue", "red"},
-			included: map[string]int64{"1 include labels": 1, "2 include labels": 2},
+			failed:  "1 commit",
+			balance: 11,
+			labels:  []string{"blue", "red"},
+			read:    map[string]int64{"1 expand kin.labels": 1, "2 expand kin.labels": 2},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -303,14 +322,14 @@ func TestList_OneSnapshotRetriesSerializationFailures(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, []account{{ID: "a", Balance: tc.balance, Version: 1}, {ID: "b", Balance: 20, Version: 1}}, page.Items, "one page, the committed attempt's")
 			assert.EqualValues(t, 2, *page.PageInfo.TotalCount)
-			assert.Equal(t, tc.labels, page.Relations["labels"]["a"], "the committed attempt's includes")
+			assert.Equal(t, tc.labels, page.Relations[kinLabels]["a"], "the committed attempt's labels")
 			steps, stages := tr.take(t)
 			assert.Equal(t, tc.steps, steps)
 			var notRun []string
-			included := map[string]int64{}
+			read := map[string]int64{}
 			for i, s := range stages {
-				if s.Name == observe.StageInclude {
-					included[steps[i]] = s.Rows
+				if s.Relation == kinLabels {
+					read[steps[i]] = s.Rows
 				}
 				switch {
 				case s.Err == nil:
@@ -322,7 +341,7 @@ func TestList_OneSnapshotRetriesSerializationFailures(t *testing.T) {
 				}
 			}
 			assert.Equal(t, tc.notRun, notRun)
-			assert.Equal(t, tc.included, included, "the first attempt's snapshot does not hold the label; the second's does")
+			assert.Equal(t, tc.read, read, "the first attempt's snapshot does not hold the label; the second's does")
 		})
 	}
 }
@@ -337,14 +356,14 @@ func TestList_OneSnapshotStopsAtItsAttempts(t *testing.T) {
 		attempt       []string
 		failed        string
 	}{
-		{"at a statement", "inject_retry_errors_enabled", []string{"acquire", "begin", "page", "count", "rollback"}, "page"},
-		{"at the commit", "inject_retry_errors_on_commit_enabled", []string{"acquire", "begin", "page", "count", "include labels", "commit"}, "commit"},
+		{"at a statement", "inject_retry_errors_enabled", []string{"acquire", "begin", "page", "expand kin", "count", "rollback"}, "expand kin"},
+		{"at the commit", "inject_retry_errors_on_commit_enabled", []string{"acquire", "begin", "page", "expand kin", "count", "expand kin.labels", "commit"}, "commit"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			l := newLedger(t)
 			pool, injected := l.injecting(t, tc.setting)
 			tr := &trail{}
-			r := labelledAccounts(t, pool, retries(2), quarrycrdb.Observer(tr))
+			r := kinAccounts(t, pool, retries(2), quarrycrdb.Observer(tr))
 			tr.checked(t)
 			injected.arm(1000)
 

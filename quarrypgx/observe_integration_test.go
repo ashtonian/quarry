@@ -186,10 +186,10 @@ func TestObserver_StageContextReachesPgx(t *testing.T) {
 	assert.Equal(t, []string{"acquire acquire", "batch 2 "}, tracer.take())
 }
 
-// An estimated total sends its estimate with the page, in the count's
-// place. Below the threshold the count follows, with the includes, on a
-// second batch; at or above it the estimate is the total and no count runs.
-// In one snapshot both batches run in its transaction.
+// An estimated total sends its estimate with the page and its includes, in the
+// count's place. Below the threshold the count follows, on a second batch; at
+// or above it the estimate is the total and no count runs. In one snapshot both
+// batches run in its transaction.
 func TestObserver_EstimatedTotalStages(t *testing.T) {
 	c := newCatalog(t)
 	ctx := testContext(t)
@@ -205,12 +205,12 @@ func TestObserver_EstimatedTotalStages(t *testing.T) {
 		stages    []string
 		estimated bool
 	}{
-		{name: "below the threshold", stages: []string{"acquire", "page", "estimate", "acquire", "count", "include labels"}},
-		{name: "at the threshold", opts: []quarry.ListOption{quarry.ExactBelow(0)}, stages: []string{"acquire", "page", "estimate", "acquire", "include labels"}, estimated: true},
+		{name: "below the threshold", stages: []string{"acquire", "page", "estimate", "include labels", "count"}},
+		{name: "at the threshold", opts: []quarry.ListOption{quarry.ExactBelow(0)}, stages: []string{"acquire", "page", "estimate", "include labels"}, estimated: true},
 		{
 			name:   "one snapshot",
 			opts:   []quarry.ListOption{quarry.OneSnapshot()},
-			stages: []string{"acquire", "begin", "page", "estimate", "count", "include labels", "commit"},
+			stages: []string{"acquire", "begin", "page", "estimate", "include labels", "count", "commit"},
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

@@ -60,6 +60,9 @@ type includeQueryConfig struct {
 	// relation follows the owner row's tenant (WithIncludeOwner).
 	owner       *filter.ResourceSchema
 	maxPerOwner int
+	// page is the page read whose rows are the owners (WithPageOwners), nil for
+	// owner keys given.
+	page *PageRead
 }
 
 // WithIncludeRelationScope scopes the related rows the include reads
@@ -167,12 +170,12 @@ func BuildIncludeQuery(field *filter.FieldSchema, dialect Dialect, ownerKeys []c
 		return IncludeQuery{}, err
 	}
 	rel := field.Relation
-	if len(ownerKeys) == 0 {
+	if len(ownerKeys) == 0 && cfg.page == nil {
 		includeQuery := IncludeQuery{Field: field.ExternalName, Schema: rel, Limit: cfg.maxPerOwner}
 		return includeQuery, nil
 	}
 
-	s := &buildState{args: make([]any, 0, 2)}
+	s := cfg.state(2)
 	pairs, err := newOwnerPairs(field, dialect, cfg, s, false)
 	if err != nil {
 		return IncludeQuery{}, err
@@ -186,11 +189,15 @@ func BuildIncludeQuery(field *filter.FieldSchema, dialect Dialect, ownerKeys []c
 		err = fmt.Errorf("BuildIncludeQuery: field %q: %w", field.ExternalName, err)
 		return IncludeQuery{}, err
 	}
+	args := s.args
+	if cfg.page != nil {
+		args = cfg.page.add(s, sql, 2, nil)
+	}
 	q := IncludeQuery{
 		Field:  field.ExternalName,
 		Schema: rel,
 		SQL:    sql,
-		Args:   s.args,
+		Args:   args,
 		Limit:  cfg.maxPerOwner,
 	}
 	return q, nil
@@ -311,10 +318,10 @@ func BuildExpandQuery(field *filter.FieldSchema, dialect Dialect, ownerKeys []co
 		return ExpandQuery{}, err
 	}
 	q := ExpandQuery{Field: field.ExternalName, Table: table, Limit: cfg.maxPerOwner}
-	if len(ownerKeys) == 0 {
+	if len(ownerKeys) == 0 && cfg.page == nil {
 		return q, nil
 	}
-	s := &buildState{args: make([]any, 0, 3)}
+	s := cfg.state(3)
 	pairs, err := newOwnerPairs(field, dialect, cfg, s, true)
 	if err != nil {
 		return ExpandQuery{}, err
@@ -326,6 +333,9 @@ func BuildExpandQuery(field *filter.FieldSchema, dialect Dialect, ownerKeys []co
 		return ExpandQuery{}, err
 	}
 	q.Args = s.args
+	if cfg.page != nil {
+		q.Args = cfg.page.add(s, q.SQL, 3, columns)
+	}
 	return q, nil
 }
 
@@ -1044,6 +1054,17 @@ func prefixed(prefix string, names []string) []string {
 		out[i] = prefix + n
 	}
 	return out
+}
+
+// state is the state a query is built with, holding room for n arguments: one
+// of the page's whose rows own it (PageRead.state), or its own.
+func (c *includeQueryConfig) state(n int) *buildState {
+	if c.page != nil {
+		s := c.page.state()
+		return s
+	}
+	s := &buildState{args: make([]any, 0, n)}
+	return s
 }
 
 func includeConfig(field *filter.FieldSchema, opts ...IncludeQueryOption) (*includeQueryConfig, error) {

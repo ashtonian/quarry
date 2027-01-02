@@ -75,6 +75,7 @@ No error quotes a DSN or a password. Statement text comes only from the executor
 | File | Responsibility |
 |------|----------------|
 | `pgxconn.go` | `DB`, `NewDB`, `Config`, `Retry`, `Attempt`, `NewTx`: the acquire stage, batches and their stages (`send`, `batchRead`, `failedAt`, `mark`), the transaction and its settle, the savepoint in a transaction, the one-snapshot read and its isolation check, `classify` and `commitOutcome`, a violation's kind and constraint (`violation`) |
+| `answer.go` | A statement that answers several steps (`sqlexec.Answer`): each step's `part` of its rows |
 | `rows.go` | `rows`: which columns of a result a scan reads through readers, and which are documents |
 | `reader.go` | `readerOf` and the readers of UUIDs and `rowtype`'s value types, into a field, a pointer or a nullable wrapper (`slot`) |
 | `numeric.go` | `decimalReader`: a numeric's digits into a decimal type |

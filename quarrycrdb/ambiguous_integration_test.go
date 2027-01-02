@@ -134,7 +134,7 @@ func requireAmbiguous(t *testing.T, err error) {
 // stage ends with the ambiguous result, and one whose every COMMIT is
 // ambiguous fails after its last attempt with quarry.ErrCommitUnknown.
 func TestList_OneSnapshotRetriesAnAmbiguousCommit(t *testing.T) {
-	attempt := []string{"acquire", "begin", "page", "count", "include labels", "commit"}
+	attempt := []string{"acquire", "begin", "page", "expand kin", "count", "expand kin.labels", "commit"}
 	for _, tc := range []struct {
 		name      string
 		ambiguous int64
@@ -148,7 +148,7 @@ func TestList_OneSnapshotRetriesAnAmbiguousCommit(t *testing.T) {
 			l := newLedger(t)
 			pool, ambiguous := l.ambiguous(t)
 			tr := &trail{}
-			r := labelledAccounts(t, pool, retries(2), quarrycrdb.Observer(tr))
+			r := kinAccounts(t, pool, retries(2), quarrycrdb.Observer(tr))
 			tr.checked(t)
 			ambiguous.arm(tc.ambiguous)
 
@@ -156,7 +156,7 @@ func TestList_OneSnapshotRetriesAnAmbiguousCommit(t *testing.T) {
 			if tc.committed {
 				require.NoError(t, err)
 				assert.Equal(t, []account{{ID: "a", Balance: 10, Version: 1}, {ID: "b", Balance: 20, Version: 1}}, page.Items, "one page, the committed attempt's")
-				assert.Equal(t, []string{"red"}, page.Relations["labels"]["a"])
+				assert.Equal(t, []string{"red"}, page.Relations[kinLabels]["a"])
 			} else {
 				requireAmbiguous(t, err)
 				require.ErrorContains(t, err, "quarrycrdb: 2 attempts: ")

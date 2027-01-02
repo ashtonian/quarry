@@ -45,7 +45,13 @@ sequenceDiagram
 
 ## List consistency
 
-The page, count (or estimate) and facet statements run in one batch, the includes and expansions in a second once the page's keys are known. On a pool each statement sees its own snapshot, so a write that commits between them can make the total, a facet, an include or an expansion disagree with the page; an expansion's keys and rows are one statement and agree with each other.
+The page, count (or estimate) and facet statements run in one batch, one round trip. The page's statement also reads its rows' includes and expansions, so they agree with the page ([a page and its relations](../internals/pgx-transport.md#a-page-and-its-relations)). On a pool each statement sees its own snapshot, so a write that commits between two can make the total or a facet disagree with the page.
+
+Three things take a second round trip, on the connection the first took:
+
+- The rows of a longer path (`commands.receipts`), one for each relation past the first, once the rows that own them are read.
+- The count that follows a small estimate ([estimated totals](#estimated-totals)).
+- The includes and expansions of a get that locks its rows (`quarry.ForUpdate`), read once the locks are held, so they hold what was committed while it waited. So do those of a resource whose key column and the relation's are of types that do not compare alike, such as a `uuid` key paired in a `text` column.
 
 `devices.List(ctx, req, scope, quarry.OneSnapshot())` reads every part from one snapshot. On the pool it reads in a `REPEATABLE READ READ ONLY` transaction whose `BEGIN` leads the first batch and whose `COMMIT` ends the last, so it costs no extra round trip (an empty page that asks for includes sends the `COMMIT` alone). The connection is held from the first batch to the last.
 

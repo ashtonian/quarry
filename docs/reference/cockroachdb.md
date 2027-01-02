@@ -222,7 +222,7 @@ The corpus (`internal/corpus`) runs every case on CockroachDB as on PostgreSQL (
 
 ### Capped relation reads
 
-An include or expansion binds one array per owner-key column. Each owner's ordered, distinct pairs are read by a correlated `ARRAY` subquery, to the cap plus one, as native SQL tuples, and unpacked with ordinality: the related rows within the cap, and a flag on the last one when another follows.
+An include or expansion reads its owners from the page, in the statement that reads it ([a page and its relations](../internals/pgx-transport.md#a-page-and-its-relations)), or from one array per owner-key column. Each owner's ordered, distinct pairs are read by a correlated `ARRAY` subquery, to the cap plus one, as native SQL tuples, and unpacked with ordinality: the related rows within the cap, and a flag on the last one when another follows.
 
 - **A relation with a target table** reads each owner's pairs from the junction alone, and then joins the target rows of every owner's pairs at once, by the target's key. An owner whose pairs were cut at the limit, and lost some because the request may not read their rows (a tenant, a soft delete, a policy), is then read again by itself, its pairs joined to their rows under the limit. No other owner is.
 - **A has-many** reads the related table alone, each owner's rows by themselves.

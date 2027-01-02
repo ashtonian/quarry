@@ -108,6 +108,8 @@ Every statement reads each table under an alias of its own (`DELETE FROM "<pair 
 
 A create pairs each new row with targets of its own, which an operation's one set of values cannot say. `patchsql.RenderRelationPairs` writes a `patch.RelationPairs`, every owner with each of its targets, in one `INSERT … ON CONFLICT DO NOTHING` whose pairs bind as one set, under the same options and visibility as an add ([creates](creates.md)).
 
+`patchsql.RenderRelationReplacePairs` replaces the targets of owners that each have their own, from the same `patch.RelationPairs`. It returns a delete of the owners' pairs that are not among those given, then the insert, which is left out when no owner has a target. An owner of no targets loses every pair. A pair to a target the request cannot see stays, as under a `replace`. The owners and the pairs each bind as one set, so the two statements serve any number of owners.
+
 `patchsql.RelationOptions.OwnerRows` takes the owners from a query in place of their keys, for a transaction whose database can name them without Go reading them first, such as one that left the keys of the rows it updated in a setting:
 
 ```go
@@ -115,7 +117,7 @@ opts.OwnerRows = `SELECT k FROM unnest(current_setting('app.updated', true)::uui
 statements, err := patchsql.RenderRelationOp(op, dialect, nil, opts)
 ```
 
-- **What it returns:** a row per owner, with a column for each of the owner's key columns, of the pair table's type. For `RenderRelationPairs` the owner's position in `RelationPairs.Targets`, from 0, comes first, and `Owners` stays empty.
+- **What it returns:** a row per owner, with a column for each of the owner's key columns, of the pair table's type. For `RenderRelationPairs` and `RenderRelationReplacePairs` the owner's position in `RelationPairs.Targets`, from 0, comes first, and `Owners` stays empty.
 - **It is trusted SQL.** It takes no parameter, so build it from nothing a request sends, and it reads no table whose name begins with `quarry__`.
 - **Canonical form is the query's.** A bound key is written in its type's canonical form. A key from the query is written as the query spells it when the relation has no target table.
 - **No rows change nothing.** The statements are rendered and sent all the same.

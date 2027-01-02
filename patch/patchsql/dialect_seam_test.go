@@ -204,6 +204,11 @@ func (providerDialect) RelationOwnerRows(rel *core.RelationSchema, owners dialec
 	return rows, nil
 }
 
+func (providerDialect) NoneOf(row, given []string, rows core.PairRows) string {
+	none := "none_of((" + strings.Join(row, ", ") + "), (" + strings.Join(given, ", ") + ")" + rows.From + ")"
+	return none
+}
+
 // seamProfile leaves its labels out when they are empty.
 type seamProfile struct {
 	Labels map[string]string `json:"labels,omitempty"`
@@ -415,4 +420,39 @@ func TestRenderRelationPairs_InsertsEveryOwnersOwnTargets(t *testing.T) {
 
 	_, err = patchsql.RenderRelationPairs(patch.RelationPairs{Field: "tags", Schema: rel, Owners: []core.Key{{1}}, Targets: [][]any{{red}}}, newProviderDialect(t), patchsql.RelationOptions{})
 	require.ErrorContains(t, err, "tenant-scoped")
+}
+
+// TestRenderRelationReplacePairs_KeepsEachOwnersOwnTargets renders a replace
+// of owners that each have their own targets: a delete of the owners' pairs
+// that are not among those given, bound as one set, then their insert, which
+// no target needs none of.
+func TestRenderRelationReplacePairs_KeepsEachOwnersOwnTargets(t *testing.T) {
+	rel := &core.RelationSchema{JoinTable: "widget_tags", SourceColumns: []string{"widget_id"}, TargetColumns: []string{"tag_id"},
+		SourceTypes: []core.TypeInfo{{Type: core.FieldTypeInt, NumberKind: reflect.Int}}, TargetTypes: []core.TypeInfo{{Type: core.FieldTypeString}},
+		TenantColumn: "tenant_id"}
+	d, opts := newProviderDialect(t), patchsql.RelationOptions{TenantValue: "t1", ReturnOwners: true}
+	pairs := patch.RelationPairs{Field: "tags", Schema: rel, Owners: []core.Key{{1}, {2}}, Targets: [][]any{{"red", "blue"}, nil}}
+	bound := []core.Key{{int64(1), "red"}, {int64(1), "blue"}}
+
+	stmts, err := patchsql.RenderRelationReplacePairs(pairs, d, opts)
+	require.NoError(t, err)
+	require.Len(t, stmts, 2)
+	const removed = `DELETE FROM "widget_tags" AS "pairs__" WHERE likelihood(in(pairs__.widget_id, ?1), 0.000001) AND likely("pairs__"."tenant_id" = ?2)`
+	assert.Contains(t, stmts[0].SQL, removed+` AND none_of(("pairs__"."widget_id", "pairs__"."tag_id"), (p.o, p.v) FROM pairs(?3)) RETURNING `)
+	assert.Equal(t, []any{2, "t1", bound}, stmts[0].Args)
+	insert, err := patchsql.RenderRelationPairs(pairs, d, opts)
+	require.NoError(t, err)
+	assert.Equal(t, insert, stmts[1])
+
+	pairs.Targets = [][]any{nil, nil}
+	stmts, err = patchsql.RenderRelationReplacePairs(pairs, d, opts)
+	require.NoError(t, err)
+	require.Len(t, stmts, 1)
+	assert.Contains(t, stmts[0].SQL, removed+" RETURNING ")
+	assert.Equal(t, []any{2, "t1"}, stmts[0].Args)
+
+	pairs.Owners, pairs.Targets = nil, nil
+	stmts, err = patchsql.RenderRelationReplacePairs(pairs, d, opts)
+	require.NoError(t, err)
+	assert.Empty(t, stmts, "no owners need no statements")
 }

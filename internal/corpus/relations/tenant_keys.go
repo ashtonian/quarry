@@ -108,6 +108,44 @@ func relationWritesATenantHeldInTheOwnersKey(t *testing.T, engine kit.Engine) {
 			require.NoError(t, err, stmts[0].SQL)
 			assert.Equal(t, tc.want, sharedPairs(t, db, "shared_site_labels", "label"), tc.verb)
 		}
+
+		// A replace of each owner's own labels reaches the tenant's alone too.
+		opts.OwnerRows = ""
+		pairs := patch.RelationPairs{Field: op.Field, Schema: op.Schema, Owners: []core.Key{{"t1", "s"}, {"t1", "n"}, {"t2", "s"}}, Targets: [][]any{{"own"}, nil, {"other"}}}
+		stmts, err = patchsql.RenderRelationReplacePairs(pairs, b.Typed(t, db).Dialect, opts)
+		require.NoError(t, err)
+		require.Len(t, stmts, 2)
+		for _, st := range stmts {
+			_, err = db.ExecContext(t.Context(), st.SQL, st.Args...)
+			require.NoError(t, err, st.SQL)
+		}
+		assert.Equal(t, []string{"t1/s/own", "t2/s/old"}, sharedPairs(t, db, "shared_site_labels", "label"))
+
+		// The tenant column may hold the target's tenant as well as the owner's,
+		// where the targets are rows of the tenant.
+		dbtest.Exec(t, db,
+			"CREATE TABLE shared_marks (tenant_id TEXT NOT NULL, label TEXT NOT NULL, PRIMARY KEY (tenant_id, label))",
+			"INSERT INTO shared_marks VALUES ('t1', 'own'), ('t1', 'more'), ('t1', 'first'), ('t2', 'own'), ('t2', 'old')",
+			"INSERT INTO shared_site_labels VALUES ('t1', 's', 'first'), ('t1', 'n', 'more'), ('t1', 'n', 'unmarked')",
+		)
+		both := pairs.Schema.Clone()
+		both.TargetColumns, both.TargetKeyTenant = []string{"tenant_id", "label"}, "tenant_id"
+		both.TargetTypes = []core.TypeInfo{{Type: core.FieldTypeString}, {Type: core.FieldTypeString}}
+		both.TargetTable, both.TargetKeys, both.TargetTenant = "shared_marks", []string{"tenant_id", "label"}, "tenant_id"
+		opts.Owner = patchsql.RelationOwner{Table: "shared_sites", Key: []string{"tenant_id", "id"}, Tenant: "tenant_id"}
+		opts.TargetVisible = func(alias string, bind func(any) string) (string, error) {
+			visible := " AND " + alias + ".tenant_id = " + bind("t1")
+			return visible, nil
+		}
+		pairs.Schema, pairs.Targets = both, [][]any{{"own", "more"}, {"first"}, {"other"}}
+		stmts, err = patchsql.RenderRelationReplacePairs(pairs, b.Typed(t, db).Dialect, opts)
+		require.NoError(t, err)
+		for _, st := range stmts {
+			_, err = db.ExecContext(t.Context(), st.SQL, st.Args...)
+			require.NoError(t, err, st.SQL)
+		}
+		assert.Equal(t, []string{"t1/n/first", "t1/n/unmarked", "t1/s/more", "t1/s/own", "t2/s/old"}, sharedPairs(t, db, "shared_site_labels", "label"),
+			"a pair to no row of the targets stays")
 	})
 }
 

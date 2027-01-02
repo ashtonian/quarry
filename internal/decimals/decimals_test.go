@@ -78,8 +78,8 @@ func TestValue(t *testing.T) {
 }
 
 // The key's bytes are a persisted format: an index on parse_decimal_key holds
-// keys an earlier release wrote, and SQLite trusts a deterministic function
-// to produce them again. Each vector is derived from the documented encoding,
+// them, and SQLite trusts a deterministic function to produce the same bytes
+// again. Each vector is derived from the documented encoding,
 // not from Key: a sign byte; for a nonzero 0.d₁…dₙ × 10^e, e + 0x8000 in two
 // big-endian bytes and the digits' ASCII; for a negative the exponent bytes
 // and the digits complemented and 0xFF after them. A change to the bias, a

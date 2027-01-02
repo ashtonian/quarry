@@ -13,8 +13,8 @@ import (
 )
 
 // The key's bytes are a persisted format: an index on parse_network_key
-// holds keys an earlier release wrote, and SQLite trusts a deterministic
-// function to produce them again. Each vector is derived from the
+// holds them, and SQLite trusts a deterministic function to produce the
+// same bytes again. Each vector is derived from the
 // documented layout, not from NetworkKey: the family (4 or 6), the network
 // address, the prefix length, then the address. A change to any of them
 // fails here, and needs a REINDEX of every such index.

@@ -19,8 +19,8 @@ import (
 )
 
 // The key's bytes are a persisted format: an index on parse_interval_key
-// holds keys an earlier release wrote, and SQLite trusts a deterministic
-// function to produce them again. Each vector is derived from the
+// holds them, and SQLite trusts a deterministic function to produce the
+// same bytes again. Each vector is derived from the
 // documented layout, not from IntervalKey: the whole days (months·30 +
 // days + ⌊µs/86400e6⌋) as a big-endian int64 with its sign bit flipped,
 // then the microseconds within the day (µs mod 86400e6). A change to any

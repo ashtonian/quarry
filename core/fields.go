@@ -513,11 +513,10 @@ var fieldCaches sync.Map //nolint:gochecknoglobals // process-wide cache of immu
 //
 // A walked field's tag key quarry does not read that misspells one it does
 // (gowalker.MisspeltTagKey) is an error naming the field, the key written
-// and the key meant, one quarry no longer reads is an error naming what
-// replaced it, and one it does not read where it is, on an embedded struct,
-// an unexported field or a hidden one, is an error naming where it does,
-// unless GeneratorOptions.ForeignTagKeys names it. CheckDocument refuses
-// the same of a stored document's members.
+// and the key meant, and one it does not read where it is, on an embedded
+// struct, an unexported field or a hidden one, is an error naming where it
+// does, unless GeneratorOptions.ForeignTagKeys names it. CheckDocument
+// refuses the same of a stored document's members.
 func (g *SchemaGenerator) StructFields(t reflect.Type) (*StructFields, error) {
 	s, err := g.walk(t)
 	if err != nil {

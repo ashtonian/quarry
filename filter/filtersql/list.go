@@ -822,6 +822,10 @@ func (c *ComposedList) Compile(d Dialect) (*ListResult, error) {
 
 	fetchLimit := c.limit + 1
 
+	// Written rather than bound, though each value is then a statement to
+	// prepare: PostgreSQL costs a generic plan as if a bound offset skipped a
+	// tenth of the rows, so a few deep pages would leave a connection's shallow
+	// ones a plan made for reading far more.
 	limits := fmt.Sprintf("LIMIT %d", fetchLimit)
 	if c.offset > 0 {
 		limits += fmt.Sprintf(" OFFSET %d", c.offset)

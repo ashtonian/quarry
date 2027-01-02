@@ -38,6 +38,7 @@ func Cases() []kit.Case {
 
 		{Name: "IncludeReads_WorkBudget", Only: []kit.Kind{kit.Postgres, kit.Cockroach}, Run: includeReadsWorkBudget},
 
+		{Name: "RelationWrites_ReplacePairsReadsItsOwnersPairs", Run: relationWritesReplacePairsReadsItsOwnersPairs},
 		{Name: "RelationWrites_OwnersFromSQLReadByKey", Only: []kit.Kind{kit.Postgres, kit.Cockroach}, Run: relationWritesOwnersFromSQLReadByKey},
 
 		// SQLite's query plans (EXPLAIN QUERY PLAN).

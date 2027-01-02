@@ -613,6 +613,23 @@ func pgRelationOwnerRows(d postgresFamily, rel *core.RelationSchema, owners dial
 	return rows, nil
 }
 
+// NoneOf is an anti-join on the key's columns, which is hashed. NOT IN is not
+// one: it must answer NULL for a NULL, which PostgreSQL hashes only within
+// work_mem, and CockroachDB compares row by row.
+func (postgresDialect) NoneOf(row, given []string, rows core.PairRows) string {
+	none := pgNoneOf(row, given, rows)
+	return none
+}
+
+func pgNoneOf(row, given []string, rows core.PairRows) string {
+	conds := slices.Clone(rows.Where)
+	for i := range row {
+		conds = append(conds, given[i]+" = "+row[i])
+	}
+	none := "NOT EXISTS (SELECT 1" + rows.From + " WHERE " + strings.Join(conds, " AND ") + ")"
+	return none
+}
+
 // pairColumnNames are the names pairs' rows read columns, a pair table's
 // source and then its target columns, under: each its own, but the second
 // of a column that holds the tenant in both keys, named apart.

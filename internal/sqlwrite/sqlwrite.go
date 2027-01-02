@@ -158,6 +158,13 @@ type Dialect interface {
 	// read back as RelationRows reads values.
 	RelationOwnerRows(rel *core.RelationSchema, owners dialect.OwnerRows, targets []core.Key, tenant *core.PairTenant, bind func(any) string) (core.PairRows, error)
 
+	// NoneOf is the condition that row, the operands of a key's columns, is
+	// none of the keys given reads from rows, which no row of the statement
+	// correlates with: written so that the database reads them once, not
+	// again for every row it holds to the condition. None of the keys' columns
+	// is NULL.
+	NoneOf(row, given []string, rows core.PairRows) string
+
 	// InsertRows is what an INSERT INTO table (columns, then a column per
 	// exprs) writes, its text the same whatever the rows hold: rows of a
 	// value per column of the type types names, then exprs, expressions the

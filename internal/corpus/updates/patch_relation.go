@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -238,6 +239,54 @@ func renderRelationOpExecutes(t *testing.T, engine kit.Engine) {
 				require.NoError(t, err)
 				rdb.execute(t, []patchsql.RelationStatement{st})
 				assert.Equal(t, want, rdb.pairs(t), "the owners read from SQL")
+			})
+		}
+
+		for _, tc := range []struct {
+			name            string
+			tenant, guarded bool
+			owners          []core.Key
+			targets         [][]any
+			want            []string
+			// moved are the owners whose pairs the statements change.
+			moved []string
+		}{
+			// Owner 1 loses tag a, which is owner 2's to keep.
+			{"each owner keeps its own", true, false, []core.Key{{1}, {2}, {3}}, [][]any{{tagB, tagC}, {tagA}, {tagA}}, []string{"1:b", "1:c", "1:e0", "2:a", "3:a"}, []string{"1", "1", "1", "3"}},
+			{"a pair to a hidden target stays", true, true, []core.Key{{1}, {2}, {3}}, [][]any{{tagB, tagC}, {tagA}, {tagA}}, []string{"1:b", "1:c", "1:d", "1:e0", "2:a", "3:a"}, []string{"1", "1", "3"}},
+			{"no tenant", false, false, []core.Key{{1}, {2}}, [][]any{{tagB}, {tagB, tagA}}, []string{"1:b", "2:a", "2:b"}, []string{"1", "1", "1", "2"}},
+			{"an owner of no targets", true, false, []core.Key{{1}, {2}}, [][]any{nil, {tagB}}, []string{"1:e0", "2:b"}, []string{"1", "1", "1", "2", "2"}},
+			{"no owner has a target", true, true, []core.Key{{1}, {2}}, [][]any{nil, nil}, []string{"1:d", "1:e0"}, []string{"1", "1", "2"}},
+			{"an owner named twice", true, false, []core.Key{{1}, {1}}, [][]any{{tagA}, {tagC}}, []string{"1:a", "1:c", "1:e0", "2:a"}, []string{"1", "1", "1"}},
+			{"another owner's pairs", true, false, []core.Key{{2}}, [][]any{{tagC}}, []string{"1:a", "1:b", "1:d", "1:e0", "2:c"}, []string{"2", "2"}},
+		} {
+			t.Run("replace of each owner's own targets: "+tc.name, func(t *testing.T) {
+				op, opts := relationOp(tc.tenant, tc.guarded, patch.RelationVerbReplace, nil)
+				opts.ReturnOwners = true
+				pairs := patch.RelationPairs{Field: op.Field, Schema: op.Schema, Owners: tc.owners, Targets: tc.targets}
+				replace := func(label string) {
+					t.Helper()
+					rdb.reset(t)
+					stmts, err := patchsql.RenderRelationReplacePairs(pairs, rdb.dialect, opts)
+					require.NoError(t, err)
+					var moved []string
+					for _, st := range stmts {
+						moved = append(moved, dbtest.QueryRows[string](t, rdb.db, st.SQL, st.Args...)...)
+					}
+					slices.Sort(moved)
+					assert.Equal(t, tc.want, rdb.pairs(t), label)
+					assert.Equal(t, tc.moved, moved, label)
+				}
+				replace("owners bound")
+				if tc.name == "an owner named twice" {
+					return
+				}
+				positions := make([]string, len(tc.owners))
+				for i, owner := range tc.owners {
+					positions[i] = fmt.Sprintf("SELECT %d, %v", i, owner[0])
+				}
+				pairs.Owners, opts.OwnerRows = nil, strings.Join(positions, " UNION ALL ")
+				replace("owners read from SQL")
 			})
 		}
 

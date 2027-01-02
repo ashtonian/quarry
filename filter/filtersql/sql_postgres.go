@@ -1331,6 +1331,12 @@ func (postgresDialect) nanLast(expr string, _ core.FieldType) string { return ex
 // (CREATE INDEX … NULLS LAST), as the keyset walks.
 func (postgresDialect) sortClasses(filter.CursorKey) []keyClass { return nil }
 
+// spansRanges is false: PostgreSQL filters an index scan by an OR of ranges,
+// or reads them all as a bitmap and sorts.
+func (postgresDialect) spansRanges() bool { return false }
+
+func (postgresDialect) segmentsHoldRows() bool { return true }
+
 // nanOrdered is comparison: PostgreSQL holds NaN greater than every number.
 func (postgresDialect) nanOrdered(_ *filter.FieldSchema, _ string, _ bool, comparison string) string {
 	return comparison

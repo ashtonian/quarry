@@ -17,8 +17,9 @@ type List struct {
 	// Page selects the resource's Columns for the page: up to the list's
 	// limit plus one rows, in keyset order.
 	Page Statement
-	// Fragment is Page's `WHERE … ORDER BY … LIMIT n` alone, with
-	// Page.Args.
+	// Fragment is the `WHERE … ORDER BY … LIMIT n` that selects Page's rows
+	// from the resource's table, with Page.Args. Where the page is read as
+	// segments of an index (filtersql.ListResult.From), it holds them by key.
 	Fragment string
 	// Count is the matched population's size (filter, policy and search,
 	// no cursor) when the list counts.
@@ -45,7 +46,13 @@ func CompileList(untyped filtersql.Dialect, req backend.ListRequest) (*List, err
 	if err != nil {
 		return nil, err
 	}
-	page := "SELECT " + projection(req) + " FROM " + d.QuoteIdent(req.Resource.Table) + " " + res.Fragment
+	from := res.From
+	// SQL locks no row of a UNION, and a computed column may read what the
+	// table alone has, a system column or the whole row.
+	if req.Lock || req.Resource.Computed {
+		from = "FROM " + d.QuoteIdent(req.Resource.Table) + " " + res.Fragment
+	}
+	page := "SELECT " + projection(req) + " " + from
 	if req.Lock {
 		if req.List.Count() || res.Facets != nil || res.Groups != nil {
 			err = fmt.Errorf("quarry: %s: a locked read counts, facets and groups nothing", req.Resource.Table)

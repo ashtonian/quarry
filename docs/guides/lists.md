@@ -87,7 +87,7 @@ In `PageBounds(def, max)`:
 The `*quarryplan.ListPlan` holds:
 
 - `Page`, the full `SELECT` of the resource's `Columns`.
-- `Fragment`, its `WHERE … ORDER BY … LIMIT` alone, for a caller's own projection, bound with `Page`'s `Args`. A value the table holds in no column is usually better declared with `quarry.ReadExpr`, which `Page` then selects.
+- `Fragment`, the `WHERE … ORDER BY … LIMIT` that selects the same rows, for a caller's own projection of the table, bound with `Page`'s `Args`. A value the table holds in no column is usually better declared with `quarry.ReadExpr`, which `Page` then selects.
 - `Count`, `Estimate` and `EstimateThreshold` ([totals](#totals)).
 - `Facets`, `Include` and `Keyset`.
 

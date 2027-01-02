@@ -359,3 +359,43 @@ func (d sqliteDialect) RelationPairRows(rel *core.RelationSchema, pairs []core.K
 	}
 	return rows, nil
 }
+
+// RelationOwnerRows joins the owners with the targets, bound as one JSON array
+// of each target's key and, after it, its owner's position.
+func (d sqliteDialect) RelationOwnerRows(rel *core.RelationSchema, owners dialect.OwnerRows, targets []core.Key, tenant *core.PairTenant, bind func(any) string) (core.PairRows, error) {
+	members := make([][]any, len(targets))
+	for i, target := range targets {
+		members[i] = slices.Clone([]any(target))
+		if owners.At != nil {
+			members[i] = append(members[i], owners.At[i])
+		}
+	}
+	arr, err := corevalue.StorageValue(core.TypeInfo{Type: core.FieldTypeArray}, members)
+	if err != nil {
+		err = fmt.Errorf("values: %w", err)
+		return core.PairRows{}, err
+	}
+	member := func(i int) string {
+		extracted := "json_extract(v.value, '$[" + strconv.Itoa(i) + "]')"
+		return extracted
+	}
+	rows := core.PairRows{
+		Sources: make([]string, len(rel.SourceColumns)),
+		Targets: make([]string, len(rel.TargetColumns)),
+		From:    " FROM " + d.QuoteIdent(owners.Alias) + ", json_each(" + bind(arr) + ") AS v",
+		Where:   []string{"true"},
+	}
+	for i, c := range rel.SourceColumns {
+		rows.Sources[i] = qualified(d, owners.Alias, c)
+	}
+	for i := range rel.TargetColumns {
+		rows.Targets[i] = member(i)
+	}
+	if owners.At != nil {
+		rows.Where = append(rows.Where, qualified(d, owners.Alias, owners.Position)+" = "+member(len(rel.TargetColumns)))
+	}
+	if tenant != nil {
+		rows.Tenant = bind(tenant.Value)
+	}
+	return rows, nil
+}

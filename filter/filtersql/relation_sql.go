@@ -8,6 +8,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/filterbase"
 )
 
@@ -145,13 +146,13 @@ func joinTenantType(f *filter.FieldSchema) core.FieldType {
 // from those in scope.
 func relationTableAlias(table string, depth int, visible []string) string {
 	held := func(name string) bool {
-		named := namedIn(visible, name)
+		named := dialect.NamedIn(visible, name)
 		return named
 	}
 	if !held(table) {
 		return table
 	}
-	tableAlias := nameApart(table+"_rel"+strconv.Itoa(depth)+"__", held)
+	tableAlias := dialect.NameApart(table+"_rel"+strconv.Itoa(depth)+"__", held)
 	return tableAlias
 }
 

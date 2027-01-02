@@ -375,14 +375,35 @@ func pgKeyInRead(d postgresFamily, table string, read func(column string) string
 // (comparedType), unnested in step. No other column of the table is read back,
 // so no other column reaches the statement's scope.
 func (s keySetOn) pgRows(d postgresFamily, alias string, names []string, bind func(any) string) (string, error) {
-	arrays, quoted := make([]string, len(s.fields)), make([]string, len(s.fields))
+	arrays, err := s.pgArrays(d, bind)
+	if err != nil {
+		return "", err
+	}
+	rows := pgUnnested(d, alias, names, arrays)
+	return rows, nil
+}
+
+// pgUnnested is arrays unnested in step as rows of alias, a column of each
+// under its name.
+func pgUnnested(d postgresFamily, alias string, names, arrays []string) string {
+	quoted := make([]string, len(names))
+	for i, name := range names {
+		quoted[i] = d.QuoteIdent(name)
+	}
+	rows := "unnest(" + strings.Join(arrays, ", ") + ") AS " + d.QuoteIdent(alias) + "(" + strings.Join(quoted, ", ") + ")"
+	return rows
+}
+
+// pgArrays binds the values of each key column as one array, typed as pgRows
+// reads them.
+func (s keySetOn) pgArrays(d postgresFamily, bind func(any) string) ([]string, error) {
+	arrays := make([]string, len(s.fields))
 	for i, f := range s.fields {
 		array, cast, err := pgColumnArray(d, f, s.position(i))
 		if err != nil {
 			err = fmt.Errorf("key set on %s: %w", s.table, err)
-			return "", err
+			return nil, err
 		}
-		quoted[i] = d.QuoteIdent(names[i])
 		if cast != "" {
 			arrays[i] = bind(array) + "::" + cast
 			continue
@@ -394,11 +415,10 @@ func (s keySetOn) pgRows(d postgresFamily, alias string, names []string, bind fu
 		}
 		arrays[i], err = pgColumnTyped(d, s.table, f.ExternalName, bind(array), true)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 	}
-	pgRows := "unnest(" + strings.Join(arrays, ", ") + ") AS " + d.QuoteIdent(alias) + "(" + strings.Join(quoted, ", ") + ")"
-	return pgRows, nil
+	return arrays, nil
 }
 
 // pgColumnTyped is param typed as column of table, or with array as an

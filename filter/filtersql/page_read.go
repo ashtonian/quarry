@@ -104,6 +104,9 @@ func ownerCasts(d postgresFamily, table string, key []string, rel *core.Relation
 		if err != nil {
 			return nil, false
 		}
+		if collates(d, held) || collates(d, compared) {
+			return nil, false
+		}
 		cast, ok := ownerCast(held, compared)
 		if !ok {
 			return nil, false
@@ -111,6 +114,19 @@ func ownerCasts(d postgresFamily, table string, key []string, rel *core.Relation
 		casts[i] = cast
 	}
 	return casts, true
+}
+
+// collates reports a column of text that may be of a collation of its own, by what
+// the catalog declares of it, where the dialect compares text of two collations
+// not at all: CockroachDB types it by its collation, which the catalog does not
+// name.
+func collates(d postgresFamily, declared core.CatalogColumn) bool {
+	_, cockroach := d.(cockroachDialect)
+	if !cockroach || declared.Bytewise {
+		return false
+	}
+	text := declared.Base == "text" || declared.Base == "character varying" || declared.Base == "character"
+	return text
 }
 
 // ownerCast is the type a key of a column declared held is cast to, to be

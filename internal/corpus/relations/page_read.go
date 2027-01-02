@@ -151,6 +151,39 @@ func includesOfALockingGetReadAfterItsLock(t *testing.T, engine kit.Engine) {
 	})
 }
 
+// includesOfACollatedKey: an include names the related rows of an owner whose key
+// is of a collation of its own, paired by a column of plain text, which
+// CockroachDB does not compare with it.
+func includesOfACollatedKey(t *testing.T, engine kit.Engine) {
+	kit.RunInExecModes(t, engine, func(t *testing.T, b kit.SQLBackend) {
+		p, db := b.Open(t)
+		collated := `"C"`
+		if b.Engine == kit.Cockroach {
+			collated = `"und-u-ks-level2"`
+		}
+		for _, statement := range []string{
+			"CREATE TABLE read_owners (id TEXT COLLATE " + collated + " PRIMARY KEY, rank BIGINT NOT NULL)",
+			"CREATE TABLE read_tags (id TEXT PRIMARY KEY)",
+			"CREATE TABLE read_pairs (owner_id TEXT NOT NULL, tag_id TEXT NOT NULL, PRIMARY KEY (owner_id, tag_id))",
+			"INSERT INTO read_owners VALUES ('o1', 1)",
+			"INSERT INTO read_tags VALUES ('t1')",
+			"INSERT INTO read_pairs VALUES ('o1', 't1')",
+		} {
+			_, err := db.ExecContext(t.Context(), statement)
+			require.NoError(t, err)
+		}
+		owners := quarry.MustDefine[pageOwner]("read_owners")
+		tags := quarry.MustDefine[pageTag]("read_tags")
+		model := quarry.MustModel(quarry.Related(owners, "tags", quarry.ManyToMany(tags, quarry.Through("read_pairs", "owner_id", "tag_id"), quarry.Includable())))
+		r := quarry.Of(quarrytest.BindModel(t, model, p), owners)
+		req, err := r.Table().ParseList(url.Values{"include": {"tags"}})
+		require.NoError(t, err)
+		page, err := r.List(t.Context(), req, quarry.Scope{})
+		require.NoError(t, err)
+		assert.Equal(t, map[string][]string{"o1": {"t1"}}, page.Relations["tags"])
+	})
+}
+
 // pageNote belongs to a pageTag by its tag_id.
 type pageNote struct {
 	ID    string `json:"id"     db:"id"     quarry:"filter,sort"`

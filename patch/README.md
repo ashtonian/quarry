@@ -75,6 +75,7 @@ The first line is the JSON Patch's `SET` on PostgreSQL. The second is the merge 
 | Keep the constraints a patch breaks, for the server to judge | `WithFindings`, `Finding`, `ErrUnjudged` | [Keeping broken constraints](../docs/guides/patch-validation.md#keeping-broken-constraints) |
 | Apply a patch to a Go value | `NewApplier`, `NewRowApplier` | [Patches built in code](../docs/guides/patches.md#patches-built-in-code) |
 | Compose an update for any store | `ComposePatch`, `ComposedPatch` | [Composed updates](../docs/reference/patch-sql.md#composed-updates) |
+| Compose a new row's stored values | `ParseCreateMembers`, `ComposeRow` | [Patch rows](../docs/guides/patches.md#choose-the-operation) |
 | Render an update, or its membership changes, as SQL | [`patchsql`](patchsql/README.md) | [Patch SQL](../docs/reference/patch-sql.md) |
 | Hold a patch to a server policy | `NewPatchPolicyConstraints`, `ApplyPolicy`, `PatchPolicyFromWritableFields` | [Policy](../docs/guides/policies.md#patch-policies) |
 
@@ -125,7 +126,8 @@ See [policy](../docs/guides/policies.md#patch-policies) and [trust boundaries](.
 |------|----------------|
 | `doc.go` | Package documentation |
 | `input.go` | `Input`, `Prepare` and `Merge` validate an encoded merge document at its destination |
-| `patch.go` | `Parser` — RFC 6902 validation and value normalization; `ParseCreateMembers`, `ParsePatchMembers` and `Parser.ParseMembers`, a document's members each written whole; an add at a native array's end (`/tags/-`) held to the array's element as its `array_append` (`arrayEnd`) |
+| `patch.go` | `Parser` — RFC 6902 validation and value normalization; `ParsePatchMembers` and `Parser.ParseMembers`, a document's members each written whole; an add at a native array's end (`/tags/-`) held to the array's element as its `array_append` (`arrayEnd`) |
+| `row.go` | A new row: `ParseCreateMembers`, its members checked by name, and `ComposeRow`, their stored values and relations |
 | `document.go` | The two forms an operation's value is held in, and their ownership |
 | `merge.go` | `ParseMergePatch` — RFC 7396 |
 | `apply.go` | `Applier`: a parsed patch applied to a Go value; `ErrUnparsed` |

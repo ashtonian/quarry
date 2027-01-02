@@ -168,12 +168,34 @@ func TestIntervalScan(t *testing.T) {
 		// pgx's text.
 		{"14 mon 3 day 04:05:06.500000", rowtype.Interval{Months: 14, Days: 3, Microseconds: 4*3600*second + 5*60*second + 6*second + 500_000}},
 		{"-1 day -02:00:00", rowtype.Interval{Days: -1, Microseconds: -2 * 3600 * second}},
+		// IntervalStyle sql_standard, whose leading sign holds for every field
+		// but where each has its own.
+		{"0", rowtype.Interval{}},
+		{"1-2", rowtype.Interval{Months: 14}},
+		{"-1-2", rowtype.Interval{Months: -14}},
+		{"-0-2", rowtype.Interval{Months: -2}},
+		{"3 4:05:06.5", rowtype.Interval{Days: 3, Microseconds: 4*3600*second + 5*60*second + 6*second + 500_000}},
+		{"-3 4:05:06.5", rowtype.Interval{Days: -3, Microseconds: -(4*3600*second + 5*60*second + 6*second + 500_000)}},
+		{"-4:05:06", rowtype.Interval{Microseconds: -(4*3600*second + 5*60*second + 6*second)}},
+		{"+1-2 -3 +4:05:06.007", rowtype.Interval{Months: 14, Days: -3, Microseconds: 4*3600*second + 5*60*second + 6*second + 7_000}},
+		{"+0-0 -1 +2:00:00", rowtype.Interval{Days: -1, Microseconds: 2 * 3600 * second}},
+		{"-1 +2:00:00", rowtype.Interval{Days: -1, Microseconds: 2 * 3600 * second}}, // CockroachDB's
+		{"+1 -2:00:00", rowtype.Interval{Days: 1, Microseconds: -2 * 3600 * second}},
+		// IntervalStyle postgres_verbose, whose "ago" turns every sign.
+		{"@ 0", rowtype.Interval{}},
+		{"@ 1 mon", rowtype.Interval{Months: 1}},
+		{"@ 1 year 2 mons ago", rowtype.Interval{Months: -14}},
+		{"@ 1 year 2 mons -3 days 4 hours 5 mins 6.007 secs", rowtype.Interval{Months: 14, Days: -3, Microseconds: 4*3600*second + 5*60*second + 6*second + 7_000}},
+		{"@ 1 day -2 hours ago", rowtype.Interval{Days: -1, Microseconds: 2 * 3600 * second}},
+		{"@ 1 sec ago", rowtype.Interval{Microseconds: -second}},
+		{"@ 2562047788 hours 54.775808 secs ago", rowtype.Interval{Microseconds: math.MinInt64}},
 	} {
 		var scanned rowtype.Interval
 		require.NoError(t, scanned.Scan(tt.in), tt.in)
 		assert.Equal(t, tt.want, scanned, tt.in)
 	}
-	for _, invalid := range []any{"infinity", "-infinity", "@ 1 mon", "1-2 3 4:05:06", "1 mon 1 mon", "1 week", "1 day 25:61:00", "", 42} {
+	for _, invalid := range []any{"infinity", "-infinity", "1-2 3 4:05:06", "1 mon 1 mon", "1 week", "1 day 25:61:00", "", 42,
+		"1", "1-", "-", "@", "@ ", "1 mon ago", "--4:05:06", "4:05:60", "4:05:06.", "4:05", "1-2 4:05:06", "@ 2562047789 hours"} {
 		var scanned rowtype.Interval
 		assert.Error(t, scanned.Scan(invalid), invalid)
 	}

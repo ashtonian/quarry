@@ -45,7 +45,7 @@ Every type implements `fmt.Stringer`, `encoding.TextMarshaler` and `TextUnmarsha
   - `==` compares the fields, while filters compare intervals as PostgreSQL does, by one total ([interval equality](../docs/reference/value-types.md#interval-equality)).
   - `ParseInterval` reads the designator format `P[nY][nM][nW][nD][T[nH][nM][nS]]`.
   - `Interval.Check` refuses the two field combinations PostgreSQL reserves for an infinite interval, which an `Interval` built from its fields can hold and no parser returns.
-  - `Scan` also reads the text a driver returns under the `postgres` IntervalStyle and pgx's.
+  - `Scan` also reads the text PostgreSQL and CockroachDB write under every other IntervalStyle, and pgx's.
 - **`Inet`** is an IPv4 or IPv6 host address with an optional prefix length, host bits kept. A zone is refused. `ParseInet`, `InetFromAddr` and `InetFromPrefix` build one; `Prefix`, `Addr` and `IsValid` read it.
 - **`CIDR`** is a network: an address prefix with no host bits set. `ParseCIDR` and `CIDRFromPrefix` build one; `Prefix` and `IsValid` read it.
 - **`MACAddr`** is a 48-bit hardware address. `ParseMACAddr` reads the six-octet forms `net.ParseMAC` reads. `HardwareAddr` is its `net.HardwareAddr`, or an error for a value that is no address.

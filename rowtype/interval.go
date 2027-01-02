@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/ashtonian/pkg/gowalker"
 )
@@ -348,11 +349,12 @@ func (iv Interval) Value() (driver.Value, error) {
 	return s, nil
 }
 
-// Scan accepts the canonical text, and the text drivers read a PostgreSQL
-// interval as: the postgres IntervalStyle ("1 year 2 mons -3 days
-// +04:05:06.5", the server's default) and pgx's ("14 mon -3 day
-// 04:05:06.500000"). The sql_standard and postgres_verbose styles are
-// refused. An infinite interval is refused: it has no ISO 8601 form.
+// Scan accepts the canonical text, the text PostgreSQL and CockroachDB write
+// an interval as under every other IntervalStyle (postgres, the default:
+// "1 year 2 mons -3 days +04:05:06.5"; sql_standard: "+1-2 -3 +4:05:06.5";
+// postgres_verbose: "@ 1 year 2 mons -3 days 4 hours 5 mins 6.5 secs"), and
+// pgx's ("14 mon -3 day 04:05:06.500000"). An infinite interval is refused:
+// it has no ISO 8601 form.
 func (iv *Interval) Scan(value any) error {
 	var text string
 	switch v := value.(type) {
@@ -368,7 +370,7 @@ func (iv *Interval) Scan(value any) error {
 		err := iv.UnmarshalText([]byte(text))
 		return err
 	}
-	parsed, err := parsePostgresInterval(text)
+	parsed, err := parseStyledInterval(text)
 	if err != nil {
 		return err
 	}
@@ -376,106 +378,212 @@ func (iv *Interval) Scan(value any) error {
 	return nil
 }
 
-// parsePostgresInterval reads the postgres IntervalStyle and pgx's text:
-// signed counts of years, months and days, each unit at most once, then an
-// optional signed clock [-]H:MM:SS[.ffffff] with any number of hours.
-func parsePostgresInterval(text string) (Interval, error) {
-	invalid := func() (Interval, error) {
-		err := fmt.Errorf("invalid interval %q: expected ISO 8601 or PostgreSQL's postgres IntervalStyle", text)
-		return Interval{}, err
+// errNotStyled is a text no IntervalStyle writes.
+var errNotStyled = errors.New("no IntervalStyle's text")
+
+// parseStyledInterval reads the text of every IntervalStyle but iso_8601, and
+// pgx's. sql_standard alone names no unit; postgres and pgx's text end in a
+// clock where postgres_verbose names its hours, minutes and seconds.
+func parseStyledInterval(text string) (Interval, error) {
+	counts, verbose := strings.CutPrefix(text, "@ ")
+	sign := int64(1)
+	if verbose {
+		var ago bool
+		counts, ago = strings.CutSuffix(counts, " ago")
+		if ago {
+			sign = -1
+		}
 	}
-	fields := strings.Fields(text)
-	if len(fields) == 0 {
-		postgresInterval, err := invalid()
-		return postgresInterval, err
+	var sum intervalSum
+	fields := strings.Fields(counts)
+	var err error
+	if strings.ContainsFunc(counts, unicode.IsLetter) {
+		err = sum.addNamed(fields, sign)
+	} else {
+		err = sum.addStandard(fields)
 	}
-	var months, days, micros fieldSum
-	seen := map[string]bool{}
-	for i := 0; i < len(fields); i++ {
-		f := fields[i]
-		if strings.Contains(f, ":") {
-			if i != len(fields)-1 {
-				postgresInterval, err := invalid()
-				return postgresInterval, err
-			}
-			err := readClock(f, &micros)
-			if err != nil {
-				var postgresInterval Interval
-				postgresInterval, err = invalid()
-				return postgresInterval, err
-			}
-			break
-		}
-		if i+1 == len(fields) {
-			postgresInterval, err := invalid()
-			return postgresInterval, err
-		}
-		n, err := strconv.ParseInt(strings.TrimPrefix(f, "+"), 10, 64)
-		if err != nil || f == "+" || f == "-" {
-			var postgresInterval Interval
-			postgresInterval, err = invalid()
-			return postgresInterval, err
-		}
-		unit := strings.TrimSuffix(fields[i+1], "s")
-		if seen[unit] {
-			var postgresInterval Interval
-			postgresInterval, err = invalid()
-			return postgresInterval, err
-		}
-		seen[unit] = true
-		switch unit {
-		case "year":
-			err = months.add(n, 12)
-		case "mon":
-			err = months.add(n, 1)
-		case "day":
-			err = days.add(n, 1)
-		default:
-			var postgresInterval Interval
-			postgresInterval, err = invalid()
-			return postgresInterval, err
-		}
-		if err != nil {
-			var postgresInterval Interval
-			postgresInterval, err = invalid()
-			return postgresInterval, err
-		}
-		i++
+	var iv Interval
+	if err == nil {
+		iv, err = intervalOf(sum.months, sum.days, sum.micros)
 	}
-	iv, err := intervalOf(months, days, micros)
 	if err != nil {
-		var postgresInterval Interval
-		postgresInterval, err = invalid()
-		return postgresInterval, err
+		err = fmt.Errorf("invalid interval %q: expected ISO 8601 or the text of a PostgreSQL IntervalStyle", text)
+		return Interval{}, err
 	}
 	return iv, nil
 }
 
-// readClock adds [+-]H:MM:SS[.ffffff], any number of hours, to micros.
-func readClock(f string, micros *fieldSum) error {
-	sign := int64(1)
-	if strings.HasPrefix(f, "-") {
-		sign = -1
-	}
-	clock, frac, hasFrac := strings.Cut(strings.TrimLeft(f, "+-"), ".")
-	parts := strings.Split(clock, ":")
-	if len(parts) != 3 || len(parts[1]) != 2 || len(parts[2]) != 2 || hasFrac && (frac == "" || len(frac) > 6) {
-		err := errors.New("not a clock")
-		return err
-	}
-	hours, hok := decimalDigits(parts[0])
-	minutes, mok := decimalDigits(parts[1])
-	seconds, sok := decimalDigits(parts[2])
-	fraction, err := microFraction(frac)
-	if !hok || !mok || !sok || err != nil || minutes > 59 || seconds > 59 {
-		err = errors.New("not a clock")
-		return err
-	}
-	for _, part := range [][2]int64{{hours, microsPerHour}, {minutes, microsPerMinute}, {seconds, microsPerSecond}, {fraction, 1}} {
-		err = micros.add(sign*part[0], part[1])
+// intervalSum adds up the fields of an interval's text.
+type intervalSum struct{ months, days, micros fieldSum }
+
+// addNamed adds counts followed by their units, each unit at most once, and
+// the clock that may end them. sign applies to the counts (postgres_verbose's
+// "ago").
+func (s *intervalSum) addNamed(fields []string, sign int64) error {
+	seen := map[string]bool{}
+	for len(fields) > 1 {
+		unit := strings.TrimSuffix(fields[1], "s")
+		if seen[unit] {
+			return errNotStyled
+		}
+		seen[unit] = true
+		own, count := cutSign(fields[0])
+		err := s.addCount(sign*own, count, unit)
 		if err != nil {
 			return err
 		}
+		fields = fields[2:]
 	}
-	return nil
+	if len(fields) == 0 {
+		return nil
+	}
+	own, clock := cutSign(fields[0])
+	err := s.addClock(own, clock)
+	return err
+}
+
+func (s *intervalSum) addCount(sign int64, count, unit string) error {
+	if unit == "sec" {
+		err := s.addSeconds(sign, count)
+		return err
+	}
+	n, ok := decimalDigits(count)
+	if !ok {
+		return errNotStyled
+	}
+	var err error
+	switch unit {
+	case "year":
+		err = s.months.add(sign*n, 12)
+	case "mon":
+		err = s.months.add(sign*n, 1)
+	case "day":
+		err = s.days.add(sign*n, 1)
+	case "hour":
+		err = s.micros.add(sign*n, microsPerHour)
+	case "min":
+		err = s.micros.add(sign*n, microsPerMinute)
+	default:
+		err = errNotStyled
+	}
+	return err
+}
+
+// addStandard adds sql_standard's forms: 0, years-months, a clock, days and a
+// clock under one sign, and all three with a sign each where the signs differ
+// or months go with days or a clock. Where days and a clock alone differ,
+// CockroachDB writes those two with a sign each. A clock alone is postgres's
+// form too.
+func (s *intervalSum) addStandard(fields []string) error {
+	switch len(fields) {
+	case 1:
+		if fields[0] == "0" {
+			return nil
+		}
+		sign, field := cutSign(fields[0])
+		if strings.Contains(field, ":") {
+			err := s.addClock(sign, field)
+			return err
+		}
+		err := s.addYearMonth(sign, field)
+		return err
+	case 2:
+		daySign, days := cutSign(fields[0])
+		clockSign, clock := cutSign(fields[1])
+		if clock == fields[1] {
+			clockSign = daySign
+		}
+		err := s.addCount(daySign, days, "day")
+		if err != nil {
+			return err
+		}
+		err = s.addClock(clockSign, clock)
+		return err
+	case 3:
+		monthSign, yearMonth := cutSign(fields[0])
+		daySign, days := cutSign(fields[1])
+		clockSign, clock := cutSign(fields[2])
+		if yearMonth == fields[0] || days == fields[1] || clock == fields[2] {
+			return errNotStyled
+		}
+		err := s.addYearMonth(monthSign, yearMonth)
+		if err != nil {
+			return err
+		}
+		err = s.addCount(daySign, days, "day")
+		if err != nil {
+			return err
+		}
+		err = s.addClock(clockSign, clock)
+		return err
+	}
+	return errNotStyled
+}
+
+// addYearMonth adds Y-M.
+func (s *intervalSum) addYearMonth(sign int64, field string) error {
+	years, months, _ := strings.Cut(field, "-")
+	err := s.addCount(sign, years, "year")
+	if err != nil {
+		return err
+	}
+	err = s.addCount(sign, months, "mon")
+	return err
+}
+
+// addClock adds H:MM:SS[.ffffff], any number of hours.
+func (s *intervalSum) addClock(sign int64, clock string) error {
+	parts := strings.Split(clock, ":")
+	if len(parts) != 3 {
+		return errNotStyled
+	}
+	whole, _, _ := strings.Cut(parts[2], ".")
+	if !isSexagesimal(parts[1]) || !isSexagesimal(whole) {
+		return errNotStyled
+	}
+	err := s.addCount(sign, parts[0], "hour")
+	if err != nil {
+		return err
+	}
+	err = s.addCount(sign, parts[1], "min")
+	if err != nil {
+		return err
+	}
+	err = s.addSeconds(sign, parts[2])
+	return err
+}
+
+// isSexagesimal reports two digits from 00 to 59.
+func isSexagesimal(text string) bool {
+	sexagesimal := len(text) == 2 && text[0] <= '5' && digits(text)
+	return sexagesimal
+}
+
+// addSeconds adds S[.ffffff].
+func (s *intervalSum) addSeconds(sign int64, text string) error {
+	whole, frac, hasFrac := strings.Cut(text, ".")
+	seconds, ok := decimalDigits(whole)
+	if !ok || hasFrac && (frac == "" || len(frac) > 6) {
+		return errNotStyled
+	}
+	fraction, err := microFraction(frac)
+	if err != nil {
+		return err
+	}
+	err = s.micros.add(sign*seconds, microsPerSecond)
+	if err != nil {
+		return err
+	}
+	err = s.micros.add(sign*fraction, 1)
+	return err
+}
+
+// cutSign is the sign text begins with, 1 where it has none, and the rest.
+func cutSign(text string) (int64, string) {
+	rest, negative := strings.CutPrefix(text, "-")
+	if negative {
+		return -1, rest
+	}
+	rest = strings.TrimPrefix(text, "+")
+	return 1, rest
 }

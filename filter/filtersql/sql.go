@@ -912,16 +912,6 @@ func WithRelationScope(s RelationScope) SQLBuilderOption {
 	return sqlBuilderOption
 }
 
-// checkStartParam refuses a negative placeholder offset: the first
-// placeholder, n+1, would be one no dialect numbers.
-func checkStartParam(n int) error {
-	if n < 0 {
-		err := fmt.Errorf("filter: start parameter %d is negative: the first placeholder is the offset plus one", n)
-		return err
-	}
-	return nil
-}
-
 // SQLBuilder generates parameterized SQL from a filter AST using a dialect.
 type SQLBuilder struct {
 	schema *filter.ResourceSchema
@@ -1033,7 +1023,7 @@ func (b *SQLBuilder) Build(ast *filter.FilterAST) (*filter.SQLResult, error) {
 
 // build is Build with the schema's computed columns read (ComputedSQL).
 func (b *SQLBuilder) build(ast *filter.FilterAST, exprs columnExprs) (*filter.SQLResult, error) {
-	err := checkStartParam(b.startParam)
+	err := dialect.CheckStartParam(b.startParam)
 	if err != nil {
 		return nil, err
 	}

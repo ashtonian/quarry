@@ -435,7 +435,7 @@ The database settings sit under `db`: the provider's name, then each provider's 
 | Setting | Environment | Type | Default | Purpose |
 |---|---|---|---|---|
 | `db.provider` | `QUARRY_SERVER_DB_PROVIDER` | string | `sqlite` | The database quarry runs on: `sqlite`, `postgres` or `cockroachdb` |
-| `db.sqlite.dsn` | `QUARRY_SERVER_DB_SQLITE_DSN` | string, secret | `:memory:` | A file path (absolute, `./` or `../`, ending `.db`, `.sqlite` or `.sqlite3`), a `file:` URI or `:memory:`, without `_txlock` or `_busy_timeout`. Redacted in the startup entry |
+| `db.sqlite.dsn` | `QUARRY_SERVER_DB_SQLITE_DSN` | string, secret | `:memory:` | A file path (absolute, `./` or `../`, ending `.db`, `.sqlite` or `.sqlite3`), a `file:` URI or `:memory:`, without [the parameters `Open` sets](../../docs/operations/sqlite.md#dsn-parameters-open-refuses). Redacted in the startup entry |
 | `db.sqlite.settle_timeout` | `QUARRY_SERVER_DB_SQLITE_SETTLE_TIMEOUT` | duration, positive | `10s` | Bound on each statement that settles an update in a transaction the application holds: savepoint release and rollback |
 | `db.sqlite.max_open_conns` | `QUARRY_SERVER_DB_SQLITE_MAX_OPEN_CONNS` | int, at least 1 | `1` | Connections the SQLite database holds open, never recycled; an in-memory database without `cache=shared` needs 1 |
 | `db.sqlite.busy_timeout` | `QUARRY_SERVER_DB_SQLITE_BUSY_TIMEOUT` | duration | `5s` | How long a SQLite statement waits for another connection's write lock before `SQLITE_BUSY`; 0 takes the default, negative fails at once |

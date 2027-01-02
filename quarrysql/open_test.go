@@ -4,8 +4,9 @@ package quarrysql_test
 
 import (
 	"database/sql"
+	"net/url"
+	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -202,7 +203,20 @@ func TestOpen_RefusesNamingTheSetting(t *testing.T) {
 		{"the DSN's write mode", func(c *quarrysql.Config) { c.DSN = "./app.db?_txlock=deferred" }, "quarrysql: dsn: _txlock: Open sets it"},
 		{"the DSN's busy timeout", func(c *quarrysql.Config) { c.DSN = "./app.db?_busy_timeout=1" }, "quarrysql: dsn: _busy_timeout: Open sets it (the busy_timeout setting)"},
 		{"the DSN's busy timeout alias", func(c *quarrysql.Config) { c.DSN = "./app.db?_timeout=1" }, "quarrysql: dsn: _timeout: Open sets it"},
-		{"the DSN's foreign keys", func(c *quarrysql.Config) { c.DSN = "./app.db?_pragma=journal_mode(WAL)&_pragma=FOREIGN_KEYS(0)" }, "quarrysql: dsn: _pragma=foreign_keys: Open sets it (the no_foreign_keys setting)"},
+		{"the DSN's busy timeout pragma", func(c *quarrysql.Config) { c.DSN = "./app.db?_pragma=busy_timeout(1)" }, "quarrysql: dsn: _pragma=busy_timeout: Open sets it (the busy_timeout setting)"},
+		{"the DSN's busy timeout pragma, assigned", func(c *quarrysql.Config) { c.DSN = "./app.db?_pragma=busy_timeout=1" }, "quarrysql: dsn: _pragma=busy_timeout: Open sets it"},
+		{"the DSN's foreign keys", func(c *quarrysql.Config) { c.DSN = "./app.db?_foreign_keys=0" }, "quarrysql: dsn: _foreign_keys: Open sets it (the no_foreign_keys setting)"},
+		{"the DSN's foreign keys alias", func(c *quarrysql.Config) { c.DSN = "./app.db?_fk=0" }, "quarrysql: dsn: _fk: Open sets it (the no_foreign_keys setting)"},
+		{"the DSN's foreign keys pragma", func(c *quarrysql.Config) { c.DSN = "./app.db?_pragma=journal_mode(WAL)&_pragma=FOREIGN_KEYS(0)" }, "quarrysql: dsn: _pragma=foreign_keys: Open sets it (the no_foreign_keys setting)"},
+		{"the DSN's foreign keys pragma, assigned", func(c *quarrysql.Config) { c.DSN = "./app.db?_pragma=foreign_keys=0" }, "quarrysql: dsn: _pragma=foreign_keys: Open sets it"},
+		{"the DSN's foreign keys pragma, of a schema", func(c *quarrysql.Config) { c.DSN = "./app.db?_pragma=main.foreign_keys(0)" }, "quarrysql: dsn: _pragma=foreign_keys: Open sets it"},
+		{"the DSN's foreign keys pragma, quoted", func(c *quarrysql.Config) { c.DSN = `./app.db?_pragma="main" . "foreign_keys" = 0` }, "quarrysql: dsn: _pragma=foreign_keys: Open sets it"},
+		{"the DSN's read-only mode", func(c *quarrysql.Config) { c.DSN = "./app.db?_query_only=1" }, "quarrysql: dsn: _query_only: Open sets it (reader_max_open_conns"},
+		{"the DSN's read-only mode, off", func(c *quarrysql.Config) {
+			c.DSN = "./app.db?_query_only=0"
+			c.ReaderMaxOpenConns = 1
+		}, "quarrysql: dsn: _query_only: Open sets it (reader_max_open_conns"},
+		{"the DSN's read-only pragma", func(c *quarrysql.Config) { c.DSN = "./app.db?_pragma=query_only(1)" }, "quarrysql: dsn: _pragma=query_only: Open sets it (reader_max_open_conns"},
 		{"a malformed parameter", func(c *quarrysql.Config) { c.DSN = "./app.db?x=%zz" + secret }, "quarrysql: dsn: its parameters are no URL query"},
 		{"a negative connection limit", func(c *quarrysql.Config) { c.MaxOpenConns = -1 }, "quarrysql: max_open_conns: -1: must be at least 1"},
 		{"connections to a private in-memory database", func(c *quarrysql.Config) { c.MaxOpenConns = 2 }, "quarrysql: max_open_conns: 2: the DSN names an in-memory database without cache=shared"},
@@ -210,6 +224,14 @@ func TestOpen_RefusesNamingTheSetting(t *testing.T) {
 			c.DSN = "file:app?mode=memory"
 			c.MaxOpenConns = 2
 		}, "an in-memory database without cache=shared"},
+		{"connections to an in-memory database that only looks shared", func(c *quarrysql.Config) {
+			c.DSN = ":memory:?cache=shared"
+			c.MaxOpenConns = 2
+		}, "quarrysql: max_open_conns: 2: the DSN's cache=shared takes effect only in a file: URI; write file::memory:?cache=shared"},
+		{"connections to a file that only looks shared", func(c *quarrysql.Config) {
+			c.DSN = "./app.db?cache=shared"
+			c.MaxOpenConns = 2
+		}, "quarrysql: max_open_conns: 2: the DSN's cache=shared takes effect only in a file: URI"},
 		{"a negative reader pool", func(c *quarrysql.Config) { c.ReaderMaxOpenConns = -1 }, "quarrysql: reader_max_open_conns: -1: must not be negative"},
 		{"a reader of an in-memory database", func(c *quarrysql.Config) { c.ReaderMaxOpenConns = 2 }, "quarrysql: reader_max_open_conns: 2: the DSN names an in-memory database, which no other pool shares as a file; keep 0"},
 		{"a reader of a shared in-memory database", func(c *quarrysql.Config) {
@@ -270,14 +292,44 @@ func TestOpen_ReaderReadsTheFileAndWritesNothing(t *testing.T) {
 }
 
 // A file: URI to a shared in-memory database is one database on every
-// connection, so it opens with several.
+// connection: a table one creates is there on another.
 func TestOpen_SharedInMemoryOnSeveralConnections(t *testing.T) {
+	ctx := t.Context()
 	cfg := providertest.Defaults[quarrysql.Config](t)
-	cfg.DSN = "file:" + strings.ReplaceAll(t.Name(), "/", "_") + "?mode=memory&cache=shared"
+	cfg.DSN = "file:" + t.Name() + "?mode=memory&cache=shared"
 	cfg.MaxOpenConns = 2
-	opened, err := quarrysql.Open(t.Context(), cfg)
+	opened, err := quarrysql.Open(ctx, cfg)
 	require.NoError(t, err)
-	require.NoError(t, opened.Close())
+	t.Cleanup(func() { require.NoError(t, opened.Close()) })
+	first, err := opened.DB().Conn(ctx)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, first.Close()) })
+	second, err := opened.DB().Conn(ctx)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, second.Close()) })
+	_, err = first.ExecContext(ctx, `CREATE TABLE notes (id TEXT PRIMARY KEY, body TEXT NOT NULL)`)
+	require.NoError(t, err)
+	var notes int
+	err = second.QueryRowContext(ctx, `SELECT count(*) FROM notes`).Scan(&notes)
+	require.NoError(t, err)
+	assert.Zero(t, notes)
+}
+
+// A _pragma value is one PRAGMA: Open refuses one that a second statement
+// follows before it opens the database, so nothing the DSN names runs.
+func TestOpen_RefusesASecondStatementInAPragma(t *testing.T) {
+	dir := t.TempDir()
+	attached := filepath.Join(dir, "attached.db")
+	pragma := url.QueryEscape("cache_size(-1000);ATTACH '" + attached + "' AS x")
+	cfg := providertest.Defaults[quarrysql.Config](t)
+	cfg.DSN = filepath.Join(dir, "app.db") + "?_pragma=" + pragma
+	opened, err := quarrysql.Open(t.Context(), cfg)
+	require.ErrorContains(t, err, "quarrysql: dsn: _pragma: a value holds a ;")
+	assert.Nil(t, opened)
+	assert.NotContains(t, err.Error(), attached, "an error never quotes the DSN")
+	files, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	assert.Empty(t, files, "neither database was created")
 }
 
 // Each connection of Open's database keeps the statements it runs, the

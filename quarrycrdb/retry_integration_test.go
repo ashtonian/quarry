@@ -63,6 +63,8 @@ func newLedger(t *testing.T) *ledger {
 		`INSERT INTO labels VALUES ('red', 'Red'), ('blue', 'Blue')`,
 		`CREATE TABLE account_labels (account_id STRING NOT NULL, label_id STRING NOT NULL, PRIMARY KEY (account_id, label_id))`,
 		`INSERT INTO account_labels VALUES ('a', 'red')`,
+		`CREATE TABLE account_kin (account_id STRING NOT NULL, kin_id STRING NOT NULL, PRIMARY KEY (account_id, kin_id))`,
+		`INSERT INTO account_kin VALUES ('a', 'a'), ('b', 'b')`,
 	} {
 		_, err = pool.Exec(crdbtest.Context(t), stmt)
 		require.NoError(t, err)

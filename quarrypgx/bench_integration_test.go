@@ -4,6 +4,7 @@ package quarrypgx_test
 
 import (
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -158,6 +159,22 @@ func BenchmarkTypedReads(b *testing.B) {
 // test server with a network's delay added to each round trip
 // (quarrytest.BenchDistantWrites).
 func BenchmarkDistantWrites(b *testing.B) {
+	p, wire := distantProvider(b, quarrytest.DistantTable)
+	quarrytest.BenchDistantWrites(b, p, wire)
+}
+
+// BenchmarkDistantReads lists and gets rows with their related ones on the
+// PostgreSQL test server with a network's delay added to each round trip
+// (quarrytest.BenchDistantReads).
+func BenchmarkDistantReads(b *testing.B) {
+	p, wire := distantProvider(b, quarrytest.DistantRelations)
+	quarrytest.BenchDistantReads(b, p, wire)
+}
+
+// distantProvider is a provider on a fresh database holding what tables
+// creates, and the wire its connections are over.
+func distantProvider(b *testing.B, tables string) (*quarry.Provider, *dbtest.Wire) {
+	b.Helper()
 	wire := &dbtest.Wire{}
 	config := pgtest.PostgresPoolConfig(b)
 	config.ConnConfig.DialFunc = wire.Dial(config.ConnConfig.DialFunc)
@@ -167,13 +184,15 @@ func BenchmarkDistantWrites(b *testing.B) {
 		b.Fatal(err)
 	}
 	b.Cleanup(pool.Close)
-	_, err = pool.Exec(ctx, quarrytest.DistantTable)
-	if err != nil {
-		b.Fatal(err)
+	for statement := range strings.SplitSeq(tables, ";\n") {
+		_, err = pool.Exec(ctx, statement)
+		if err != nil {
+			b.Fatal(err)
+		}
 	}
 	p, err := quarrypgx.New(ctx, pool)
 	if err != nil {
 		b.Fatal(err)
 	}
-	quarrytest.BenchDistantWrites(b, p, wire)
+	return p, wire
 }

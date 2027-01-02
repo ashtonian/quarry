@@ -151,13 +151,19 @@ func Includes(untyped filtersql.Dialect, req backend.ListRequest, owners []core.
 	if err != nil {
 		return nil, err
 	}
+	includes, err := includeQueries(d, req, owners)
+	return includes, err
+}
+
+// includeQueries are req's includes compiled for d, which is typed.
+func includeQueries(d filtersql.Dialect, req backend.ListRequest, owners []core.Key, owned ...filtersql.IncludeQueryOption) ([]filtersql.IncludeQuery, error) {
 	schema := req.Resource.Schema
 	opts := []filtersql.IncludeQueryOption{filtersql.WithIncludeRelationScope(req.List.RelationScope()), filtersql.WithIncludeOwner(schema)}
+	opts = append(opts, owned...)
 	out := make([]filtersql.IncludeQuery, 0, len(req.Include))
 	for _, name := range req.Include {
 		capped := append(slices.Clip(opts), filtersql.WithMaxIncludePerRelation(req.IncludeLimit(name)))
-		var q filtersql.IncludeQuery
-		q, err = filtersql.BuildIncludeQuery(schema.Fields[name], d, owners, capped...)
+		q, err := filtersql.BuildIncludeQuery(schema.Fields[name], d, owners, capped...)
 		if err != nil {
 			return nil, err
 		}
@@ -188,6 +194,11 @@ func ExpansionOf(untyped filtersql.Dialect, req backend.ListRequest, i int, owne
 	if len(owners) == 0 {
 		return Expansion{}, nil
 	}
+	expansion, err := expansionOf(untyped, req, i, owners)
+	return expansion, err
+}
+
+func expansionOf(untyped filtersql.Dialect, req backend.ListRequest, i int, owners []core.Key, owned ...filtersql.IncludeQueryOption) (Expansion, error) {
 	e := req.Expand[i]
 	owner := req.Resource
 	if e.Parent >= 0 {
@@ -203,12 +214,81 @@ func ExpansionOf(untyped filtersql.Dialect, req backend.ListRequest, i int, owne
 	if scope.RowTenant != "" {
 		scope.RowTenant = e.RowTenant
 	}
-	q, err := filtersql.BuildExpandQuery(e.Relation, d, owners, expandColumns(e.Target, e.Columns),
-		filtersql.WithIncludeRelationScope(scope), filtersql.WithIncludeOwner(owner.Schema),
-		filtersql.WithMaxIncludePerRelation(e.PerOwner))
+	opts := append([]filtersql.IncludeQueryOption{filtersql.WithIncludeRelationScope(scope), filtersql.WithIncludeOwner(owner.Schema),
+		filtersql.WithMaxIncludePerRelation(e.PerOwner)}, owned...)
+	q, err := filtersql.BuildExpandQuery(e.Relation, d, owners, expandColumns(e.Target, e.Columns), opts...)
 	if err != nil {
 		return Expansion{}, err
 	}
 	compiled := Expansion{Path: e.Path, Query: q, Statement: Statement{SQL: q.SQL, Args: q.Args}}
 	return compiled, nil
+}
+
+// PageRelations are a page and the relations of its rows, read by one
+// statement.
+type PageRelations struct {
+	// Statement answers the page's rows, then each include's, then each
+	// expansion's, and Columns the number of columns of each
+	// (filtersql.PageRead).
+	Statement Statement
+	Columns   []int
+	Includes  []filtersql.IncludeQuery
+	// Expansions are those the page's rows own, in the order of
+	// backend.ListRequest.Expand, as Expanded indexes it.
+	Expansions []Expansion
+	Expanded   []int
+}
+
+// RelationsWithPage reads page, req's page statement, and the includes and
+// expansions of its rows by one statement. It reports false for a list whose
+// relations wait for its rows instead (Includes, ExpansionOf): one whose
+// dialect or keys no such statement reads (filtersql.OwnedByPage), and one that
+// locks its rows, which may wait for another transaction's commit, whose
+// relations a statement begun before it would not read.
+func RelationsWithPage(untyped filtersql.Dialect, req backend.ListRequest, page Statement) (PageRelations, bool, error) {
+	if req.Lock {
+		return PageRelations{}, false, nil
+	}
+	res := req.Resource
+	d, err := Typed(untyped, req.Catalog, res)
+	if err != nil {
+		return PageRelations{}, false, err
+	}
+	for _, name := range req.Include {
+		if !filtersql.OwnedByPage(d, res.Table, res.Key, res.Schema.Fields[name]) {
+			return PageRelations{}, false, nil
+		}
+	}
+	for _, e := range req.Expand {
+		if e.Parent < 0 && !filtersql.OwnedByPage(d, res.Table, res.Key, e.Relation) {
+			return PageRelations{}, false, nil
+		}
+	}
+	columns := make([]string, 0, len(res.Columns))
+	for _, at := range readColumns(res, req.Columns) {
+		columns = append(columns, res.Columns[at])
+	}
+	read, err := filtersql.NewPageRead(d, res.Table, page.SQL, page.Args, columns, res.Key, req.List.Limit())
+	if err != nil {
+		return PageRelations{}, false, err
+	}
+	owned := filtersql.WithPageOwners(read)
+	relations := PageRelations{}
+	relations.Includes, err = includeQueries(d, req, nil, owned)
+	if err != nil {
+		return PageRelations{}, false, err
+	}
+	for i, e := range req.Expand {
+		if e.Parent >= 0 {
+			continue
+		}
+		expansion, err := expansionOf(untyped, req, i, nil, owned)
+		if err != nil {
+			return PageRelations{}, false, err
+		}
+		relations.Expansions, relations.Expanded = append(relations.Expansions, expansion), append(relations.Expanded, i)
+	}
+	sql, args := read.SQL()
+	relations.Statement, relations.Columns = Statement{SQL: sql, Args: args}, read.Columns()
+	return relations, true, nil
 }

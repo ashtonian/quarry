@@ -137,7 +137,7 @@ The schema document states both bounds: each expandable field's `expand_limit`, 
 
 Go reads the rows with `quarry.ExpandedRows[Command](page, "commands")`: a `map[string]quarry.Partial[Command]` by the key text `_relations` names, each carrying the fields of the relation's mask (`Has`, `Fields`), from `List` and `ListPartial` alike. `quarryplan.List` refuses a request that expands: its plan holds no statement for the rows. `quarryplan.Facets` reads no expansion.
 
-An expansion is one statement after the page (`expand <name>` in a statement error): each owner's pairs, read as its include reads them, with the target's rows they name. So the keys `_relations` names for an expanded relation and the rows `_expanded` carries come from one snapshot without `OneSnapshot()`, and every key has its row.
+An expansion is read with the page, on SQLite by a statement after it (`expand <name>` in a statement error): each owner's pairs, read as its include reads them, with the target's rows they name. So the keys `_relations` names for an expanded relation and the rows `_expanded` carries come from one snapshot without `OneSnapshot()`, and every key has its row.
 
 Each owner's pairs are read in key order to one past its cap: the pair past the cap only marks a cut list, so the statement returns at most the page's owners times the cap, whatever the relation holds.
 

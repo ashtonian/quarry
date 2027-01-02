@@ -39,11 +39,12 @@ func (e Executor) List(ctx context.Context, req backend.ListRequest, sink backen
 // Lists runs lists as one request, that of the first: a get of more keys than
 // one statement reads is a list for each page of them. For each, in order, it
 // sends the page, count, facet and group statements together (a list
-// for no rows, all but the page), then, once the
-// page's keys are known (backend.ListSink.Keys), the includes and the
-// expansions of its rows (sqlplan.ExpansionOf) together, then each longer
-// path's once the rows owning it are read. An estimated total sends the
-// estimate in the count's place, and the count with the includes only
+// for no rows, all but the page), and with them the includes and the
+// expansions of the page's rows where the page's own statement can read them
+// (sqlplan.RelationsWithPage). Elsewhere those follow together once its keys
+// are known (backend.ListSink.Keys). Each longer path's expansion
+// follows once the rows owning it are read. An estimated total sends the
+// estimate in the count's place, and the count after it only
 // when the estimate falls below the list's EstimateThreshold. The
 // statements that end one list go with those that begin the next. Each
 // statement runs in its own snapshot unless the executor runs in a
@@ -86,8 +87,16 @@ func (e Executor) Lists(ctx context.Context, lists []ListRead) error {
 		snapshotErr := e.conn.Snapshot(ctx, op, e.settle, read)
 		return snapshotErr
 	}
-	readThroughErr := ReadThrough(ctx, e.conn, op, read)
-	return readThroughErr
+	holder, holds := e.conn.(Holder)
+	if !holds {
+		readErr := ReadThrough(ctx, e.conn, op, read)
+		return readErr
+	}
+	readErr := holder.Hold(ctx, op, func(s Sender) error {
+		err := ReadThrough(ctx, s, op, read)
+		return err
+	})
+	return readErr
 }
 
 // listStages is a compiled list as the sends that read it.
@@ -103,21 +112,33 @@ type listStages struct {
 	estimates bool
 	// estimate is what the planner answered, once first is sent.
 	estimate int64
+	// related reports that first reads the includes and the expansions of the
+	// page's rows, and expanded the expansions it reads, as req.Expand has them.
+	related  bool
+	expanded []bool
 }
 
 func (e Executor) listStages(list ListRead) (*listStages, error) {
 	req, sink := list.Request, list.Sink
 	if list.Page != nil {
-		page := &listStages{e: e, req: req, sink: sink, first: []Step{rowsStep(observe.StagePage, *list.Page, sink.Page)}}
-		return page, nil
+		l := &listStages{e: e, req: req, sink: sink}
+		page, relations, err := l.page(*list.Page)
+		l.first = append([]Step{page}, relations...)
+		return l, err
 	}
 	plan, err := sqlplan.CompileList(e.dialect, req)
 	if err != nil {
 		return nil, err
 	}
 	l := &listStages{e: e, req: req, sink: sink, estimates: plan.Estimate != nil}
+	var relations []Step
 	if !req.NoRows {
-		l.first = append(l.first, rowsStep(observe.StagePage, plan.Page, sink.Page))
+		var page Step
+		page, relations, err = l.page(plan.Page)
+		if err != nil {
+			return nil, err
+		}
+		l.first = append(l.first, page)
 	}
 	if plan.Count != nil {
 		l.count = countStep(*plan.Count, sink.Count)
@@ -134,17 +155,62 @@ func (e Executor) listStages(list ListRead) (*listStages, error) {
 	if plan.Groups != nil {
 		l.first = append(l.first, groupStep(plan.Groups, sink.Groups))
 	}
+	l.first = append(l.first, relations...)
 	return l, nil
 }
 
+// page is the step that reads page, and the steps of the relations its
+// statement reads with it (sqlplan.RelationsWithPage), sent with it.
+func (l *listStages) page(page sqlplan.Statement) (Step, []Step, error) {
+	l.expanded = make([]bool, len(l.req.Expand))
+	alone := rowsStep(observe.StagePage, page, l.sink.Page)
+	if !l.readsRelations() {
+		return alone, nil, nil
+	}
+	with, ok, err := sqlplan.RelationsWithPage(l.e.dialect, l.req, page)
+	if err != nil || !ok {
+		return alone, nil, err
+	}
+	l.related = true
+	alone.Answer = &Answer{SQL: with.Statement.SQL, Args: with.Statement.Args, Columns: with.Columns}
+	relations := make([]Step, 0, len(with.Includes)+len(with.Expansions))
+	for _, q := range with.Includes {
+		relations = append(relations, includeStep(q, l.sink))
+	}
+	for i, x := range with.Expansions {
+		relations = append(relations, expandStep(x, l.sink))
+		l.expanded[with.Expanded[i]] = true
+	}
+	for i := range relations {
+		relations[i].Answer = alone.Answer
+	}
+	return alone, relations, nil
+}
+
+// readsRelations reports a list that reads relations of its rows.
+func (l *listStages) readsRelations() bool {
+	reads := !l.req.NoRows && (len(l.req.Include) > 0 || len(l.req.Expand) > 0)
+	return reads
+}
+
+// awaited reports whether a relation waits for the rows first reads: all do
+// where none could be read with the page, and otherwise the longer paths'.
+func (l *listStages) awaited() bool {
+	if !l.readsRelations() {
+		return false
+	}
+	awaited := !l.related || slices.Contains(l.expanded, false)
+	return awaited
+}
+
 // read reads the list through s, lead sent with its first statements, and
-// returns the statements that end it for the caller to send. A list without
-// includes, expansions or an estimate ends with its first.
+// returns the statements that end it for the caller to send. A list without an
+// estimate, whose relations are read with its page, ends with its first.
 func (l *listStages) read(ctx context.Context, s Sender, op backend.Request, lead []Step) ([]Step, error) {
 	first := lead
 	first = append(first, l.first...)
-	readsRelations := !l.req.NoRows && (len(l.req.Include) > 0 || len(l.req.Expand) > 0)
-	if !l.estimates && !readsRelations {
+	awaited := l.awaited()
+	if !l.estimates && !awaited {
 		return first, nil
 	}
 	err := s.Send(ctx, op, first...)
@@ -160,57 +226,66 @@ func (l *listStages) read(ctx context.Context, s Sender, op backend.Request, lea
 	if l.estimates && l.estimate >= l.req.EstimateThreshold {
 		l.sink.Estimate(l.estimate)
 	}
-	if !readsRelations {
+	if !awaited {
 		return then, nil
 	}
-	last, err := l.e.readRelations(ctx, s, op, l.req, l.sink, then)
+	last, err := l.readRelations(ctx, s, op, then)
 	return last, err
 }
 
-// readRelations reads what the page's relations need: its includes and the
-// expansions of its rows, sent with lead, then, a send for each further
+// readRelations reads the relations first did not: the includes and the
+// expansions of the page's rows, sent with lead, then, a send for each further
 // level, the expansions of the rows those read. It returns the statements
 // of the last level for the caller to send, none for a page without rows.
-func (e Executor) readRelations(ctx context.Context, s Sender, op backend.Request, req backend.ListRequest, sink backend.ListSink, lead []Step) ([]Step, error) {
-	keys, err := sink.Keys()
-	if err != nil {
-		return nil, err
-	}
-	includes, err := sqlplan.Includes(e.dialect, req, keys)
+func (l *listStages) readRelations(ctx context.Context, s Sender, op backend.Request, lead []Step) ([]Step, error) {
+	keys, err := l.sink.Keys()
 	if err != nil {
 		return nil, err
 	}
 	steps := lead
-	for _, q := range includes {
-		steps = append(steps, includeStep(q, sink))
+	if !l.related {
+		var includes []filtersql.IncludeQuery
+		includes, err = sqlplan.Includes(l.e.dialect, l.req, keys)
+		if err != nil {
+			return nil, err
+		}
+		for _, q := range includes {
+			steps = append(steps, includeStep(q, l.sink))
+		}
 	}
-	// read is the number of expansions whose rows are read once steps are
-	// sent; a parent precedes its paths, so those of a level follow it.
-	read := 0
+	// read are the expansions sent: this attempt's, as the list may be read
+	// again (Lists).
+	read := slices.Clone(l.expanded)
 	for {
-		end := read
-		for ; end < len(req.Expand) && req.Expand[end].Parent < read; end++ {
-			owners := keys
-			parent := req.Expand[end].Parent
-			if parent >= 0 {
-				owners = sink.ExpandedKeys(req.Expand[parent].Path)
+		var level []int
+		for i, e := range l.req.Expand {
+			if !read[i] && (e.Parent < 0 || read[e.Parent]) {
+				level = append(level, i)
 			}
-			x, err := sqlplan.ExpansionOf(e.dialect, req, end, owners)
+		}
+		for _, i := range level {
+			owners := keys
+			parent := l.req.Expand[i].Parent
+			if parent >= 0 {
+				owners = l.sink.ExpandedKeys(l.req.Expand[parent].Path)
+			}
+			x, err := sqlplan.ExpansionOf(l.e.dialect, l.req, i, owners)
 			if err != nil {
 				return nil, err
 			}
 			if x.SQL != "" {
-				steps = append(steps, expandStep(x, sink))
+				steps = append(steps, expandStep(x, l.sink))
 			}
+			read[i] = true
 		}
-		if end == len(req.Expand) {
+		if !slices.Contains(read, false) {
 			return steps, nil
 		}
 		err = s.Send(ctx, op, steps...)
 		if err != nil {
 			return nil, err
 		}
-		steps, read = nil, end
+		steps = nil
 	}
 }
 

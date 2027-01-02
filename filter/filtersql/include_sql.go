@@ -91,7 +91,13 @@ func pgOwners(d postgresFamily, r *pairRead) (ownerRows, error) {
 	}
 	rel := r.pairs.field.Relation
 	columns := includeColumns(ownerColumn, len(rel.SourceColumns))
-	from, err := set.pgRows(d, alias, columns, r.pairs.s.binder(d))
+	var from string
+	page := r.pairs.cfg.page
+	if page != nil {
+		from, err = page.owners(rel, alias, columns)
+	} else {
+		from, err = set.pgRows(d, alias, columns, r.pairs.s.binder(d))
+	}
 	if err != nil {
 		err = fmt.Errorf("owner keys: %w", err)
 		return ownerRows{}, err

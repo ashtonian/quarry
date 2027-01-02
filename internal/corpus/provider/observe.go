@@ -270,7 +270,7 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 		stages := rec.Take(t)
 		assert.Equal(t, on(
 			[]string{"page", "count", "include tags"},
-			[]string{"acquire", "page", "count", "acquire", "include tags"},
+			[]string{"acquire", "page", "count", "include tags"},
 		), kit.StageNames(stages))
 		of(t, r, stages, "exec_items", quarry.OperationList)
 		succeeded(t, stages)
@@ -433,7 +433,7 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 		}{
 			{
 				name: "at a statement", setting: "inject_retry_errors_enabled",
-				list: []string{"acquire", "begin", "page", "count", "rollback"}, listFailed: "page",
+				list: []string{"acquire", "begin", "page", "count", "include tags", "commit", "rollback"}, listFailed: "include tags",
 				update: []string{"acquire", "begin", "owner", "rollback"}, upFailed: "owner",
 			},
 			{

@@ -35,6 +35,22 @@ type Step struct {
 	// of a constraint the statement raises is reported as: the resource's
 	// (backend.Resource.ConstraintError).
 	Violation func(backend.Violation) error
+	// Answer, set on a step whose rows are part of a statement's that answers
+	// others too, is that statement, run in place of SQL and Args, which are
+	// what the step alone adds to it.
+	Answer *Answer
+}
+
+// Answer is a statement that answers several steps of one send, which name it:
+// the rows of the first, then those of each other in turn. A row holds a
+// column of its own, then each step's: that one is NULL, and the columns of
+// every other step, but for a row between two steps' (filtersql.PageRead). Only
+// a provider whose dialect compiles one is given any.
+type Answer struct {
+	SQL  string
+	Args []any
+	// Columns are the number of columns of each step's rows.
+	Columns []int
 }
 
 // Violated is err, a step's failure or a COMMIT's, as the provider reports
@@ -121,6 +137,15 @@ type Conn interface {
 	// of op, and read is given the request its statements are stages of,
 	// and run once per attempt, as Transact's apply is.
 	Snapshot(ctx context.Context, op backend.Request, settle time.Duration, read func(s Sender, op backend.Request) ([]Step, error)) error
+}
+
+// Holder is a Conn that can keep to one connection for statements sent in
+// several round trips outside a transaction, where each Send of its own takes
+// one from its pool.
+type Holder interface {
+	// Hold runs read with a Sender whose first Send takes a connection, which
+	// every later one sends on, and gives it back once read returns.
+	Hold(ctx context.Context, op backend.Request, read func(Sender) error) error
 }
 
 // LastSender is a transaction that can end with the statements sent last in

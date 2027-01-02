@@ -130,7 +130,8 @@ const (
 	StageFacets   StageName = "facets"
 	StageGroups   StageName = "groups"
 	// StageInclude reads an included relation's related keys; the stage's
-	// Relation names the relation.
+	// Relation names the relation. On PostgreSQL and CockroachDB the page's
+	// statement reads them, as it does an expansion's rows, after its own.
 	StageInclude StageName = "include"
 	// StageExpand reads an expanded relation's related rows; the stage's
 	// Relation names the relation.

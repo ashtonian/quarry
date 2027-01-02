@@ -161,6 +161,38 @@ func (d DB) Send(ctx context.Context, op backend.Request, steps ...sqlexec.Step)
 	return err
 }
 
+// Hold runs read on one connection (sqlexec.Holder).
+func (d DB) Hold(ctx context.Context, _ backend.Request, read func(sqlexec.Sender) error) error {
+	h := &held{db: d}
+	defer h.release()
+	err := read(h)
+	return err
+}
+
+// held sends on the connection its first Send acquired.
+type held struct {
+	db   DB
+	conn *pgxpool.Conn
+}
+
+func (h *held) Send(ctx context.Context, op backend.Request, steps ...sqlexec.Step) error {
+	if h.conn == nil {
+		conn, err := h.db.acquire(ctx, op)
+		if err != nil {
+			return err
+		}
+		h.conn = conn
+	}
+	err := send(ctx, op, h.conn, steps, h.db.cfg.CommitUnknown)
+	return err
+}
+
+func (h *held) release() {
+	if h.conn != nil {
+		h.conn.Release()
+	}
+}
+
 // attempts runs attempt as the database's retry says, or once; again says
 // which of its failures may be run again.
 func (d DB) attempts(ctx context.Context, op backend.Request, again func(error) bool, attempt func(backend.Request) error) error {
@@ -863,7 +895,12 @@ func (r *batchRead) send(ctx context.Context, op backend.Request, db batcher, st
 	}
 	b := &pgx.Batch{}
 	for i, step := range steps {
-		r.queue(b, i, step)
+		switch {
+		case step.Answer == nil:
+			r.queue(b, i, step)
+		case answers(steps, i):
+			r.queueAnswer(b, steps, i)
+		}
 	}
 	results = db.SendBatch(sendCtx, b)
 	err := results.Close()
@@ -1034,29 +1071,54 @@ func (r *batchRead) queue(b *pgx.Batch, i int, step sqlexec.Step) {
 		})
 		return
 	}
-	read, name, relation, report := step.Read, step.Name, step.Relation, step.Violation
+	reads := readingOf(i, step)
 	queued.Query(func(rs pgx.Rows) error {
 		if r.unwinding {
 			return errUnwinding
 		}
-		r.running = i
-		span := r.span(i)
-		err := read(span.Rows(&rows{Rows: rs}))
-		rs.Close()
-		err = classify(errors.Join(err, rs.Err()))
-		err = r.cause(err)
-		err = sqlexec.Violated(report, err, violation)
-		span.End(err)
+		err := r.read(reads, rs)
 		if err != nil {
-			if r.last != nil {
-				r.last.failing()
-			}
-			err = backend.StatementFailed(r.table, name, relation, err)
 			return err
 		}
 		r.stepRead(rs.CommandTag())
 		return nil
 	})
+}
+
+// reading is what a callback holds of a step that reads rows: its index and
+// the fields that read them, not the arguments its statement was sent with.
+type reading struct {
+	step           int
+	name           observe.StageName
+	relation       string
+	rows           func(backend.Rows) error
+	violationError func(backend.Violation) error
+}
+
+// readingOf is step i's.
+func readingOf(i int, step sqlexec.Step) reading {
+	of := reading{step: i, name: step.Name, relation: step.Relation, rows: step.Read, violationError: step.Violation}
+	return of
+}
+
+// read reads rs, the rows of a step, to their end, which ends its stage.
+func (r *batchRead) read(of reading, rs pgx.Rows) error {
+	r.running = of.step
+	span := r.span(of.step)
+	err := of.rows(span.Rows(&rows{Rows: rs}))
+	rs.Close()
+	err = classify(errors.Join(err, rs.Err()))
+	err = r.cause(err)
+	err = sqlexec.Violated(of.violationError, err, violation)
+	span.End(err)
+	if err != nil {
+		if r.last != nil {
+			r.last.failing()
+		}
+		err = backend.StatementFailed(r.table, of.name, of.relation, err)
+		return err
+	}
+	return nil
 }
 
 // span is step i's stage; the zero span without an observer.
@@ -1140,20 +1202,30 @@ func mark(steps []sqlexec.Step, failed int, err error, commitUnknown []string) e
 }
 
 // failedAt is the step a failure the batch reported on Close stopped at:
-// the first not read through, but for a statement pgx refused as it
-// prepared or encoded the batch, before sending any of it
-// (pgx.ErrPreprocessingBatch), the step whose SQL the failure names, the
-// first not read through when several steps share it.
+// the first not read through, in the order they are read (answered), but for a
+// statement pgx refused as it prepared or encoded the batch, before sending
+// any of it (pgx.ErrPreprocessingBatch), the step whose SQL the failure names,
+// the first not read through when several steps share it.
 func failedAt(steps []sqlexec.Step, done int, err error) int {
+	left := answered(steps)[done:]
+	if len(left) == 0 {
+		none := len(steps)
+		return none
+	}
+	first := left[0]
 	refused, ok := errors.AsType[pgx.ErrPreprocessingBatch](err)
 	if !ok {
-		return done
+		return first
 	}
-	for i := done; i < len(steps); i++ {
-		sql := refused.SQL()
-		if steps[i].SQL == sql {
+	refusedSQL := refused.SQL()
+	for _, i := range left {
+		sql := steps[i].SQL
+		if steps[i].Answer != nil {
+			sql = steps[i].Answer.SQL
+		}
+		if refusedSQL == sql {
 			return i
 		}
 	}
-	return done
+	return first
 }

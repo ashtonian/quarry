@@ -14,7 +14,22 @@ Every statement is a stage of the request it serves, reported to the provider's 
 - A step whose result was never read, because another of its batch failed or pgx refused the batch before sending it, ends with `observe.ErrStageNotRun`, and one a panic ran in with `observe.ErrStagePanicked`.
 - A batch of one step is sent under its stage's context, so a span the observer starts there parents pgx's tracer's.
 
-The pool's wait for a connection is the `acquire` stage, and in no other: once for each batch a request sends outside a transaction (`pgxconn.DB.Send`), and once for each attempt of a write or a one-snapshot list, and for the life of a `Provider.Begin` transaction. A connection the observer's panic keeps from the caller goes back to the pool as the panic unwinds.
+The pool's wait for a connection is the `acquire` stage, and in no other: once for a list, whose later batches keep the connection of its first (`pgxconn.DB.Hold`), once for each batch any other request sends outside a transaction (`pgxconn.DB.Send`), once for each attempt of a write or a one-snapshot list, and for the life of a `Provider.Begin` transaction. A connection the observer's panic keeps from the caller goes back to the pool as the panic unwinds.
+
+### A page and its relations
+
+A list's page and the includes and first-level expansions of its rows are one statement (`filtersql.PageRead`), which answers several steps (`sqlexec.Answer`). The transport reads each step's rows through a part of the result (`queueAnswer`, `part`), so that a step, its stage and its failure are as they would be alone.
+
+- **The page is read once**, as a materialized CTE, and each relation is a query of its rows. Nothing waits for Go to read the keys, and no commit comes between the page and its relations.
+- **The result holds the page's rows, then each relation's**, in columns of their own, the others NULL. A row between two parts says the one before has ended, so what fails after it is the next part's.
+- **PostgreSQL reads the parts in turn**, an `Append` of the CTEs, and sorts nothing again. Nothing in the statement is unsafe in a parallel plan, so the page is read in parallel where it would be alone (`TestList_PageWithIncludesReadsInParallel`).
+- **CockroachDB promises no order but `ORDER BY`'s**, so there each part's rows are numbered (`WITH ORDINALITY`) and the statement orders by part and number.
+- **A list that locks its rows reads them alone** (`sqlplan.RelationsWithPage`). A statement that waits for a lock returns the row as it was then committed, and every other table as it was when the statement began.
+
+Two other shapes were measured and left:
+
+- The includes as statements of the page's batch, their owners the page's own query run again: it reads the page twice, and at `READ COMMITTED` the two can disagree.
+- Their owners from a setting the page's statement leaves (`set_config`): the function is unsafe in a parallel plan, so a page of a million rows that no index orders took 123 ms where the page alone takes 67. CockroachDB has such settings in an explicit transaction alone.
 
 ## Reading a row
 

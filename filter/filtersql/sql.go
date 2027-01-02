@@ -664,9 +664,8 @@ type RelationScope struct {
 	Related map[string]*filter.PolicyConstraints
 	// Now is the instant Related's relative-time tokens (`now-30d`)
 	// resolve against: the request's, so its page, count, facets and
-	// includes admit the same related rows. Zero is one reading per
-	// statement: the list's own instant (ListNow), the wall clock
-	// elsewhere.
+	// includes admit the same related rows. Zero is a list's own instant
+	// (ListNow); every other builder refuses a Related without it.
 	Now time.Time
 }
 
@@ -1031,13 +1030,16 @@ func (b *SQLBuilder) build(ast *filter.FilterAST, exprs columnExprs) (*filter.SQ
 	if err != nil {
 		return nil, err
 	}
+	err = b.related.check()
+	if err != nil {
+		return nil, err
+	}
 	if ast == nil || ast.Root == nil {
 		sqlResult := &filter.SQLResult{Where: "1=1"}
 		return sqlResult, nil
 	}
 	root := *b
 	root.exprs = exprs
-	root.related = b.related.at(time.Now().UTC())
 
 	filtered := ast.Root
 	if b.alias != "" && b.alias != b.schema.Name {

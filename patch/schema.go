@@ -84,10 +84,13 @@ type PatchSchema struct {
 // pathSet is one immutable version of a schema's paths: an exact key is
 // looked up in byKey, and the keys that hold a wildcard or stand below a
 // field are patterns, tried most specific first, so resolution is
-// deterministic and a matched pattern always has its path schema.
+// deterministic and a matched pattern always has its path schema. fields are
+// the exact keys of the schema's fields, by the name of the member that writes
+// each (fieldsByName).
 type pathSet struct {
 	byKey    map[string]*PathSchema
 	patterns []pathPattern
+	fields   map[string]*PathSchema
 }
 
 // NewPatchSchema builds the schema of resource's patches with paths, keyed by
@@ -113,7 +116,7 @@ func NewPatchSchema(resource string, paths map[string]*PathSchema) (*PatchSchema
 		return nil, err
 	}
 	set.sort()
-	s.paths.Store(set)
+	s.publish(set)
 	return s, nil
 }
 
@@ -139,7 +142,7 @@ func (s *PatchSchema) AddPath(key string, ps *PathSchema) error {
 		return err
 	}
 	next.sort()
-	s.paths.Store(next)
+	s.publish(next)
 	return nil
 }
 
@@ -172,7 +175,7 @@ func (s *PatchSchema) UpdatePath(key string, update func(*PathSchema)) error {
 	next := &pathSet{byKey: maps.Clone(current.byKey), patterns: current.patterns}
 	// Published as a copy of its own, so a pointer update kept changes nothing.
 	next.byKey[key] = changed.published()
-	s.paths.Store(next)
+	s.publish(next)
 	return nil
 }
 
@@ -236,7 +239,7 @@ func (s *PatchSchema) Clone() *PatchSchema {
 	for key, ps := range set.byKey {
 		next.byKey[key] = ps.clone()
 	}
-	out.paths.Store(next)
+	out.publish(next)
 	return out
 }
 
@@ -257,6 +260,12 @@ func (p *PathSchema) published() *PathSchema {
 	held := p.clone()
 	held.column = pathType(held)
 	return held
+}
+
+// publish makes set, complete but for its fields, the schema's current paths.
+func (s *PatchSchema) publish(set *pathSet) {
+	set.fields = fieldsByName(set.byKey)
+	s.paths.Store(set)
 }
 
 // pathSet is the schema's current paths; none for a zero PatchSchema.
@@ -581,9 +590,14 @@ func (op *PatchOperation) columnSchema() *PathSchema {
 // are read through methods that return copies, so what a caller writes is
 // what the parser validated and a policy judged.
 type ParsedPatch struct {
+	// operations are what the patch does, in order, and affected the paths
+	// AffectedPaths returns. Both are nil for a new row's members.
 	operations []*PatchOperation
-	// affected are the paths AffectedPaths returns.
-	affected []string
+	affected   []string
+	// row are a new row's members (ParseCreateMembers), in member order, nil
+	// for a patch. What reads a parse as operations reads inOrder, which
+	// holds for both.
+	row []rowMember
 
 	// schema is the schema the parser validated the patch against; a patch
 	// without one was not produced by a parser (ErrUnparsed).
@@ -604,9 +618,10 @@ type ParsedPatch struct {
 // (PatchOperation.Schema), and what no copy can be made of, a value a server
 // gave of a type with unexported fields.
 func (p *ParsedPatch) Operations() []*PatchOperation {
-	operations := make([]*PatchOperation, len(p.operations))
-	copies := make([]PatchOperation, len(p.operations))
-	for i, op := range p.operations {
+	held := p.inOrder()
+	operations := make([]*PatchOperation, len(held))
+	copies := make([]PatchOperation, len(held))
+	for i, op := range held {
 		copies[i] = *op
 		copies[i].Value = copiedValue(op.Value)
 		operations[i] = &copies[i]
@@ -614,9 +629,27 @@ func (p *ParsedPatch) Operations() []*PatchOperation {
 	return operations
 }
 
+// inOrder are the patch's operations in the order they apply, a new row's
+// members each as the replace that writes it. They are the patch's own, which
+// its readers never change.
+func (p *ParsedPatch) inOrder() []*PatchOperation {
+	if p.row == nil {
+		return p.operations
+	}
+	replaces := make([]*PatchOperation, len(p.row))
+	for i := range p.row {
+		replaces[i] = p.row[i].replace()
+	}
+	return replaces
+}
+
 // AffectedPaths returns the paths the operations write, sorted and once each:
 // a move's source included, a test's path not.
 func (p *ParsedPatch) AffectedPaths() []string {
+	if p.row != nil {
+		written := affectedPaths(p.inOrder())
+		return written
+	}
 	paths := slices.Clone(p.affected)
 	return paths
 }
@@ -631,7 +664,7 @@ func (p *ParsedPatch) ParsedFor(schema *PatchSchema) bool {
 // AuditInfo returns a map of audit-relevant information.
 func (p *ParsedPatch) AuditInfo() map[string]any {
 	info := map[string]any{
-		"operation_count": len(p.operations),
+		"operation_count": len(p.operations) + len(p.row),
 		"affected_paths":  p.AffectedPaths(),
 	}
 	if p.policy != nil {

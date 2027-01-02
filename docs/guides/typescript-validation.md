@@ -40,8 +40,8 @@ The schema document carries its format version; the client reads version `SCHEMA
 
 With `validateBeforeSend: true` the schema is fetched from the [cache](#the-schema-cache) and every filter, sort, include, expansion, facet, field mask, search, `includeTotal`, `includeDeleted` and patch is validated first, by `list` and `facets` alike:
 
-- An `includeTotal` the document's `list.totals` leaves out, `"exact"` on a resource that answers estimated totals alone, throws the server's E2067 on `include_total`; a document without `totals`, from a server that predates it, leaves the parameter to the server.
-- `includeDeleted` on a resource whose document says it keeps no deleted rows (`list.deleted_rows: false`) throws the server's E2067 on `include_deleted`; a document without `deleted_rows`, from a server that predates it, leaves the parameter to the server.
+- An `includeTotal` the document's `list.totals` leaves out, `"exact"` on a resource that answers estimated totals alone, throws the server's E2067 on `include_total`.
+- `includeDeleted` on a resource whose document says it keeps no deleted rows (`list.deleted_rows: false`) throws the server's E2067 on `include_deleted`.
 
 A list is checked in the order the server parses it (`include_total`, `include_deleted`, search, the filter, sort, include, facets, the field mask, the expansions), so a list with several faults is refused with the server's first, naming the same field or parameter. `testdata/filter_conformance.json` holds a search beside an unknown filter field, `include_deleted` beside a search and an exact `include_total` beside `include_deleted`, each with what the server's refusal names.
 

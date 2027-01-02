@@ -361,28 +361,21 @@ func (r *Core) insertColumns(stamps []backend.Stamp) []string {
 
 // createRow is what one row of a create writes: the stored value of each
 // column it sets, a column it leaves out NULL, and the targets of each
-// relation it names, by field.
+// relation it names, in the order the row's requests name them.
 type createRow struct {
 	columns   map[string]any
-	relations map[string]patch.RelationPatchOp
-	// named are the relation fields in the order the row's requests name
-	// them.
-	named []string
+	relations []patch.RelationPatchOp
 	// generatedKey marks a key the KeyGenerator made, not the request.
 	generatedKey bool
 }
 
-// nullRow is a row that holds NULL in every column, which a create's
-// members are applied to.
-func nullRow(string) (any, bool) { return nil, true }
-
 // createValues composes row: its members (the body's, then the server's),
-// each written whole into a row of NULLs, then the defaults of the columns
-// they leave out, then the key, the tenant and the stamps at a time. A
-// create writes each member as a replace writes it, so the values are
-// stored as an update stores them (patch.ComposedPatch.Apply).
+// each written whole, then the defaults of the columns they leave out, then
+// the key, the tenant and the stamps at a time. A create writes each member
+// as a replace writes it, so the values are stored as an update stores them
+// (patch.ComposeRow).
 func (r *Core) createValues(ctx context.Context, row *CreateRequest, tenant any, stamps []backend.Stamp) (createRow, error) {
-	values := createRow{columns: map[string]any{}, relations: map[string]patch.RelationPatchOp{}}
+	values := createRow{columns: make(map[string]any, len(r.columnOrder))}
 	for _, p := range []*patch.ParsedPatch{row.body, row.server} {
 		if p == nil {
 			continue
@@ -430,24 +423,11 @@ func (r *Core) createValues(ctx context.Context, row *CreateRequest, tenant any,
 // apply writes p's columns into the row, as the catalog declares them, and
 // keeps its relation members' targets.
 func (c *createRow) apply(p *patch.ParsedPatch, catalog map[string]core.CatalogColumn) error {
-	composed, err := patch.ComposePatch(p, patch.WithCatalogColumns(catalog))
+	relations, err := patch.ComposeRow(c.columns, p, catalog)
 	if err != nil {
 		return err
 	}
-	write, err := composed.Apply(nullRow)
-	if err != nil {
-		return err
-	}
-	for i, column := range composed.Columns() {
-		c.columns[column] = write.Values[i]
-	}
-	for _, op := range composed.RelationOps() {
-		_, seen := c.relations[op.Field]
-		if !seen {
-			c.named = append(c.named, op.Field)
-		}
-		c.relations[op.Field] = op
-	}
+	c.relations = append(c.relations, relations...)
 	return nil
 }
 
@@ -575,13 +555,12 @@ func (c *createRelations) checkPairs(table string, max int) error {
 
 // add keeps row i's targets of each relation row names.
 func (c *createRelations) add(i int, row createRow) {
-	for _, field := range row.named {
-		op := row.relations[field]
-		at, ok := c.index[field]
+	for _, op := range row.relations {
+		at, ok := c.index[op.Field]
 		if !ok {
 			at = len(c.list)
-			c.index[field] = at
-			c.list = append(c.list, backend.InsertRelation{Field: field, Schema: op.Schema, Targets: make([][]any, c.rows)})
+			c.index[op.Field] = at
+			c.list = append(c.list, backend.InsertRelation{Field: op.Field, Schema: op.Schema, Targets: make([][]any, c.rows)})
 		}
 		c.list[at].Targets[i] = op.Values
 	}

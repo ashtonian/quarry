@@ -206,15 +206,13 @@ func TestPaths_NumericCursorValues(t *testing.T) {
 	}{
 		{"3.5", "3.5"},
 		{"0.10000000000000001", "0.10000000000000001"},
-		{int64(3), "3"}, // an earlier release's token
-		{3.5, "3.5"},
 		{nil, nil},
 	} {
 		tok := &filter.PageToken{Fields: []filter.CursorField{{Name: "attrs.size", Value: tc.value, Direction: filter.SortAsc}, {Name: "id", Value: "a", Direction: filter.SortAsc}}}
 		require.NoError(t, filter.ValidateCursor(tok, keys), "%v", tc.value)
 		assert.Equal(t, tc.want, tok.Fields[0].Value)
 	}
-	for _, v := range []any{"3.5x", true} {
+	for _, v := range []any{"3.5x", true, int64(3), 3.5} {
 		tok := &filter.PageToken{Fields: []filter.CursorField{{Name: "attrs.size", Value: v, Direction: filter.SortAsc}, {Name: "id", Value: "a", Direction: filter.SortAsc}}}
 		require.Error(t, filter.ValidateCursor(tok, keys), "%v", v)
 	}

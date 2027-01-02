@@ -198,7 +198,8 @@ func ApplyPolicy(patch *ParsedPatch, pc *PatchPolicyConstraints, validators ...P
 		return nil
 	}
 	j := policyJudge{pc: pc, schema: patch.schema}
-	for i, op := range patch.operations {
+	operations := patch.inOrder()
+	for i, op := range operations {
 		at := position{index: i, indexed: patch.indexed}
 		err := j.holdOperation(op, at)
 		if err != nil {
@@ -211,7 +212,7 @@ func ApplyPolicy(patch *ParsedPatch, pc *PatchPolicyConstraints, validators ...P
 			}
 		}
 	}
-	for i, op := range patch.operations {
+	for i, op := range operations {
 		at := position{index: i, indexed: patch.indexed}
 		err := j.refuseWholes(op, at)
 		if err != nil {

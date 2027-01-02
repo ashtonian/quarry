@@ -114,7 +114,6 @@ A cursor reads the member from the document's row column with the same value rul
 - A JSON number beyond the digit bound is absent, a NULL key in the cursor as in the SQL, so a page that ends on it resumes.
 - PostgreSQL orders a number member as `numeric`, exactly, and seeks from the text through `DecimalOrder`, as a decimal path does, so members one float64 apart (`0.1` and `0.10000000000000001`) page apart without a row repeated or skipped.
 - SQLite orders the member as the INTEGER or REAL `json_extract` reads it as, so such members tie and break on the next key, and seeks from the text cast `AS NUMERIC`, the same value.
-- A cursor an earlier release minted, carrying the member as an int64 or float64, still resumes, from the value it carries. A float64 is the member rounded to a double (`0.10000000000000001` travels as `0.1`), so on PostgreSQL the resume can repeat or skip the rows whose members lie between the two, as that release did.
 
 `filter.KeyValueOrder` is that rule for any key, compiled once per key: `Read` reads a row's value, `Value` the value a cursor carries, and `Compare` orders two, which a memory backend uses to order rows, exactly as PostgreSQL does.
 

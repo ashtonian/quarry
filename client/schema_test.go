@@ -189,18 +189,15 @@ func (tc expandCase) checkExpandPerItem(t *testing.T, pageSize int) {
 	}
 }
 
-// A document's list says whether a list may ask for deleted rows, and a
-// document of a server that predates deleted_rows says neither.
+// A document's list says whether a list may ask for deleted rows.
 func TestSchema_ReadsWhetherAListMayAskForDeletedRows(t *testing.T) {
-	yes, no := true, false
 	for _, tt := range []struct {
 		name string
 		list string
-		want *bool
+		want bool
 	}{
-		{"deleted rows", `,"deleted_rows":true`, &yes},
-		{"no deleted rows", `,"deleted_rows":false`, &no},
-		{"a server that predates the member", ``, nil},
+		{"deleted rows", `,"deleted_rows":true`, true},
+		{"no deleted rows", `,"deleted_rows":false`, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			doc := `{"version":2,"resource":"owners","list":{"default_page_size":50,"max_page_size":200,"max_expand_rows":500` + tt.list + `}}`

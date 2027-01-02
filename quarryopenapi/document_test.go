@@ -343,7 +343,7 @@ func TestBuild_OffersIncludeDeletedWhereTheDocumentKeepsDeletedRows(t *testing.T
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			native, parameter, member := listDocuments(t, filter.ParamIncludeDeleted, tc.opts...)
-			assert.Equal(t, &tc.deleted, native.DeletedRows, "the native document's list.deleted_rows")
+			assert.Equal(t, tc.deleted, native.DeletedRows, "the native document's list.deleted_rows")
 			assert.Equal(t, tc.deleted, parameter != nil, "the list's include_deleted parameter")
 			assert.Equal(t, tc.deleted, member != nil, "the list body's include_deleted member")
 		})

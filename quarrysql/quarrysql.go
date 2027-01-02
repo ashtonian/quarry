@@ -373,8 +373,12 @@ func mainFile(ctx context.Context, db *sql.DB, reader bool) (string, error) {
 // quarry's can (quarry.ErrTransactionRolledBack), and quarry does not see it
 // fail. So each write in the returned Tx, and its Commit, first send a BEGIN,
 // which SQLite refuses while the transaction is open: a driver that traces
-// statements reports that refusal.
+// statements reports that refusal. A nil tx is a nil Tx, which
+// quarry.Resource.In refuses.
 func Tx(tx *sql.Tx) *quarry.Tx {
+	if tx == nil {
+		return nil
+	}
 	wrapped := engine.NewTx(Name, newTransaction(tx))
 	converted := (*quarry.Tx)(wrapped)
 	return converted

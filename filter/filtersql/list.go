@@ -10,6 +10,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -360,12 +361,22 @@ func ListStartParam(n int) ListOption {
 // ListResult contains the composed SQL fragments.
 type ListResult struct {
 	// Fragment is WHERE … ORDER BY … LIMIT n [OFFSET m], appended to SELECT … FROM
-	// <table>, the schema's Name. On a dialect whose indexes order a sort
-	// key's classes apart from the walk, CockroachDB's NULLs and NaNs, it
-	// also selects the rows whose key is among the first page of each
-	// class's rows in index order, so the page reads a page per class
-	// rather than every row the filter selects.
+	// <table>, the schema's Name. Where no index reads the page's rows as one
+	// span in the walk's order, it also selects the rows whose key is among
+	// the first page of each segment one does (pageSegments), so the page
+	// reads a page per segment rather than every row before it, or every row
+	// the filter selects.
 	Fragment string
+	// From is the page after its SELECT list: FROM <table> and Fragment, or,
+	// where the page is read as segments whose scans read the rows
+	// (Dialect.segmentsHoldRows), FROM the segments under the table's name, then
+	// the order and the limit. It answers as Fragment does and reads each row
+	// once, where Fragment finds a segment's row by its key again. It
+	// reads the table's columns alone: a statement that joins another table,
+	// selects an expression that reads more of the row (a system column, the
+	// whole row) or locks the rows, which SQL takes from no UNION, appends
+	// Fragment.
+	From string
 	// Where and OrderBy are the page's predicate and order alone, on every
 	// dialect.
 	Where   string
@@ -643,7 +654,7 @@ func (lq *ListQuery) Compose(opts ...ListOption) (*ComposedList, error) {
 	// The offset, the relation scope and the search term are checked with
 	// the filter, before the sort and the cursor are read, so a list that
 	// misstates one fails on it first whichever backend runs it.
-	err := checkStartParam(cfg.startParam)
+	err := dialect.CheckStartParam(cfg.startParam)
 	if err != nil {
 		return nil, err
 	}
@@ -762,7 +773,7 @@ func (c *ComposedList) Compile(d Dialect) (*ListResult, error) {
 
 	whereParts := []string{filterSQL.Where}
 	// matched selects the matched population, the filter and the search: a
-	// segment's rows (sortSplit.in) are among them.
+	// segment's rows (pageSegments) are among them.
 	matched := []string{filterSQL.Where}
 
 	var bounds *seekBounds
@@ -811,31 +822,38 @@ func (c *ComposedList) Compile(d Dialect) (*ListResult, error) {
 
 	fetchLimit := c.limit + 1
 
-	parts := []string{"WHERE " + where}
-	// Where no index orders the keyset as the walk does, the page is read
-	// from the segments one does, a page each, rather than by sorting
-	// every row the filter selects. The fragment keeps Where whole, so its
-	// every placeholder is read and a segment reads the same arguments.
-	split := splitSort(d, lq.filterSchema.Name, keys, lq.keys)
-	if split != nil {
-		// The page is among the first offset+fetchLimit rows of the walk,
-		// so each segment reads that many.
-		segments, err := split.in(matched, plan.Reverse, bounds, c.offset+fetchLimit)
-		if err != nil {
-			return nil, err
-		}
-		parts[0] = "WHERE " + strings.Join(append(slices.Clone(whereParts), segments), " AND ")
-	}
-	if orderBy != "" {
-		parts = append(parts, orderBy)
-	}
-	parts = append(parts, fmt.Sprintf("LIMIT %d", fetchLimit))
+	limits := fmt.Sprintf("LIMIT %d", fetchLimit)
 	if c.offset > 0 {
-		parts = append(parts, fmt.Sprintf("OFFSET %d", c.offset))
+		limits += fmt.Sprintf(" OFFSET %d", c.offset)
+	}
+	order := limits
+	if orderBy != "" {
+		order = orderBy + " " + limits
+	}
+	table := lq.filterSchema.Name
+	fragment := "WHERE " + where + " " + order
+
+	segments, err := pageSegments(d, table, keys, matched, plan.Reverse, bounds)
+	if err != nil {
+		return nil, err
+	}
+	// The page is among the first offset+fetchLimit rows of the walk, so each
+	// segment reads that many.
+	candidates := c.offset + fetchLimit
+	if len(segments) > 0 {
+		// The fragment keeps Where whole, so that every argument is read: a
+		// segment none of whose rows follows the boundary is left out.
+		members := segmentMembers(d, table, keys, lq.keys, segments, plan.Reverse, candidates)
+		fragment = "WHERE " + strings.Join(append(slices.Clone(whereParts), members), " AND ") + " " + order
+	}
+	from := "FROM " + d.QuoteIdent(table) + " " + fragment
+	if len(segments) > 0 && d.segmentsHoldRows() {
+		from = segmentRows(d, table, keys, segments, plan.Reverse, candidates) + " " + limits
 	}
 
 	result := &ListResult{
-		Fragment:   strings.Join(parts, " "),
+		Fragment:   fragment,
+		From:       from,
 		Where:      where,
 		OrderBy:    orderBy,
 		Args:       args,

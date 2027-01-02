@@ -171,14 +171,16 @@ Tested by:
 
 ### Choosing an execution mode
 
-A list under a field mask (`ListPartial`) selects the columns that mask needs, so each set of masked columns is a statement text of its own. Under the two caching modes each is one more prepared statement or description in the connection's cache, which pgx bounds by `StatementCacheCapacity` and `DescriptionCacheCapacity` (512 by default), evicting the least recently used.
+A list under a field mask (`ListPartial`) selects the columns that mask needs, so each set of masked columns is a statement text of its own. Under the two caching modes each is one more prepared statement or description in the connection's cache, which `statement_cache_capacity` and `description_cache_capacity` bound (512 by default), evicting the least recently used.
 
-| `ConnConfig.DefaultQueryExecMode` | Use |
-|---|---|
-| `QueryExecModeCacheStatement` (default) | Recommended: prepared once per connection, binary protocol |
-| `QueryExecModeCacheDescribe` | Behind PgBouncer in transaction mode with statement caching off |
-| `QueryExecModeDescribeExec` | No cache; one extra round trip per statement |
-| `QueryExecModeExec`, `QueryExecModeSimpleProtocol` | Poolers or proxies that cannot prepare; text encoding |
+`default_query_exec_mode` chooses the mode `Open`'s pools run every statement in, the reader's with the writer's ([settings](../../quarrypgx/README.md#configuration)). A pool the application builds for `New` has it as pgx's `ConnConfig.DefaultQueryExecMode`.
+
+| `default_query_exec_mode` | pgx's constant | Use |
+|---|---|---|
+| `cache_statement` (default) | `QueryExecModeCacheStatement` | Recommended: prepared once per connection, binary protocol |
+| `cache_describe` | `QueryExecModeCacheDescribe` | Behind PgBouncer in transaction mode with statement caching off |
+| `describe_exec` | `QueryExecModeDescribeExec` | No cache; one extra round trip per statement |
+| `exec`, `simple_protocol` | `QueryExecModeExec`, `QueryExecModeSimpleProtocol` | Poolers or proxies that cannot prepare; text encoding |
 
 ### Poolers and PgBouncer
 

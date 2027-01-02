@@ -32,26 +32,173 @@ type keyClass struct {
 	where string
 }
 
+// pageSegment is part of a page's candidate rows: those where holds, which one
+// index reads in the walk's order, as orderBy orders them.
+type pageSegment struct {
+	where   []string
+	orderBy string
+}
+
+// pageSegments are the segments the page of table's rows by keys, past the
+// boundary b when it is not nil, is read as on d, where each of where's
+// conditions holds (the filter and search). They share no row, and the page is
+// the first of their rows in the walk's order, so it is among the first page
+// of each. It is nil for a page one index order serves, and for one that
+// passes maxSortSegments or orders by another table's column: the statement
+// reads the rows its predicate holds.
+//
+// A dialect whose indexes order a key's classes apart from the walk reads a
+// segment for each of them (splitSort), the first page too. On the others one
+// index order serves a first page, a nullable key's NULLs included, and a page
+// past a cursor reads a segment for each range its seek is (seekRanges), where
+// the planner does not itself read the ranges as the index's spans
+// (Dialect.spansRanges).
+func pageSegments(d Dialect, table string, keys []filter.CursorKey, where []string, reverse bool, b *seekBounds) ([]pageSegment, error) {
+	split := splitSort(d, table, keys)
+	if split != nil {
+		segments, err := split.pageSegments(where, reverse, b)
+		return segments, err
+	}
+	if b == nil || d.spansRanges() {
+		return nil, nil
+	}
+	elsewhere := func(k filter.CursorKey) bool {
+		joined := k.Table != "" && k.Table != table
+		return joined
+	}
+	if slices.ContainsFunc(keys, elsewhere) {
+		return nil, nil
+	}
+	ranges := seekRanges(d, keys, reverse, *b)
+	if len(ranges) < 2 || len(ranges) > maxSortSegments {
+		return nil, nil
+	}
+	// Every segment is ordered by every key, one the range holds one value of
+	// too: PostgreSQL does not take a key that IS NULL for a constant, and by
+	// the others alone it would walk another index, filtering.
+	orderBy := OrderByKeys(d, keys, reverse)
+	segments := make([]pageSegment, len(ranges))
+	for i, r := range ranges {
+		segments[i] = pageSegment{where: append(slices.Clone(where), r), orderBy: orderBy}
+	}
+	return segments, nil
+}
+
+// segmentSource is the first limit rows of each segment as what a statement
+// reads in place of table, under its name: terms of each row, which the
+// database reads only as far as the statement does.
+func segmentSource(d Dialect, table string, terms []string, segments []pageSegment, limit int) string {
+	name := d.QuoteIdent(table)
+	selected := strings.Join(terms, ", ")
+	arms := make([]string, len(segments))
+	for i, segment := range segments {
+		rows := "SELECT " + selected + " FROM " + name + " WHERE " + strings.Join(segment.where, " AND ")
+		if segment.orderBy != "" {
+			rows += " " + segment.orderBy
+		}
+		// SQLite takes an ORDER BY or a LIMIT in an arm of a UNION ALL only
+		// in a subquery of it.
+		arms[i] = "SELECT * FROM (" + rows + " LIMIT " + strconv.Itoa(limit) + ") AS segment__"
+	}
+	source := "(" + strings.Join(arms, " UNION ALL ") + ") AS " + name
+	return source
+}
+
+// segmentRowKeys are keys as a statement reads them of the rows of table's
+// segments (segmentSource), and the terms the segments select for those that
+// are not columns of table: a key read through an expression is a term of its
+// own, since the expression may read what the table alone has, a system column
+// or its row.
+func segmentRowKeys(d Dialect, table string, keys []filter.CursorKey) ([]filter.CursorKey, []string) {
+	rowKeys := slices.Clone(keys)
+	var terms []string
+	for i, k := range keys {
+		if k.Expr == "" {
+			continue
+		}
+		// A table key the sort also orders by is the same term.
+		same := func(other filter.CursorKey) bool {
+			ok := other.Expr == k.Expr
+			return ok
+		}
+		first := slices.IndexFunc(keys, same)
+		name := ComputedColumnPrefix + "key" + strconv.Itoa(first)
+		if first == i {
+			terms = append(terms, k.Expr+" AS "+d.QuoteIdent(name))
+		}
+		rowKeys[i].Expr = qualified(d, table, name)
+		if k.Path != nil {
+			path := *k.Path
+			path.Expr = rowKeys[i].Expr
+			rowKeys[i].Path = &path
+		}
+	}
+	return rowKeys, terms
+}
+
+// segmentRows reads the first limit rows of each segment in place of table,
+// whole and in the walk's order: what follows the SELECT list of a statement
+// that reads table's columns, but for its LIMIT.
+func segmentRows(d Dialect, table string, keys []filter.CursorKey, segments []pageSegment, reverse bool, limit int) string {
+	rowKeys, terms := segmentRowKeys(d, table, keys)
+	terms = append([]string{"*"}, terms...)
+	rows := "FROM " + segmentSource(d, table, terms, segments, limit)
+	orderBy := OrderByKeys(d, rowKeys, reverse)
+	if orderBy != "" {
+		rows += " " + orderBy
+	}
+	return rows
+}
+
+// segmentMembers holds the rows whose table key pk is among the first limit
+// of the segments' rows in the walk's order: the page's candidates, for a
+// statement that reads table itself.
+func segmentMembers(d Dialect, table string, keys, pk []filter.CursorKey, segments []pageSegment, reverse bool, limit int) string {
+	read := slices.Concat(keys, pk)
+	rowKeys, terms := segmentRowKeys(d, table, read)
+	for _, k := range read {
+		if k.Expr != "" {
+			continue
+		}
+		column := columnSQL(d, k.Table, k.Column, "")
+		if !slices.Contains(terms, column) {
+			terms = append(terms, column)
+		}
+	}
+	source := segmentSource(d, table, terms, segments, limit)
+
+	stored, selected := make([]string, len(pk)), make([]string, len(pk))
+	for i, k := range pk {
+		stored[i] = keySQL(k, d)
+		selected[i] = keySQL(rowKeys[len(keys)+i], d)
+	}
+	key := strings.Join(stored, ", ")
+	if len(pk) > 1 {
+		key = "(" + key + ")"
+	}
+	members := key + " IN (SELECT " + strings.Join(selected, ", ") + " FROM " + source
+	orderBy := OrderByKeys(d, rowKeys[:len(keys)], reverse)
+	if orderBy != "" {
+		members += " " + orderBy
+	}
+	members += " LIMIT " + strconv.Itoa(limit) + ")"
+	return members
+}
+
 // maxSortSegments bounds the segments one page reads. Each reads up to a
 // page of rows, so it bounds the pages of rows a page reads: two keys of
-// three classes each, a nullable float and a nullable decimal, reach it.
-// A sort past it reads every row its filter selects and sorts them, as on
-// a dialect that reads no segments.
+// three classes each, a nullable float and a nullable decimal, reach it. A
+// sort of more classes reads every row its filter selects and sorts them, and
+// a seek of more ranges walks the index from its leading bound.
 const maxSortSegments = 9
 
 // sortSplit is a page read as segments, on a dialect whose indexes order a
 // key's classes apart from the walk (Dialect.sortClasses): one segment per
 // combination of the keys' classes, each the rows of its classes in index
-// order, a page of them at most. The page is the first of the segments'
-// rows in the walk's order: a sort of a few pages of rows, where one sort
-// would read every row the filter selects.
+// order.
 type sortSplit struct {
-	d     Dialect
-	table string
-	keys  []filter.CursorKey
-	// pk is the table's key, its columns unique together: a segment
-	// selects its rows' keys.
-	pk []filter.CursorKey
+	d    Dialect
+	keys []filter.CursorKey
 	// classes are each key's classes, nil for a key one index order serves.
 	classes [][]keyClass
 	// segments are, per segment, each key's class index in classes, -1
@@ -60,10 +207,10 @@ type sortSplit struct {
 }
 
 // splitSort is how a list of table's rows by keys reads its page on d as
-// segments, the rows' table key pk, or nil when it reads none: d splits no
-// key, a key is no column of table an index holds (an expression, a
-// document member), or the combinations pass maxSortSegments.
-func splitSort(d Dialect, table string, keys, pk []filter.CursorKey) *sortSplit {
+// segments, or nil when it reads none: d splits no key, a key is no column of
+// table an index holds (an expression, a document member), or the combinations
+// pass maxSortSegments.
+func splitSort(d Dialect, table string, keys []filter.CursorKey) *sortSplit {
 	// The keys' classes come first: most keys have none, on every dialect but
 	// one, and the columns are rendered for a sort that is split alone.
 	var classes [][]keyClass
@@ -89,10 +236,10 @@ func splitSort(d Dialect, table string, keys, pk []filter.CursorKey) *sortSplit 
 		unheld := !tableColumn(d, table, k)
 		return unheld
 	}
-	if slices.ContainsFunc(pk, unindexed) || slices.ContainsFunc(keys, unindexed) {
+	if slices.ContainsFunc(keys, unindexed) {
 		return nil
 	}
-	s := &sortSplit{d: d, table: table, keys: keys, pk: pk, classes: classes, segments: [][]int{nil}}
+	s := &sortSplit{d: d, keys: keys, classes: classes, segments: [][]int{nil}}
 	for _, of := range classes {
 		if len(of) == 0 {
 			s.extend(-1)
@@ -131,21 +278,13 @@ func (s *sortSplit) extend(n int) {
 	s.segments = segments
 }
 
-// in renders the predicate holding the page's candidate rows: the rows
-// whose table key is among the first limit rows of a segment in the walk's
-// order. A segment's rows are those where holds (the filter and search),
-// of its classes and, after a cursor, past its boundary b; a segment none
-// of whose rows follows the boundary is left out, and with every segment
-// left out the predicate holds no row. A boundary value of no class of its
-// key (seek) is refused.
-func (s *sortSplit) in(where []string, reverse bool, b *seekBounds, limit int) (string, error) {
-	d := s.d
-	columns := make([]string, len(s.pk))
-	for i, k := range s.pk {
-		columns[i] = keySQL(k, d)
-	}
-	selected := strings.Join(columns, ", ")
-	segments := make([]string, 0, len(s.segments))
+// pageSegments are the page's segments (pageSegment): of each segment, the
+// rows where holds (the filter and search), of its classes and, after a
+// cursor, past its boundary b. A segment none of whose rows follows the
+// boundary is left out. A boundary value of no class of its key (seek) is
+// refused.
+func (s *sortSplit) pageSegments(where []string, reverse bool, b *seekBounds) ([]pageSegment, error) {
+	segments := make([]pageSegment, 0, len(s.segments))
 	for _, seg := range s.segments {
 		parts := slices.Clone(where)
 		for i, c := range seg {
@@ -156,7 +295,7 @@ func (s *sortSplit) in(where []string, reverse bool, b *seekBounds, limit int) (
 		if b != nil {
 			seek, follows, err := s.seek(seg, reverse, b)
 			if err != nil {
-				return "", err
+				return nil, err
 			}
 			if !follows {
 				continue
@@ -165,25 +304,10 @@ func (s *sortSplit) in(where []string, reverse bool, b *seekBounds, limit int) (
 				parts = append(parts, seek)
 			}
 		}
-		segment := "SELECT " + selected + " FROM " + d.QuoteIdent(s.table) + " WHERE " + strings.Join(parts, " AND ")
-		order := s.orderBy(seg, reverse)
-		if order != "" {
-			segment += " " + order
-		}
-		segments = append(segments, segment+" LIMIT "+strconv.Itoa(limit))
+		segment := pageSegment{where: parts, orderBy: s.orderBy(seg, reverse)}
+		segments = append(segments, segment)
 	}
-	if len(segments) == 0 {
-		return "1=0", nil
-	}
-	if len(s.pk) > 1 {
-		selected = "(" + selected + ")"
-	}
-	if len(segments) == 1 {
-		text := selected + " IN (" + segments[0] + ")"
-		return text, nil
-	}
-	text := selected + " IN ((" + strings.Join(segments, ") UNION ALL (") + "))"
-	return text, nil
+	return segments, nil
 }
 
 // orderBy is a segment's ORDER BY: each key by its values' order, which

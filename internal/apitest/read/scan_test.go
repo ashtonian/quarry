@@ -439,13 +439,6 @@ func TestSQLiteDialect_MarshalValueWritesCanonicalTimestamps(t *testing.T) {
 
 func TestCivilDateRequestContract(t *testing.T) {
 	resource := quarry.MustNew[quarrytest.CivilTask](fixture.OnSQLite, "tasks")
-	_, err := quarry.New[quarrytest.CivilTask](fixture.OnSQLite, "tasks", quarry.ColumnType("due_on", core.SQLDate))
-	require.NoError(t, err)
-	_, err = quarry.New[struct {
-		ID  string `db:"id"`
-		Day string `db:"day"`
-	}](fixture.OnSQLite, "bad", quarry.ColumnType("day", core.SQLDate))
-	require.Error(t, err)
 
 	for _, provider := range []*quarry.Provider{fixture.OnPostgres, fixture.OnSQLite} {
 		tasks := quarry.MustNew[quarrytest.CivilTask](provider, "tasks")
@@ -705,7 +698,7 @@ func TestSQLTextValueDeclarations(t *testing.T) {
 		{"at", core.SQLInterval},
 		{"device", core.SQLTextArray},
 		{"allowed_ips", core.SQLCIDRArray},
-		{"retention", core.SQLDate},
+		{"retention", core.SQLInet},
 	} {
 		_, err := quarry.New[quarrytest.NetworkEvent](fixture.OnPostgres, "network_events", quarry.ColumnType(tt.column, tt.storage))
 		require.Error(t, err, "%s declared %s", tt.column, tt.storage)

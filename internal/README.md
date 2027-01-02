@@ -28,8 +28,8 @@ The root package forwards to `engine` everything that does not depend on a row t
 | `alloctest/` | The bytes a call allocates (`Bytes`), which a test holds to a budget |
 | `apitest/declare/`, `apitest/resource/`, `apitest/model/`, `apitest/read/`, `apitest/write/`, `apitest/wire/`, `apitest/build/`, `apitest/fixture/` | The root package's black-box tests, by topic, each package holding only `_test.go` files that import `quarry` as an application does. `fixture` holds the row types, resources, providers and assertions more than one topic shares |
 | `doctable/` | A guide's table rendered from the code that determines it, kept prose cells and all, and checked or rewritten by a test (`-update`): `internal/apitest/wire`'s `TestDocTables` and the corpus's `TestCapabilityMatrix` |
-| `coretext/` | What the parts of `core` share below its type model: RFC 6901 JSON Pointer syntax, the check that refuses request text no backend compares as written and the enum tag's writer |
-| `corebase/` | What the parts of `core` share below its type model: the JSON number grammar, decimal text arithmetic, and the reflection helpers and limits the type model (`core`) and the rules for values (`core/corevalue`) both use |
+| `coretext/` | What the parts of `core` share below its type model: RFC 6901 JSON Pointer syntax, the JSON number grammar, the JSON text of a Go value, the check that refuses request text no backend compares as written and the enum tag's writer |
+| `corebase/` | What the parts of `core` share below its type model: decimal text arithmetic, and the reflection helpers and limits the type model (`core`) and the rules for values (`core/corevalue`) both use |
 | `jsondoc/` | What the filter grammar and its backends share below the grammar, naming none of its types: it reads a JSON document column. Of quarry it imports `core`, `core/corevalue`, `decimals` and `geo` |
 | `filterbase/` | What the filter grammar and its backends share below the grammar, naming none of its types. Of quarry it imports `core`, `core/corevalue` and `quarryerr` |
 | `filterkit/` | What the filter grammar's two backends, `filter/filtersql` and `filter/filtermem`, share above the grammar, which the grammar itself does not use. Of quarry it imports `filter`, `core/corevalue`, `filterbase` and `geo` |
@@ -190,20 +190,19 @@ The root directory keeps only its examples (`example_test.go`, `example_guides_t
 
 ### `coretext/`
 
-`coretext` imports the standard library only. `core` forwards to it (`ParsePointer`, `FormatPointer`, `EscapePointerToken`, `FormatEnumTag`) and so does `core/corevalue` (`CheckText`, `ErrInvalidText`), and `quarryerr` reads a path and describes an enum by it without the type model.
+`coretext` imports the standard library only. `core` forwards to it (`ParsePointer`, `FormatPointer`, `EscapePointerToken`, `FormatEnumTag`) and so does `core/corevalue` (`CheckText`, `ErrInvalidText`), and `quarryerr` reads a path and describes an enum by it without the type model. It also holds the JSON number grammar (`ScanNumber`, the one reader of number text) and the writer of a Go value's JSON (`Marshal`, `EncodeJSON`).
 
 ### `corebase/`
 
 It holds:
 
-- The JSON number grammar (`ScanNumber`, the one reader of number text).
 - Decimal text arithmetic (`ParseDecimal`, `RenderDecimal`, `FloatDecimal`, the digit bound).
 - The reflection helpers and limits, among them:
   - `HeldAsIs` (a value of a type every provider holds as it is: a builtin scalar, a `json.Number`, a `time.Time` or one of `rowtype`'s).
   - `Follow` (the value a chain of pointers and interfaces leads to, refused past `MaxDerefDepth`, 32, so one that holds itself is an error and no loop: the one bound `core.Deref` and every reader in `core/corevalue` follow a chain by).
   - `JSONKind` (the JSON kind a refusal names a value by, `a string` or `an object`, in place of its Go type: the one namer `core`, `core/corevalue`, `patch` and `filter` share).
 
-Of quarry `corebase` imports `rowtype` alone, and nothing in it names a type of the model.
+Of quarry `corebase` imports `rowtype` and `coretext` alone, and nothing in it names a type of the model.
 
 ### `jsondoc/`
 

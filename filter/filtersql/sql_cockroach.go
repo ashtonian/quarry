@@ -555,6 +555,14 @@ func (d cockroachDialect) sortClasses(k filter.CursorKey) []keyClass {
 	return classes
 }
 
+// spansRanges is true: CockroachDB constrains one ordered scan to the spans an
+// OR of ranges holds.
+func (cockroachDialect) spansRanges() bool { return true }
+
+// segmentsHoldRows is false: a secondary index holds its columns and the
+// primary key, and a join reads the row by that.
+func (cockroachDialect) segmentsHoldRows() bool { return false }
+
 // crdbNumbers holds expr's numbers, the infinities included, and neither
 // NaN nor NULL: CockroachDB compares NaN below -Infinity, so the bound is
 // one index span.

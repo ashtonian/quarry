@@ -21,19 +21,11 @@ func effectiveDirection(k filter.CursorKey, reverse bool) filter.SortDirection {
 	return k.Direction
 }
 
-// keyValue is a key's value expression: its column, or a path's typed
-// extraction.
+// keyValue is the SQL expression of a key's value (typedValue.read).
 func keyValue(d Dialect, k filter.CursorKey) string {
-	if k.Path != nil {
-		pathExpr := d.PathExpr(k.Path, k.DataType)
-		return pathExpr
-	}
-	if k.DataType == core.FieldTypeDecimal {
-		decimalValue := d.decimalValue(keyDecimal(d, k))
-		return decimalValue
-	}
-	sql := keySQL(k, d)
-	return sql
+	v := typedValue{table: k.Table, column: k.Column, expr: k.Expr, path: k.Path, dataType: k.DataType}
+	expr := v.read(d)
+	return expr
 }
 
 // keyColumn is the column whose stored values k orders by, the one a
@@ -202,20 +194,13 @@ func SeekPredicate(d Dialect, keys []filter.CursorKey, token *filter.PageToken, 
 	return predicate, err
 }
 
-// seekPredicate renders "rows strictly after the token" in the walk order.
-// Keys that all walk one direction, none nullable and no value NULL, take a
-// row-value comparison, (key_0, …, key_n) > (v_0, …, v_n), which every
-// dialect has (SQLite from 3.15.0, below the release quarry supports) and
-// which seeks an index on the keys to the cursor's row; led by a key that is
-// no bare column (bareColumn), it also bounds key_0 on its own. Others take
-// the lexicographic expansion, OR over depth i of (key_0 = v_0 AND … AND
-// key_i after v_i), NULL-aware. bind binds one value and returns its
-// placeholder; every non-null token value is bound once and its placeholder
-// reused across depths. A boundary the database reads as NULL, a float's
-// NaN or a decimal's NaN or infinity on SQLite, is a NULL boundary
-// (readsAsNull); a number path's decimal text is read as the dialect
-// compares the member (pathNumberBound). Each bound binds as the dialect
-// binds a value of its key's column (Dialect.param).
+// seekPredicate renders "rows strictly after the token" in the walk order, as
+// seekFrom does. bind binds one value and returns its placeholder; every
+// non-null token value is bound once and its placeholder reused. A boundary
+// the database reads as NULL, a float's NaN or a decimal's NaN or infinity on
+// SQLite, is a NULL boundary (readsAsNull); a number path's decimal text is
+// read as the dialect compares the member (pathNumberBound). Each bound binds
+// as the dialect binds a value of its key's column (Dialect.param).
 func seekPredicate(d Dialect, keys []filter.CursorKey, token *filter.PageToken, bind func(any) string) (string, error) {
 	b, err := bindSeek(d, keys, token, bind)
 	if err != nil {
@@ -284,72 +269,154 @@ func bindSeek(d Dialect, keys []filter.CursorKey, token *filter.PageToken, bind 
 
 // seekFrom renders the predicate holding the rows strictly after the
 // boundary b in the walk order of keys, walked backwards when reverse is
-// set (seekPredicate).
+// set (seekPredicate): the one range they are (seekRanges), which an index on
+// the keys seeks, or the ranges ORed. Most planners do not read an OR as an
+// index's spans (Dialect.spansRanges), so it is led by a bound of its own
+// (leadingBound), which starts the walk at the first key's boundary where there
+// is one.
 func seekFrom(d Dialect, keys []filter.CursorKey, reverse bool, b seekBounds) string {
-	values := b.values
-	phs := make([]string, len(keys))
-	native := len(keys) > 1
+	ranges := seekRanges(d, keys, reverse, b)
+	switch len(ranges) {
+	case 0:
+		return "1=0"
+	case 1:
+		only := ranges[0]
+		return only
+	}
+	rows := "(" + strings.Join(ranges, " OR ") + ")"
+	bound := leadingBound(d, keys[0], reverse, b)
+	if bound == "" {
+		return rows
+	}
+	bounded := "(" + bound + " AND " + rows + ")"
+	return bounded
+}
+
+// seekRanges are the rows strictly after the boundary b in the walk order of
+// keys, walked backwards when reverse is set, as disjoint ranges: each a
+// predicate an index on the keys reads as one span, in the walk's order. No
+// range is a walk past its end, where every key's boundary is a NULL nothing
+// follows.
+//
+// A row follows the boundary at the first key it differs on. So there is a
+// range for each key: the rows whose earlier keys equal the boundary's and
+// whose own follows it. Neighbouring keys that walk one direction from a
+// value share a range, a row-value comparison, which every dialect has
+// (SQLite from 3.15.0, below the release quarry supports). It holds no NULL of
+// the key that decides it, and an ascending walk reaches a nullable key's
+// NULLs after its values, so those are a range of their own.
+func seekRanges(d Dialect, keys []filter.CursorKey, reverse bool, b seekBounds) []string {
+	bounds := make([]string, len(keys))
 	for i, k := range keys {
-		if values[i] != nil {
-			phs[i] = nanLast(k, d, b.bounds[i])
-		}
-		matched := k.Nullable || values[i] == nil || effectiveDirection(k, reverse) != effectiveDirection(keys[0], reverse)
-		if matched {
-			native = false
+		if b.values[i] != nil {
+			bounds[i] = nanLast(k, d, b.bounds[i])
 		}
 	}
-	if native {
-		exprs := make([]string, len(keys))
-		for i, k := range keys {
-			// Only a bare column is left for the dialect to place the
-			// collation: an expression may carry its own, which on SQLite
-			// outranks the operand's.
-			if codePointKey(k) && bareColumn(d, k) {
-				exprs[i], phs[i] = d.codePointPair(keyColumn(k), keyValue(d, k), phs[i])
+	// equal holds the rows whose first n keys equal the boundary's, and whose
+	// next is as the rest say.
+	equal := func(n int, rest ...string) string {
+		terms := make([]string, 0, n+len(rest))
+		for i, k := range keys[:n] {
+			if b.values[i] == nil {
+				terms = append(terms, valueOrder(d, k)+" IS NULL")
 				continue
 			}
-			exprs[i] = keyExpr(d, k)
+			terms = append(terms, keyExpr(d, k)+" = "+bounds[i])
 		}
-		op := ">"
-		direction := effectiveDirection(keys[0], reverse)
-		if direction == filter.SortDesc {
-			op = "<"
+		terms = append(terms, rest...)
+		if len(terms) == 1 {
+			only := terms[0]
+			return only
 		}
-		seek := "(" + strings.Join(exprs, ", ") + ") " + op + " (" + strings.Join(phs, ", ") + ")"
-		if bareColumn(d, keys[0]) {
-			return seek
-		}
-		// SQLite seeks a row value's index only from a bare leading column;
-		// led by an expression, such as a decimal's parse_decimal_key, the
-		// comparison scans the index, and so does the OR expansion over
-		// three keys or more. The row value implies the bound, which an
-		// index on the expression seeks on every dialect.
-		s := "(" + exprs[0] + " " + op + "= " + phs[0] + " AND " + seek + ")"
-		return s
+		conjunction := "(" + strings.Join(terms, " AND ") + ")"
+		return conjunction
 	}
 
-	var branches []string
-	for i, k := range keys {
-		after := afterExpr(keyExpr(d, k), k.Nullable, values[i], phs[i], effectiveDirection(k, reverse))
-		if after == "" {
-			continue // nothing orders after a NULL boundary on this key
+	var ranges []string
+	for last := len(keys) - 1; last >= 0; last-- {
+		direction := effectiveDirection(keys[last], reverse)
+		if b.values[last] == nil {
+			// NULL is the greatest value: nothing follows it ascending, and
+			// every value does descending.
+			if direction == filter.SortDesc {
+				ranges = append(ranges, equal(last, valueOrder(d, keys[last])+" IS NOT NULL"))
+			}
+			continue
 		}
-		parts := make([]string, 0, i+1)
-		for j := range i {
-			if values[j] == nil {
-				parts = append(parts, keyValue(d, keys[j])+" IS NULL")
-			} else {
-				parts = append(parts, keyExpr(d, keys[j])+" = "+phs[j])
+		first := last
+		for first > 0 && b.values[first-1] != nil && effectiveDirection(keys[first-1], reverse) == direction {
+			first--
+		}
+		ranges = append(ranges, equal(first, rowsAfter(d, keys[first:last+1], bounds[first:last+1], direction)...))
+		for i := last; i >= first; i-- {
+			if keys[i].Nullable && direction == filter.SortAsc {
+				ranges = append(ranges, equal(i, valueOrder(d, keys[i])+" IS NULL"))
 			}
 		}
-		parts = append(parts, after)
-		branches = append(branches, "("+strings.Join(parts, " AND ")+")")
+		last = first
 	}
-	if len(branches) == 0 {
-		return "1=0"
+	return ranges
+}
+
+// rowsAfter are the conditions holding the rows whose keys, which all walk
+// direction, follow bounds: one comparison, of the key or of the keys as a row
+// value.
+func rowsAfter(d Dialect, keys []filter.CursorKey, bounds []string, direction filter.SortDirection) []string {
+	op := ">"
+	if direction == filter.SortDesc {
+		op = "<"
 	}
-	s := "(" + strings.Join(branches, " OR ") + ")"
-	return s
+	if len(keys) == 1 {
+		after := []string{keyExpr(d, keys[0]) + " " + op + " " + bounds[0]}
+		return after
+	}
+	exprs, values := make([]string, len(keys)), make([]string, len(keys))
+	for i, k := range keys {
+		exprs[i], values[i] = keyExpr(d, k), bounds[i]
+		// Only a bare column is left for the dialect to place the
+		// collation: an expression may carry its own, which on SQLite
+		// outranks the operand's.
+		if codePointKey(k) && bareColumn(d, k) {
+			exprs[i], values[i] = d.codePointPair(keyColumn(k), keyValue(d, k), bounds[i])
+		}
+	}
+	after := []string{"(" + strings.Join(exprs, ", ") + ") " + op + " (" + strings.Join(values, ", ") + ")"}
+	if bareColumn(d, keys[0]) {
+		return after
+	}
+	// SQLite seeks a row value's index only from a bare leading column; led by
+	// an expression, such as a decimal's parse_decimal_key, the comparison
+	// scans the index. The row value implies the bound, which an index on the
+	// expression seeks on every dialect.
+	lead := exprs[0] + " " + op + "= " + values[0]
+	led := append([]string{lead}, after...)
+	return led
+}
+
+// leadingBound bounds the first key k of a keyset to the values at or after
+// the boundary's, which every row after the boundary b holds. It is "" where
+// no comparison of k alone holds them all. An ascending walk ends with the
+// NULLs of a nullable key, which no comparison with a value holds; a
+// descending walk from a NULL has the rest of the NULLs and every value
+// ahead of it.
+func leadingBound(d Dialect, k filter.CursorKey, reverse bool, b seekBounds) string {
+	direction := effectiveDirection(k, reverse)
+	if b.values[0] == nil {
+		if direction == filter.SortDesc {
+			return ""
+		}
+		nulls := valueOrder(d, k) + " IS NULL"
+		return nulls
+	}
+	if direction == filter.SortDesc {
+		bound := keyExpr(d, k) + " <= " + nanLast(k, d, b.bounds[0])
+		return bound
+	}
+	if k.Nullable {
+		return ""
+	}
+	bound := keyExpr(d, k) + " >= " + nanLast(k, d, b.bounds[0])
+	return bound
 }
 
 // readsAsNull reports false: float8 and numeric hold NaN and the
@@ -408,28 +475,6 @@ func pgPathNumberBound(d postgresFamily, ph string) string {
 func (sqliteDialect) pathNumberBound(ph string) string {
 	pathNumberBound := "CAST(" + ph + " AS NUMERIC)"
 	return pathNumberBound
-}
-
-// afterExpr is "expr orders strictly after v" in direction dir, with NULL
-// greatest; "" means no value orders after v.
-func afterExpr(expr string, nullable bool, v any, ph string, dir filter.SortDirection) string {
-	if dir == filter.SortAsc {
-		if v == nil {
-			return ""
-		}
-		if nullable {
-			s := "(" + expr + " > " + ph + " OR " + expr + " IS NULL)"
-			return s
-		}
-		s := expr + " > " + ph
-		return s
-	}
-	if v == nil {
-		s := expr + " IS NOT NULL"
-		return s
-	}
-	s := expr + " < " + ph
-	return s
 }
 
 // reverseDirection returns the opposite sort direction.

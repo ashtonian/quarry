@@ -541,9 +541,13 @@ func cursorKeyValue(k CursorKey, raw any) (any, error) {
 		}
 		return nil, nil
 	case k.NumberPath():
-		// An earlier release's token carries an int64 or float64: it resumes.
+		text, isText := v.(string)
+		if !isText {
+			err = fmt.Errorf("a number path's value is decimal text, not %s", gowalker.TypeText(reflect.TypeOf(v)))
+			return nil, err
+		}
 		var scalar any
-		scalar, err = corevalue.NormalizeScalar(core.FieldTypeDecimal, reflect.Invalid, v)
+		scalar, err = corevalue.NormalizeScalar(core.FieldTypeDecimal, reflect.Invalid, text)
 		return scalar, err
 	}
 	v, err = corevalue.NormalizeStored(k.DataType, k.NumberKind, v)
@@ -588,27 +592,22 @@ type PageToken struct {
 	Reverse bool          `msgpack:"r,omitempty" json:"reverse,omitempty"`
 }
 
-// cursorGeneration versions the quarry cursor wire format. Generation 3:
-// canonical scalar values and the NULL / reverse seek model.
+// cursorGeneration versions the quarry cursor wire format. Generation 4:
+// canonical scalar values, a number path's as its decimal text, a value cut
+// short as a list (ShortValue), and the NULL / reverse seek model.
 //
 // A release reads its own generation only. DecodeCursor answers a token of
 // any other generation with E2082 "unsupported cursor version", whatever the
 // token holds, and the client starts again from the first page. A token of
 // this generation is held to PageToken's and CursorField's members exactly: a
 // member neither declares is E2082 "invalid cursor data", and a member it
-// lacks decodes as the zero value. Adding, removing or retyping a member of
-// either is therefore a format change and takes a new generation. Without
-// one, during a rolling deploy a replica on the older release refuses the
-// newer release's cursors as malformed, or misreads them. A member's value
-// an older release refuses changes no member: that release answers the
-// token with E2082 and the client starts again, as it would from a
-// generation the release does not read, while every other token still
-// resumes. A float key's NaN or infinity, which a release that predates
-// carrying them refuses to decode, is "invalid cursor data"; a number
-// path's decimal text, which a release that predates it refuses for the
-// key, is "invalid cursor value for field"; a value cut short (ShortValue),
-// a list to a release that predates it, is "invalid cursor data".
-const cursorGeneration uint32 = 3
+// lacks decodes as the zero value.
+//
+// Any change to what a token carries, a member or the form of a member's
+// value, takes a new generation. Without one, during a rolling deploy a
+// replica on one release refuses the other's cursors as malformed, or
+// misreads them.
+const cursorGeneration uint32 = 4
 
 // maxCursorLen bounds a cursor both ways: DecodeCursor rejects a longer
 // token before decoding, and EncodeCursor refuses to mint one, so the server

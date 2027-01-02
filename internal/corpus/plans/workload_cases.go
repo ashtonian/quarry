@@ -90,6 +90,35 @@ func wlCases() []wlCase {
 		s := "WHERE tenant_id = {1} ORDER BY name" + q.codePoints() + ", id"
 		return s, args
 	}
+	byRating := func(q wlSQL) (string, []any) {
+		args := []any{wlReader}
+		return "WHERE tenant_id = {1} ORDER BY rating NULLS LAST, id", args
+	}
+	afterRating := func(q wlSQL, last wlRow) (string, []any) {
+		args := []any{wlReader, *last.Rating, last.ID}
+		return "WHERE tenant_id = {1} AND (rating > {2} OR rating IS NULL OR (rating = {2} AND id > {3})) ORDER BY rating NULLS LAST, id", args
+	}
+	byNameCreated := func(q wlSQL) (string, []any) {
+		args := []any{wlReader}
+		s := "WHERE tenant_id = {1} ORDER BY name" + q.codePoints() + ", created_at DESC, id"
+		return s, args
+	}
+	afterNameCreated := func(q wlSQL, last wlRow) (string, []any) {
+		args := []any{wlReader, last.Name, last.created, last.ID}
+		name := "name" + q.codePoints()
+		s := "WHERE tenant_id = {1} AND (" + name + " > {2} OR (" + name + " = {2} AND (created_at < {3} OR (created_at = {3} AND id > {4})))) ORDER BY " + name + ", created_at DESC, id"
+		return s, args
+	}
+	ratingSeeks := []string{"wl_products_rating (tenant_id=? AND rating>?)", "wl_products_rating (tenant_id=? AND rating=?)"}
+	nameCreatedSeeks := []string{
+		"wl_products_name_created (tenant_id=? AND name=? AND created_at=? AND id>?)",
+		"wl_products_name_created (tenant_id=? AND name=? AND created_at<?)",
+		"wl_products_name_created (tenant_id=? AND name>?)",
+	}
+	// PostgreSQL takes a range of one name or one rating for rows with no order
+	// by it, and sorts them to merge them with the other ranges'.
+	const tiedSorts = "the rows of a range that holds one value of a key, a page of them at most"
+	ratingSegments := wlBudget{rows: 104, sorted: "no CockroachDB index orders NULLS LAST, nor a float key's NaN expression: a top-k of the segments' rows"}
 	cases := []wlCase{
 		wlListCase("list/recent-active", "status=active&sort=-created_at", recent,
 			map[kit.Kind]map[string]wlBudget{
@@ -154,10 +183,55 @@ func wlCases() []wlCase {
 				kit.SQLite:   {"page": {indexes: []string{"wl_products_rating"}}},
 				kit.Postgres: {"page": {indexes: []string{"wl_products_rating"}, rows: 30}},
 				// The numbers, the NaNs and the NULLs are three index spans of a
-				// page each, whose keys the page then reads by the primary key.
-				kit.Cockroach: {"page": {indexes: []string{"wl_products_rating", "wl_products_pkey"}, rows: 156,
+				// page each, the first of whose keys the page then reads by the
+				// primary key.
+				kit.Cockroach: {"page": {indexes: []string{"wl_products_rating", "wl_products_pkey"}, rows: 104,
 					sorted: "no CockroachDB index orders NULLS LAST, nor a float key's NaN expression: a top-k of the segments' rows"}},
 			}).allocating(map[kit.Kind]float64{kit.SQLite: 1100, kit.Postgres: 1500, kit.Cockroach: 1600}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
+		// A page past a cursor reads no more than the first, wherever the
+		// cursor stands: near the start of the ratings, near their end, where
+		// the page runs on into the products of none, and among those.
+		wlNextPageCase("list/rating-next", "sort=rating", byRating, afterRating,
+			wlSeekBudgets("wl_products_rating", ratingSeeks, "", ratingSegments)).
+			allocating(map[kit.Kind]float64{kit.SQLite: 1350, kit.Postgres: 1750}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
+		wlPageAfterCase("list/rating-last", "sort=rating", 20766, 20782, afterRating,
+			wlSeekBudgets("wl_products_rating", ratingSeeks, "", ratingSegments)).
+			allocating(map[kit.Kind]float64{kit.SQLite: 1350, kit.Postgres: 1700, kit.Cockroach: 1750}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
+		wlPageAfterCase("list/rating-none", "sort=rating", 12138, 12162,
+			func(q wlSQL, last wlRow) (string, []any) {
+				args := []any{wlReader, last.ID}
+				return "WHERE tenant_id = {1} AND rating IS NULL AND id > {2} ORDER BY id", args
+			},
+			wlSeekBudgets("wl_products_rating", []string{"wl_products_rating (tenant_id=? AND rating=? AND id>?)"}, "", ratingSegments)).
+			allocating(map[kit.Kind]float64{kit.SQLite: 1150, kit.Postgres: 1550, kit.Cockroach: 1650}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
+		// The names are distinct and the ratings fifty, of some hundred
+		// products each, so a seek that stops at the first key's value reads
+		// the products that share it.
+		wlNextPageCase("list/name-created-next", "sort=name,-created_at", byNameCreated, afterNameCreated,
+			wlSeekBudgets("wl_products_name_created", nameCreatedSeeks, tiedSorts, wlBudget{indexes: []string{"wl_products_name_created"}, rows: 30})).
+			allocating(map[kit.Kind]float64{kit.SQLite: 1450, kit.Postgres: 1850, kit.Cockroach: 1650}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
+		wlPageAfterCase("list/name-created-last", "sort=name,-created_at", 20486, 21702, afterNameCreated,
+			wlSeekBudgets("wl_products_name_created", nameCreatedSeeks, tiedSorts, wlBudget{indexes: []string{"wl_products_name_created"}, rows: 30})).
+			allocating(map[kit.Kind]float64{kit.SQLite: 1450, kit.Postgres: 1850, kit.Cockroach: 1650}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
+		wlPageAfterCase("list/rating-created-last", "sort=rating,-created_at", 7098, 22362,
+			func(q wlSQL, last wlRow) (string, []any) {
+				args := []any{wlReader, *last.Rating, last.created, last.ID}
+				return "WHERE tenant_id = {1} AND (rating > {2} OR rating IS NULL OR (rating = {2} AND (created_at < {3} OR (created_at = {3} AND id > {4})))) ORDER BY rating NULLS LAST, created_at DESC, id", args
+			},
+			// Products of one time are as few by the index on creation alone,
+			// which SQLite may read the cursor's by.
+			wlSeekBudgets("wl_products_rating_created", []string{
+				"wl_products_rating_created (tenant_id=? AND rating=? AND created_at<?)",
+				"wl_products_rating_created (tenant_id=? AND rating>?)",
+				"wl_products_rating_created (tenant_id=? AND rating=?)",
+			}, tiedSorts, ratingSegments)).
+			allocating(map[kit.Kind]float64{kit.SQLite: 1500, kit.Postgres: 1850, kit.Cockroach: 1900}).
 			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
 		wlListCase("list/supplier-country", `filter={"supplier":{"$is":{"country":"DE"}}}&sort=-created_at`,
 			func(q wlSQL) (string, []any) {
@@ -206,6 +280,65 @@ func wlCases() []wlCase {
 			kit.SQLite:   {"page": {indexes: []string{"wl_products_created"}}},
 			kit.Postgres: {"page": {indexes: []string{"wl_products_attrs"}, rows: 10, sorted: "the document's index finds no row, and the sort orders none"}},
 		}).allocating(map[kit.Kind]float64{kit.SQLite: 300, kit.Postgres: 250}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
+		// A filter on a typed column, and its sort where its type has one,
+		// reads through the column's index: a form that hides the column from
+		// it reads every one of the tenant's products.
+		wlListCase("list/released", `filter={"released_on":{"$gte":"2024-03-01","$lt":"2024-04-01"}}&sort=released_on`,
+			func(q wlSQL) (string, []any) {
+				args := []any{wlReader, "2024-03-01", "2024-04-01"}
+				s := "WHERE tenant_id = {1} AND released_on >= " + q.cast("{2}", "date") + " AND released_on < " + q.cast("{3}", "date") + " ORDER BY released_on, id"
+				return s, args
+			},
+			wlTypedBudgets("wl_products_released", "tenant_id=? AND released_on>? AND released_on<?", wlBudget{})).
+			allocating(map[kit.Kind]float64{kit.SQLite: 1200, kit.Postgres: 1550, kit.Cockroach: 1600}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
+		wlListCase("list/cutoff", `filter={"cutoff":{"$gte":"09:00:00","$lt":"10:00:00"}}&sort=cutoff`,
+			func(q wlSQL) (string, []any) {
+				args := []any{wlReader, "09:00:00", "10:00:00"}
+				s := "WHERE tenant_id = {1} AND cutoff >= " + q.cast("{2}", "time") + " AND cutoff < " + q.cast("{3}", "time") + " ORDER BY cutoff, id"
+				return s, args
+			},
+			wlTypedBudgets("wl_products_cutoff", "tenant_id=? AND cutoff>? AND cutoff<?", wlBudget{})).
+			allocating(map[kit.Kind]float64{kit.SQLite: 1200, kit.Postgres: 1550, kit.Cockroach: 1600}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
+		wlListCase("list/cost", `filter={"cost":{"$gte":"10","$lt":"20"}}&sort=cost`,
+			func(q wlSQL) (string, []any) {
+				args := []any{wlReader, "10", "20"}
+				s := "WHERE tenant_id = {1} AND " + q.cost("cost") + " >= " + q.cost(q.cast("{2}", "numeric")) + " AND " + q.cost("cost") + " < " + q.cost(q.cast("{3}", "numeric")) + " ORDER BY " + q.cost("cost") + ", id"
+				return s, args
+			},
+			wlTypedBudgets("wl_products_cost", "tenant_id=? AND <expr>>? AND <expr><?",
+				wlBudget{sorted: "on CockroachDB a decimal key sorts NaN after +Infinity by an expression no index orders (cockroachdb/cockroach#98681): a sort of the segments' rows"})).
+			allocating(map[kit.Kind]float64{kit.SQLite: 1250, kit.Postgres: 1600, kit.Cockroach: 1750}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
+		wlListCase("list/lead-time", `filter={"lead_time":"P30D"}`,
+			func(q wlSQL) (string, []any) {
+				args := []any{wlReader, "P30D"}
+				s := "WHERE tenant_id = {1} AND " + q.interval("lead_time") + " = " + q.interval(q.cast("{2}", "interval")) + " ORDER BY id"
+				return s, args
+			},
+			wlTypedBudgets("wl_products_lead", "tenant_id=? AND <expr>=?", wlBudget{})).
+			allocating(map[kit.Kind]float64{kit.SQLite: 1150, kit.Postgres: 1550}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
+		wlListCase("list/source-ip", `filter={"source_ip":"192.0.2.17"}`,
+			func(q wlSQL) (string, []any) {
+				args := []any{wlReader, "192.0.2.17"}
+				s := "WHERE tenant_id = {1} AND source_ip = " + q.cast("{2}", "inet") + " ORDER BY id"
+				return s, args
+			},
+			wlTypedBudgets("wl_products_source", "tenant_id=? AND source_ip=?",
+				wlBudget{sorted: "an address has a few products, which a bitmap reads in the table's order"})).
+			allocating(map[kit.Kind]float64{kit.SQLite: 900, kit.Postgres: 1150, kit.Cockroach: 1200}).
+			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
+		wlListCase("list/external-id", `filter={"external_id":{"$in":["17617870-bf81-5d6b-9119-4ced3abd24a3","12ccf17f-8e89-5b17-b079-ebe0e7dfea82","50264786-d047-5300-8930-ef0de98b0184"]}}&sort=external_id`,
+			func(q wlSQL) (string, []any) {
+				args := []any{wlReader, "17617870-bf81-5d6b-9119-4ced3abd24a3", "12ccf17f-8e89-5b17-b079-ebe0e7dfea82", "50264786-d047-5300-8930-ef0de98b0184"}
+				s := "WHERE tenant_id = {1} AND external_id IN (" + q.cast("{2}", "uuid") + ", " + q.cast("{3}", "uuid") + ", " + q.cast("{4}", "uuid") + ") ORDER BY external_id, id"
+				return s, args
+			},
+			wlTypedBudgets("wl_products_external", "tenant_id=? AND external_id=?", wlBudget{})).
+			allocating(map[kit.Kind]float64{kit.SQLite: 400, kit.Postgres: 400, kit.Cockroach: 450}).
 			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
 		wlTotalCase().allocating(map[kit.Kind]float64{kit.SQLite: 1200, kit.Postgres: 1550}).
 			sending(map[kit.Kind]kit.Traffic{kit.Postgres: {RoundTrips: 1, Acquires: 1}}),
@@ -290,6 +423,35 @@ func wlListCase(name, query string, where func(q wlSQL) (string, []any), budgets
 	return c
 }
 
+// wlSeekBudgets are a page's past a cursor, on the sort index serves. SQLite
+// makes seeks, and sorts the page of rows each finds. PostgreSQL has the first
+// page's rows, and sorts for the reason pgSorts gives, and CockroachDB has
+// cockroach.
+func wlSeekBudgets(index string, seeks []string, pgSorts string, cockroach wlBudget) map[kit.Kind]map[string]wlBudget {
+	lite := wlBudget{indexes: []string{index}, seeks: seeks}
+	if len(seeks) > 1 {
+		lite.sorted = "the page is the first of a page of each seek's rows"
+	}
+	budgets := map[kit.Kind]map[string]wlBudget{
+		kit.SQLite:    {"page": lite},
+		kit.Postgres:  {"page": {indexes: []string{index}, rows: 30, sorted: pgSorts}},
+		kit.Cockroach: {"page": cockroach},
+	}
+	return budgets
+}
+
+// wlTypedBudgets are a page's of the rows a typed column's index finds,
+// bounded on SQLite by terms. PostgreSQL's budget is postgres, with the index.
+func wlTypedBudgets(index, terms string, postgres wlBudget) map[kit.Kind]map[string]wlBudget {
+	postgres.indexes = []string{index}
+	postgres.rows = 30
+	budgets := map[kit.Kind]map[string]wlBudget{
+		kit.SQLite:   {"page": {indexes: []string{index}, seeks: []string{index + " (" + terms + ")"}}},
+		kit.Postgres: {"page": postgres},
+	}
+	return budgets
+}
+
 // wlDocCase is the reader's newest products whose attributes' member, a
 // string or, when element, an array of strings, is or holds one of values:
 // quarry's `$in`, or `$some` of an element `$in`. The hand-written statement
@@ -320,15 +482,46 @@ func wlDocCase(name, member string, element bool, values []string, budgets map[k
 // the last row of the page first selects, by the WHERE … ORDER BY … that
 // seek writes for q's engine.
 func wlNextPageCase(name, query string, first func(q wlSQL) (string, []any), seek func(q wlSQL, last wlRow) (string, []any), budgets map[kit.Kind]map[string]wlBudget) wlCase {
+	start := func(t testing.TB) url.Values {
+		q := wlQuery(t, query)
+		return q
+	}
+	c := wlSeekCase(name, query, start, first, seek, budgets)
+	return c
+}
+
+// wlPageAfterCase is the page of a list after the reader's product at,
+// wherever the sort puts it. Its cursor is the end of a page of that product
+// alone, listed with following, one after it: a cursor holds its row's sort
+// values and nothing of the list it is from.
+func wlPageAfterCase(name, query string, at, following int, seek func(q wlSQL, last wlRow) (string, []any), budgets map[kit.Kind]map[string]wlBudget) wlCase {
+	start := func(t testing.TB) url.Values {
+		q := wlQuery(t, query)
+		q.Set(filter.ParamFilter, fmt.Sprintf(`{"id":{"$in":[%d,%d]}}`, at, following))
+		q.Set(filter.ParamPageSize, "1")
+		return q
+	}
+	row := func(wlSQL) (string, []any) {
+		args := []any{wlReader, at}
+		return "WHERE tenant_id = {1} AND id = {2}", args
+	}
+	c := wlSeekCase(name, query, start, row, seek, budgets)
+	return c
+}
+
+// wlSeekCase is the page of query's list past the end cursor of the page
+// start lists. The hand-written statement seeks past the last row before
+// selects.
+func wlSeekCase(name, query string, start func(t testing.TB) url.Values, before func(q wlSQL) (string, []any), seek func(q wlSQL, last wlRow) (string, []any), budgets map[kit.Kind]map[string]wlBudget) wlCase {
 	next := func(t testing.TB, c wlCatalog) url.Values {
 		t.Helper()
+		req, err := c.products.Table().ParseList(start(t))
+		require.NoError(t, err)
+		page, err := c.products.List(t.Context(), req, wlReadScope())
+		require.NoError(t, err)
+		require.True(t, page.PageInfo.HasNextPage)
 		q := wlQuery(t, query)
-		req, err := c.products.Table().ParseList(q)
-		require.NoError(t, err)
-		first, err := c.products.List(t.Context(), req, wlReadScope())
-		require.NoError(t, err)
-		require.True(t, first.PageInfo.HasNextPage)
-		q.Set(filter.ParamCursor, string(first.PageInfo.EndCursor))
+		q.Set(filter.ParamCursor, string(page.PageInfo.EndCursor))
 		return q
 	}
 	c := wlCase{
@@ -342,11 +535,11 @@ func wlNextPageCase(name, query string, first func(q wlSQL) (string, []any), see
 			return fn
 		},
 		hand: func(t testing.TB, q wlSQL) wlRun {
-			clause, args := first(q)
+			clause, args := before(q)
 			rows, _, err := q.page(t.Context(), clause, args...)
 			require.NoError(t, err)
-			require.Len(t, rows, wlPageLen, "%s's first page is full", name)
-			clause, args = seek(q, rows[wlPageLen-1])
+			require.NotEmpty(t, rows, "%s starts after a row", name)
+			clause, args = seek(q, rows[len(rows)-1])
 			hand := func(ctx context.Context) (wlAnswer, error) {
 				_, answer, err := q.page(ctx, clause, args...)
 				return answer, err
@@ -1063,6 +1256,40 @@ func (q wlSQL) codePoints() string {
 		return " COLLATE pg_c_utf8"
 	}
 	return ""
+}
+
+// cast is the parameter ph as a value of typ: SQLite holds such a value as its
+// text.
+func (q wlSQL) cast(ph, typ string) string {
+	if q.kind == kit.SQLite {
+		return ph
+	}
+	cast := ph + "::" + typ
+	return cast
+}
+
+// cost is what orders expr, a decimal: on SQLite, which holds its text, its
+// key.
+func (q wlSQL) cost(expr string) string {
+	if q.kind == kit.SQLite {
+		key := "parse_decimal_key(" + expr + ")"
+		return key
+	}
+	return expr
+}
+
+// interval is what an interval expr compares by: a key on SQLite, and on
+// CockroachDB, which compares its months, days and time apart, its seconds.
+func (q wlSQL) interval(expr string) string {
+	switch q.kind {
+	case kit.SQLite:
+		key := "parse_interval_key(" + expr + ")"
+		return key
+	case kit.Cockroach:
+		seconds := "(" + expr + ")::DECIMAL"
+		return seconds
+	}
+	return expr
 }
 
 // docIn tests attrs' member, a string or, when element, an array of

@@ -53,6 +53,10 @@ type MemberWrite struct {
 // It says what the patch writes, not what the row then holds: a write of the
 // value the row has already is reported too.
 func (p *ParsedPatch) WritesTo(path string) []MemberWrite {
+	if p.row != nil {
+		written := p.rowWritesTo(path)
+		return written
+	}
 	var written []MemberWrite
 	for _, op := range p.operations {
 		written = append(written, op.WritesTo(path)...)

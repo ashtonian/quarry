@@ -5,7 +5,7 @@ import type { FilterExpression, FilterFieldSchema, FilterSchema } from "./filter
 import { validateFilter, validateSort } from "./filter/validate.js";
 import { relatedTargets, type RelatedSchemas } from "./index.js";
 import { validatePatch } from "./patch/validate.js";
-import { SCHEMA_VERSION } from "./schema.js";
+import { type ListSchema, SCHEMA_VERSION } from "./schema.js";
 import { SchemaValidator } from "./validate.js";
 import { expandCases, expandSchema } from "./wire.testing.js";
 
@@ -185,7 +185,7 @@ describe("expansion validation", () => {
     const deep = new SchemaValidator({
       version: SCHEMA_VERSION, resource: "owners",
       list: {
-        default_page_size: 50, max_page_size: 200, max_expand_rows: 500,
+        default_page_size: 50, max_page_size: 200, max_expand_rows: 500, deleted_rows: false, totals: ["exact", "estimated"],
         expand_depth: 2, expand_paths: { "children.tags": { kind: "many_to_many", target: "tags", expand_limit: 20 } },
       },
       filter: { fields: { children: { name: "children", data_type: "string", operators: ["eq"], expandable: true, expand_limit: 20, relation: { kind: "has_many", target: "items" } } } },
@@ -199,7 +199,7 @@ describe("expansion validation", () => {
   describe("a page's share of the expanded rows", () => {
     const bounded = new SchemaValidator({
       version: SCHEMA_VERSION, resource: "owners",
-      list: { default_page_size: 50, max_page_size: 200, max_expand_rows: 500 },
+      list: { default_page_size: 50, max_page_size: 200, max_expand_rows: 500, deleted_rows: false, totals: ["exact", "estimated"] },
       filter: { fields: {
         children: { ...relation("has_many", "children"), expandable: true, expand_limit: 20 },
         parent: { ...relation("belongs_to", "owners"), expandable: true, expand_limit: 1 },
@@ -227,13 +227,14 @@ describe("expansion validation", () => {
     });
 
     it("refuses a document whose list bounds no page", () => {
-      for (const list of [
+      for (const bounds of [
         { default_page_size: 0, max_page_size: 200, max_expand_rows: 500 },
         { default_page_size: 50, max_page_size: 0, max_expand_rows: 500 },
         { default_page_size: 50, max_page_size: 10, max_expand_rows: 500 },
         { default_page_size: 50, max_page_size: 200, max_expand_rows: 0 },
         { default_page_size: 1.5, max_page_size: 200, max_expand_rows: 500 },
       ]) {
+        const list: ListSchema = { ...bounds, deleted_rows: false, totals: ["exact", "estimated"] };
         expect(() => new SchemaValidator({ version: SCHEMA_VERSION, resource: "owners", list }))
           .toThrow(new RangeError(`the schema document of owners bounds its lists with default_page_size ${String(list.default_page_size)}, max_page_size ${String(list.max_page_size)} and max_expand_rows ${String(list.max_expand_rows)}; a quarry server's are positive, the default at most the maximum`));
       }

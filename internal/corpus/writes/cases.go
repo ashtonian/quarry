@@ -23,6 +23,8 @@ func Cases() []kit.Case {
 		{Name: "Create_GeneratesKeys", Covers: []kit.Capability{kit.GeneratedKeys}, Run: createGeneratesKeys},
 		{Name: "Create_MakesUUIDv7Keys", Covers: []kit.Capability{kit.GeneratedKeys}, Run: createMakesUUIDv7Keys},
 		{Name: "Create_RefusesAnInstantNoUUIDv7Holds", Covers: []kit.Capability{kit.GeneratedKeys}, Run: createRefusesAnInstantNoUUIDv7Holds},
+		{Name: "Create_MakesUUIDv4Keys", Covers: []kit.Capability{kit.GeneratedKeys, kit.NamedOrGeneratedKeys}, Run: createMakesUUIDv4Keys},
+		{Name: "Create_RefusesAnEntropyNoUUIDv4Fills", Covers: []kit.Capability{kit.GeneratedKeys}, Run: createRefusesAnEntropyNoUUIDv4Fills},
 		{Name: "ByteBounds_HoldEveryWrite", Covers: []kit.Capability{kit.Creates, kit.MergePatch}, Run: byteBoundsHoldEveryWrite},
 		{Name: "Create_NamesOrGeneratesKeys", Covers: []kit.Capability{kit.NamedOrGeneratedKeys, kit.CreateBatches, kit.Upserts}, Run: createNamesOrGeneratesKeys},
 		{Name: "Create_DefaultsReadTheWriteTime", Covers: []kit.Capability{kit.Creates, kit.Lifecycle}, Run: createDefaultsReadTheWriteTime},

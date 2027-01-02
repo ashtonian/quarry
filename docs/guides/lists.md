@@ -65,13 +65,13 @@ It is held to everything else a request is:
 - The page: a `PageSize` above the resource's maximum is clamped to it, so check `PageInfo.HasNextPage`, walk the pages with a typed query's `All`, or read rows by their keys with [`GetMany`](gets.md#gets), which takes any number.
 - The caps on included and expanded rows, on groups, and on the rows facets and groups aggregate (`quarry.MaxAggregatedRows`).
 
-Never pass on a filter a client sent: `ParseListInput` is the call for one. `ParseList`, `ParseListBody`, `ParseListRequest` and `ParseListPost` keep every limit, and nothing in a query or a body selects the server's form.
+Never pass on a filter a client sent: `ParseListInput` is the call for one. `ParseList`, `ParseListBody` and `ParseListRequest` keep every limit, and nothing in a query or a body selects the server's form.
 
 ## Endpoint page sizes
 
 An endpoint with page sizes of its own gives them where it reads the request, in every form of it:
 
-- `ParseList(query, quarry.PageBounds(25, 100))`, and the same option to `ParseListInput`, `ParseListBody`, `ParseListRequest` and `ParseListPost`.
+- `ParseList(query, quarry.PageBounds(25, 100))`, and the same option to `ParseListInput`, `ParseListBody` and `ParseListRequest`.
 - `exchange.WithListOptions(quarry.PageBounds(25, 100))` gives it to every list a resource's routes serve.
 
 In `PageBounds(def, max)`:
@@ -87,7 +87,7 @@ In `PageBounds(def, max)`:
 The `*quarryplan.ListPlan` holds:
 
 - `Page`, the full `SELECT` of the resource's `Columns`.
-- `Fragment`, its `WHERE … ORDER BY … LIMIT` alone, for a caller's own projection, bound with `Page`'s `Args`. A value the table holds in no column is usually better declared with `quarry.ReadExpr`, which `Page` then selects.
+- `Fragment`, the `WHERE … ORDER BY … LIMIT` that selects the same rows, for a caller's own projection of the table, bound with `Page`'s `Args`. A value the table holds in no column is usually better declared with `quarry.ReadExpr`, which `Page` then selects.
 - `Count`, `Estimate` and `EstimateThreshold` ([totals](#totals)).
 - `Facets`, `Include` and `Keyset`.
 

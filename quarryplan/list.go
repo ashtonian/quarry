@@ -12,8 +12,10 @@ import (
 type ListPlan struct {
 	// Page selects Columns for the page: up to Limit+1 rows, in keyset order.
 	Page Statement
-	// Fragment is Page's `WHERE … ORDER BY … LIMIT n` alone, with Page.Args,
-	// for a caller that selects its own projection from the resource's table.
+	// Fragment is the `WHERE … ORDER BY … LIMIT n` that selects Page's rows from
+	// the resource's table, with Page.Args, for a caller that selects its own
+	// projection of them. Page may read the same rows another way
+	// (filtersql.ListResult.From).
 	Fragment string
 	// Count is the matched population's size — filter, policy and search,
 	// no cursor — when the request asked for it: a count's own statement,

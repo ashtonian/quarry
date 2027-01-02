@@ -140,45 +140,33 @@ func TestRowValueSeek_LedByAnExpressionBoundsItsFirstKey(t *testing.T) {
 	}
 }
 
-// TestSQLiteExpansion asserts the lexicographic OR-expansion a keyset of
-// mixed directions takes, with numbered (reusable) placeholders and one
-// bound arg per key.
-func TestSQLiteExpansion(t *testing.T) {
+// A keyset of mixed directions is no single row comparison: its seek is a
+// range for each key that turns the direction, behind a bound on the first
+// key, each value bound once.
+func TestMixedDirections_SeekRangesBehindTheFirstKeysBound(t *testing.T) {
 	cur := mintCursor(t, false,
 		filter.CursorField{Name: "name", Value: "m", Direction: filter.SortAsc},
 		filter.CursorField{Name: "created_at", Value: "2026-01-15T10:30:00Z", Direction: filter.SortDesc},
 		filter.CursorField{Name: "id", Value: "01HF3K", Direction: filter.SortAsc},
 	)
-	lq := mustListQuery(t, testSchema(), testSortSchema(), filtersql.SQLite())
-	result, err := lq.Build(
-		filtersql.ListSort("name,-created_at"),
-		filtersql.ListCursor(cur),
-	)
-	require.NoError(t, err)
-	want := `(("items"."name" > ?1) OR ("items"."name" = ?1 AND "items"."created_at" < ?2) OR ("items"."name" = ?1 AND "items"."created_at" = ?2 AND "items"."id" COLLATE BINARY > ?3))`
-	assert.Contains(t, result.Where, want)
-	assert.Len(t, result.Args, 3, "placeholders reuse, args don't duplicate")
-}
-
-// TestMixedDirectionsExpandOnPostgres: mixed per-field directions cannot
-// be a native row comparison — even Postgres takes the OR-expansion.
-func TestMixedDirectionsExpandOnPostgres(t *testing.T) {
-	cur := mintCursor(t, false,
-		filter.CursorField{Name: "name", Value: "m", Direction: filter.SortAsc},
-		filter.CursorField{Name: "created_at", Value: "2026-01-15T10:30:00Z", Direction: filter.SortDesc},
-		filter.CursorField{Name: "id", Value: "01HF3K", Direction: filter.SortAsc},
-	)
-	lq := mustListQuery(t, testSchema(), testSortSchema(), filtersql.Postgres(filtersql.PostgresConfig{}))
-	result, err := lq.Build(
-		filtersql.ListSort("name,-created_at"),
-		filtersql.ListCursor(cur),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := `(("items"."name" > $1) OR ("items"."name" = $1 AND "items"."created_at" < $2) OR ("items"."name" = $1 AND "items"."created_at" = $2 AND "items"."id" COLLATE pg_c_utf8 > $3))`
-	if !strings.Contains(result.Where, want) {
-		t.Errorf("expected mixed-direction expansion %q, got %q", want, result.Where)
+	for _, tt := range []struct {
+		name    string
+		dialect filtersql.Dialect
+		want    string
+	}{
+		{"SQLite", filtersql.SQLite(), `("items"."name" >= ?1 AND (("items"."name" = ?1 AND "items"."created_at" = ?2 AND "items"."id" COLLATE BINARY > ?3) OR ("items"."name" = ?1 AND "items"."created_at" < ?2) OR "items"."name" > ?1))`},
+		{"PostgreSQL", filtersql.Postgres(filtersql.PostgresConfig{}), `("items"."name" >= $1 AND (("items"."name" = $1 AND "items"."created_at" = $2 AND "items"."id" COLLATE pg_c_utf8 > $3) OR ("items"."name" = $1 AND "items"."created_at" < $2) OR "items"."name" > $1))`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			lq := mustListQuery(t, testSchema(), testSortSchema(), tt.dialect)
+			result, err := lq.Build(
+				filtersql.ListSort("name,-created_at"),
+				filtersql.ListCursor(cur),
+			)
+			require.NoError(t, err)
+			assert.Contains(t, result.Where, tt.want)
+			assert.Len(t, result.Args, 3, "placeholders reuse, args don't duplicate")
+		})
 	}
 }
 

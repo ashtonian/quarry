@@ -61,7 +61,6 @@ func IsKeyType(t FieldType) bool {
 type SQLType string
 
 const (
-	SQLDate          SQLType = "date"
 	SQLInet          SQLType = "inet"
 	SQLCIDR          SQLType = "cidr"
 	SQLInterval      SQLType = "interval"
@@ -83,7 +82,7 @@ const (
 // Valid reports whether t is one of the SQLType constants.
 func (t SQLType) Valid() bool {
 	switch t {
-	case SQLDate, SQLInet, SQLCIDR, SQLInterval, SQLInetArray, SQLCIDRArray, SQLIntervalArray,
+	case SQLInet, SQLCIDR, SQLInterval, SQLInetArray, SQLCIDRArray, SQLIntervalArray,
 		SQLJSON, SQLJSONB, SQLTextArray, SQLInt32Array, SQLUUIDArray, SQLEnum:
 		return true
 	}

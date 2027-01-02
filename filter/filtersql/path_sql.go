@@ -22,31 +22,45 @@ func pathDocument(p *filter.JSONPath, d dialect.Dialect) string {
 	return document
 }
 
-// FieldExpr is the SQL expression of a field's value: its column (a decimal
-// column as the dialect's exact decimal, an interval as what compares it by
-// value, its Dialect.intervalOrder, which no statement reads back), or for
-// a path the dialect's typed extraction, an interval element's through
-// intervalOrder too. An interval array column is the column itself, whose
-// containment compares its elements by value.
+// typedValue is a value of dataType as a statement finds it: column of table,
+// or expr where that reads it, or the document member at path.
+type typedValue struct {
+	table, column, expr string
+	path                *filter.JSONPath
+	dataType            core.FieldType
+}
+
+// read is the SQL expression of v, for a filter, a facet and a sort alike, so
+// that one index serves them: its column (a decimal column as the dialect's
+// exact decimal, an interval as what compares it by value, its
+// Dialect.intervalOrder, which no statement reads back), or for a path the
+// dialect's typed extraction, an interval element's through intervalOrder too.
+// An interval array column is the column itself, whose containment compares its
+// elements by value.
+func (v typedValue) read(d Dialect) string {
+	var held string
+	if v.path != nil {
+		held = d.PathExpr(v.path, v.dataType)
+	} else {
+		held = columnSQL(d, v.table, v.column, v.expr)
+	}
+	switch {
+	case v.dataType == core.FieldTypeInterval:
+		order := d.intervalOrder(intervalColumn(held))
+		return order
+	case v.dataType == core.FieldTypeDecimal && v.path == nil:
+		// A path's extraction is the exact decimal already.
+		exact := d.decimalValue(DecimalColumn(held))
+		return exact
+	}
+	return held
+}
+
+// FieldExpr is the SQL expression of a field's value (typedValue.read).
 func FieldExpr(d Dialect, f *filter.FieldSchema) string {
-	if f.Path != nil {
-		member := d.PathExpr(f.Path, f.DataType)
-		if f.DataType == core.FieldTypeInterval {
-			fieldExpr := d.intervalOrder(intervalColumn(member))
-			return fieldExpr
-		}
-		return member
-	}
-	column := fieldSQL(f, d)
-	switch f.DataType {
-	case core.FieldTypeDecimal:
-		fieldExpr := d.decimalValue(DecimalColumn(column))
-		return fieldExpr
-	case core.FieldTypeInterval:
-		fieldExpr := d.intervalOrder(intervalColumn(column))
-		return fieldExpr
-	}
-	return column
+	v := typedValue{table: f.Table, column: f.Column, expr: f.Expr, path: f.Path, dataType: f.DataType}
+	expr := v.read(d)
+	return expr
 }
 
 const (

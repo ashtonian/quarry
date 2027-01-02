@@ -103,3 +103,95 @@ func TestSeekPredicate_BindsEachValueOnce(t *testing.T) {
 		})
 	}
 }
+
+// Where the walk stands on a nullable key decides the ranges after it: an
+// ascending walk has the key's NULLs ahead of it from a value, and a
+// descending one every value from a NULL. Neither has a bound on that key that
+// would hold them all; every other walk does.
+func TestSeekPredicate_RangesOfANullableKey(t *testing.T) {
+	keys := func(label, id filter.SortDirection) []filter.CursorKey {
+		cursorKeys := []filter.CursorKey{
+			{Name: "label", Table: "items", Column: "label", DataType: core.FieldTypeString, Direction: label, Nullable: true},
+			{Name: "id", Table: "items", Column: "id", DataType: core.FieldTypeString, Direction: id},
+		}
+		return cursorKeys
+	}
+	const label, id = `"items"."label" COLLATE pg_c_utf8`, `"items"."id" COLLATE pg_c_utf8`
+	for _, tt := range []struct {
+		name    string
+		keys    []filter.CursorKey
+		at      any
+		reverse bool
+		want    string
+	}{
+		{"ascending from a value", keys(filter.SortAsc, filter.SortAsc), "m", false,
+			"((" + label + ", " + id + ") > ($1, $2) OR " + label + " IS NULL)"},
+		{"ascending from a NULL", keys(filter.SortAsc, filter.SortAsc), nil, false,
+			"(" + label + " IS NULL AND " + id + " > $1)"},
+		{"descending from a value", keys(filter.SortDesc, filter.SortDesc), "m", false,
+			"(" + label + ", " + id + ") < ($1, $2)"},
+		{"descending from a NULL", keys(filter.SortDesc, filter.SortDesc), nil, false,
+			"((" + label + " IS NULL AND " + id + " < $1) OR " + label + " IS NOT NULL)"},
+		{"mixed, ascending from a value", keys(filter.SortAsc, filter.SortDesc), "m", false,
+			"((" + label + " = $1 AND " + id + " < $2) OR " + label + " > $1 OR " + label + " IS NULL)"},
+		{"mixed, descending from a value", keys(filter.SortDesc, filter.SortAsc), "m", false,
+			"(" + label + " <= $1 AND ((" + label + " = $1 AND " + id + " > $2) OR " + label + " < $1))"},
+		{"mixed, descending from a NULL", keys(filter.SortDesc, filter.SortAsc), nil, false,
+			"((" + label + " IS NULL AND " + id + " > $1) OR " + label + " IS NOT NULL)"},
+		{"backwards, ascending from a value", keys(filter.SortAsc, filter.SortAsc), "m", true,
+			"(" + label + ", " + id + ") < ($1, $2)"},
+		{"backwards, ascending from a NULL", keys(filter.SortAsc, filter.SortAsc), nil, true,
+			"((" + label + " IS NULL AND " + id + " < $1) OR " + label + " IS NOT NULL)"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			d := filtersql.Postgres(filtersql.PostgresConfig{})
+			token := &filter.PageToken{Reverse: tt.reverse, Fields: []filter.CursorField{
+				{Name: "label", Value: tt.at, Direction: tt.keys[0].Direction},
+				{Name: "id", Value: "b", Direction: tt.keys[1].Direction},
+			}}
+			bound := 0
+			where, err := filtersql.SeekPredicate(d, tt.keys, token, func(any) string {
+				bound++
+				placeholder := d.Placeholder(bound)
+				return placeholder
+			})
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, where)
+		})
+	}
+}
+
+// A page read as ranges evaluates a key read through an expression in the
+// table's own rows, and orders by what it named the result: the expression may
+// read a system column or the row, which the ranges' rows do not have.
+func TestListPage_ReadsAnExpressionKeyInTheTable(t *testing.T) {
+	g := core.NewSchemaGenerator(core.WithColumnMapper(loweredNames{}), core.WithSQLTableName("walk_items"))
+	fs, err := filter.GenerateFilterSchema[walkItem](g)
+	require.NoError(t, err)
+	fs.PrimaryKey = []string{"id"}
+	ss, err := filter.GenerateSortSchema[walkItem](g)
+	require.NoError(t, err)
+	lq := mustListQuery(t, fs, ss, filtersql.SQLite())
+	cursor := mintCursor(t, false,
+		filter.CursorField{Name: "name", Value: "m", Direction: filter.SortDesc},
+		filter.CursorField{Name: "id", Value: int64(7), Direction: filter.SortAsc},
+	)
+	result, err := lq.Build(filtersql.ListSort("-name,id"), filtersql.ListLimit(2), filtersql.ListCursor(cursor))
+	require.NoError(t, err)
+
+	// The mapper reads the key through an expression too, its column itself.
+	const terms = `lower("walk_items"."name") AS "quarry__key0", "walk_items"."id" AS "quarry__key1"`
+	arm := func(selected, where string) string {
+		sql := `SELECT * FROM (SELECT ` + selected + ` FROM "walk_items" WHERE 1=1 AND ` + where +
+			` ORDER BY lower("walk_items"."name") COLLATE BINARY DESC, "walk_items"."id" ASC LIMIT 3) AS segment__`
+		return sql
+	}
+	rows := func(selected string) string {
+		sql := "FROM (" + arm(selected, `(lower("walk_items"."name") COLLATE BINARY = ?1 AND "walk_items"."id" > ?2)`) +
+			" UNION ALL " + arm(selected, `lower("walk_items"."name") COLLATE BINARY < ?1`) +
+			`) AS "walk_items" ORDER BY "walk_items"."quarry__key0" COLLATE BINARY DESC, "walk_items"."quarry__key1" ASC LIMIT 3`
+		return sql
+	}
+	assert.Equal(t, rows("*, "+terms), result.From)
+	assert.Contains(t, result.Fragment, `"walk_items"."id" IN (SELECT "walk_items"."quarry__key1" `+rows(terms)+")")
+}

@@ -15,6 +15,7 @@ func Cases() []kit.Case {
 	cases := []kit.Case{
 		{Name: "KeyTypeWalks", Covers: []kit.Capability{kit.NetworkKeys, kit.IntervalKeys}, Run: keyTypeWalks},
 
+		{Name: "ComputedColumnsWalk", Run: computedColumnsWalk},
 		{Name: "Integration_CursorWalkNoLossNoDup", Covers: []kit.Capability{kit.SortsAndPages}, Run: integrationCursorWalkNoLossNoDup},
 		{Name: "KeysetRender", Run: keysetRender},
 		// NOCASE and an expression's own COLLATE are SQLite's; PostgreSQL's
@@ -50,7 +51,6 @@ func Cases() []kit.Case {
 		{Name: "PathNumberFacets", Covers: []kit.Capability{kit.PathFacets}, Run: pathNumberFacets},
 		{Name: "PathNumberFilters", Covers: []kit.Capability{kit.JSONPaths}, Run: pathNumberFilters},
 		{Name: "PathNumberWalk", Run: pathNumberWalk},
-		{Name: "PathNumberWalk_PostgresResumesAFloat64TokenFromItsRoundedValue", Only: []kit.Kind{kit.Postgres, kit.Cockroach}, Run: pathNumberWalkPostgresResumesAFloat64TokenFromItsRoundedValue},
 	}
 	return cases
 }

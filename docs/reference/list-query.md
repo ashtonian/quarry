@@ -8,8 +8,9 @@
 
 | Field | Content |
 |---|---|
-| `Fragment` | `WHERE … ORDER BY … LIMIT n` to append to `SELECT … FROM <table>`, the schema's `Name` |
-| `Where`, `OrderBy`, `Args` | The parts, for custom composition: the page's predicate and order alone, on every dialect, so on CockroachDB a statement composed from them sorts every row `Where` selects where `Fragment` reads segments. `Args` bind both |
+| `Fragment` | `WHERE … ORDER BY … LIMIT n` to append to `SELECT … FROM <table>`, the schema's `Name`, which may join other tables or lock its rows |
+| `From` | `FROM … ORDER BY … LIMIT n` to append to a SELECT list of the table's own columns. It answers as `Fragment` does, and on SQLite and PostgreSQL reads each row once |
+| `Where`, `OrderBy`, `Args` | The parts, for custom composition: the page's predicate and order alone, on every dialect, so a statement composed from them reads more rows than the page where `Fragment` and `From` read segments. `Args` bind them all |
 | `FetchLimit` / `Limit` | Rows to fetch (limit + 1) / the requested page size |
 | `Cursor` | The keyset plan `NewPage` needs |
 | `CountSQL`, `CountArgs` | `SELECT COUNT(*)` with the same WHERE (`ListWithTotal`); under `ListCountUpTo(n)`, `SELECT COUNT(*) FROM (SELECT 1 … LIMIT n) AS bounded` |
@@ -17,7 +18,12 @@
 | `Facets` | One `WITH quarry__base AS … UNION ALL` facet query (`ListFacets`); scan with `ScanFacetUnion` |
 | `Sort` | The parsed sort |
 
-On CockroachDB, for a sort no index orders as the walk does (a nullable, float or decimal key), `Fragment` also selects the rows whose key is among the first page of each segment an index does order ([sort indexes](cockroachdb.md#differences-from-postgresql)). So the page reads a page of rows per segment rather than every row the filter selects.
+Where no one index range holds the page in order, `Fragment` and `From` read it as segments that each are one, at most a page of rows from each:
+
+- **Past a cursor**, in a sort of mixed directions or with a nullable key, on SQLite and PostgreSQL ([keyset and sort indexes](../operations/indexes.md#keyset-and-sort-indexes)).
+- **On every page on CockroachDB**, in a sort by a nullable, float or decimal key ([sort indexes](cockroachdb.md#differences-from-postgresql)).
+
+`From` names the segments' rows as the table, with the table's columns and no others. A SELECT list that reads a system column (`xmin`, `rowid`) or passes the whole row to a function appends `Fragment`.
 
 ## List query options
 
@@ -107,11 +113,7 @@ A release reads cursors of its own generation only.
 
 - A token of another generation is E2082 with the message `unsupported cursor version`, whatever it holds.
 - A malformed one, including a token of this generation with a member the format does not define, is E2082 `invalid cursor data`.
-- Any change to a token's members comes with a new generation, so during a rolling deploy across two generations each replica answers the other release's cursors with `unsupported cursor version`, and the client starts again from the first page.
-- A value of a member an older release refuses changes no member and keeps the generation: that release answers such a token with E2082, and the client starts again just as it would, while every other cursor still resumes.
-- A NaN or infinite float key ([non-finite floats](../guides/lists.md#non-finite-numbers)), which a release that predates carrying them refuses to decode, is `invalid cursor data`.
-- An int or float path key's decimal text ([JSON paths](../guides/json-documents.md#json-paths)), which a release that predates it refuses for the key, is `invalid cursor value for field`.
-- A sort value carried short ([long sort values](../guides/lists.md#long-sort-values)), a list to a release that predates it, is `invalid cursor data`.
+- Any change to what a token carries, a member or the form of a member's value, comes with a new generation. So during a rolling deploy across two generations each replica answers the other release's cursors with `unsupported cursor version`, and the client starts again from the first page.
 
 ## Reading a row back
 

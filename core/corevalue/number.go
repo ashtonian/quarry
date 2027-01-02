@@ -12,6 +12,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/corebase"
+	"github.com/ashtonian/quarry/internal/coretext"
 )
 
 // maxExactFloatInt is 2^53: every integer of magnitude ≤ this is exactly
@@ -102,9 +103,9 @@ func NormalizeFloat(v any, kind reflect.Kind) (float64, error) {
 	var f float64
 	switch n := v.(type) {
 	case json.Number:
-		_, ok := corebase.ScanNumber(string(n))
+		_, ok := coretext.ScanNumber(string(n))
 		if !ok {
-			err := corebase.NotNumberError(string(n))
+			err := coretext.NotNumberError(string(n))
 			return 0, err
 		}
 		bits := 64
@@ -288,7 +289,7 @@ func numberOperand(v any) (operand, bool) {
 // uses, so the two agree on every integer; only a literal that is not one
 // is read as a float.
 func literalOperand(s string) (operand, bool) {
-	lit, ok := corebase.ScanNumber(s)
+	lit, ok := coretext.ScanNumber(s)
 	if !ok {
 		return operand{}, false
 	}
@@ -448,7 +449,7 @@ func uintToExactInt(u uint64) exactInt {
 // exactInteger reads a literal as an integer, exactly and however it is
 // written ("7", "7.0", "0.7e1", "700e-2"). It takes time linear in the
 // literal's length whatever its exponent, and does not allocate.
-func exactInteger(l corebase.NumberLiteral) (exactInt, corebase.LiteralInteger) {
+func exactInteger(l coretext.NumberLiteral) (exactInt, corebase.LiteralInteger) {
 	digits := int64(len(l.IntDigits) + len(l.FracDigits))
 	digit := func(k int64) byte {
 		if k < int64(len(l.IntDigits)) {
@@ -510,13 +511,13 @@ func floatToExactInt(f float64) (exactInt, error) {
 // parseIntLiteral reads a JSON number literal as an exact integer: "1e3" and
 // "2.0" are integers, "2.5" is not.
 func parseIntLiteral(s string) (exactInt, error) {
-	lit, ok := corebase.ScanNumber(s)
+	lit, ok := coretext.ScanNumber(s)
 	if !ok {
-		err := corebase.NotNumberError(s)
+		err := coretext.NotNumberError(s)
 		return exactInt{}, err
 	}
 	if !lit.ExponentFitsInt32() {
-		err := corebase.ExponentBeyondInt32Error(s)
+		err := coretext.ExponentBeyondInt32Error(s)
 		return exactInt{}, err
 	}
 	x, r := exactInteger(lit)
@@ -595,7 +596,7 @@ func PortableDecimal(s string) bool {
 	if len(s) > maxPortableLiteralLen {
 		return false
 	}
-	lit, ok := corebase.ScanNumber(s)
+	lit, ok := coretext.ScanNumber(s)
 	e := lit.Exponent()
 	if !ok || e > maxPortableExp || e < -maxPortableExp {
 		return false

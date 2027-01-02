@@ -529,16 +529,11 @@ func integrationCursorWalkNoLossNoDup(t *testing.T, engine kit.Engine) {
 // queryEvents is the events res selects.
 func queryEvents(t *testing.T, db *sql.DB, res *filtersql.ListResult) []eventRow {
 	t.Helper()
-	rows, err := db.QueryContext(t.Context(), "SELECT events.id, events.created_at FROM events "+res.Fragment, res.Args...)
-	require.NoError(t, err, res.Fragment)
-	defer func() { require.NoError(t, rows.Close()) }()
-	var items []eventRow
-	for rows.Next() {
+	items := readPage(t, db, "events.id, events.created_at", "events", res, func(r eventRow) int64 { return r.ID }, func(rows *sql.Rows) (eventRow, error) {
 		var r eventRow
-		require.NoError(t, rows.Scan(&r.ID, &r.CreatedAt))
-		items = append(items, r)
-	}
-	require.NoError(t, rows.Err())
+		err := rows.Scan(&r.ID, &r.CreatedAt)
+		return r, err
+	})
 	return items
 }
 
@@ -733,16 +728,14 @@ func stockStatements(t *testing.T, b kit.SQLBackend, db *sql.DB) func(sort strin
 	assert.Equal(t, []string{"sku asc", "warehouse_id asc"}, keyset("sku"), "a key column the sort names ends it once")
 
 	fetch := func(res *filtersql.ListResult) []kit.StockItem {
-		rs, err := db.QueryContext(t.Context(), "SELECT warehouse_id, sku, qty FROM stock_items "+res.Fragment, res.Args...)
-		require.NoError(t, err)
-		defer func() { require.NoError(t, rs.Close()) }()
-		var items []kit.StockItem
-		for rs.Next() {
+		items := readPage(t, db, "warehouse_id, sku, qty", "stock_items", res, func(it kit.StockItem) string {
+			key := fmt.Sprint(it.WarehouseID, it.SKU)
+			return key
+		}, func(rows *sql.Rows) (kit.StockItem, error) {
 			var it kit.StockItem
-			require.NoError(t, rs.Scan(&it.WarehouseID, &it.SKU, &it.Qty))
-			items = append(items, it)
-		}
-		require.NoError(t, rs.Err())
+			err := rows.Scan(&it.WarehouseID, &it.SKU, &it.Qty)
+			return it, err
+		})
 		return items
 	}
 	statements := func(sort string, size int, cursor string) (*filter.Page[kit.StockItem], error) {
@@ -843,15 +836,10 @@ func keysetSeekSQLiteCollatedExpressionWalksByCodePoint(t *testing.T, engine kit
 // walkItems are the walk_items rows res selects.
 func walkItems(t *testing.T, db *sql.DB, res *filtersql.ListResult) []kit.WalkItem {
 	t.Helper()
-	rows, err := db.QueryContext(t.Context(), "SELECT id, name FROM walk_items "+res.Fragment, res.Args...)
-	require.NoError(t, err)
-	defer func() { require.NoError(t, rows.Close()) }()
-	var items []kit.WalkItem
-	for rows.Next() {
+	items := readPage(t, db, "id, name", "walk_items", res, func(it kit.WalkItem) int64 { return it.ID }, func(rows *sql.Rows) (kit.WalkItem, error) {
 		var it kit.WalkItem
-		require.NoError(t, rows.Scan(&it.ID, &it.Name))
-		items = append(items, it)
-	}
-	require.NoError(t, rows.Err())
+		err := rows.Scan(&it.ID, &it.Name)
+		return it, err
+	})
 	return items
 }

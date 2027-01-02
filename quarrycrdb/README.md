@@ -62,6 +62,7 @@ p, err := quarrycrdb.New(ctx, pool)                  // checks the server is Coc
 | Bound the settles and the catalog reads | `SettleTimeout`, `CatalogTimeout`, `SkipCatalogCheck` | [Timeouts](../docs/operations/cockroachdb.md#timeouts), [the catalog check](../docs/operations/catalog-check.md) |
 | Refuse a resource that declares no tenancy | `RequireTenancy` | [Tenancy](../docs/guides/tenancy.md) |
 | Report every stage the provider runs | `Observer` | [Observability](../docs/operations/cockroachdb.md#observability) |
+| Make keys that spread new rows over the cluster | `quarrybind.UUIDv4` | [Which generator fits which database](../docs/guides/write-rules.md#which-generator-fits-which-database) |
 | Bound the `$in` sets a JSONB path compares in a form an inverted index serves | `ContainmentMaxValues` | [Index design](../docs/operations/indexes.md) |
 
 ## Configuration
@@ -74,13 +75,13 @@ p, err := quarrycrdb.New(ctx, pool)                  // checks the server is Coc
 
 `Open` checks every setting whichever way it was built, and refuses one out of range naming it; its errors never quote a DSN. `TestConfig_ZeroSettingsAreTheTagDefaults` holds the defaults `Open` fills in equal to the `default` tags configuration reads.
 
-The provider settings, `settle_timeout`, `catalog_timeout`, `skip_catalog_check`, `retry_backoff`, `retry_backoff_max`, `statement_timeout` and `idle_in_transaction_session_timeout`, and the pool settings, `max_conns` to `connect_timeout`, are fields of two embedded structs both pgx providers share, [`quarryconfig`](../quarryconfig/README.md)'s `ProviderConfig` and `PoolSettings`. Configuration reads them as keys of `Config` itself, as below, and code sets them as its own fields (`quarrycrdb.Config{DSN: dsn, MaxConns: 20}`).
+The provider settings, `settle_timeout`, `catalog_timeout`, `skip_catalog_check`, `retry_backoff`, `retry_backoff_max`, `statement_timeout`, `idle_in_transaction_session_timeout`, `lock_timeout` and `transaction_timeout`, the execution settings, `default_query_exec_mode`, `statement_cache_capacity` and `description_cache_capacity`, and the pool settings, `max_conns` to `ping_timeout`, are fields of three embedded structs both pgx providers share, [`quarryconfig`](../quarryconfig/README.md)'s `ProviderConfig`, `ExecutionSettings` and `PoolSettings`. Configuration reads them as keys of `Config` itself, as below, and code sets them as its own fields (`quarrycrdb.Config{DSN: dsn, MaxConns: 20}`).
 
 The reader's, under `reader`, are its DSN and the same pool settings, its own (`quarryconfig.ReaderSettings`): they default as the pool's do, so code names the DSN and whichever of the others it wants different (`Reader: quarryconfig.ReaderSettings{DSN: replica, MaxConns: 40}`).
 
 | Setting | Type | Default | Description |
 |---|---|---|---|
-| `dsn` | string (sensitive) | none | A `postgresql://`, `postgres://`, `cockroach://`, `cockroachdb://` or `crdb://` URL (the last three read as the `postgresql://` URL pgx reads) or a keyword/value string, without `pool_*` parameters, which the pool settings set. Redacted in every config printout |
+| `dsn` | string (sensitive) | none | A `postgresql://`, `postgres://`, `cockroach://`, `cockroachdb://` or `crdb://` URL (the last three read as the `postgresql://` URL pgx reads) or a keyword/value string, without the keys a setting holds ([DSN keys](#dsn-keys)). Redacted in every config printout |
 | `settle_timeout` | duration | `10s` (`core.DefaultSettleTimeout`) | `SettleTimeout`, below. Must be positive |
 | `catalog_timeout` | duration | `5s` (`core.DefaultCatalogTimeout`) | Bounds each read of the catalog that checks the resources' declared column types or reads a policy's lookup tables, a request's or `Check`'s, its wait for a connection included; `CatalogTimeout`, below. Must be positive |
 | `skip_catalog_check` | bool | `false` | Read no constraint from the catalog, for a role that may not read the schema's indexes or foreign keys: no declared unique constraint or has-many's `OnDelete` is checked; `SkipCatalogCheck`, below |
@@ -90,28 +91,58 @@ The reader's, under `reader`, are its DSN and the same pool settings, its own (`
 | `retry_backoff_max` | duration | `1s` (`core.DefaultRetryBackoffMax`) | The largest bound on a wait between attempts; at least `retry_backoff` |
 | `statement_timeout` | duration | `0` (the server's own) | How long the server runs a statement before it cancels it; the session timeouts, below. 0, or at least `1ms` |
 | `idle_in_transaction_session_timeout` | duration | `0` (the server's own) | How long a session may sit in an open transaction between statements before the server ends it; the session timeouts, below. 0, or at least `1ms` |
+| `lock_timeout` | duration | `0` (the server's own) | How long a statement waits for one lock before the server cancels it; the session timeouts, below. 0, or at least `1ms` |
+| `transaction_timeout` | duration | `0` (the server's own) | How long a transaction may last before the server ends it; the session timeouts, below. 0, or at least `1ms` |
+| `default_query_exec_mode` | string (`quarryconfig.QueryExecMode`) | `cache_statement` | How pgx runs a statement on both pools: `cache_statement`, `cache_describe`, `describe_exec`, `exec` or `simple_protocol` ([choosing one](../docs/reference/postgresql.md#choosing-an-execution-mode)) |
+| `statement_cache_capacity` | int | `512` | Most statements each connection keeps prepared under `cache_statement`, the least recently used leaving first; at least 1 |
+| `description_cache_capacity` | int | `512` | Most statement descriptions each connection keeps under `cache_describe`, the least recently used leaving first; at least 1 |
 | `follower_read_staleness` | duration | `0s` | How far in the past `Database.FollowerRead` reads: `0` is `follower_read_timestamp()`, the newest time CockroachDB expects every replica to serve (4.2s ago at the cluster's default settings); a positive value reads that long ago, truncated to whole microseconds, as CockroachDB reads an interval, and 1µs at least. Not negative |
 | `max_conns` | int | `10` | Most connections the pool opens; at least 1 |
 | `min_conns` | int | `0` | Connections the pool keeps open while idle; 0 to `max_conns` |
+| `min_idle_conns` | int | `0` | Idle connections the pool keeps ready beside those in use, within `max_conns`, so a request in a burst does not wait for one to open; 0 to `max_conns` |
 | `max_conn_lifetime` | duration | `1h` | Age at which the pool closes a connection once it is released; positive. Keep it below the load balancer's idle timeout and the cluster's drain window, so connections move to restarted nodes |
 | `max_conn_lifetime_jitter` | duration | `5m` | Most time past `max_conn_lifetime` the pool adds at random to each connection's age limit, in whole seconds, so connections opened together, as after a rolling restart, do not all close and reconnect at once; `0` takes the default, and a negative value adds none |
 | `max_conn_idle_time` | duration | `30m` | Idle time after which the pool closes a connection; positive |
 | `health_check_period` | duration | `1m` | How often the pool checks idle connections and closes expired ones; positive |
 | `connect_timeout` | duration | `5s` | Bound on opening one connection, TLS and authentication included; positive |
+| `ping_idle_time` | duration | `1s` | Idle time past which the pool pings a connection, one round trip, before it gives it to a request; positive |
+| `ping_timeout` | duration | `0s` | Bound on that ping, after which the pool closes the connection and takes another; `0` leaves it the request's own deadline alone. Not negative |
 | `reader.dsn` | string (sensitive) | none | The DSN of another cluster serving this one's data for reads, read as `dsn` is: the [reader](../docs/reference/cockroachdb.md#reader) `Open` opens beside the pool, which lists, facets and gets outside a transaction read on. Empty opens none, and every read runs on the pool. Redacted in every config printout |
 | `reader.max_conns` | int | `10` | Most connections the reader's pool opens; at least 1 |
 | `reader.min_conns` | int | `0` | Connections the reader's pool keeps open while idle; 0 to `reader.max_conns` |
+| `reader.min_idle_conns` | int | `0` | As `min_idle_conns`, for the reader's pool |
 | `reader.max_conn_lifetime` | duration | `1h` | As `max_conn_lifetime`, for the reader's pool |
 | `reader.max_conn_lifetime_jitter` | duration | `5m` | As `max_conn_lifetime_jitter`, for the reader's pool |
 | `reader.max_conn_idle_time` | duration | `30m` | As `max_conn_idle_time`, for the reader's pool |
 | `reader.health_check_period` | duration | `1m` | As `health_check_period`, for the reader's pool |
 | `reader.connect_timeout` | duration | `5s` | As `connect_timeout`, for the reader's pool |
+| `reader.ping_idle_time` | duration | `1s` | As `ping_idle_time`, for the reader's pool |
+| `reader.ping_timeout` | duration | `0s` | As `ping_timeout`, for the reader's pool |
 
 More on some of those settings:
 
-- `dsn`: every other parameter is set on each connection the pool opens. It has no default and no `validate` tag, so an application that links this provider beside another loads its settings without one while configuration chooses the other; `Open` refuses it empty.
+- `dsn`: it has no default and no `validate` tag, so an application that links this provider beside another loads its settings without one while configuration chooses the other; `Open` refuses it empty.
 - `max_attempts`: it runs again after a serialization failure (`40001`), and a one-snapshot list after a `COMMIT` whose outcome is unknown (`40003`, or the connection lost while it was in flight) too.
-- The session timeouts, `statement_timeout` and `idle_in_transaction_session_timeout`, are set as each connection of the pool and of the reader's starts, in whole milliseconds; 0 sends nothing. A DSN that sets the same parameter beside its setting is refused, naming both. How to choose them, and what each does to a `COMMIT`: [server-side bounds](../docs/operations/limits.md#server-side-bounds).
+- The session timeouts, `statement_timeout`, `idle_in_transaction_session_timeout`, `lock_timeout` and `transaction_timeout`, are set as each connection of the pool and of the reader's starts, in whole milliseconds; 0 sends nothing. A DSN that sets the same parameter beside its setting is refused, naming both. How to choose them, and what each does to a `COMMIT`: [server-side bounds](../docs/operations/limits.md#server-side-bounds).
+- `ping_idle_time`: the ping finds a connection the cluster or a proxy closed while it sat idle, before a request fails on it. Raise it where that round trip, which every request after a quiet second pays, costs more than the rare request that finds its connection gone.
+- `ping_timeout`: without one, a connection whose network went silent holds the request that was given it until the request's own deadline.
+
+### DSN keys
+
+Each thing is set in one place, so `Open` refuses a DSN that carries what a setting holds, `dsn` or `reader.dsn`, and names the setting. Under `reader.dsn` a pool's setting is the one under `reader`, and the execution settings are the one set both pools share.
+
+| DSN key | Set it with |
+|---|---|
+| `pool_max_conns`, `pool_min_conns`, `pool_min_idle_conns` | `max_conns`, `min_conns`, `min_idle_conns` |
+| `pool_max_conn_lifetime`, `pool_max_conn_lifetime_jitter`, `pool_max_conn_idle_time` | `max_conn_lifetime`, `max_conn_lifetime_jitter`, `max_conn_idle_time` |
+| `pool_health_check_period`, `pool_ping_timeout` | `health_check_period`, `ping_timeout` |
+| `connect_timeout`, and `PGCONNECT_TIMEOUT` | `connect_timeout` |
+| `default_query_exec_mode`, `statement_cache_capacity`, `description_cache_capacity` | the setting of the same name |
+| `statement_timeout`, `idle_in_transaction_session_timeout`, `lock_timeout`, `transaction_timeout` | the setting of the same name, or the DSN: refused only where both set it |
+
+A key of a service file (`service`, `PGSERVICEFILE`) is the DSN's own, and refused alike. pgx reads the keys libpq defines for a connection: its address, credentials and TLS (`sslmode`, `sslrootcert`, `channel_binding`), `target_session_attrs`, and `service`. Any other key reaches the cluster as a session parameter on each connection: `search_path`, `application_name`, `default_transaction_isolation`, `results_buffer_size` ([the results buffer](../docs/reference/cockroachdb.md#the-results-buffer)).
+
+## Options
 
 `New` takes these options, and `Open` and `Choice` apply them after the settings `Config` gives (a `Retries` among them replaces the retry settings):
 
@@ -126,8 +157,28 @@ More on some of those settings:
 | `Retries(p)` | `core.RetryPolicy`, shared with `quarrypgx` | `DefaultMaxAttempts` attempts, `core.DefaultRetryBackoff` to `core.DefaultRetryBackoffMax` | How a write or a one-snapshot list in a transaction of its own, and an application's transaction run by `quarry.Provider.Transact`, runs again after a serialization failure, and a one-snapshot list after a `COMMIT` whose outcome is unknown too. |
 | `Reader(pool)` | `*pgxpool.Pool` | none: every read runs on `New`'s pool | Runs the reads outside a transaction on `pool`, another cluster's or a gateway's ([reader](../docs/reference/cockroachdb.md#reader)), its one-snapshot lists run again under `Retries` as on the pool. `New` checks its server as its own, and refuses a nil pool and its own before any statement. `pool` stays the application's to close. |
 
+`Open` and `Choice` take those (`OpenOption`), and these of the pools they open (`PoolOption`), which `New` cannot: its pools are built. Each holds on the pool's connections and `reader.dsn`'s alike.
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `Tracer(t)` | `pgx.QueryTracer` | none: nothing is traced | Traces what pgx does on both pools' connections, each query and, where `t` has the method for it, each batch, connect, prepare and acquire. It sees SQL and arguments, where an `Observer` is told of the provider's stages ([observability](../docs/operations/cockroachdb.md#observability)). |
+| `BeforeConnect(f)` | `func(context.Context, *pgx.ConnConfig) error` | none | Runs `f` before each connection opens, on a copy of its configuration that `f` may change: a password or token that rotates, a client certificate. |
+| `AfterConnect(f)` | `func(context.Context, *pgx.Conn) error` | none | Runs `f` on each connection once it opens, before a request is given it: a type registered, a role set. |
+| `TLSConfig(c)` | `*tls.Config` | the DSN's `sslmode`, `sslrootcert`, `sslcert` and `sslkey` | Reaches every host by TLS under `c`, for roots or certificates no file holds. |
+| `DialFunc(f)` | `pgconn.DialFunc` | the system's dialer | Opens the network connection under each of the pools', and each cancel request's: a tunnel, a proxy, a cloud provider's connector. |
+| `LookupFunc(f)` | `pgconn.LookupFunc` | the system's resolver | Resolves the DSN's hosts, for names only the far side of `DialFunc` can. |
+
 ### Option details
 
+- `BeforeConnect(f)`:
+  - `f` tells the pool's connections from the reader's by the configuration's `Host`.
+  - It has `connect_timeout` to return in, and the connection `connect_timeout` after it.
+  - Its error is the error of the request that waits for the connection, and so is a change to what a setting holds: `BeforeConnect: changed what the connect_timeout setting sets; set it there`.
+- `AfterConnect(f)`: `f` has `connect_timeout` to return in, and its error closes the connection and fails the request that waits for it. What `f` sets on the session holds over a setting's value, and nothing checks it.
+- `TLSConfig(c)`:
+  - It takes the place of the DSN's ssl parameters: no host is tried without TLS, as `sslmode=prefer`, the default, would try one. `Open` refuses `sslmode=disable` beside it.
+  - Each host's certificate is verified against its own name, unless `c` names a `ServerName`. A Unix socket stays as it is.
+- pgxpool's `PrepareConn`, `AfterRelease` and `BeforeClose` have no option, since they change which connection the provider's statements run on. Build the pool and hand it to `New` for one of them.
 - `SettleTimeout(d)`: the application's transaction (`Tx`) settles under the context it gives. A `COMMIT` sent with a write's last statement is bounded from the moment only the `COMMIT` is left to answer, or the caller's context ends. A `COMMIT` still in flight when it runs out is `quarry.ErrCommitUnknown`.
 - `CatalogTimeout(d)` ([the catalog check](../docs/operations/catalog-check.md)):
   - It is the read's only bound, the wait for a pool connection inside it: one read answers every request waiting on it, so a caller whose context ends returns that error while the read goes on for the others.
@@ -148,7 +199,7 @@ More on some of those settings:
   - `core.RetryPolicy.Jitter` picks each wait from a bound (nil: `math/rand/v2`'s uniform `N`) and `core.RetryPolicy.Sleep` waits it (nil: a timer bound to the context), so a test controls both.
   - `New` refuses fewer than one attempt, a backoff that is not positive and a maximum below it (`quarrycrdb: retry max attempts 0: must be at least 1`).
 
-With `New`, the pool, its limits and its connections' settings belong to the application's `pgxpool.Config`; `Open` sets the limits from `Config` and leaves the rest at pgx's defaults and the DSN's.
+With `New`, the pool, its limits and its connections' settings belong to the application's `pgxpool.Config`; `Open` sets what `Config` and its pool options hold and leaves the rest at pgx's defaults and the DSN's.
 
 Every argument that carries a field's value binds as on PostgreSQL, as a `string`: its canonical text, or for a set, an array, containment fragments or a polygon's edges one array literal of its elements' texts.
 
@@ -173,7 +224,8 @@ Every pgx `QueryExecMode` runs the plans, as on [PostgreSQL](../docs/reference/p
 
 - `Config.DSN` and `Config.Reader.DSN` are `sensitive`: config printouts, diffs and usage tables redact them, and no error `Open` returns quotes either (pgx's own parse errors, which can, are replaced).
 - Give the reader a role that may only read: quarry never writes on it.
-- TLS is the DSN's (`sslmode`, with `sslrootcert` for a secure cluster's CA); an insecure cluster accepts any client as `root`, so run one only for tests.
+- A `Tracer` is given SQL and its arguments, tenants' values among them: keep them out of what it exports.
+- TLS is the DSN's (`sslmode`, with `sslrootcert` for a secure cluster's CA), or `TLSConfig`'s, which no host is then tried without; an insecure cluster accepts any client as `root`, so run one only for tests.
 - The tenant, authorization policy and deleted-row visibility come only from the `quarry.Scope` the server passes; the provider adds no predicates and takes none from the request.
 - SQL text comes from the plan, never from request strings, and every value is a bound argument.
 - A follower read serves data up to its staleness old: do not use one where a client must see its own just-committed write, such as an authorization check after a revocation.
@@ -183,7 +235,7 @@ Every pgx `QueryExecMode` runs the plans, as on [PostgreSQL](../docs/reference/p
 | File | Responsibility |
 |------|----------------|
 | `go.mod`, `contract.go` | The module, which requires quarry and pgxconn at its own release, and the compile-time check that the quarry it builds against is that release ([versions](../docs/reference/providers.md#versions)) |
-| `open.go` | `Config` (the provider and pool settings embedded from `quarry/internal/pgxconn`, and the reader's), `Open` and its checks, the pools' configuration with CockroachDB's URL schemes, `Database`, `Choice` |
+| `open.go` | `Config` (the provider, execution and pool settings embedded from `quarryconfig`, and the reader's), `Open`, its checks and the options it alone takes (`OpenOption`, `PoolOption`), the pools' configuration with CockroachDB's URL schemes, `Database`, `Choice` |
 | `quarrycrdb.go` | `New`, which assembles the provider through the pgx transport (`pgxconn.Assemble`) from the settings the `Option`s set (`pgxconn.Settings`) and what is CockroachDB's own; `Tx`; what every pgx handle of the provider's shares (`transportConfig`), the `57014` that leaves a `COMMIT`'s outcome unknown on CockroachDB among it |
 | `export_test.go` | `NewBackend`: the provider's `sqlexec.Config`, which the corpus opens the provider from and drives below the root package |
 | `imports_test.go` | No HTTP stack linked (`net/http`) |
@@ -202,6 +254,8 @@ Every pgx `QueryExecMode` runs the plans, as on [PostgreSQL](../docs/reference/p
 | `isolation_integration_test.go` | Updates and batches at `READ COMMITTED`: the session's level kept, and concurrent writers of one row losing no write |
 | `open_integration_test.go` | A pool `Open` opens from a `cockroach://` URL running a resource, its pool settings applied; the reader's pool beside it, with its own limits, read-only, pinged and closed with it; follower reads' snapshot and staleness, and every write verb refused with no statement sent |
 | `open_test.go` | `Config`'s defaults against the provider's, CockroachDB's URL schemes, the reader's own limits, every refusal of `Open` and `New`, the reader's and the retry policy's included, `Choice`, the refusal of an unknown product. The policy's run is the pgx transport's, tested there ([`internal/pgxconn`](../internal/pgxconn/README.md)) |
+| `pool_settings_integration_test.go` | Each pool and execution setting read back from both pools `Open` opens, and the tracer, connect hooks, dialer and resolver run on both |
+| `session_timeouts_integration_test.go` | The session timeouts on both pools' connections, the cluster's own where none is set, and what each does to the statement it ends |
 | `internal/crossserver` | `New` and `Open` refusing a PostgreSQL server as the writer or the reader (`make test-quarry-cross-server`), apart from the other integration tests so that it builds without the corpus |
 | `internal/crdbtest` | The test server's fresh schemas, and fresh databases for the corpus's parallel cases (`QUARRY_COCKROACH_DSN`, `QUARRY_REQUIRE_COCKROACH`, `QUARRY_TEST_TIMEOUT`), and the provider on one |
 

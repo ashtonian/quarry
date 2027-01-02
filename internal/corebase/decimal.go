@@ -6,6 +6,8 @@ import (
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/ashtonian/quarry/internal/coretext"
 )
 
 // MaxDecimalDigits bounds the digits of a decimal's plain notation, the
@@ -14,21 +16,21 @@ import (
 // otherwise render, bind and compare a million digits.
 const MaxDecimalDigits = 1000
 
-// ParseDecimal reads s, a JSON number literal (ScanNumber), into canonical
+// ParseDecimal reads s, a JSON number literal (coretext.ScanNumber), into canonical
 // text.
 func ParseDecimal(s string) (string, error) {
-	lit, ok := ScanNumber(s)
+	lit, ok := coretext.ScanNumber(s)
 	if !ok {
 		err := fmt.Errorf("%q is not a decimal number", s)
 		return "", err
 	}
 	if !lit.ExponentFitsInt32() {
-		err := ExponentBeyondInt32Error(s)
+		err := coretext.ExponentBeyondInt32Error(s)
 		return "", err
 	}
 	exp := lit.Exponent()
 	negativeZero := lit.Neg && lit.IntDigits == "0" && lit.FracDigits == ""
-	if lit.exp == "" && !strings.HasSuffix(lit.FracDigits, "0") && !negativeZero {
+	if !lit.HasExponent() && !strings.HasSuffix(lit.FracDigits, "0") && !negativeZero {
 		// Already canonical: the grammar admits no leading zeros.
 		if len(lit.IntDigits)+len(lit.FracDigits) > MaxDecimalDigits {
 			err := fmt.Errorf("%q has more than %d digits", s, MaxDecimalDigits)
@@ -123,9 +125,4 @@ func RenderDecimal(neg bool, intPart, frac string, exp int64) (text string, ok b
 	}
 	text = b.String()
 	return text, true
-}
-
-func IsDigit(c byte) bool {
-	ok := '0' <= c && c <= '9'
-	return ok
 }

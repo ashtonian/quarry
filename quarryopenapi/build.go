@@ -204,7 +204,7 @@ type resource struct {
 // soft-deleted rows (list.deleted_rows), whose lists take include_deleted.
 func (r *resource) keepsDeletedRows() bool {
 	list := r.doc.List
-	kept := list != nil && list.DeletedRows != nil && *list.DeletedRows
+	kept := list != nil && list.DeletedRows
 	return kept
 }
 

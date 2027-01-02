@@ -28,7 +28,7 @@ The indexes are those the [index guidance](../operations/indexes.md) leads to:
 - The pair table both ways.
 - The document's GIN (`jsonb_path_ops`, PostgreSQL) or inverted (CockroachDB) index.
 
-PostgreSQL's text sort index takes `pg_c_utf8` and its nullable sort index `NULLS LAST`.
+PostgreSQL's text sort indexes take `pg_c_utf8` and its nullable sort indexes `NULLS LAST`. Name and rating each have a second index for the sort that turns to the newest first within them, `created_at DESC`.
 
 Seeding ends with `ANALYZE` (`VACUUM (ANALYZE)` on PostgreSQL, so index-only scans skip the heap). On CockroachDB the workload's tables, like every table `sqlBackend.create` makes, collect no statistics of their own (`sql_stats_automatic_collection_enabled = false`), so their plans read the seed's `ANALYZE` alone. An automatic collection that finished after it once recorded the tables all but empty, and every plan judged after it read 1-row estimates.
 
@@ -37,6 +37,8 @@ The tag table holds a catalog's vocabulary rather than the few tags in use becau
 **The cases** ([`workload_cases.go`](../../internal/corpus/plans/workload_cases.go)) are what a catalog API serves:
 
 - Pages by creation time, by name, by rating (nullable float), by price over a range, the next page by cursor, by a supplier's country (belongs-to) and by a tag (many-to-many).
+- Pages past a cursor by rating and by name or rating then newest first, near the start of the list, near its end, and among the products with no rating. Each has the budget of a first page on PostgreSQL, so a seek that reads the rows before the cursor fails it.
+- Pages by a range of dates, of times of day and of costs, each in its own order, and by a lead time, an address and a set of UUIDs.
 - Pages by a document member's set and an array member's elements, each a common set and one no row holds.
 - The key order with its total.
 - Facets by status, supplier and tag.
@@ -82,6 +84,7 @@ A budget ([`wlBudget`](../../internal/corpus/plans/workload_plans.go)) is what o
 | Field | Meaning |
 |---|---|
 | `indexes` | Indexes the plan must read through |
+| `seeks` | On SQLite, which reports no rows: the reads the plan must make, each an index and the terms that bound it, `wl_products_rating (tenant_id=? AND rating>?)`. A seek read as a filter still reads through the index, from the tenant's first row |
 | `full` | Tables (or aliases) it may read whole, each with why |
 | `sorted` | Why it may sort; empty, an index order must serve it |
 | `rows` | The most rows it may read, on an engine that reports them: every table's rows, a lookup table's beyond its one read included, so a plan that reads a lookup table for each row of its input counts the table's size for each |

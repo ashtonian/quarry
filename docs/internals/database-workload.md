@@ -6,12 +6,25 @@ The corpus's workload ([`internal/corpus/plans/workload*.go`](../../internal/cor
 
 - 4 tenants, each with 6,000 products, 50 suppliers and a vocabulary of 2,500 tags, of which its products carry the first 20.
 - A product belongs to a supplier, has none to two of those tags through `wl_product_tags`, and carries a document of attributes (a color, a size, labels and its own sku, so every document is distinct).
+- A product has a column of each [value type](../reference/value-types.md) that some engine filters, sorts or reads in a form of its own, in the column type that page names for the engine and `TEXT` on SQLite:
+
+  | Column | Go type | PostgreSQL and CockroachDB | Holds | Index, led by the tenant |
+  |---|---|---|---|---|
+  | `released_on` | `rowtype.Date` | `DATE` | A day of the four years before the first creation time | `released_on, id` |
+  | `cutoff` | `rowtype.LocalTime` | `TIME` | A minute of the day | `cutoff, id` |
+  | `cost` | `decimal.Decimal` | `NUMERIC` | 0 to 99.9999, to four places | `cost, id`; on SQLite `parse_decimal_key(cost), id` |
+  | `lead_time` | `rowtype.Interval` | `INTERVAL` | 1 to 90 days, some of 30, 60 and 90 written in months, which a filter holds equal | `lead_time, id`; on CockroachDB `(lead_time::DECIMAL), id`, on SQLite `parse_interval_key(lead_time), id` |
+  | `source_ip` | `rowtype.Inet` | `INET` | A host of the blocks reserved for documentation | `source_ip, id` |
+  | `external_id` | `uuid.UUID` | `UUID` | An id of its own for every product | `external_id, id` |
+
+  Each index serves a filter on its column, and a sort where the type has one: an interval and an address have none.
 - Every value derives from a hash of the row's id, so every run on every engine holds the same rows.
 
 The indexes are those the [index guidance](../operations/indexes.md) leads to:
 
 - A tenant-led index per sort with the key last.
 - The foreign keys.
+- An index for each typed column, by the expression quarry compares it by.
 - The pair table both ways.
 - The document's GIN (`jsonb_path_ops`, PostgreSQL) or inverted (CockroachDB) index.
 
@@ -39,6 +52,7 @@ For every case, on every provider:
 2. Hand-written statements for that engine, as a developer writes them against these indexes, answer the same.
 3. Every statement quarry sends for it (page, count, facets, include, lock, owner) has its plan read and judged against the case's budget on that engine.
 4. quarry's request makes no more allocations than the case's [allocation budget](#allocation-budgets) on that engine.
+5. On PostgreSQL and CockroachDB, quarry's request makes the round trips and the pool acquires of the case's [traffic budget](#round-trip-budgets).
 
 ## Plans and budgets
 
@@ -86,6 +100,22 @@ Each case names, for every engine, the most allocations quarry's request may mak
 
 Every run logs each case's count (`<case>: N allocations a request on <engine>`), with `-v` or on failure.
 
+## Round-trip budgets
+
+Each case names, for PostgreSQL and CockroachDB, the round trips quarry's request makes and the connections it acquires from the pool (`wlCase.sending`). CockroachDB takes PostgreSQL's unless the case names its own. SQLite, where a statement is a function call, has neither.
+
+- **A round trip** is a read that follows a write on a connection: one wait for the server's answer, however many statements the write carried. It is counted on the wire, by the connection the pool dials.
+- **An acquire** is counted by the pool itself (`pgxpool.Stat.AcquireCount`).
+- **The count is what a request costs once its connection is warm.** It is taken on a connection just used that has prepared the request's statements. A statement's first preparation on a connection, and the pool's ping of a connection idle for a second, are each one more, and neither is in the budget.
+- **It is the least of five runs**, each straight after one that warms the connection. The pool may hand out a connection it has kept idle ahead of the one just released, whose ping and preparations only add.
+- **The budget is what the request takes, no more and no less.** A change that saves a round trip lowers the budget in the same commit, so the next change cannot give it back unseen.
+
+`update/tags-filter` makes two updates a run, and its budgets are for both.
+
+A case's pool is counted because the workload asks for it: `kit.Metered` puts a `kit.TrafficMeter` in the `kit.Variant` the provider's tests open a database from, and they dial the pool through it. Every other corpus case leaves it nil and runs on the pool as it was.
+
+Every run logs each case's count (`<case>: N round trips and N acquires a request on <engine>`), with `-v` or on failure.
+
 ## Running and reading
 
 ```bash
@@ -124,11 +154,16 @@ go test -tags=integration -run '^$' -bench BenchmarkWorkload -benchmem ./quarryc
   - An allocation in every row read (a value decoded, boxed or copied per row, a set searched by text) is a defect in that code.
   - A cost the request rightly gained (a new facet, a wider page) takes a new budget, measured with and without `-race` as above.
 - **`names no allocation budget on <engine>`**: a case without `.allocating(…)`, or one without that engine's.
+- **`quarry's round trips and acquires a request on <engine>`**: the request waits for the server, or for the pool, more or fewer times than its budget.
+  - More: find the send that was added. [`pgx-transport.md`](pgx-transport.md) says which statements share a batch, and a batch whose answer Go needs before it can send the next is a round trip.
+  - Fewer: lower the budget to the count, in the commit that saved it.
+- **`names no round-trip budget on <engine>`**: a case without `.sending(…)`.
+- **`the engine opened its pool without the meter`**: the provider's `openCorpusDB` does not put its pool on `Variant.Meter`.
 - **`the cockroachdb engine reads plans through SimpleQuery`**: the provider's test wires no `SimpleQuery` ([`pgxtest.SimpleQuery`](../../internal/pgxconn/README.md#test-support)).
 
 ## Adding a case
 
-Add it to `wlCases` with its quarry request, the hand-written statements for each engine, a budget per engine and an [allocation budget](#allocation-budgets) per engine.
+Add it to `wlCases` with its quarry request, the hand-written statements for each engine, a budget per engine, an [allocation budget](#allocation-budgets) per engine and a [round-trip budget](#round-trip-budgets) for PostgreSQL and CockroachDB.
 
 - A list or facet reads the reader tenant, which nothing writes.
 - An update writes the writer tenant's rows that no other case reads or writes, since the benchmark leaves a timed update's rows as its last run wrote them.

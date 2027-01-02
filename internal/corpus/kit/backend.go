@@ -145,6 +145,9 @@ type Variant struct {
 	// query_only pool of a WAL file, quarrypgx.Reader and quarrycrdb.Reader
 	// on a pool of default_transaction_read_only sessions).
 	Reader bool
+	// Meter, on PostgreSQL and CockroachDB, reads the traffic of the pool
+	// the provider runs on (Metered); nil leaves the pool unmetered.
+	Meter *TrafficMeter
 }
 
 // SQLStateError is a database error that carries its SQLSTATE code, as

@@ -141,9 +141,18 @@ func openCorpusDB(t testing.TB, v kit.Variant) (sqlexec.Config, *sql.DB) {
 	if v.MaxConns > 0 {
 		config.MaxConns = v.MaxConns
 	}
+	if v.Meter != nil {
+		config.ConnConfig.DialFunc = v.Meter.Dial(config.ConnConfig.DialFunc)
+	}
 	pool, err := pgxpool.NewWithConfig(crdbtest.Context(t), config)
 	require.NoError(t, err)
 	t.Cleanup(func() { pgxtest.ClosePool(t, pool) })
+	if v.Meter != nil {
+		v.Meter.CountAcquires(func() int64 {
+			acquires := pool.Stat().AcquireCount()
+			return acquires
+		})
+	}
 	opts := []quarrycrdb.Option{
 		quarrycrdb.ContainmentMaxValues(v.ContainmentMaxValues), quarrycrdb.SettleTimeout(v.Settle),
 		quarrycrdb.Observer(v.Observer),

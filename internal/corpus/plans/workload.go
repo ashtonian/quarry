@@ -29,8 +29,9 @@ import (
 // it, each a case of workload_cases.go. On every engine a case's request
 // runs through quarry's resources and must answer as the golden answer in
 // quarry's testdata/workload.json records it, making no more allocations
-// than the case's budget on that engine. A hand-written statement must
-// answer alike, and the plan of every statement quarry sends
+// than the case's budget on that engine, and on PostgreSQL and CockroachDB
+// the round trips and the pool acquires its budget names. A hand-written
+// statement must answer alike, and the plan of every statement quarry sends
 // is read and held to the case's budget on that engine: the indexes it
 // reads through, the tables it may read whole, whether it may sort, the
 // rows it may read, and its estimates against the rows produced.
@@ -60,11 +61,26 @@ type wlCase struct {
 	// it many times. Every case names one for every engine, CockroachDB
 	// taking PostgreSQL's unless it names its own.
 	allocs map[kit.Kind]float64
+	// traffic is the round trips quarry's request makes and the connections
+	// it acquires from the pool, a run, on PostgreSQL and CockroachDB, which
+	// takes PostgreSQL's unless it names its own. They are counted on a
+	// connection just used that has prepared the request's statements, so
+	// neither a statement's first preparation nor the pool's ping of a
+	// connection idle for a second is among them (wlTraffic). Every case
+	// names them, and a request that takes fewer fails as one that takes
+	// more does, so a budget is always what the request takes.
+	traffic map[kit.Kind]kit.Traffic
 }
 
 // allocating is c with its allocation budgets.
 func (c wlCase) allocating(budgets map[kit.Kind]float64) wlCase {
 	c.allocs = budgets
+	return c
+}
+
+// sending is c with its budgets of round trips and pool acquires.
+func (c wlCase) sending(budgets map[kit.Kind]kit.Traffic) wlCase {
+	c.traffic = budgets
 	return c
 }
 
@@ -116,21 +132,25 @@ type wlWorld struct {
 	engine  kit.Engine
 	catalog wlCatalog
 	db      *sql.DB
+	// meter reads the traffic of the provider's pool, on the engines that
+	// have one.
+	meter *kit.TrafficMeter
 }
 
 func openWorkload(t testing.TB, engine kit.Engine) wlWorld {
 	t.Helper()
-	b := kit.SQLBackendOf(engine)
+	b := kit.SQLBackendOf(engine, kit.Metered(&kit.TrafficMeter{}))
 	p, db := b.Open(t)
-	w := wlWorld{engine: engine, catalog: wlResources(t, p), db: db}
+	w := wlWorld{engine: engine, catalog: wlResources(t, p), db: db, meter: b.Variant.Meter}
 	wlSeed(t, b, db)
 	quarrytest.Checked(t, p)
 	return w
 }
 
 // RunWorkload judges every case of the workload on engine: its answer
-// against the golden answer, and the hand-written statements' answer and each statement's plan against its budget. With
-// -update the golden answers are rewritten from quarry's.
+// against the golden answer and the hand-written statements', and its
+// allocations, its traffic and each statement's plan against its budgets.
+// With -update the golden answers are rewritten from quarry's.
 func RunWorkload(t *testing.T, engine kit.Engine) {
 	w := openWorkload(t, engine)
 	golden := wlGolden(t)
@@ -174,9 +194,10 @@ func BenchWorkload(b *testing.B, engine kit.Engine) {
 	}
 }
 
-// judge runs c on w: quarry's answer against the golden one, the
-// hand-written statements' answer against quarry's and each statement's
-// plans against its budget. It returns quarry's answer.
+// judge runs c on w: quarry's answer against the golden one, its
+// allocations and its traffic against their budgets, the hand-written
+// statements' answer against quarry's and each statement's plans against its
+// budget. It returns quarry's answer.
 func (w wlWorld) judge(t testing.TB, c wlCase, golden map[string]wlAnswer) wlAnswer {
 	t.Helper()
 	run := c.quarry(t, w.catalog)
@@ -193,6 +214,9 @@ func (w wlWorld) judge(t testing.TB, c wlCase, golden map[string]wlAnswer) wlAns
 	budget, ok := kit.OnEngine(c.allocs, w.engine.Kind)
 	require.True(t, ok, "%s names no allocation budget on %s", c.name, w.engine.Kind)
 	assert.LessOrEqual(t, allocs, budget, "%s: quarry's allocations a request on %s", c.name, w.engine.Kind)
+	if w.meter != nil {
+		w.judgeTraffic(t, c, run)
+	}
 	hand, err := c.hand(t, w.sql(t))(t.Context())
 	require.NoError(t, err, "%s: hand-written", c.name)
 	assert.Equal(t, got, hand.canonical(t), "%s: the hand-written statements answer otherwise than quarry", c.name)
@@ -210,12 +234,45 @@ func (w wlWorld) judge(t testing.TB, c wlCase, golden map[string]wlAnswer) wlAns
 	return got
 }
 
-// wlAllocSamples is how many runs of a request its allocations are
-// counted over, each after one to warm its caches.
-const wlAllocSamples = 5
+// judgeTraffic counts the traffic of run, c's request, against its budget.
+func (w wlWorld) judgeTraffic(t testing.TB, c wlCase, run wlRun) {
+	t.Helper()
+	traffic := wlTraffic(t, w.meter, run)
+	t.Logf("%s: %d round trips and %d acquires a request on %s", c.name, traffic.RoundTrips, traffic.Acquires, w.engine.Kind)
+	budget, ok := kit.OnEngine(c.traffic, w.engine.Kind)
+	require.True(t, ok, "%s names no round-trip budget on %s", c.name, w.engine.Kind)
+	assert.Equal(t, budget, traffic, "%s: quarry's round trips and acquires a request on %s", c.name, w.engine.Kind)
+}
+
+// wlSamples is how many runs of a request its allocations and its traffic
+// are counted over, each after one to warm its caches.
+const wlSamples = 5
+
+// wlTraffic is the least traffic a run of run makes in wlSamples runs, each
+// straight after another: on the connection that one released, which has
+// prepared the statements and been idle too short a time for the pool to ping
+// it. A connection the pool has kept idle since it last checked its
+// connections' health is handed out ahead of that one, and its ping and its
+// first preparations add to a run; such work only adds, and the least is the
+// run's own.
+func wlTraffic(t testing.TB, meter *kit.TrafficMeter, run wlRun) kit.Traffic {
+	t.Helper()
+	least := kit.Traffic{RoundTrips: math.MaxInt64, Acquires: math.MaxInt64}
+	for range wlSamples {
+		_, err := run(t.Context())
+		require.NoError(t, err)
+		before := meter.Read(t)
+		_, err = run(t.Context())
+		require.NoError(t, err)
+		after := meter.Read(t)
+		least.RoundTrips = min(least.RoundTrips, after.RoundTrips-before.RoundTrips)
+		least.Acquires = min(least.Acquires, after.Acquires-before.Acquires)
+	}
+	return least
+}
 
 // wlAllocations is the fewest allocations a run of run makes in
-// wlAllocSamples runs (testing.AllocsPerRun of one run each). The count is
+// wlSamples runs (testing.AllocsPerRun of one run each). The count is
 // the whole process's, so a pool's health check or another goroutine's
 // work in a run adds to it; such work only adds, and the fewest is the
 // run's own.
@@ -223,7 +280,7 @@ func wlAllocations(t testing.TB, run wlRun) float64 {
 	t.Helper()
 	var err error
 	fewest := math.Inf(1)
-	for range wlAllocSamples {
+	for range wlSamples {
 		allocs := testing.AllocsPerRun(1, func() {
 			if err == nil {
 				_, err = run(t.Context())

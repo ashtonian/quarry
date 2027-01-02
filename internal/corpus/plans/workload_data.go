@@ -6,15 +6,19 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"net/netip"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/internal/corpus/kit"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // The workload's catalog: wlTenants tenants, each with its own suppliers,
@@ -42,7 +46,10 @@ const (
 // time and a document of attributes: a color, a size, labels, and the
 // product's own sku, which makes each document distinct, as a catalog's
 // are, so no planner estimates a containment from a list of common
-// documents.
+// documents. It has a column of each value type whose filter, sort or read
+// takes a form of its own on some engine: the date it was released, the time
+// of day orders for it close, its cost, the interval it takes to arrive, the
+// address it was entered from and the id another system knows it by.
 type wlProduct struct {
 	ID         int64           `json:"id"          db:"id"          quarry:"filter,sort"`
 	TenantID   int64           `json:"tenant_id"   db:"tenant_id"`
@@ -53,6 +60,13 @@ type wlProduct struct {
 	Rating     *float64        `json:"rating"      db:"rating"      quarry:"filter,sort"`
 	CreatedAt  time.Time       `json:"created_at"  db:"created_at"  quarry:"filter,sort"`
 	Attrs      json.RawMessage `json:"attrs"       db:"attrs"       quarry:"filter" paths:"color:string:filter+facet+indexed;size:int;labels:[]string:filter+indexed"`
+
+	ReleasedOn rowtype.Date      `json:"released_on" db:"released_on" quarry:"filter,sort"`
+	Cutoff     rowtype.LocalTime `json:"cutoff"      db:"cutoff"      quarry:"filter,sort"`
+	Cost       decimal.Decimal   `json:"cost"        db:"cost"        quarry:"filter,sort"`
+	LeadTime   rowtype.Interval  `json:"lead_time"   db:"lead_time"   quarry:"filter"`
+	SourceIP   rowtype.Inet      `json:"source_ip"   db:"source_ip"   quarry:"filter"`
+	ExternalID uuid.UUID         `json:"external_id" db:"external_id" quarry:"filter,sort"`
 }
 
 type wlSupplier struct {
@@ -173,7 +187,14 @@ func wlProducts() []wlProduct {
 			Price:      float64((h>>24)%20000) / 100,
 			CreatedAt:  wlEpoch().Add(time.Duration((h>>32)%(365*24*3600)) * time.Second),
 			Attrs:      wlAttrs(id, colors[(h>>40)%6], int((h>>44)%5), labels[(h>>56)%8], labels[(h>>60)%8]),
+			ExternalID: uuid.NewSHA1(uuid.NameSpaceURL, fmt.Appendf(nil, "product/%d", id)),
 		}
+		typed := wlHash(h)
+		p.ReleasedOn = wlReleasedOn(typed)
+		p.Cutoff = wlCutoff(typed >> 12)
+		p.Cost = decimal.New(int64((typed>>24)%1_000_000), -4)
+		p.LeadTime = wlLeadTime(typed >> 44)
+		p.SourceIP = wlSourceIP(typed >> 52)
 		if (h>>48)%10 >= 2 {
 			rating := float64((h>>52)%50) / 10
 			p.Rating = &rating
@@ -181,6 +202,46 @@ func wlProducts() []wlProduct {
 		out = append(out, p)
 	}
 	return out
+}
+
+// wlReleasedOn is a day of the four years before the earliest creation time.
+func wlReleasedOn(h uint64) rowtype.Date {
+	before := 1 + int(h%1461)
+	day := wlEpoch().AddDate(0, 0, -before)
+	released := rowtype.Date(day.Format(time.DateOnly))
+	return released
+}
+
+// wlCutoff is a minute of the day.
+func wlCutoff(h uint64) rowtype.LocalTime {
+	minute := h % (24 * 60)
+	cutoff := rowtype.LocalTime(fmt.Sprintf("%02d:%02d:00", minute/60, minute%60))
+	return cutoff
+}
+
+// wlLeadTime is one to ninety days. Half of those of thirty, sixty and ninety
+// are written in months, which an interval's filter holds equal to the days.
+func wlLeadTime(h uint64) rowtype.Interval {
+	days := 1 + int32(h%90)
+	inMonths := days%30 == 0 && (h>>7)%2 == 0
+	if inMonths {
+		months := rowtype.Interval{Months: days / 30}
+		return months
+	}
+	lead := rowtype.Interval{Days: days}
+	return lead
+}
+
+// wlSourceIP is a host of the address blocks reserved for documentation.
+func wlSourceIP(h uint64) rowtype.Inet {
+	blocks := [][3]byte{{192, 0, 2}, {198, 51, 100}, {203, 0, 113}}
+	block := blocks[(h>>8)%3]
+	host := netip.AddrFrom4([4]byte{block[0], block[1], block[2], byte(h)})
+	source, err := rowtype.InetFromAddr(host)
+	if err != nil {
+		panic("corpus: an IPv4 address is an inet: " + err.Error())
+	}
+	return source
 }
 
 // wlAttrs is a product's document of attributes: one label, or two when
@@ -227,6 +288,9 @@ func wlTables() (products, suppliers, tags, pairs kit.SQLTable) {
 		id("id"), id("tenant_id"), id("supplier_id"), text("name"), text("status"),
 		kit.Column[float64]("price").Required(), kit.Column[*float64]("rating"),
 		kit.Column[time.Time]("created_at").Required(), kit.Column[json.RawMessage]("attrs").Required(),
+		kit.Column[rowtype.Date]("released_on").Required(), kit.Column[rowtype.LocalTime]("cutoff").Required(),
+		kit.Column[decimal.Decimal]("cost").Required(), kit.Column[rowtype.Interval]("lead_time").Required(),
+		kit.Column[rowtype.Inet]("source_ip").Required(), kit.Column[uuid.UUID]("external_id").Required(),
 	}}
 	suppliers = kit.SQLTable{Name: "wl_suppliers", Key: []string{"id"}, Columns: []kit.SQLColumn{id("id"), id("tenant_id"), text("name"), text("country")}}
 	tags = kit.SQLTable{Name: "wl_tags", Key: []string{"id"}, Columns: []kit.SQLColumn{id("id"), id("tenant_id"), text("name")}}
@@ -240,7 +304,9 @@ func wlTables() (products, suppliers, tags, pairs kit.SQLTable) {
 // PostgreSQL's GIN index and CockroachDB's inverted index (SQLite has no
 // index a path's comparison reads); the pair table both ways. On
 // PostgreSQL a text sort's index takes the collation quarry compares under,
-// and a nullable key's the NULLS LAST its ascending order puts NULLs at.
+// and a nullable key's the NULLS LAST its ascending order puts NULLs at. A
+// decimal on SQLite, and an interval there and on CockroachDB, is indexed by
+// the expression quarry compares it by.
 func wlIndexes(engine kit.Kind) []string {
 	common := []string{
 		"CREATE INDEX wl_products_tenant ON wl_products (tenant_id, id)",
@@ -248,6 +314,10 @@ func wlIndexes(engine kit.Kind) []string {
 		"CREATE INDEX wl_products_status_created ON wl_products (tenant_id, status, created_at, id)",
 		"CREATE INDEX wl_products_price ON wl_products (tenant_id, price, id)",
 		"CREATE INDEX wl_products_supplier ON wl_products (tenant_id, supplier_id)",
+		"CREATE INDEX wl_products_released ON wl_products (tenant_id, released_on, id)",
+		"CREATE INDEX wl_products_cutoff ON wl_products (tenant_id, cutoff, id)",
+		"CREATE INDEX wl_products_source ON wl_products (tenant_id, source_ip, id)",
+		"CREATE INDEX wl_products_external ON wl_products (tenant_id, external_id, id)",
 		"CREATE INDEX wl_suppliers_country ON wl_suppliers (tenant_id, country)",
 		"CREATE INDEX wl_tags_name ON wl_tags (tenant_id, name)",
 		"CREATE INDEX wl_product_tags_tenant ON wl_product_tags (tenant_id, product_id, tag_id)",
@@ -257,18 +327,24 @@ func wlIndexes(engine kit.Kind) []string {
 	case kit.SQLite:
 		common = append(common,
 			"CREATE INDEX wl_products_name ON wl_products (tenant_id, name, id)",
-			"CREATE INDEX wl_products_rating ON wl_products (tenant_id, rating, id)")
+			"CREATE INDEX wl_products_rating ON wl_products (tenant_id, rating, id)",
+			"CREATE INDEX wl_products_cost ON wl_products (tenant_id, parse_decimal_key(cost), id)",
+			"CREATE INDEX wl_products_lead ON wl_products (tenant_id, parse_interval_key(lead_time), id)")
 		return common
 	case kit.Postgres:
 		common = append(common,
 			"CREATE INDEX wl_products_name ON wl_products (tenant_id, name COLLATE pg_c_utf8, id)",
 			"CREATE INDEX wl_products_rating ON wl_products (tenant_id, rating NULLS LAST, id)",
+			"CREATE INDEX wl_products_cost ON wl_products (tenant_id, cost, id)",
+			"CREATE INDEX wl_products_lead ON wl_products (tenant_id, lead_time, id)",
 			"CREATE INDEX wl_products_attrs ON wl_products USING gin (attrs jsonb_path_ops)")
 		return common
 	case kit.Cockroach:
 		common = append(common,
 			"CREATE INDEX wl_products_name ON wl_products (tenant_id, name, id)",
 			"CREATE INDEX wl_products_rating ON wl_products (tenant_id, rating, id)",
+			"CREATE INDEX wl_products_cost ON wl_products (tenant_id, cost, id)",
+			"CREATE INDEX wl_products_lead ON wl_products (tenant_id, (lead_time::DECIMAL), id)",
 			"CREATE INVERTED INDEX wl_products_attrs ON wl_products (attrs)")
 		return common
 	}

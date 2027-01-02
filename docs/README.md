@@ -191,7 +191,7 @@ For people changing quarry. [CONTRIBUTING](../CONTRIBUTING.md) is the developmen
 | [The client and the wire](internals/wire.md) | How the Go client and the server are held to one wire format, and what each client test file holds |
 | [The pgx transport](internals/pgx-transport.md) | How both pgx providers send statements: batches, stages, transactions, retries, failure classification, the catalog read |
 | [Verification](internals/verification.md) | Which commands run which tests, and what each test source proves |
-| [Database workload](internals/database-workload.md) | The plan and allocation budgets held against each engine |
+| [Database workload](internals/database-workload.md) | The plan, allocation and round-trip budgets held against each engine |
 | [Make targets and variables](internals/make-targets.md) | Every make target and the variables that change what it runs |
 | [The SQL test matrix](internals/sql-matrix.md) | The database servers the tests run on, and how to start them |
 | [The test cache](internals/test-cache.md) | When `go test` replays a result, and what a unit test may read |

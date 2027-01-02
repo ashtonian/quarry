@@ -60,9 +60,9 @@ const noWait time.Duration = -1
 // openFile opens dsn, a database file, through Open on one connection with
 // busy as the busy timeout, closed at test cleanup if the test has not
 // closed it.
-func openFile(t *testing.T, dsn string, busy time.Duration) *quarrysql.Database {
+func openFile(t *testing.T, path string, journal quarrysql.JournalMode, busy time.Duration) *quarrysql.Database {
 	t.Helper()
-	db, err := quarrysql.Open(t.Context(), quarrysql.Config{DSN: dsn, BusyTimeout: busy})
+	db, err := quarrysql.Open(t.Context(), quarrysql.Config{DSN: path, JournalMode: journal, BusyTimeout: busy})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
 	return db
@@ -137,7 +137,7 @@ func checkStoredResults(t *testing.T, db *sql.DB) {
 // resumes on it.
 func TestOnDisk_AReopenKeepsRowsStoredResultsAndCursors(t *testing.T) {
 	path := databaseFile(t)
-	db := openFile(t, path+"?_journal_mode=WAL", time.Second)
+	db := openFile(t, path, quarrysql.JournalModeWAL, time.Second)
 	createEntries(t, db.DB())
 	entries := quarry.MustNew[entry](db.Provider(), "entries")
 	first, cursor := pageByAmount(t, entries, "")
@@ -145,7 +145,7 @@ func TestOnDisk_AReopenKeepsRowsStoredResultsAndCursors(t *testing.T) {
 	require.NotEmpty(t, cursor)
 	require.NoError(t, db.Close())
 
-	db = openFile(t, path, time.Second)
+	db = openFile(t, path, "", time.Second)
 	entries = quarry.MustNew[entry](db.Provider(), "entries")
 	assert.Equal(t, []string{"wal"}, dbtest.QueryRows[string](t, db.DB(), `PRAGMA journal_mode`), "the file keeps its journal mode")
 	checkStoredResults(t, db.DB())
@@ -165,10 +165,10 @@ func TestOnDisk_AReopenKeepsRowsStoredResultsAndCursors(t *testing.T) {
 // one, outside any transaction, so the same update succeeds once the
 // reader is done.
 func TestOnDisk_AWriterBesideAReader(t *testing.T) {
-	open := func(t *testing.T, journal string) (*quarry.Resource[entry], *sql.Tx, *sql.DB) {
+	open := func(t *testing.T, journal quarrysql.JournalMode) (*quarry.Resource[entry], *sql.Tx, *sql.DB) {
 		t.Helper()
 		path := databaseFile(t)
-		db := openFile(t, path+"?_journal_mode="+journal, noWait)
+		db := openFile(t, path, journal, noWait)
 		createEntries(t, db.DB())
 		reader := otherHandle(t, path, "_busy_timeout=0")
 		snapshot, err := reader.BeginTx(t.Context(), nil)
@@ -180,7 +180,7 @@ func TestOnDisk_AWriterBesideAReader(t *testing.T) {
 	}
 
 	t.Run("in WAL mode the writer commits while the reader keeps its snapshot", func(t *testing.T) {
-		entries, snapshot, reader := open(t, "WAL")
+		entries, snapshot, reader := open(t, quarrysql.JournalModeWAL)
 		_, err := entries.Update(t.Context(), writeNote(t, entries, "mine").Patch, quarry.ByID("a"), quarry.Scope{}, quarry.SkipUnchanged())
 		require.NoError(t, err)
 		assert.Empty(t, noteOf(t, snapshot, "a"), "the reader still reads its snapshot")
@@ -189,7 +189,7 @@ func TestOnDisk_AWriterBesideAReader(t *testing.T) {
 	})
 
 	t.Run("in rollback-journal mode the writer's commit waits for the reader", func(t *testing.T) {
-		entries, snapshot, reader := open(t, "DELETE")
+		entries, snapshot, reader := open(t, quarrysql.JournalModeDelete)
 		_, err := entries.Update(t.Context(), writeNote(t, entries, "mine").Patch, quarry.ByID("a"), quarry.Scope{}, quarry.SkipUnchanged())
 		require.ErrorContains(t, err, "quarry: entries: commit: database is locked")
 		require.NoError(t, snapshot.Commit())
@@ -608,7 +608,7 @@ func TestOnDisk_ABackupCopiesRowsStoredResultsAndCursors(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := databaseFile(t)
-			source := openFile(t, path+"?_journal_mode=WAL", noWait)
+			source := openFile(t, path, quarrysql.JournalModeWAL, noWait)
 			createEntries(t, source.DB())
 			_, cursor := pageByAmount(t, quarry.MustNew[entry](source.Provider(), "entries"), "")
 			holder := otherHandle(t, path, "_txlock=immediate&_busy_timeout=0")
@@ -626,7 +626,7 @@ func TestOnDisk_ABackupCopiesRowsStoredResultsAndCursors(t *testing.T) {
 			tc.backup(t, from, dst)
 			require.NoError(t, held.Rollback())
 
-			copied := openFile(t, dst, noWait)
+			copied := openFile(t, dst, "", noWait)
 			assert.Equal(t, []string{tc.journal}, dbtest.QueryRows[string](t, copied.DB(), `PRAGMA journal_mode`))
 			checkStoredResults(t, copied.DB())
 			assert.Empty(t, noteOf(t, copied.DB(), "a"), "the copy holds what was committed")
@@ -640,7 +640,7 @@ func TestOnDisk_ABackupCopiesRowsStoredResultsAndCursors(t *testing.T) {
 // functions needs them on the connection that runs it.
 func TestOnDisk_VacuumIntoNeedsQuarrysFunctions(t *testing.T) {
 	path := databaseFile(t)
-	db := openFile(t, path, noWait)
+	db := openFile(t, path, "", noWait)
 	createEntries(t, db.DB())
 	_, err := withoutFunctions(t, path).ExecContext(t.Context(), `VACUUM INTO ?`, filepath.Join(t.TempDir(), "copy.db"))
 	require.ErrorContains(t, err, "no such function: parse_decimal_key")

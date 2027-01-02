@@ -207,7 +207,7 @@ func TestOpen_RefusesNamingTheSetting(t *testing.T) {
 		{"the DSN's busy timeout pragma, assigned", func(c *quarrysql.Config) { c.DSN = "./app.db?_pragma=busy_timeout=1" }, "quarrysql: dsn: _pragma=busy_timeout: Open sets it"},
 		{"the DSN's foreign keys", func(c *quarrysql.Config) { c.DSN = "./app.db?_foreign_keys=0" }, "quarrysql: dsn: _foreign_keys: Open sets it (the no_foreign_keys setting)"},
 		{"the DSN's foreign keys alias", func(c *quarrysql.Config) { c.DSN = "./app.db?_fk=0" }, "quarrysql: dsn: _fk: Open sets it (the no_foreign_keys setting)"},
-		{"the DSN's foreign keys pragma", func(c *quarrysql.Config) { c.DSN = "./app.db?_pragma=journal_mode(WAL)&_pragma=FOREIGN_KEYS(0)" }, "quarrysql: dsn: _pragma=foreign_keys: Open sets it (the no_foreign_keys setting)"},
+		{"the DSN's foreign keys pragma", func(c *quarrysql.Config) { c.DSN = "./app.db?_pragma=secure_delete(1)&_pragma=FOREIGN_KEYS(0)" }, "quarrysql: dsn: _pragma=foreign_keys: Open sets it (the no_foreign_keys setting)"},
 		{"the DSN's foreign keys pragma, assigned", func(c *quarrysql.Config) { c.DSN = "./app.db?_pragma=foreign_keys=0" }, "quarrysql: dsn: _pragma=foreign_keys: Open sets it"},
 		{"the DSN's foreign keys pragma, of a schema", func(c *quarrysql.Config) { c.DSN = "./app.db?_pragma=main.foreign_keys(0)" }, "quarrysql: dsn: _pragma=foreign_keys: Open sets it"},
 		{"the DSN's foreign keys pragma, quoted", func(c *quarrysql.Config) { c.DSN = `./app.db?_pragma="main" . "foreign_keys" = 0` }, "quarrysql: dsn: _pragma=foreign_keys: Open sets it"},
@@ -217,6 +217,29 @@ func TestOpen_RefusesNamingTheSetting(t *testing.T) {
 			c.ReaderMaxOpenConns = 1
 		}, "quarrysql: dsn: _query_only: Open sets it (reader_max_open_conns"},
 		{"the DSN's read-only pragma", func(c *quarrysql.Config) { c.DSN = "./app.db?_pragma=query_only(1)" }, "quarrysql: dsn: _pragma=query_only: Open sets it (reader_max_open_conns"},
+		{"the DSN's journal mode", func(c *quarrysql.Config) { c.DSN = "./app.db?_journal_mode=WAL" }, "quarrysql: dsn: _journal_mode: Open sets it (the journal_mode setting)"},
+		{"the DSN's journal mode alias", func(c *quarrysql.Config) { c.DSN = "./app.db?_journal=WAL" }, "quarrysql: dsn: _journal: Open sets it (the journal_mode setting)"},
+		{"the DSN's journal mode pragma", func(c *quarrysql.Config) { c.DSN = "./app.db?_pragma=main.journal_mode(WAL)" }, "quarrysql: dsn: _pragma=journal_mode: Open sets it (the journal_mode setting)"},
+		{"the DSN's synchronous", func(c *quarrysql.Config) { c.DSN = "./app.db?_synchronous=NORMAL" }, "quarrysql: dsn: _synchronous: Open sets it (the synchronous setting)"},
+		{"the DSN's synchronous alias", func(c *quarrysql.Config) { c.DSN = "./app.db?_sync=1" }, "quarrysql: dsn: _sync: Open sets it (the synchronous setting)"},
+		{"the DSN's synchronous pragma", func(c *quarrysql.Config) { c.DSN = "./app.db?_pragma=synchronous(1)" }, "quarrysql: dsn: _pragma=synchronous: Open sets it (the synchronous setting)"},
+		{"the DSN's cache size", func(c *quarrysql.Config) { c.DSN = "./app.db?_pragma=cache_size(1)" }, "quarrysql: dsn: _pragma=cache_size: Open sets it (the cache_size setting)"},
+		{"the DSN's memory map", func(c *quarrysql.Config) { c.DSN = "./app.db?_pragma=mmap_size(1)" }, "quarrysql: dsn: _pragma=mmap_size: Open sets it (the mmap_size setting)"},
+		{"the DSN's temporary store", func(c *quarrysql.Config) { c.DSN = "./app.db?_pragma=temp_store(2)" }, "quarrysql: dsn: _pragma=temp_store: Open sets it (the temp_store setting)"},
+		{"the DSN's checkpoint interval", func(c *quarrysql.Config) { c.DSN = "./app.db?_pragma=wal_autocheckpoint(1)" }, "quarrysql: dsn: _pragma=wal_autocheckpoint: Open sets it (the wal_autocheckpoint setting)"},
+		{"the DSN's journal size limit", func(c *quarrysql.Config) { c.DSN = "./app.db?_pragma=journal_size_limit(1)" }, "quarrysql: dsn: _pragma=journal_size_limit: Open sets it (the journal_size_limit setting)"},
+		{"a journal mode that undoes nothing", func(c *quarrysql.Config) { c.JournalMode = "off" }, `quarrysql: journal_mode: "off": must be wal, delete, truncate, persist or memory`},
+		{"a journal mode of an in-memory database", func(c *quarrysql.Config) { c.JournalMode = quarrysql.JournalModeWAL }, "quarrysql: journal_mode: wal: the DSN names an in-memory database, which keeps its journal in memory; leave it unset"},
+		{"a journal mode of a shared in-memory database", func(c *quarrysql.Config) {
+			c.DSN = "file:app?mode=memory&cache=shared"
+			c.JournalMode = quarrysql.JournalModeDelete
+		}, "quarrysql: journal_mode: delete: the DSN names an in-memory database"},
+		{"an unknown synchronous", func(c *quarrysql.Config) { c.Synchronous = "FULL" }, `quarrysql: synchronous: "FULL": must be off, normal, full or extra`},
+		{"an unknown temporary store", func(c *quarrysql.Config) { c.TempStore = "ram" }, `quarrysql: temp_store: "ram": must be default, file or memory`},
+		{"a cache SQLite would read as none", func(c *quarrysql.Config) { c.CacheSize = 3_000_000_000 }, "quarrysql: cache_size: 3000000000: must fit in 32 bits"},
+		{"a negative memory map", func(c *quarrysql.Config) { c.MmapSize = -1 }, "quarrysql: mmap_size: -1: must be from 0 to 2147418112"},
+		{"a memory map SQLite would cut", func(c *quarrysql.Config) { c.MmapSize = 1 << 40 }, "quarrysql: mmap_size: 1099511627776: must be from 0 to 2147418112"},
+		{"a checkpoint interval SQLite would read as never", func(c *quarrysql.Config) { c.WALAutocheckpoint = 3_000_000_000 }, "quarrysql: wal_autocheckpoint: 3000000000: must fit in 32 bits"},
 		{"a malformed parameter", func(c *quarrysql.Config) { c.DSN = "./app.db?x=%zz" + secret }, "quarrysql: dsn: its parameters are no URL query"},
 		{"a negative connection limit", func(c *quarrysql.Config) { c.MaxOpenConns = -1 }, "quarrysql: max_open_conns: -1: must be at least 1"},
 		{"connections to a private in-memory database", func(c *quarrysql.Config) { c.MaxOpenConns = 2 }, "quarrysql: max_open_conns: 2: the DSN names an in-memory database without cache=shared"},
@@ -258,7 +281,8 @@ func TestOpen_RefusesNamingTheSetting(t *testing.T) {
 func TestOpen_ReaderReadsTheFileAndWritesNothing(t *testing.T) {
 	ctx := t.Context()
 	cfg := providertest.Defaults[quarrysql.Config](t)
-	cfg.DSN = filepath.Join(t.TempDir(), "app.db") + "?_pragma=journal_mode(WAL)"
+	cfg.DSN = filepath.Join(t.TempDir(), "app.db")
+	cfg.JournalMode = quarrysql.JournalModeWAL
 	cfg.BusyTimeout = -1
 	cfg.ReaderMaxOpenConns = 2
 	opened, err := quarrysql.Open(ctx, cfg)
@@ -289,6 +313,30 @@ func TestOpen_ReaderReadsTheFileAndWritesNothing(t *testing.T) {
 
 	require.NoError(t, opened.Close())
 	require.Error(t, reader.PingContext(ctx), "Close closed the reader")
+}
+
+// A reader pool opens on a file in a rollback-journal mode too, where a read
+// in its transaction holds the writer's commit until it ends, past the busy
+// timeout here.
+func TestOpen_AReaderInARollbackJournalModeHoldsTheWritersCommit(t *testing.T) {
+	ctx := t.Context()
+	opened, err := quarrysql.Open(ctx, quarrysql.Config{DSN: filepath.Join(t.TempDir(), "app.db"), BusyTimeout: -1, ReaderMaxOpenConns: 1})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = opened.Close() })
+	db := opened.DB()
+	_, err = db.ExecContext(ctx, `CREATE TABLE notes (id TEXT PRIMARY KEY)`)
+	require.NoError(t, err)
+
+	read, err := opened.Reader().BeginTx(ctx, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = read.Rollback() })
+	var held int
+	require.NoError(t, read.QueryRowContext(ctx, `SELECT count(*) FROM notes`).Scan(&held))
+	_, err = db.ExecContext(ctx, `INSERT INTO notes VALUES ('n1')`)
+	require.ErrorContains(t, err, "database is locked")
+	require.NoError(t, read.Rollback())
+	_, err = db.ExecContext(ctx, `INSERT INTO notes VALUES ('n1')`)
+	require.NoError(t, err)
 }
 
 // A file: URI to a shared in-memory database is one database on every
@@ -347,7 +395,8 @@ func TestOpen_KeepsTheStatementsOfBothPools(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := providertest.Defaults[quarrysql.Config](t)
-			cfg.DSN = filepath.Join(t.TempDir(), "app.db") + "?_pragma=journal_mode(WAL)"
+			cfg.DSN = filepath.Join(t.TempDir(), "app.db")
+			cfg.JournalMode = quarrysql.JournalModeWAL
 			cfg.ReaderMaxOpenConns = 1
 			cfg.StatementCacheSize = tc.size
 			opened, err := quarrysql.Open(t.Context(), cfg)

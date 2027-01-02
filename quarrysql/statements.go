@@ -48,7 +48,7 @@ type Connector struct {
 	// pragmas are the statements Connect runs on a connection once the
 	// driver has applied the DSN to it: what they set holds whatever the DSN
 	// sets.
-	pragmas []string
+	pragmas []connectionPragma
 }
 
 // NewConnector returns a Connector over the SQLite database dsn names, in
@@ -62,7 +62,7 @@ func NewConnector(dsn string, size int) (*Connector, error) {
 
 // newConnector is NewConnector with the statements that set up each
 // connection, none for a connection the DSN alone sets up.
-func newConnector(dsn string, size int, pragmas []string) (*Connector, error) {
+func newConnector(dsn string, size int, pragmas []connectionPragma) (*Connector, error) {
 	if size < 0 {
 		err := fmt.Errorf("quarrysql: statement cache size: %d: must not be negative", size)
 		return nil, err
@@ -94,10 +94,9 @@ func (c *Connector) Connect(ctx context.Context) (driver.Conn, error) {
 		return nil, err
 	}
 	for _, pragma := range c.pragmas {
-		_, err = inner.ExecContext(ctx, pragma, nil)
+		err = pragma.set(ctx, inner)
 		if err != nil {
 			closeErr := inner.Close()
-			err = fmt.Errorf("quarrysql: setting up a connection: %s: %w", pragma, err)
 			err = errors.Join(err, closeErr)
 			return nil, err
 		}

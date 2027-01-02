@@ -53,8 +53,9 @@ func openSQLite(t testing.TB, v kit.Variant, observer observe.Observer) (*quarry
 	honored(t, v)
 	cfg := quarrysql.Config{SettleTimeout: v.Settle}
 	if v.Reader {
-		file := url.URL{Scheme: "file", Opaque: filepath.Join(t.TempDir(), "observed.db"), RawQuery: "_pragma=journal_mode(wal)"}
+		file := url.URL{Scheme: "file", Opaque: filepath.Join(t.TempDir(), "observed.db")}
 		cfg.DSN = file.String()
+		cfg.JournalMode = quarrysql.JournalModeWAL
 		cfg.ReaderMaxOpenConns = 1
 	}
 	db, err := quarrysql.Open(t.Context(), cfg, quarrysql.Observer(observer))

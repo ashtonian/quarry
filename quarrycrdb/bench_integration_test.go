@@ -30,6 +30,22 @@ func BenchmarkTypedWrites(b *testing.B) {
 	quarrytest.BenchTypedWrites(b, p)
 }
 
+// BenchmarkTypedReads lists rows of a column of each scalar type CockroachDB
+// sends in a binary form, from its test server (quarrytest.BenchTypedReads).
+func BenchmarkTypedReads(b *testing.B) {
+	pool := crdbtest.Pool(b)
+	ctx := crdbtest.Context(b)
+	_, err := pool.Exec(ctx, quarrytest.TypedReads())
+	if err != nil {
+		b.Fatal(err)
+	}
+	p, err := quarrycrdb.New(ctx, pool)
+	if err != nil {
+		b.Fatal(err)
+	}
+	quarrytest.BenchTypedReads(b, p)
+}
+
 // BenchmarkDistantWrites creates, updates and deletes a row on the CockroachDB
 // test server with a network's delay added to each round trip
 // (quarrytest.BenchDistantWrites).

@@ -52,6 +52,9 @@ func Cases() []kit.Case {
 		{Name: "PatternLength_AtTheBound", Covers: []kit.Capability{kit.FilterOn(core.FieldTypeString), kit.Search}, Run: patternLengthAtTheBound},
 		{Name: "PatternLength_AtTheConfiguredMaximum", Only: []kit.Kind{kit.SQLite}, Run: patternLengthAtTheConfiguredMaximum},
 
+		{Name: "IntervalStyles_ReadAlike", Only: []kit.Kind{kit.Postgres, kit.Cockroach}, Run: intervalStylesReadAlike},
+		{Name: "TypedColumns_ReadAlike", Only: []kit.Kind{kit.Postgres, kit.Cockroach}, Run: typedColumnsReadAlike},
+
 		{Name: "CivilDateSQL", Covers: []kit.Capability{kit.FilterOn(core.FieldTypeDate)}, Run: civilDateSQL},
 		{Name: "DecimalSQL", Run: decimalSQL},
 		{Name: "DecimalSQL_PostgresIsExact", Only: []kit.Kind{kit.Postgres, kit.Cockroach}, Run: decimalSQLPostgresIsExact},

@@ -42,8 +42,14 @@ func DateOf(t time.Time) (Date, error) {
 		err := fmt.Errorf("SQL date contains a time of day")
 		return "", err
 	}
-	date, err := ParseDate(t.Format(time.DateOnly))
-	return date, err
+	text := t.Format(time.DateOnly)
+	year := t.Year()
+	if year < 1 || year > 9999 {
+		err := fmt.Errorf("invalid civil date %q: expected a year from 0001 to 9999", text)
+		return "", err
+	}
+	date := Date(text)
+	return date, nil
 }
 
 // Time returns the calendar components at UTC midnight for APIs that require

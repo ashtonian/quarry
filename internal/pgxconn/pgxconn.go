@@ -1041,7 +1041,7 @@ func (r *batchRead) queue(b *pgx.Batch, i int, step sqlexec.Step) {
 		}
 		r.running = i
 		span := r.span(i)
-		err := read(span.Rows(rows{rs}))
+		err := read(span.Rows(&rows{Rows: rs}))
 		rs.Close()
 		err = classify(errors.Join(err, rs.Err()))
 		err = r.cause(err)
@@ -1156,33 +1156,4 @@ func failedAt(steps []sqlexec.Step, done int, err error) int {
 		}
 	}
 	return done
-}
-
-// rows are a statement's rows, which report the columns the database types
-// json or jsonb, and those of inText pgx reads as text (readsText), once the
-// first row is read.
-type rows struct{ pgx.Rows }
-
-func (r rows) Documents(inText []string) []string {
-	var names []string
-	for _, f := range r.FieldDescriptions() {
-		document := f.DataTypeOID == pgtype.JSONOID || f.DataTypeOID == pgtype.JSONBOID
-		if document || slices.Contains(inText, f.Name) && r.readsText(f.DataTypeOID) {
-			names = append(names, f.Name)
-		}
-	}
-	return names
-}
-
-// readsText reports whether pgx reads a value of type oid as its text: a type
-// of text, or one the connection does not know, as citext is, and as every
-// domain is on CockroachDB, which reports the domain where PostgreSQL reports
-// its base type.
-func (r rows) readsText(oid uint32) bool {
-	registered, known := r.Conn().TypeMap().TypeForOID(oid)
-	if !known {
-		return true
-	}
-	_, text := registered.Codec.(pgtype.TextCodec)
-	return text
 }

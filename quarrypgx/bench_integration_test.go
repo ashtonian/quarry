@@ -138,6 +138,22 @@ func benchProvider(b *testing.B, opts ...quarrypgx.Option) *quarry.Provider {
 	return p
 }
 
+// BenchmarkTypedReads lists rows of a column of each scalar type PostgreSQL
+// sends in a binary form, from its test server (quarrytest.BenchTypedReads).
+func BenchmarkTypedReads(b *testing.B) {
+	pool := pgtest.PostgresPool(b)
+	ctx := pgtest.Context(b)
+	_, err := pool.Exec(ctx, quarrytest.TypedReads())
+	if err != nil {
+		b.Fatal(err)
+	}
+	p, err := quarrypgx.New(ctx, pool)
+	if err != nil {
+		b.Fatal(err)
+	}
+	quarrytest.BenchTypedReads(b, p)
+}
+
 // BenchmarkDistantWrites creates, updates and deletes a row on the PostgreSQL
 // test server with a network's delay added to each round trip
 // (quarrytest.BenchDistantWrites).

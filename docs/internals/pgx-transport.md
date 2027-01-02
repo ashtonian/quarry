@@ -16,6 +16,28 @@ Every statement is a stage of the request it serves, reported to the provider's 
 
 The pool's wait for a connection is the `acquire` stage, and in no other: once for each batch a request sends outside a transaction (`pgxconn.DB.Send`), and once for each attempt of a write or a one-snapshot list, and for the life of a `Provider.Begin` transaction. A connection the observer's panic keeps from the caller goes back to the pool as the panic unwinds.
 
+## Reading a row
+
+A scan hands the transport a pointer to each field (`RowScan.Row`), and `rows.Scan` chooses how each column gets there. pgx knows a field that is not one of its own types only as an `sql.Scanner`: it writes the binary value as text, which the field's `Scan` parses again. For the types below the transport puts a reader in the field's place, which takes the value as it came:
+
+| Field | Reader takes | Allocates |
+|---|---|---|
+| A UUID type (`core.IsUUIDType`) | The 16 bytes | Nothing |
+| `rowtype.Interval`, `rowtype.Inet`, `rowtype.CIDR` | pgx's interval or `netip.Prefix` | Nothing |
+| `rowtype.Date`, `rowtype.LocalTime`, `rowtype.MACAddr` | pgx's date, time or text | The text the field holds |
+| A decimal type (`core.IsDecimalType`) | The numeric's digits (`decimalReader`) | The decimal's own number |
+
+A pointer to one of these, and a nullable wrapper of one (`core.NullWrapperOf`), read the same way. A pointer allocates what it points to.
+
+- **Chosen once a result** (`rows.plan`), from each field's type and its column's, and again should a caller change the types it scans into. Every other column is pgx's to scan.
+- **Binary values alone.** In the `exec` and `simple_protocol` modes the server sends text, which the field's `Scan` reads. So does a column whose type the application registered a codec of its own for, where that codec does not decode into the reader.
+- **The same value, or the same refusal, as from text.** A reader checks what the field's `Scan` checks: an infinite date or interval, `24:00:00`, NaN and a NULL no field can hold fail in every mode. `TestCorpus/TypedColumns_ReadAlike` reads each type in all five modes.
+- **A type's own layout is asked, not assumed.** A UUID type whose `Scan` stores the bytes in another order (`scansUUIDInOrder`), and a decimal type that does not read the binary form of `github.com/shopspring/decimal` as it reads text (`scansDecimalForm`), keep their `Scan`.
+
+An interval is selected as the column itself where its field is a `rowtype.Interval`, so in the text modes it arrives in the session's `IntervalStyle`, every one of which `Interval.Scan` reads (`TestCorpus/IntervalStyles_ReadAlike`). A `string` field selects the ISO 8601 text (`Dialect.ReadColumn`).
+
+`BenchmarkTypedReads`, in both pgx providers, lists 100 rows of each type and reports what a list allocates.
+
 ## Writes
 
 A write (a create, replace, update, delete or restore, or a batch) runs in a transaction of its own (`pgxconn.DB.Transact`): `BEGIN` leads its first batch and `COMMIT` ends its last, so neither takes a round trip, and a write of one statement takes one in all.

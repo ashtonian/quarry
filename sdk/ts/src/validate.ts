@@ -607,7 +607,7 @@ export class SchemaValidator {
   /**
    * Returns whether the resource keeps soft-deleted rows, which a list's
    * `include_deleted` takes: the document's `list.deleted_rows`, undefined
-   * for a document without it.
+   * for a document without `list`.
    */
   keepsDeletedRows(): boolean | undefined {
     return this.schema.list?.deleted_rows;
@@ -615,7 +615,7 @@ export class SchemaValidator {
 
   /**
    * Returns the `include_total` values a list may give: the document's
-   * `list.totals`, undefined for a document without it.
+   * `list.totals`, undefined for a document without `list`.
    */
   answeredTotals(): readonly IncludeTotal[] | undefined {
     return this.schema.list?.totals;

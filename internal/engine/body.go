@@ -228,12 +228,6 @@ func (r *Core) listMember(in *ListInput, name string, raw json.RawMessage) error
 	return nil
 }
 
-// ParseListPost validates the POST /query compatibility transport.
-func (a *Resource) ParseListPost(query url.Values, contentType string, body io.Reader, opts ...ListParseOption) (*ListRequest, error) {
-	list, err := a.ParseListRequest(query, contentType, body, opts...)
-	return list, err
-}
-
 // ParseListRequest validates a QUERY or POST list with ParseListBody.
 func (a *Resource) ParseListRequest(query url.Values, contentType string, body io.Reader, opts ...ListParseOption) (*ListRequest, error) {
 	r := a.Core

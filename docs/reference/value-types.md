@@ -16,7 +16,7 @@ type Task struct {
 
 `rowtype.ParseDate("2028-02-29")` validates a value. Invalid calendar dates, timestamp strings, relative-time tokens and null for a non-nullable date are refused. A nullable patch can explicitly clear a date; omission leaves it untouched. `Date.Scan` and `Date.Value` provide native database/sql and pgx interoperability; native DATE values retain their calendar components in every session timezone. The zero Date is invalid. `Date.Time()` is an explicit conversion for an internal API that requires UTC-midnight `time.Time`; it does not change the public date representation.
 
-`rowtype.Date` infers the SQL DATE read rule; an explicit `ColumnType("day", core.SQLDate)` requires the same scalar. SQLite holds a date as its `YYYY-MM-DD` text, the one form quarry writes, and filters and sorts on the column itself, so an index on it serves them. A row another writer stored as a timestamp compares as that text. Request values and JSON responses remain date-only.
+A `rowtype.Date` column needs no `ColumnType`: every provider reads it as it is stored. SQLite holds a date as its `YYYY-MM-DD` text, the one form quarry writes, and filters and sorts on the column itself, so an index on it serves them. A row another writer stored as a timestamp compares as that text. Request values and JSON responses remain date-only.
 
 ## Timestamps
 

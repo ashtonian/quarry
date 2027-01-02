@@ -50,7 +50,6 @@ func Cases() []kit.Case {
 		{Name: "PathNumberFacets", Covers: []kit.Capability{kit.PathFacets}, Run: pathNumberFacets},
 		{Name: "PathNumberFilters", Covers: []kit.Capability{kit.JSONPaths}, Run: pathNumberFilters},
 		{Name: "PathNumberWalk", Run: pathNumberWalk},
-		{Name: "PathNumberWalk_PostgresResumesAFloat64TokenFromItsRoundedValue", Only: []kit.Kind{kit.Postgres, kit.Cockroach}, Run: pathNumberWalkPostgresResumesAFloat64TokenFromItsRoundedValue},
 	}
 	return cases
 }

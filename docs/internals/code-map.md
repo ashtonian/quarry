@@ -44,7 +44,7 @@ Where each thing is declared: the root package's files, then every package under
   - Lists: `ListInput`, `ParseListInput`, `ParseServerList` (the server's own list, held to no size limit of a request's), `ListRequest` (sealed: read through methods, `WithFilter`, `WithFields`), `ParseList`, `ListParseOption` (`PageBounds`: an endpoint's page sizes).
   - The filter and sort entry points: `ParseFilter`, `ParseFilterWithCost`, `ParseRequestFilter`, `ParseFilterMap`, `ParseSort`.
   - `ParseFacets` reads a facets request, refusing the parameters that shape a page.
-  - Bodies, bounded before they are read: `ParseListBody`, a list request as one JSON document, `ParseListRequest` for QUERY and POST, and the `ParseListPost` compatibility wrapper; `Accepts`.
+  - Bodies, bounded before they are read: `ParseListBody`, a list request as one JSON document, and `ParseListRequest`, for QUERY and POST; `Accepts`.
   - Gets: `GetInput`, `ParseGetInput`, `GetRequest` (sealed: a list request of one row's mask, includes and expansions), `ParseGet`.
   - Creates: `CreateRequest` (sealed: a resource's own; `Members`, what its create writes, as JSON), `ParseCreate`, `ParseCreateBatch`, `ParseCreateRequest`, `ServerCreateMap`, `ServerCreateStruct`.
   - Replaces: `ReplaceRequest` (`Members`), `ParseReplace`, `ParseReplaceRequest`, `ServerReplaceMap`.

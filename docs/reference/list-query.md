@@ -107,11 +107,7 @@ A release reads cursors of its own generation only.
 
 - A token of another generation is E2082 with the message `unsupported cursor version`, whatever it holds.
 - A malformed one, including a token of this generation with a member the format does not define, is E2082 `invalid cursor data`.
-- Any change to a token's members comes with a new generation, so during a rolling deploy across two generations each replica answers the other release's cursors with `unsupported cursor version`, and the client starts again from the first page.
-- A value of a member an older release refuses changes no member and keeps the generation: that release answers such a token with E2082, and the client starts again just as it would, while every other cursor still resumes.
-- A NaN or infinite float key ([non-finite floats](../guides/lists.md#non-finite-numbers)), which a release that predates carrying them refuses to decode, is `invalid cursor data`.
-- An int or float path key's decimal text ([JSON paths](../guides/json-documents.md#json-paths)), which a release that predates it refuses for the key, is `invalid cursor value for field`.
-- A sort value carried short ([long sort values](../guides/lists.md#long-sort-values)), a list to a release that predates it, is `invalid cursor data`.
+- Any change to what a token carries, a member or the form of a member's value, comes with a new generation. So during a rolling deploy across two generations each replica answers the other release's cursors with `unsupported cursor version`, and the client starts again from the first page.
 
 ## Reading a row back
 

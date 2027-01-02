@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -28,9 +29,14 @@ const etagBytes = 16
 // held as they hold it too: under handling=strict a preference a read does
 // not apply is 400 E2102. The tag is the first 16 bytes of the encoding's
 // SHA-256, base64url. Any other method is 405 with Allow: GET, HEAD. A
-// document that does not encode is refused here, never at request time.
+// nil document, and one that does not encode, is refused here, never at
+// request time.
 // Changing doc after Handler returns changes nothing it serves.
 func Handler(doc *Document) (http.Handler, error) {
+	if doc == nil {
+		err := errors.New("quarryopenapi: nil document")
+		return nil, err
+	}
 	body, err := json.Marshal(doc)
 	if err != nil {
 		err = fmt.Errorf("quarryopenapi: encoding the document: %w", err)
@@ -39,7 +45,7 @@ func Handler(doc *Document) (http.Handler, error) {
 	sum := sha256.Sum256(body)
 	etag := `"` + base64.RawURLEncoding.EncodeToString(sum[:etagBytes]) + `"`
 	media := DocumentMediaType
-	if doc != nil && strings.HasPrefix(doc.OpenAPI, version32+".") {
+	if strings.HasPrefix(doc.OpenAPI, version32+".") {
 		media = mediaPrefix + version32
 	}
 	h := &documentHandler{body: body, etag: etag, media: media}

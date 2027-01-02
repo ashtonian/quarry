@@ -76,7 +76,16 @@ Both carry the same labels, and every one takes its values from a bounded set:
 | `reader` | `true` for a stage on the provider's reader handle, otherwise `false` |
 | `outcome` | The outcomes above |
 
-The series an application holds follow from its schema and the requests it serves, not from how many it serves. An application's providers share one observer; a second `quarryprom.New` on the same registry is refused.
+The series an application holds follow from its schema and the requests it serves, not from how many it serves. A second `quarryprom.New` on the same registry is refused, so providers of different kinds share one observer.
+
+Two databases of one kind have the same `provider` value. Give each an observer of its own, on a registerer that labels its series:
+
+```go
+orders, err := quarryprom.New(prometheus.WrapRegistererWith(prometheus.Labels{"database": "orders"}, registry))
+billing, err := quarryprom.New(prometheus.WrapRegistererWith(prometheus.Labels{"database": "billing"}, registry))
+```
+
+Label every observer on that registry, one for a single database of another kind included: Prometheus refuses a metric registered with two sets of label names.
 
 [The example server](example-server.md#metrics) opens its provider with `quarryprom`, adds its pools' statistics beside it, and says what to read for pool saturation on each provider.
 

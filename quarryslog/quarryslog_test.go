@@ -115,6 +115,8 @@ func TestObserver_ListsTheFirstParameterTypesAlone(t *testing.T) {
 	assert.Equal(t, MaxParamTypes, strings.Count(written.String(), `"int64"`))
 }
 
-func TestNew_ANilLoggerPanics(t *testing.T) {
+func TestNew_ANilDependencyPanics(t *testing.T) {
 	assert.PanicsWithValue(t, "quarryslog: nil logger", func() { New(nil) })
+	to, _ := logger(slog.LevelDebug)
+	assert.PanicsWithValue(t, "quarryslog: nil clock", func() { New(to, Clock(nil)) })
 }

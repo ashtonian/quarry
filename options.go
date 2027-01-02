@@ -394,8 +394,12 @@ type Schemas struct {
 // error fails New. The key and system fields are set after the
 // functions run. The resource keeps copies: a schema a function holds on to
 // changes nothing once New returns, and the accessors hand out
-// copies too.
+// copies too. A nil fn is refused.
 func CustomizeSchemas(fn func(Schemas) error) ResourceOption {
+	if fn == nil {
+		refused := engine.CustomizeSchemas(nil)
+		return refused
+	}
 	customize := func(schemas engine.Schemas) error {
 		err := fn(Schemas(schemas))
 		return err
@@ -485,10 +489,10 @@ const (
 
 // KeyGenerator makes the keys of created rows (GeneratedKeys, and
 // ClientOrGeneratedKeys for a body that names none), given to Bind
-// (WithKeyGenerator). Package quarrybind has one of UUIDv7 keys; an
-// application with keys of another kind implements it, over the write's
-// instant (WriteTime) and the entropy it injects, so a test's keys are
-// deterministic.
+// (WithKeyGenerator). Package quarrybind has generators of UUIDv7 and
+// UUIDv4 keys; an application with keys of another kind implements it, over
+// the write's instant (WriteTime) and the entropy it injects, so a test's keys
+// are deterministic.
 type KeyGenerator interface {
 	// NewKey returns a new row's key: a value for each key column but the
 	// tenant column, which the scope fills, in key order.

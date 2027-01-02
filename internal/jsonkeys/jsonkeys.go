@@ -258,15 +258,28 @@ var keyValidators = sync.Pool{New: func() any {
 	return v
 }}
 
-// maxPooledScratch bounds the scratch a pooled validator keeps.
-const maxPooledScratch = 64 << 10
+// maxPooledScratch bounds, in bytes, each slice of scratch a pooled validator
+// keeps, and maxPooledSpans the spans, two ints each, that fit in it.
+const (
+	maxPooledScratch = 64 << 10
+	maxPooledSpans   = maxPooledScratch / 16
+)
 
 func (v *keyValidator) release() {
 	// Neither keeps the document once the validator is pooled.
 	v.text = bytes.Buffer{}
 	v.dec.Reset(&v.text, v.decodedOptions)
-	if cap(v.mapNames) > maxPooledScratch || cap(v.seen) > maxPooledScratch {
-		return
+	if cap(v.name) > maxPooledScratch {
+		v.name = nil
+	}
+	if cap(v.seen) > maxPooledScratch {
+		v.seen = nil
+	}
+	if cap(v.mapNames) > maxPooledScratch {
+		v.mapNames = nil
+	}
+	if cap(v.mapSpans) > maxPooledSpans {
+		v.mapSpans = nil
 	}
 	v.clear()
 	keyValidators.Put(v)

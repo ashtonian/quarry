@@ -1,6 +1,7 @@
 package filtersql
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -13,13 +14,22 @@ import (
 // related rows, and the same as the statement's own policy.
 type relatedPolicies struct {
 	byTable map[string]*filter.PolicyConstraints
-	// now is the instant the policies' relative-time tokens resolve
-	// against; zero until the statement being built fixes it (at).
+	// now is the instant the policies' relative-time tokens resolve against.
 	now time.Time
 }
 
-// at is r resolved at now, unless r already holds the instant its scope
-// named (RelationScope.Now).
+// check refuses policies with no instant to resolve at: each statement of a
+// request would have to choose its own.
+func (r relatedPolicies) check() error {
+	if len(r.byTable) > 0 && r.now.IsZero() {
+		err := errors.New("filter: RelationScope.Related holds policies and RelationScope.Now no instant: set it to the request's")
+		return err
+	}
+	return nil
+}
+
+// at is r resolved at now, a list's own instant, unless r already holds the
+// instant its scope named (RelationScope.Now).
 func (r relatedPolicies) at(now time.Time) relatedPolicies {
 	if r.now.IsZero() {
 		r.now = now

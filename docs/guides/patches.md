@@ -100,7 +100,7 @@ An update is composed, then rendered, and each step has its own options ([compos
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `WithStartParam(n)` | int | `0` | Placeholder offset: the first is `n+1`, as with `filtersql.WithStartParam` |
+| `WithStartParam(n)` | int | `0` | Placeholder offset: the first is `n+1`, as with `filtersql.WithStartParam`; negative is an error from `Render` |
 | `WithTable(table)` | string | none | The table the SET clause writes: each value written whole binds through the dialect's `AssignedParam(table, column, param)`. `quarryplan.Update` and `Resource.Update` pass the resource's table |
 | `WithChangePredicate()` | — | off | Also render `Result.ChangePredicate`: true for a row the patch's columns change, over the SET clause's own placeholders and without the timestamp or increments; [Skipping unchanged rows](updates.md#skipping-unchanged-rows) defines its comparisons, each the dialect's `ChangedCondition`, or `ChangedDocumentCondition` for a document whose members the patch writes |
 

@@ -33,6 +33,20 @@ func render(t *testing.T, body string, dialect filtersql.Dialect) *patchsql.Resu
 	return rendered
 }
 
+// A negative offset is the caller's mistake: Render refuses it with an error
+// that names it, as filtersql's builder does, where the dialect would panic on
+// placeholder 0.
+func TestRender_NegativeStartParam(t *testing.T) {
+	schema, err := patch.NewPatchSchema("devices", map[string]*patch.PathSchema{
+		"/name": {AllowedOps: []patch.PatchOp{patch.PatchOpReplace}, DataType: core.FieldTypeString, SQLColumn: "name"},
+	})
+	require.NoError(t, err)
+	parsed, err := patch.NewParser(schema, nil).Parse([]byte(`[{"op":"replace","path":"/name","value":"new"}]`))
+	require.NoError(t, err)
+	_, err = patchtest.Render(parsed, filtersql.SQLite(), nil, patchsql.WithStartParam(-1))
+	assert.ErrorContains(t, err, "start parameter -1 is negative")
+}
+
 // A value binds under the dialect's placeholder, and a removal is NULL, which
 // binds nothing.
 func TestRender_ScalarColumns(t *testing.T) {

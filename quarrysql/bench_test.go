@@ -5,6 +5,7 @@ package quarrysql_test
 import (
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -51,6 +52,39 @@ func BenchmarkListPartial(b *testing.B) {
 // and as an expansion, whole and under a mask (quarrytest.BenchExpandLists).
 func BenchmarkListExpand(b *testing.B) {
 	quarrytest.BenchExpandLists(b, benchProvider(b))
+}
+
+// BenchmarkCommit inserts a row in a transaction of its own, on a file in each
+// journal mode at each level of synchronous: what a commit waits for the disk.
+// docs/operations/sqlite.md has its numbers on Linux.
+func BenchmarkCommit(b *testing.B) {
+	for _, journal := range []quarrysql.JournalMode{
+		quarrysql.JournalModeWAL, quarrysql.JournalModeDelete, quarrysql.JournalModeTruncate, quarrysql.JournalModePersist, quarrysql.JournalModeMemory,
+	} {
+		for _, synchronous := range []quarrysql.Synchronous{
+			quarrysql.SynchronousOff, quarrysql.SynchronousNormal, quarrysql.SynchronousFull, quarrysql.SynchronousExtra,
+		} {
+			name := fmt.Sprintf("journal_mode=%s/synchronous=%s", journal, synchronous)
+			b.Run(name, func(b *testing.B) { benchCommit(b, journal, synchronous) })
+		}
+	}
+}
+
+func benchCommit(b *testing.B, journal quarrysql.JournalMode, synchronous quarrysql.Synchronous) {
+	b.Helper()
+	opened, err := quarrysql.Open(b.Context(), quarrysql.Config{DSN: filepath.Join(b.TempDir(), "commit.db"), JournalMode: journal, Synchronous: synchronous})
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Cleanup(func() { _ = opened.Close() })
+	db := opened.DB()
+	dbtest.Exec(b, db, `CREATE TABLE commits (id INTEGER PRIMARY KEY, body TEXT NOT NULL)`)
+	for b.Loop() {
+		_, err = db.ExecContext(b.Context(), `INSERT INTO commits (body) VALUES ('one row of a transaction of its own')`)
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
 }
 
 // benchKeyed is a row of bench_keyed.

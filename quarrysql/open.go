@@ -20,20 +20,24 @@ import (
 // github.com/ashtonian/pkg/config's. A zero setting takes its default
 // whichever way the Config was built, loaded through config or written in
 // code, so Config{DSN: "./app.db"} opens with every default and Config{}
-// opens an in-memory database. BusyTimeout and StatementCacheSize, whose
-// defaults are not zero, take a negative value for none. Open checks every
-// setting. Open begins every transaction IMMEDIATE (_txlock=immediate),
-// the application's own on DB() included, the write transaction an update
-// that reads before it writes needs, and sets the busy timeout and the
-// enforcement of the schema's foreign keys (PRAGMA foreign_keys), which
-// carry out a has-many's OnDelete, on every connection. ReaderMaxOpenConns
+// opens an in-memory database. BusyTimeout, StatementCacheSize,
+// WALAutocheckpoint and JournalSizeLimit, whose defaults are not zero, take a
+// negative value for none. Open checks every setting.
+//
+// Open begins every transaction IMMEDIATE (_txlock=immediate), the
+// application's own on DB() included, the write transaction an update that
+// reads before it writes needs. On every connection it sets the busy timeout,
+// the enforcement of the schema's foreign keys (PRAGMA foreign_keys), which
+// carry out a has-many's OnDelete, and how SQLite keeps the file: JournalMode
+// to JournalSizeLimit, whose defaults are SQLite's own. ReaderMaxOpenConns
 // above 0 opens a read-only pool of the same file beside the database
 // (Reader), whose connections take the DSN's parameters, begin their
 // transactions DEFERRED and write nothing (PRAGMA query_only). The DSN sets
 // none of these: Open refuses one that does, and sets them on a connection
-// after the DSN's parameters, so they hold in any spelling the driver
-// takes. Each connection of either pool keeps up to StatementCacheSize of
-// the statements it prepares for the next run of the same SQL (Connector).
+// after the DSN's parameters, so they hold in any spelling the driver takes.
+//
+// Each connection of either pool keeps up to StatementCacheSize of the
+// statements it prepares for the next run of the same SQL (Connector).
 type Config struct {
 	DSN              string        `config:"dsn" default:":memory:" validate:"required" sensitive:"true" desc:"SQLite database: a file path (absolute, ./ or ../, ending .db, .sqlite or .sqlite3), a file: URI or :memory:"`
 	MaxOpenConns     int           `config:"max_open_conns" default:"1" validate:"min=1" desc:"Connections the database holds open, all kept idle and never recycled; an in-memory database without cache=shared is one database per connection and needs 1"`
@@ -48,6 +52,17 @@ type Config struct {
 	// StatementCacheSize bounds the prepared statements each connection
 	// keeps, the writer's and the reader's (Connector).
 	StatementCacheSize int `config:"statement_cache_size" default:"128" desc:"Prepared statements each connection, the writer's and the reader's, keeps for the next run of the same SQL, the least recently run finalized to keep another; 0 takes the default and a negative value keeps none"`
+	// JournalMode is a property of the file where it is JournalModeWAL, and of
+	// each connection otherwise. Zero leaves the file in the mode it has.
+	JournalMode JournalMode `config:"journal_mode" validate:"omitempty,oneof=wal delete truncate persist memory" desc:"Where SQLite keeps what undoes a transaction (PRAGMA journal_mode): wal, where readers and the writer never wait for each other, or a rollback journal, where a reader's transaction holds a writer's commit: delete, truncate, persist or memory. Unset, the file keeps its mode, delete for a new one. An in-memory database has none to set"`
+	Synchronous Synchronous `config:"synchronous" default:"full" validate:"oneof=off normal full extra" desc:"When SQLite waits for the disk (PRAGMA synchronous): full, at each commit; normal, in WAL mode only at a checkpoint, so a power loss can take the last commits; extra, as full and for the directory of a deleted rollback journal; off, never, so a power loss can corrupt the file"`
+	CacheSize   int         `config:"cache_size" default:"-2000" desc:"Page cache of each connection (PRAGMA cache_size): KiB where negative, pages where positive; 0 takes the default, 2000 KiB"`
+	MmapSize    int64       `config:"mmap_size" default:"0" validate:"min=0,max=2147418112" desc:"Most bytes of the file each connection reads through a memory map (PRAGMA mmap_size); 0 maps none. No effect on an in-memory database"`
+	TempStore   TempStore   `config:"temp_store" default:"default" validate:"oneof=default file memory" desc:"Where temporary tables and indexes are kept, a large sort's among them (PRAGMA temp_store): file, memory, or the driver's default, which is file"`
+	// WALAutocheckpoint and JournalSizeLimit bound the write-ahead log: how
+	// far it grows, and how much of its file stays once it was copied back.
+	WALAutocheckpoint int   `config:"wal_autocheckpoint" default:"1000" desc:"Pages the write-ahead log holds before a commit copies them back into the database (PRAGMA wal_autocheckpoint); 0 takes the default and a negative value never does, leaving it to the application"`
+	JournalSizeLimit  int64 `config:"journal_size_limit" default:"-1" desc:"Most bytes the write-ahead log's file, or a persisted rollback journal's, keeps once its content is no longer needed (PRAGMA journal_size_limit); 0 takes the default, and a negative value sets no limit, so the file stays as large as it ever was"`
 }
 
 // The defaults of the settings no exported constant holds, as their default
@@ -56,6 +71,10 @@ const (
 	defaultDSN          = ":memory:"
 	defaultMaxOpenConns = 1
 	defaultBusyTimeout  = 5 * time.Second
+
+	defaultCacheSize         = -2000
+	defaultWALAutocheckpoint = 1000
+	defaultJournalSizeLimit  = -1
 )
 
 // withDefaults is cfg with each zero setting at its default: the Config
@@ -78,6 +97,21 @@ func (cfg Config) withDefaults() Config {
 	}
 	if cfg.StatementCacheSize == 0 {
 		cfg.StatementCacheSize = DefaultStatementCacheSize
+	}
+	if cfg.Synchronous == "" {
+		cfg.Synchronous = SynchronousFull
+	}
+	if cfg.CacheSize == 0 {
+		cfg.CacheSize = defaultCacheSize
+	}
+	if cfg.TempStore == "" {
+		cfg.TempStore = TempStoreDefault
+	}
+	if cfg.WALAutocheckpoint == 0 {
+		cfg.WALAutocheckpoint = defaultWALAutocheckpoint
+	}
+	if cfg.JournalSizeLimit == 0 {
+		cfg.JournalSizeLimit = defaultJournalSizeLimit
 	}
 	return cfg
 }
@@ -193,8 +227,8 @@ func Choice(cfg Config, opts ...Option) quarryprovider.Choice {
 }
 
 // ownedSetting is what Open sets and a DSN may not: the driver's parameters
-// that set it, the PRAGMA a _pragma parameter sets it by, "" for none, and
-// what sets it instead.
+// that set it, none for a PRAGMA alone, the PRAGMA a _pragma parameter sets it
+// by, "" for none, and what sets it instead.
 type ownedSetting struct {
 	params []string
 	pragma string
@@ -208,6 +242,13 @@ func ownedSettings() []ownedSetting {
 		{params: []string{"_busy_timeout", "_timeout"}, pragma: "busy_timeout", setBy: "the busy_timeout setting"},
 		{params: []string{"_foreign_keys", "_fk"}, pragma: "foreign_keys", setBy: "the no_foreign_keys setting"},
 		{params: []string{"_query_only"}, pragma: "query_only", setBy: "reader_max_open_conns opens the connections that write nothing"},
+		{params: []string{"_journal_mode", "_journal"}, pragma: "journal_mode", setBy: "the journal_mode setting"},
+		{params: []string{"_synchronous", "_sync"}, pragma: "synchronous", setBy: "the synchronous setting"},
+		{pragma: "cache_size", setBy: "the cache_size setting"},
+		{pragma: "mmap_size", setBy: "the mmap_size setting"},
+		{pragma: "temp_store", setBy: "the temp_store setting"},
+		{pragma: "wal_autocheckpoint", setBy: "the wal_autocheckpoint setting"},
+		{pragma: "journal_size_limit", setBy: "the journal_size_limit setting"},
 	}
 	return settings
 }
@@ -258,17 +299,6 @@ func pragmaName(value string) string {
 	name = strings.Trim(name, "\"'`[]")
 	name = strings.ToLower(name)
 	return name
-}
-
-// connectionPragmas are the statements that set what Open sets on a
-// connection, a reader's writing nothing. A Connector runs them once the
-// driver has applied the DSN, whose parameters therefore override none.
-func (cfg Config) connectionPragmas(reader bool) []string {
-	busyTimeout := fmt.Sprintf("PRAGMA busy_timeout = %d", cfg.busyWait().Milliseconds())
-	foreignKeys := fmt.Sprintf("PRAGMA foreign_keys = %t", !cfg.NoForeignKeys)
-	queryOnly := fmt.Sprintf("PRAGMA query_only = %t", reader)
-	pragmas := []string{busyTimeout, foreignKeys, queryOnly}
-	return pragmas
 }
 
 // Open opens the SQLite database cfg.DSN names through a Connector, with
@@ -329,7 +359,7 @@ func Open(ctx context.Context, cfg Config, opts ...Option) (*Database, error) {
 // connections are in-process handles on a file, with no server session or
 // network path to refresh, and an in-memory database lives only while a
 // connection to it is open: every connection stays.
-func openPool(dsn string, conns, cacheSize int, pragmas []string) (*sql.DB, *Connector, error) {
+func openPool(dsn string, conns, cacheSize int, pragmas []connectionPragma) (*sql.DB, *Connector, error) {
 	connector, err := newConnector(dsn, cacheSize, pragmas)
 	if err != nil {
 		return nil, nil, err
@@ -365,6 +395,10 @@ func (cfg Config) dsn() (openDSNs, error) {
 		return openDSNs{}, err
 	case cfg.ReaderMaxOpenConns < 0:
 		err := fmt.Errorf("quarrysql: reader_max_open_conns: %d: must not be negative", cfg.ReaderMaxOpenConns)
+		return openDSNs{}, err
+	}
+	err := cfg.checkPragmas()
+	if err != nil {
 		return openDSNs{}, err
 	}
 	kind, err := dialect.KindOfDSN(cfg.DSN)
@@ -414,9 +448,13 @@ func (cfg Config) dsn() (openDSNs, error) {
 		err = fmt.Errorf("quarrysql: reader_max_open_conns: %d: the DSN names an in-memory database, which no other pool shares as a file; keep 0", cfg.ReaderMaxOpenConns)
 		return openDSNs{}, err
 	}
+	if memory && cfg.JournalMode != "" && cfg.JournalMode != JournalModeMemory {
+		err = fmt.Errorf("quarrysql: journal_mode: %s: the DSN names an in-memory database, which keeps its journal in memory; leave it unset", cfg.JournalMode)
+		return openDSNs{}, err
+	}
 	// The busy timeout is a connection's PRAGMA too (connectionPragmas). The
 	// DSN carries it for the DSN's own PRAGMAs, which the driver runs first
-	// and which can wait for a lock, as a change of journal mode does.
+	// and which can wait for a lock, as one that reads the schema does.
 	busyTimeout := strconv.FormatInt(cfg.busyWait().Milliseconds(), 10)
 	params.Set("_busy_timeout", busyTimeout)
 	var dsns openDSNs

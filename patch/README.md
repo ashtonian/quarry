@@ -147,6 +147,7 @@ See [policy](../docs/guides/policies.md#patch-policies) and [trust boundaries](.
 | `policy.go` | Patch policy and value constraints, judged by what operations write (`writes.go`) |
 | `pattern.go` | Path patterns: token check, matching (`*` one token, `**` zero or more), specificity order |
 | `typed_json.go` | Document values held to the Go type of the member they write |
+| `written.go` | A document as its Go type writes it, from the type's compiled rules (`writing`, `documentRules.object`) |
 | `unfit.go` | `unfitError`: the refusal of a document that does not decode into its Go type |
 | `member_rules.go` | A typed document's member rules, compiled once per Go type (`rulesOf`, `documentRules`, `memberRule`) |
 | `member_schema.go` | `DocumentRulesOf`, `DocumentValue`, `DocumentMember`: a typed document's member rules on one write as the schema document publishes them, a fixed-size array's `Length` among them, each member's outcome left out resolved as a whole write resolves it (`memberRule.leftOut`), a type that holds itself described to its first recurrence |
@@ -184,6 +185,10 @@ See [policy](../docs/guides/policies.md#patch-policies) and [trust boundaries](.
   - A JSON Patch member's path held to that type and its value written whole as that type writes it, or refused where no value of it writes the document the operation leaves (`typedMember`).
   - The `omitempty` maps and lists a remove or a merge may empty, which the update drops (`PatchOperation.emptiable`).
   - What a whole write's document leaves out, resolved for its operation by the members' defaults and required tags (`resolveDocument`, `documentResolver`).
+- **`written.go`**
+  - What decoding a document into its type and encoding it again would leave, given by the type's rules without doing either: a member left out as its zero value, `omitempty`, `omitzero` and `,string` as tagged, and a number in its type's one spelling.
+  - A value whose type codes itself takes the round trip, for that value alone.
+  - A document its type refuses takes the round trip whole, so the decode words the refusal, as does one holding by value a type that only its pointer encodes.
 - **`unfit.go`**
   - The refusal as each value in the document that the type does not take (`misfitsOf`): a member no field takes, a name that is no key of its map, a value of another JSON type.
   - Each by its pointer below the document and in JSON's terms, never the type's name.

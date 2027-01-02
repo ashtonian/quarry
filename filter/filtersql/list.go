@@ -10,6 +10,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -653,7 +654,7 @@ func (lq *ListQuery) Compose(opts ...ListOption) (*ComposedList, error) {
 	// The offset, the relation scope and the search term are checked with
 	// the filter, before the sort and the cursor are read, so a list that
 	// misstates one fails on it first whichever backend runs it.
-	err := checkStartParam(cfg.startParam)
+	err := dialect.CheckStartParam(cfg.startParam)
 	if err != nil {
 		return nil, err
 	}

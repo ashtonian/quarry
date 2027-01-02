@@ -33,7 +33,7 @@ The schema document advertises what each resource reads:
   - `list.totals_up_to`: the most rows a total's count reads, so a counted `total_count` of that many means at least that many. It is absent when a count reads every row (`quarry.TotalsUnbounded`).
   - `list.max_aggregated_rows`: the most matched rows a list's facets and its groups aggregate; a list that matches more is E2061. It is absent on a resource with no facetable, groupable or aggregatable field.
 - `list.max_offset`: the most rows a list's `offset` skips. It is absent when the resource pages by cursor alone ([offset paging](../guides/lists.md#offset-paging)).
-- Whether a list may ask for deleted rows (`list.deleted_rows`): true for a resource that declares `DeletedColumn`. It is always sent, so a client refuses `include_deleted` on a resource without deleted rows before it sends, E2067 as the server answers, and tells a document of a server that predates the member by its absence.
+- Whether a list may ask for deleted rows (`list.deleted_rows`): true for a resource that declares `DeletedColumn`. It is always sent, so a client refuses `include_deleted` on a resource without deleted rows before it sends, E2067 as the server answers.
 - Search:
   - The searched fields.
   - How they are matched (`search.mode`: `substring`, or `language` with its text search configuration in `search.language`; [search and facets](../guides/search-and-facets.md)).

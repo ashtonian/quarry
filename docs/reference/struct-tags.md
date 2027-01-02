@@ -107,7 +107,7 @@ It leaves alone:
 - The members of a document field tagged `quarry:"-"`, whose type may be another resource's row.
 - A key named with `core.WithForeignTagKeys`, as another library's.
 
-## Misspelled and removed keys
+## Misspelled keys
 
 Schema generation refuses a key on a row's field or a document's member, hidden and embedded ones included, that quarry does not read but that misspells one of the keys above:
 
@@ -115,11 +115,6 @@ Schema generation refuses a key on a row's field or a document's member, hidden 
 - One inserted, deleted, replaced or swapped character from it (`filter_op`, `ptach_ops`).
 
 Quarry would otherwise ignore it without a word, and a dropped `patch_ops` or `maxlen` widens what requests may do. The error names the field, the key written and the key meant.
-
-It refuses the keys it no longer reads too, naming what replaced each:
-
-- `immutable`, replaced by a field's `writable` in the schema document and `quarry:"create"` for a field only a create sets.
-- The layout hints `group` and `order`, which nothing in quarry read, replaced by a key the application that lays out its fields reads itself.
 
 What it leaves alone:
 

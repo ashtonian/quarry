@@ -118,10 +118,9 @@ export interface WriteSchema {
    * a create batch's relation members over its rows, and an update's
    * target rows times the keys its patch's relation operations name. A
    * write past it is E2098 with `details.count`, `details.limit` and
-   * `details.field`, the relation whose changes pass it. A quarry server
-   * always sends it; absent from a document of a server that predates it.
+   * `details.field`, the relation whose changes pass it.
    */
-  max_pairs?: number;
+  max_pairs: number;
 }
 
 /** A resource's list bounds and whether its lists may ask for deleted rows
@@ -151,18 +150,14 @@ export interface ListSchema {
   /**
    * Whether the resource keeps soft-deleted rows, which a list's
    * `include_deleted` takes; a list of one that keeps none is E2067 on
-   * `include_deleted`. A quarry server always sends it; absent from a
-   * document of a server that predates it, under which the client leaves
-   * `include_deleted` to the server.
+   * `include_deleted`.
    */
-  deleted_rows?: boolean;
+  deleted_rows: boolean;
   /**
    * The `include_total` values a list may give; another is E2067 on
-   * `include_total`. A quarry server always sends it; absent from a
-   * document of a server that predates it, under which the client leaves
-   * `include_total` to the server.
+   * `include_total`.
    */
-  totals?: IncludeTotal[];
+  totals: IncludeTotal[];
   /** The most rows the count behind a total reads: a `total_count` of
    *  this many is flagged `page_info.total_count_at_least`. Absent when the
    *  resource declares its counts unbounded. */
@@ -179,7 +174,7 @@ export interface ListSchema {
   /** The most matched rows a list's `facets`, and its groups, aggregate: a
    *  list that matches more is E2061, its details' `limit` this many, until
    *  its filter is narrower. Absent when no field is facetable, groupable or
-   *  aggregatable, and from a server that predates the bound. */
+   *  aggregatable. */
   max_aggregated_rows?: number;
 }
 

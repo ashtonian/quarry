@@ -56,7 +56,7 @@ Struct tags, column mappers, naming conventions and `WithColumnTypes` are truste
 | File | Responsibility |
 |------|----------------|
 | `decoder.go` | `JSONDecoder`, `StdlibJSON`, the strict decoder of requests, and `CheckJSONDecoder`, the documents it holds another to |
-| `types.go` | `FieldType` and its `FieldType*` constants (`FieldTypeString` … `FieldTypeGeo`); `SQLType` and its constants (`SQLDate`, `SQLInet`, `SQLCIDR`, `SQLInterval`, `SQLInetArray`, `SQLCIDRArray`, `SQLIntervalArray`, `SQLJSON`, `SQLJSONB`, `SQLTextArray`, `SQLInt32Array`, `SQLUUIDArray`, `SQLEnum`); `Key`, `IsKeyType`, `ErrIntervalKey` |
+| `types.go` | `FieldType` and its `FieldType*` constants (`FieldTypeString` … `FieldTypeGeo`); `SQLType` and its constants (`SQLInet`, `SQLCIDR`, `SQLInterval`, `SQLInetArray`, `SQLCIDRArray`, `SQLIntervalArray`, `SQLJSON`, `SQLJSONB`, `SQLTextArray`, `SQLInt32Array`, `SQLUUIDArray`, `SQLEnum`); `Key`, `IsKeyType`, `ErrIntervalKey` |
 | `retry.go` | `RetryPolicy` and its `Check`: how the PostgreSQL and CockroachDB providers run a transaction of their own again, which the pgx transport runs (`internal/pgxconn.Retrying`); the providers' defaults `DefaultRetryBackoff`, `DefaultRetryBackoffMax`, `DefaultSettleTimeout` and `DefaultCatalogTimeout` |
 | `config.go` | `ParserConfig` and its limit rule (`Effective`, `Validate`), `DefaultConfig`, the parser options, `ListBodyLimit` and `PatchBodyLimit` (one body-limit rule) |
 | `naming.go` | The naming conventions, each a function: `NamingConvention` (`SnakeCase`, the default, `CamelCase`, `PascalCase`, `LowerCase`) for columns and `TableConvention` (`PluralSnake`, the default, `Singular`, `PluralCamel`) for tables; `Pluralize` |

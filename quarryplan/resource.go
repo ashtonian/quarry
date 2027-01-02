@@ -9,9 +9,8 @@ import (
 
 // ColumnSQLType returns the SQL type a column of table is read and written
 // as: its declaration (quarry.ColumnType); for a value type that declares
-// none, the type its Go type implies (core.ImpliedSQLType: a civil date,
-// an interval, an array of intervals); or the one its field's storage tag
-// declares (core.SQLEnum for storage:"enum", and, for a document that
+// none, the type its Go type implies (core.ImpliedSQLType: an interval, an
+// array of intervals); or the one its field's storage tag declares (core.SQLEnum for storage:"enum", and, for a document that
 // writes itself, core.SQLJSONB for storage:"jsonb" and core.SQLJSON for
 // storage:"json" or "text"). false means none: the column holds its Go
 // type's own representation. The returned value cannot mutate the

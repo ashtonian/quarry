@@ -121,7 +121,7 @@ Each element is one name, not split at commas as a query's value is: `{"expand":
 
 The query string on either body transport may carry only the parameters the endpoint reads itself (`AcceptParams`), so one request cannot carry two filters. Its body is `application/json`, or a binding codec's media type, which the binding carries to JSON text first.
 
-- A framework that hands its handlers a request's parts calls `Table.ParseListRequest(query, contentType, body)`. `ParseListPost` remains available.
+- A framework that hands its handlers a request's parts calls `Table.ParseListRequest(query, contentType, body)`.
 - A cursor from any list transport works on all three.
 - `POST {collection}` still creates rows.
 - `quarry/client` and the TypeScript SDK send a list or facets request as a `GET` up to a URL of 8,000 bytes (`MaxURLLength`, `maxURLLength`), and past it as a body: a `POST`, or a `QUERY` where the client's `ListBodyMethod` or `listBodyMethod` says so. A TypeScript call can also ask for one of the three ([large filters](../guides/typescript-queries.md#large-filters)).
@@ -197,7 +197,7 @@ POST /api/products  Content-Type: text/plain
 
 A binding that carries another encoding to JSON (`quarryhttp.WithCodec`) adds each type it reads as one of the route's to those fields, after the route's; `details.accept` keeps the route's JSON types. An empty body keeps the type its request names, so an empty `application/json` body is refused as JSON (400 E2137), not as a type the route does not read.
 
-A handler of the application's own that calls `ParseCreateRequest`, `ParseReplaceRequest`, `ParsePatchRequest` or `ParseListPost` and answers with `exchange.Problem(err)` gets `Accept`. It sets the answer's `ResponseHeader.Accepted.Method` to the request's method to send `Accept-Patch` or `Accept-Post` too, as the routes do.
+A handler of the application's own that calls `ParseCreateRequest`, `ParseReplaceRequest`, `ParsePatchRequest` or `ParseListRequest` and answers with `exchange.Problem(err)` gets `Accept`. It sets the answer's `ResponseHeader.Accepted.Method` to the request's method to send `Accept-Patch` or `Accept-Post` too, as the routes do.
 
 ## Handler responsibilities
 

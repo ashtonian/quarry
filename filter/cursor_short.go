@@ -51,9 +51,7 @@ func (v ShortValue) standsFor(value any) bool {
 	return same
 }
 
-// wire is v as a cursor carries it: a list, which a release that predates
-// ShortValue refuses as it does any value that is no scalar
-// (cursorGeneration).
+// wire is v as a cursor carries it: a list, which no whole value is.
 func (v ShortValue) wire() []any {
 	wire := []any{v.start, []byte(v.digest)}
 	return wire

@@ -757,8 +757,7 @@ func TestSchemaDocument_CarriesItsVersion(t *testing.T) {
 }
 
 // The document always states whether a list may ask for deleted rows, false
-// included: a client reads a document that leaves the member out as one
-// from a server that states neither.
+// included: the clients' types require the member.
 func TestSchemaDocument_AlwaysStatesDeletedRows(t *testing.T) {
 	type row struct {
 		ID        string     `json:"id"         db:"id"`
@@ -775,7 +774,7 @@ func TestSchemaDocument_AlwaysStatesDeletedRows(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			doc := quarry.MustDefine[row]("rows", tt.opts...).Declaration().Schema()
-			assert.Equal(t, &tt.want, doc.List.DeletedRows)
+			assert.Equal(t, tt.want, doc.List.DeletedRows)
 			encoded, err := json.Marshal(doc)
 			require.NoError(t, err)
 			assert.Contains(t, string(encoded), tt.json)

@@ -53,7 +53,7 @@ const events: ResourceSchema = {
   },
   create: { max_relation_values: 0, fields: { counter: { ...int64, default: 7 }, serial: int64, rating: { data_type: "float", number_kind: "float32" } } },
   replace: { max_relation_values: 0, fields: { counter: int64, ratio: { data_type: "float" } }, held: ["id"] },
-  list: { default_page_size: 10, max_page_size: 100, max_expand_rows: 100, expand_depth: 2, expand_paths: { "owner.team": { kind: "belongs_to", target: "teams", expand_limit: 1 } } },
+  list: { default_page_size: 10, max_page_size: 100, max_expand_rows: 100, deleted_rows: false, totals: ["exact", "estimated"], expand_depth: 2, expand_paths: { "owner.team": { kind: "belongs_to", target: "teams", expand_limit: 1 } } },
 };
 
 const target = (resource: string): ResourceSchema => ({

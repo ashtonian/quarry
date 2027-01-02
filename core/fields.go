@@ -34,7 +34,7 @@ type StructFields struct {
 	fields       []*Field
 	external     map[string]*Field
 	columnTagged map[string]*Field
-	// refusedKeys are the walked fields' misspelt and retired tag keys,
+	// refusedKeys are the walked fields' misspelt and misplaced tag keys,
 	// which each generator refuses but for the ones it names as another
 	// library's.
 	refusedKeys []refusedTagKey

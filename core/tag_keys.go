@@ -28,20 +28,6 @@ func TagKeys() []string {
 	return keys
 }
 
-// retiredTagKeys are the keys quarry read once and reads no more, each with
-// what replaced it. Struct tags change only by adding, so a retired key is
-// refused rather than ignored: a field that still carries one would
-// otherwise lose its meaning without a word. A retired key is never reused.
-func retiredTagKeys() map[string]string {
-	const layoutHint = "nothing in quarry reads a layout hint; an application that lays out its fields reads a key of its own"
-	retired := map[string]string{
-		"immutable": `the schema document's writable lists the verbs that write a field; tag a field only a create sets quarry:"create"`,
-		"group":     layoutHint,
-		"order":     layoutHint,
-	}
-	return retired
-}
-
 // A tagPlace is what a field carrying a tag is to quarry, which decides the
 // keys it reads there.
 type tagPlace string
@@ -98,16 +84,14 @@ func capabilityPlaces(c Capability) (places []tagPlace) {
 }
 
 // refusedTagKey is a key on a walked field's tag that quarry does not read:
-// one so close to a key it does that it most likely means that one, one it
-// reads no more, or one it reads elsewhere.
+// one so close to a key it does that it most likely means that one, or one it
+// reads elsewhere.
 type refusedTagKey struct {
 	declaring reflect.Type
 	field     string
 	written   string
 	// meant is the key a misspelt key most likely means.
 	meant string
-	// replacement is what replaced a retired key.
-	replacement string
 	// place is where a misplaced key is, readOn where quarry reads it, and
 	// capability the value of the quarry tag misplaced, empty for another
 	// key.
@@ -129,10 +113,6 @@ func (m refusedTagKey) err() error {
 	declaring := gowalker.TypeText(m.declaring)
 	if m.place != "" {
 		err := m.misplacedErr(declaring)
-		return err
-	}
-	if m.replacement != "" {
-		err := fmt.Errorf("field %s of %s has tag key %q, which quarry no longer reads: %s. %s", m.field, declaring, m.written, m.replacement, foreignKeyHint)
 		return err
 	}
 	err := fmt.Errorf("field %s of %s has tag key %q; did you mean %q? %s", m.field, declaring, m.written, m.meant, foreignKeyHint)
@@ -170,20 +150,14 @@ func joinPlaces(places []tagPlace) string {
 	return joined
 }
 
-// refusedTagKeys lists the misspelt and retired keys of a walked field's
-// tag. The field-name and column tags are not compared: other libraries'
-// keys sit one character from them, bson beside json.
+// refusedTagKeys lists the misspelt keys of a walked field's tag. The
+// field-name and column tags are not compared: other libraries' keys sit one
+// character from them, bson beside json.
 func refusedTagKeys(d gowalker.Declaration, k fieldsKey) []refusedTagKey {
 	var found []refusedTagKey
 	known := TagKeys()
-	retired := retiredTagKeys()
 	for key := range d.TagKeys() {
 		if key == k.name || key == k.column {
-			continue
-		}
-		replacement, isRetired := retired[key]
-		if isRetired {
-			found = append(found, refusedTagKey{declaring: d.DeclaringType, field: d.GoField.Name, written: key, replacement: replacement})
 			continue
 		}
 		meant, ok := gowalker.MisspeltTagKey(key, known)

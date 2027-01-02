@@ -138,6 +138,7 @@ Relation paths go to `ComposedPatch.RelationOps()`. `patchsql.RenderRelationOp(o
 - It fails closed on a tenant-scoped junction without `RelationOptions.TenantValue` (or explicit `Unscoped`).
 - The owners and the values each bind as one array parameter — `col = ANY($n)` / `col <> ALL($n)` on PostgreSQL, `col IN (SELECT value FROM json_each(?n))` on SQLite — so a statement's parameter count does not depend on how many there are ([pair tables](../guides/pair-tables.md#update-membership)).
 - Without a target table, the insert reads the owners and the values as the rows the dialect renders for them.
+- `RelationOptions.OwnerRows` names the owners by a query instead of `ownerPKs`, and giving both is an error ([pair tables](../guides/pair-tables.md#update-membership)).
 - It refuses an operation it cannot render: an `add` or `remove` with no values, a null key, or keys of two types.
 
 `patchsql.Result.Assignments` exposes each folded `ColumnAssignment{Column, Expression}` before rendering the comma-separated `SetClause`. Both forms share `Args` and placeholder numbering. `quarryplan.UpdateBatch` composes these expressions for distinct per-key column patches; its [transaction and exact-preimage contract](../operations/concurrency.md#varied-native-update-batches) applies to every chunk. A row patch with a document-member precondition the stored row decides is E2070 there: update that row with `quarryplan.Update`, whose `Conflict` reports the operation it fails.

@@ -116,6 +116,16 @@ func relationOp(tenant, guarded bool, verb patch.RelationVerb, values []any) (pa
 	return op, opts
 }
 
+// widgetRows is a query of the widgets owners name.
+func widgetRows(owners []core.Key) string {
+	ids := make([]string, len(owners))
+	for i, owner := range owners {
+		ids[i] = fmt.Sprint(owner[0])
+	}
+	query := "SELECT id FROM widgets WHERE id IN (" + strings.Join(ids, ", ") + ")"
+	return query
+}
+
 // relationDB is the database relation statements execute on.
 type relationDB struct {
 	db      *sql.DB
@@ -199,8 +209,74 @@ func renderRelationOpExecutes(t *testing.T, engine kit.Engine) {
 				require.NoError(t, err)
 				rdb.execute(t, stmts)
 				assert.Equal(t, tc.want, rdb.pairs(t))
+
+				rdb.reset(t)
+				opts.OwnerRows = widgetRows(tc.owners)
+				stmts, err = patchsql.RenderRelationOp(op, rdb.dialect, nil, opts)
+				require.NoError(t, err)
+				rdb.execute(t, stmts)
+				assert.Equal(t, tc.want, rdb.pairs(t), "the owners read from SQL")
 			})
 		}
+
+		for _, guarded := range []bool{false, true} {
+			t.Run(fmt.Sprintf("each owner's own targets, guarded %t", guarded), func(t *testing.T) {
+				op, opts := relationOp(true, guarded, patch.RelationVerbAdd, nil)
+				pairs := patch.RelationPairs{Field: op.Field, Schema: op.Schema, Owners: []core.Key{{4}, {3}, {2}}, Targets: [][]any{{tagA, tagB}, nil, {tagC, tagA}}}
+				want := []string{"1:a", "1:b", "1:d", "1:e0", "2:a", "2:c", "4:a", "4:b"}
+				rdb.reset(t)
+				st, err := patchsql.RenderRelationPairs(pairs, rdb.dialect, opts)
+				require.NoError(t, err)
+				rdb.execute(t, []patchsql.RelationStatement{st})
+				assert.Equal(t, want, rdb.pairs(t))
+
+				rdb.reset(t)
+				pairs.Owners = nil
+				// The rows come in another order than the positions they hold.
+				opts.OwnerRows = "SELECT 4 - id, id FROM widgets WHERE id > 1"
+				st, err = patchsql.RenderRelationPairs(pairs, rdb.dialect, opts)
+				require.NoError(t, err)
+				rdb.execute(t, []patchsql.RelationStatement{st})
+				assert.Equal(t, want, rdb.pairs(t), "the owners read from SQL")
+			})
+		}
+
+		t.Run("owners the query returns none of", func(t *testing.T) {
+			for _, guarded := range []bool{false, true} {
+				rdb.reset(t)
+				before := rdb.pairs(t)
+				op, opts := relationOp(true, guarded, patch.RelationVerbReplace, []any{tagC})
+				opts.OwnerRows = "SELECT id FROM widgets WHERE id > 100"
+				stmts, err := patchsql.RenderRelationOp(op, rdb.dialect, nil, opts)
+				require.NoError(t, err)
+				rdb.execute(t, stmts)
+				assert.Equal(t, before, rdb.pairs(t))
+			}
+		})
+
+		// The query's rows are a CTE, which would hide a table of its name.
+		t.Run("tables named as the rows of the owners' query", func(t *testing.T) {
+			integer := []core.TypeInfo{{Type: core.FieldTypeInt, NumberKind: reflect.Int64}}
+			dbtest.Exec(t, rdb.db,
+				`CREATE TABLE "quarry__owners" (owner_id BIGINT NOT NULL, target_id BIGINT NOT NULL, PRIMARY KEY (owner_id, target_id))`,
+				`CREATE TABLE "quarry__owners_1" (id BIGINT NOT NULL PRIMARY KEY)`,
+				`INSERT INTO "quarry__owners_1" VALUES (1), (2), (3)`,
+				`INSERT INTO "quarry__owners" VALUES (1, 2), (2, 2)`)
+			rel := &core.RelationSchema{
+				JoinTable: "quarry__owners", SourceColumns: []string{"owner_id"}, SourceTypes: integer, TargetColumns: []string{"target_id"}, TargetTypes: integer,
+				TargetTable: "quarry__owners_1", TargetKeys: []string{"id"},
+			}
+			opts := patchsql.RelationOptions{
+				OwnerRows: "SELECT 1", Owner: patchsql.RelationOwner{Table: "quarry__owners_1", Key: []string{"id"}},
+				TargetVisible: func(string, func(any) string) (string, error) { return "", nil },
+			}
+			op := patch.RelationPatchOp{Field: "targets", Schema: rel, Verb: patch.RelationVerbReplace, Values: []any{1, 3}}
+			stmts, err := patchsql.RenderRelationOp(op, kit.PatchDialectOn(t, b, rdb.db), nil, opts)
+			require.NoError(t, err)
+			rdb.execute(t, stmts)
+			pairs := dbtest.QueryRows[string](t, rdb.db, `SELECT CAST(owner_id AS TEXT) || ':' || CAST(target_id AS TEXT) FROM "quarry__owners" ORDER BY 1`)
+			assert.Equal(t, []string{"1:1", "1:3", "2:2"}, pairs)
+		})
 
 		t.Run("a limit-sized change of four owners", func(t *testing.T) {
 			values := make([]any, patch.DefaultMaxRelationValues)

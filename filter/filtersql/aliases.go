@@ -1,11 +1,8 @@
 package filtersql
 
 import (
-	"slices"
-	"strconv"
-	"strings"
-
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/dialect"
 )
 
 // statementNames chooses the names one statement gives the rows it reads
@@ -37,13 +34,13 @@ func newStatementNames(d Dialect, tables ...string) *statementNames {
 // every name taken and every table the dialect's catalog holds
 // (cockroachDialect.WithCatalog), and takes it.
 func (n *statementNames) name(base string) string {
-	name := nameApart(base, n.held)
+	name := dialect.NameApart(base, n.held)
 	n.taken = append(n.taken, name)
 	return name
 }
 
 func (n *statementNames) held(name string) bool {
-	if namedIn(n.taken, name) {
+	if dialect.NamedIn(n.taken, name) {
 		return true
 	}
 	catalog, ok := n.dialect.(tableCatalog)
@@ -83,25 +80,4 @@ func readableTables(s *filter.ResourceSchema) []string {
 // a statement names.
 type tableCatalog interface {
 	catalogHolds(table string) bool
-}
-
-// nameApart is base, or base_N for the least N from 1 that held does not
-// hold.
-func nameApart(base string, held func(string) bool) string {
-	name := base
-	for n := 1; held(name); n++ {
-		name = base + "_" + strconv.Itoa(n)
-	}
-	return name
-}
-
-// namedIn reports whether names hold name in any case: SQLite takes an
-// identifier in any case, quoted or not, so a name apart from every
-// spelling of the others is apart on every dialect.
-func namedIn(names []string, name string) bool {
-	named := slices.ContainsFunc(names, func(n string) bool {
-		same := strings.EqualFold(n, name)
-		return same
-	})
-	return named
 }

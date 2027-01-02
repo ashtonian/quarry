@@ -17,6 +17,7 @@ package dialect
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -423,4 +424,37 @@ func RowText(alias string, n int) string {
 func RowValue(alias string, n int) string {
 	name := alias + "_value" + strconv.Itoa(n)
 	return name
+}
+
+// OwnerRows are a relation's owners as rows of a statement's own, read by name.
+type OwnerRows struct {
+	// Alias names the rows, whose columns are named as the relation's
+	// source columns are.
+	Alias string
+	// At is the position of each target's owner, and Position the column
+	// that holds an owner's own; At is nil where every owner takes every
+	// target.
+	At       []int64
+	Position string
+}
+
+// NameApart is base, or base_N for the least N from 1 that held does not
+// hold.
+func NameApart(base string, held func(string) bool) string {
+	name := base
+	for n := 1; held(name); n++ {
+		name = base + "_" + strconv.Itoa(n)
+	}
+	return name
+}
+
+// NamedIn reports whether names hold name in any case: SQLite takes an
+// identifier in any case, quoted or not, so a name apart from every
+// spelling of the others is apart on every dialect.
+func NamedIn(names []string, name string) bool {
+	named := slices.ContainsFunc(names, func(n string) bool {
+		same := strings.EqualFold(n, name)
+		return same
+	})
+	return named
 }

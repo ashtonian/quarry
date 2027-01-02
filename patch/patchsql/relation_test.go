@@ -145,6 +145,22 @@ func TestRenderRelationOp_NoOwners(t *testing.T) {
 	}
 }
 
+// Owners are named once: by their keys, or by a query of them.
+func TestRenderRelations_OwnersNamedTwice(t *testing.T) {
+	rel := &core.RelationSchema{
+		JoinTable: "widget_tags", SourceColumns: []string{"widget_id"}, TargetColumns: []string{"tag_id"},
+		SourceTypes: []core.TypeInfo{{Type: core.FieldTypeString}}, TargetTypes: []core.TypeInfo{{Type: core.FieldTypeString}},
+	}
+	opts := patchsql.RelationOptions{OwnerRows: "SELECT id FROM widgets"}
+	op := patch.RelationPatchOp{Field: "tags", Schema: rel, Verb: patch.RelationVerbAdd, Values: []any{"t1"}}
+	_, err := patchsql.RenderRelationOp(op, filtersql.SQLite(), []core.Key{{"w1"}}, opts)
+	require.ErrorContains(t, err, "RelationOptions.OwnerRows")
+
+	pairs := patch.RelationPairs{Field: "tags", Schema: rel, Owners: []core.Key{{"w1"}}, Targets: [][]any{{"t1"}}}
+	_, err = patchsql.RenderRelationPairs(pairs, filtersql.SQLite(), opts)
+	assert.ErrorContains(t, err, "RelationOptions.OwnerRows")
+}
+
 func TestRenderRelationOp_TenantOptOut(t *testing.T) {
 	// Schema has TenantColumn empty; opts pass a tenant value but it must be ignored.
 	rel := &core.RelationSchema{

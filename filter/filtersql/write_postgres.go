@@ -15,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry/internal/canonical"
 	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/coretext"
+	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/jsonmerge"
 )
 
@@ -569,6 +570,49 @@ func pgRelationPairRows(d postgresFamily, rel *core.RelationSchema, pairs []core
 	return rows, nil
 }
 
+// RelationOwnerRows joins the owners with the targets read back as rows of
+// the pair table's target columns, typed as RelationRows types values, and of
+// their owners' positions.
+func (d postgresDialect) RelationOwnerRows(rel *core.RelationSchema, owners dialect.OwnerRows, targets []core.Key, tenant *core.PairTenant, bind func(any) string) (core.PairRows, error) {
+	ownerRows, err := pgRelationOwnerRows(d, rel, owners, targets, tenant, bind)
+	return ownerRows, err
+}
+
+func pgRelationOwnerRows(d postgresFamily, rel *core.RelationSchema, owners dialect.OwnerRows, targets []core.Key, tenant *core.PairTenant, bind func(any) string) (core.PairRows, error) {
+	set, err := newKeySet(rel.JoinTable, aliasColumns(d, ""), rel.TargetColumns, rel.TargetTypes, targets)
+	if err != nil {
+		err = fmt.Errorf("values: %w", err)
+		return core.PairRows{}, err
+	}
+	arrays, err := set.pgArrays(d, bind)
+	if err != nil {
+		err = fmt.Errorf("values: %w", err)
+		return core.PairRows{}, err
+	}
+	rows := core.PairRows{
+		Sources: make([]string, len(rel.SourceColumns)),
+		Targets: make([]string, len(rel.TargetColumns)),
+	}
+	names := slices.Clone(rel.TargetColumns)
+	if owners.At != nil {
+		names = append(names, owners.Position)
+		arrays = append(arrays, bind(owners.At)+"::bigint[]")
+		rows.Where = []string{qualified(d, owners.Alias, owners.Position) + " = " + qualified(d, "v", owners.Position)}
+	}
+	rows.From = " FROM " + d.QuoteIdent(owners.Alias) + ", " + pgUnnested(d, "v", names, arrays)
+	for i, c := range rel.SourceColumns {
+		rows.Sources[i] = qualified(d, owners.Alias, c)
+	}
+	for i, c := range rel.TargetColumns {
+		rows.Targets[i] = qualified(d, "v", c)
+	}
+	rows.Tenant, err = pgPairTenant(d, rel, tenant, bind)
+	if err != nil {
+		return core.PairRows{}, err
+	}
+	return rows, nil
+}
+
 // pairColumnNames are the names pairs' rows read columns, a pair table's
 // source and then its target columns, under: each its own, but the second
 // of a column that holds the tenant in both keys, named apart.
@@ -577,8 +621,8 @@ func pairColumnNames(columns []string) []string {
 	for i, c := range columns {
 		names[i] = c
 		if slices.Contains(columns[:i], c) {
-			names[i] = nameApart(c, func(name string) bool {
-				held := namedIn(columns, name)
+			names[i] = dialect.NameApart(c, func(name string) bool {
+				held := dialect.NamedIn(columns, name)
 				return held
 			})
 		}

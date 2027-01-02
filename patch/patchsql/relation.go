@@ -10,6 +10,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter/filtersql"
+	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/pairkeys"
 	"github.com/ashtonian/quarry/internal/sqlwrite"
 	"github.com/ashtonian/quarry/patch"
@@ -53,6 +54,29 @@ type RelationOptions struct {
 	// pair table holds the key, which may be another spelling of the owner
 	// row's.
 	ReturnOwners bool
+	// OwnerRows is a query of the owners, for a caller whose database can name
+	// them where Go would have to read their keys first: the statements read it
+	// in place of owner keys, and giving both is an error. It is the server's
+	// trusted SQL, takes no parameter, reads no table whose name begins with
+	// quarry__, and returns a row per owner: a column
+	// per RelationSchema.SourceColumns, in their order, each of that column's
+	// type. For RenderRelationPairs a column comes before them, the owner's
+	// 0-based position in RelationPairs.Targets.
+	//
+	// The statements are rendered whether or not it will return a row, and
+	// with none they change nothing. A key is not put in its type's canonical
+	// form, as a bound one is: without a target table the pair table holds it
+	// as the query spells it.
+	OwnerRows string
+}
+
+// checkOwners refuses owners named twice, by keys and by a query.
+func (opts RelationOptions) checkOwners(field string, keys []core.Key) error {
+	if opts.OwnerRows != "" && len(keys) > 0 {
+		err := fmt.Errorf("patch: relation %s: %d owner keys beside RelationOptions.OwnerRows, which names the owners", field, len(keys))
+		return err
+	}
+	return nil
 }
 
 // RelationOwner is the table a relation's owners are rows of: Key are its
@@ -108,7 +132,12 @@ const relationTarget = "target__"
 // table holds under another spelling, a decimal "1.50" in a text column
 // for 1.5.
 //
-// No owners need no statements. An operation it cannot render is an error: a
+// The owners are ownerKeys, or the rows of a query (RelationOptions.OwnerRows)
+// each statement opens with and reads them from:
+//
+//	WITH quarry__owners (source) AS (<query>) DELETE FROM j AS pairs__ WHERE pairs__.source IN (SELECT source FROM quarry__owners) …
+//
+// No owner keys need no statements. An operation it cannot render is an error: a
 // relation whose columns do not pair or are not typed
 // (core.RelationSchema.Check), a tenant-scoped pair table without
 // RelationOptions.TenantValue (or Unscoped), target keys the tenant
@@ -121,10 +150,14 @@ func RenderRelationOp(op patch.RelationPatchOp, dialect filtersql.Dialect, owner
 		err := errors.New("patch: relation patch op has nil schema")
 		return nil, err
 	}
-	if len(ownerKeys) == 0 {
+	err := opts.checkOwners(op.Field, ownerKeys)
+	if err != nil {
+		return nil, err
+	}
+	if len(ownerKeys) == 0 && opts.OwnerRows == "" {
 		return nil, nil
 	}
-	err := checkChange(op)
+	err = checkChange(op)
 	if err != nil {
 		return nil, err
 	}
@@ -276,6 +309,9 @@ type relationRenderer struct {
 	opts           RelationOptions
 	owners, values []core.Key
 	hasTenant      bool
+	// positions is, for pairs of owners that each have their own targets, the
+	// position of the owner of each of values; nil where the owners share them.
+	positions []int64
 }
 
 // RenderRelationPairs renders the one statement that writes pairs, every
@@ -310,46 +346,147 @@ func RenderRelationPairs(p patch.RelationPairs, dialect filtersql.Dialect, opts 
 	if err != nil {
 		return RelationStatement{}, err
 	}
-	if len(p.Owners) != len(p.Targets) {
+	err = opts.checkOwners(p.Field, p.Owners)
+	if err != nil {
+		return RelationStatement{}, err
+	}
+	if opts.OwnerRows == "" && len(p.Owners) != len(p.Targets) {
 		err = fmt.Errorf("patch: relation %s: %d owners for %d target sets", p.Field, len(p.Owners), len(p.Targets))
 		return RelationStatement{}, err
 	}
-	var pairs []core.Key
-	for i, owner := range p.Owners {
-		if len(p.Targets[i]) == 0 {
-			continue
-		}
-		op := patch.RelationPatchOp{Field: p.Field, Schema: rel, Verb: patch.RelationVerbAdd, Values: p.Targets[i]}
-		var targets []core.Key
-		targets, err = targetKeys(op, opts.TenantValue)
-		if err != nil {
-			return RelationStatement{}, err
-		}
-		for _, target := range targets {
-			pairs = append(pairs, slices.Concat(owner, target))
-		}
-	}
-	if len(pairs) == 0 {
-		return RelationStatement{}, nil
-	}
-	columns := slices.Concat(rel.SourceColumns, rel.TargetColumns)
-	types := slices.Concat(rel.SourceTypes, rel.TargetTypes)
-	pairs, err = pairkeys.Normalized(pairs, columns, types)
+	targets, positions, err := pairTargets(p, opts.TenantValue)
 	if err != nil {
-		err = fmt.Errorf("patch: relation %s: pairs: %w", p.Field, err)
 		return RelationStatement{}, err
+	}
+	if len(targets) == 0 {
+		return RelationStatement{}, nil
 	}
 	d, err := sqlwrite.Of(dialect)
 	if err != nil {
 		return RelationStatement{}, err
 	}
-	r := relationRenderer{rel: rel, d: d, opts: opts, hasTenant: rel.TenantColumn != "" && !opts.Unscoped}
-	st, err := r.insertPairs(pairs)
+	r := relationRenderer{
+		rel: rel, d: d, opts: opts, owners: p.Owners, values: targets, positions: positions,
+		hasTenant: rel.TenantColumn != "" && !opts.Unscoped,
+	}
+	st, err := r.insertPairs()
 	if err != nil {
 		err = fmt.Errorf("relation %s: %w", p.Field, err)
 		return RelationStatement{}, err
 	}
 	return st, nil
+}
+
+// pairTargets are the target keys of p's pairs, each with the position of its
+// owner.
+func pairTargets(p patch.RelationPairs, tenant any) ([]core.Key, []int64, error) {
+	var targets []core.Key
+	var positions []int64
+	for i, values := range p.Targets {
+		if len(values) == 0 {
+			continue
+		}
+		op := patch.RelationPatchOp{Field: p.Field, Schema: p.Schema, Verb: patch.RelationVerbAdd, Values: values}
+		keys, err := targetKeys(op, tenant)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, key := range keys {
+			targets = append(targets, key)
+			positions = append(positions, int64(i))
+		}
+	}
+	return targets, positions, nil
+}
+
+// relationOwnerPosition is the column of an owner's position among the rows of
+// RelationOptions.OwnerRows.
+const relationOwnerPosition = "quarry__position"
+
+// ownersName is what a statement names the rows of RelationOptions.OwnerRows, a
+// CTE, which hides a table of its name from the whole statement: apart from
+// every table of the relation.
+func (r relationRenderer) ownersName() string {
+	tables := []string{r.rel.JoinTable, r.rel.TargetTable, r.opts.Owner.Table}
+	name := dialect.NameApart("quarry__owners", func(name string) bool {
+		taken := dialect.NamedIn(tables, name)
+		return taken
+	})
+	return name
+}
+
+// withOwners opens a statement with the query it reads the owners from; empty
+// for owners bound as keys.
+func (r relationRenderer) withOwners() string {
+	if r.opts.OwnerRows == "" {
+		return ""
+	}
+	columns := r.rel.SourceColumns
+	if r.positions != nil {
+		columns = slices.Concat([]string{relationOwnerPosition}, columns)
+	}
+	with := "WITH " + r.d.QuoteIdent(r.ownersName()) + " (" + columnList(r.d.QuoteIdent, columns) + ") AS (" + r.opts.OwnerRows + ") "
+	return with
+}
+
+// owned holds columns of table, each qualified by alias, to the owners' keys:
+// those bound, as a statement finds its rows by them (found), or those of the
+// rows it reads.
+func (r relationRenderer) owned(s *statement, table, alias string, columns []string, tenant string) (string, error) {
+	rel := r.rel
+	if r.opts.OwnerRows == "" {
+		found, err := s.found(table, alias, columns, rel.SourceTypes, r.owners, tenant)
+		return found, err
+	}
+	column := func(name string) string {
+		column := r.qualified(alias, name)
+		return column
+	}
+	owner := func(name string) string {
+		owner := r.qualified(r.ownersName(), name)
+		return owner
+	}
+	// The query's columns are of the pair table's types.
+	held, owners, err := equatedRows(r.d, keyColumns(table, column, columns), keyColumns(rel.JoinTable, owner, rel.SourceColumns), rel.SourceTypes)
+	if err != nil {
+		return "", err
+	}
+	row := strings.Join(held, ", ")
+	if len(held) > 1 {
+		row = "(" + row + ")"
+	}
+	member := row + " IN (SELECT " + strings.Join(owners, ", ") + " FROM " + r.d.QuoteIdent(r.ownersName()) + ")"
+	return member, nil
+}
+
+// ownedRows are the rows an insert reads the owners and their targets from,
+// where the owners are the rows of a query.
+func (r relationRenderer) ownedRows(s *statement, tenant *core.PairTenant) (core.PairRows, error) {
+	owners := dialect.OwnerRows{Alias: r.ownersName(), At: r.positions, Position: relationOwnerPosition}
+	rows, err := r.d.RelationOwnerRows(r.rel, owners, r.values, tenant, s.bind)
+	return rows, err
+}
+
+// pairRows are the rows an insert reads pairs of owners and their own targets
+// from.
+func (r relationRenderer) pairRows(s *statement, tenant *core.PairTenant) (core.PairRows, error) {
+	if r.opts.OwnerRows != "" {
+		rows, err := r.ownedRows(s, tenant)
+		return rows, err
+	}
+	pairs := make([]core.Key, len(r.values))
+	for i, target := range r.values {
+		pairs[i] = slices.Concat(r.owners[r.positions[i]], target)
+	}
+	columns := slices.Concat(r.rel.SourceColumns, r.rel.TargetColumns)
+	types := slices.Concat(r.rel.SourceTypes, r.rel.TargetTypes)
+	pairs, err := pairkeys.Normalized(pairs, columns, types)
+	if err != nil {
+		err = fmt.Errorf("pairs: %w", err)
+		return core.PairRows{}, err
+	}
+	rows, err := r.d.RelationPairRows(r.rel, pairs, tenant, s.bind)
+	return rows, err
 }
 
 // statement accumulates one statement's arguments, numbering placeholders
@@ -475,11 +612,11 @@ func (r relationRenderer) delete(keep bool) (RelationStatement, error) {
 		return column
 	}
 	var sb strings.Builder
-	owners, err := s.found(rel.JoinTable, relationPairs, rel.SourceColumns, rel.SourceTypes, r.owners, r.scoped(rel.TenantColumn))
+	owners, err := r.owned(s, rel.JoinTable, relationPairs, rel.SourceColumns, r.scoped(rel.TenantColumn))
 	if err != nil {
 		return RelationStatement{}, err
 	}
-	sb.WriteString("DELETE FROM " + r.d.QuoteIdent(rel.JoinTable) + " AS " + pairs + " WHERE " + owners)
+	sb.WriteString(r.withOwners() + "DELETE FROM " + r.d.QuoteIdent(rel.JoinTable) + " AS " + pairs + " WHERE " + owners)
 	if r.hasTenant {
 		tenant, err := s.comparedTenant(rel.JoinTable, rel.TenantColumn, r.opts.TenantValue)
 		if err != nil {
@@ -598,7 +735,7 @@ func (r relationRenderer) insert() (RelationStatement, error) {
 	s := &statement{d: r.d}
 	q := r.d.QuoteIdent
 	if rel.TargetTable == "" {
-		rows, err := r.d.RelationRows(rel, r.owners, r.values, r.pairTenant(), s.bind)
+		rows, err := r.sharedRows(s)
 		if err != nil {
 			return RelationStatement{}, err
 		}
@@ -625,7 +762,7 @@ func (r relationRenderer) insert() (RelationStatement, error) {
 	var sb strings.Builder
 	sb.WriteString(r.insertHead(pair))
 	sb.WriteString(" FROM " + q(r.opts.Owner.Table) + " " + relationOwner + ", " + q(rel.TargetTable) + " " + relationTarget)
-	owners, err := s.found(r.opts.Owner.Table, relationOwner, r.opts.Owner.Key, rel.SourceTypes, r.owners, r.scoped(r.opts.Owner.Tenant))
+	owners, err := r.owned(s, r.opts.Owner.Table, relationOwner, r.opts.Owner.Key, r.scoped(r.opts.Owner.Tenant))
 	if err != nil {
 		return RelationStatement{}, err
 	}
@@ -669,6 +806,17 @@ func (r relationRenderer) pairTenant() *core.PairTenant {
 	return tenant
 }
 
+// sharedRows are the rows an insert without a target table reads the pairs of
+// every owner with every value from.
+func (r relationRenderer) sharedRows(s *statement) (core.PairRows, error) {
+	if r.opts.OwnerRows != "" {
+		rows, err := r.ownedRows(s, r.pairTenant())
+		return rows, err
+	}
+	rows, err := r.d.RelationRows(r.rel, r.owners, r.values, r.pairTenant(), s.bind)
+	return rows, err
+}
+
 // insertRows is the insert of the pairs rows renders, which no table
 // holds: the pairs the pair table holds under another spelling left out
 // (held), and, where the pair table holds the tenant in the owner's key,
@@ -697,24 +845,24 @@ func (r relationRenderer) insertRows(s *statement, rows core.PairRows) (Relation
 	return renderedRelationStatement, nil
 }
 
-// insertPairs is insert for pairs, each an owner's key followed by one of
-// its targets' (RenderRelationPairs). Without a target table the pairs are
+// insertPairs is insert for owners that each have their own targets
+// (RenderRelationPairs). Without a target table the pairs are
 // the rows the dialect renders for them (sqlwrite.Dialect.RelationPairRows);
 // through one they are joined with the owner rows and the visible target
 // rows, whose keys the pairs are written with.
-func (r relationRenderer) insertPairs(pairs []core.Key) (RelationStatement, error) {
+func (r relationRenderer) insertPairs() (RelationStatement, error) {
 	rel := r.rel
 	s := &statement{d: r.d}
 	q := r.d.QuoteIdent
 	if rel.TargetTable == "" {
-		rows, err := r.d.RelationPairRows(rel, pairs, r.pairTenant(), s.bind)
+		rows, err := r.pairRows(s, r.pairTenant())
 		if err != nil {
 			return RelationStatement{}, err
 		}
 		st, err := r.insertRows(s, rows)
 		return st, err
 	}
-	rows, err := r.d.RelationPairRows(rel, pairs, nil, s.bind)
+	rows, err := r.pairRows(s, nil)
 	if err != nil {
 		return RelationStatement{}, err
 	}
@@ -859,7 +1007,7 @@ func (r relationRenderer) insertHead(pair newPair) string {
 	if r.hasTenant {
 		write(r.rel.TenantColumn, pair.tenant)
 	}
-	head := "INSERT INTO " + r.d.QuoteIdent(r.rel.JoinTable) + " (" + columnList(r.d.QuoteIdent, columns) + ") SELECT " + strings.Join(values, ", ")
+	head := r.withOwners() + "INSERT INTO " + r.d.QuoteIdent(r.rel.JoinTable) + " (" + columnList(r.d.QuoteIdent, columns) + ") SELECT " + strings.Join(values, ", ")
 	return head
 }
 

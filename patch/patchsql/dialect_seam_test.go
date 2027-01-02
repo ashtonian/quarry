@@ -15,6 +15,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter/filtersql"
+	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/jsonmerge"
 	"github.com/ashtonian/quarry/internal/patchtest"
 	"github.com/ashtonian/quarry/internal/sqlwrite"
@@ -189,6 +190,20 @@ func (providerDialect) RelationPairRows(_ *core.RelationSchema, pairs []core.Key
 	return rows, nil
 }
 
+func (providerDialect) RelationOwnerRows(rel *core.RelationSchema, owners dialect.OwnerRows, targets []core.Key, tenant *core.PairTenant, bind func(any) string) (core.PairRows, error) {
+	rows := core.PairRows{Targets: []string{"v.k"}, From: " FROM " + owners.Alias + ", targets(" + bind(len(targets)) + ")", Where: []string{"rows_ok"}}
+	for _, column := range rel.SourceColumns {
+		rows.Sources = append(rows.Sources, owners.Alias+"."+column)
+	}
+	if owners.At != nil {
+		rows.Where = append(rows.Where, owners.Alias+"."+owners.Position+" = at("+bind(owners.At)+")")
+	}
+	if tenant != nil {
+		rows.Tenant = "t." + bind(tenant.Value)
+	}
+	return rows, nil
+}
+
 // seamProfile leaves its labels out when they are empty.
 type seamProfile struct {
 	Labels map[string]string `json:"labels,omitempty"`
@@ -342,6 +357,36 @@ func TestRenderRelationOp_InsertsThroughTheDialect(t *testing.T) {
 	require.Len(t, stmts, 2)
 	assert.Equal(t, `DELETE FROM "widget_tags" AS "pairs__" WHERE likelihood(in(pairs__.widget_id, ?1), 0.000001) AND likely("pairs__"."tenant_id" = ?2) AND not_in(pairs__.tag_id, ?3)`, stmts[0].SQL)
 	assert.Equal(t, []any{1, tenant, 1}, stmts[0].Args)
+}
+
+// TestRenderRelations_OwnersFromSQL renders the statements of owners a query
+// returns: each opens with the query, under the source columns' names, and
+// reads the owners from it. Pairs name their owners by the position the query
+// gives, and the query takes no parameter.
+func TestRenderRelations_OwnersFromSQL(t *testing.T) {
+	rel := &core.RelationSchema{JoinTable: "stock_tags", SourceColumns: []string{"depot", "sku"}, TargetColumns: []string{"tag_id"}, OwnerKey: []string{"depot", "sku"},
+		SourceTypes: []core.TypeInfo{{Type: core.FieldTypeString}, {Type: core.FieldTypeInt, NumberKind: reflect.Int}}, TargetTypes: []core.TypeInfo{{Type: core.FieldTypeString}}}
+	d := newProviderDialect(t)
+
+	op := patch.RelationPatchOp{Field: "tags", Schema: rel, Verb: patch.RelationVerbReplace, Values: []any{"red", "blue"}}
+	stmts, err := patchsql.RenderRelationOp(op, d, nil, patchsql.RelationOptions{OwnerRows: "SELECT a, b FROM handed"})
+	require.NoError(t, err)
+	require.Len(t, stmts, 2)
+	assert.Equal(t, `WITH "quarry__owners" ("depot", "sku") AS (SELECT a, b FROM handed) DELETE FROM "stock_tags" AS "pairs__" WHERE ("pairs__"."depot", "pairs__"."sku") IN (SELECT "quarry__owners"."depot", "quarry__owners"."sku" FROM "quarry__owners") AND not_in(pairs__.tag_id, ?1)`, stmts[0].SQL)
+	assert.Equal(t, []any{2}, stmts[0].Args)
+	assert.Equal(t, `WITH "quarry__owners" ("depot", "sku") AS (SELECT a, b FROM handed) INSERT INTO "stock_tags" ("depot", "sku", "tag_id") SELECT quarry__owners.depot, quarry__owners.sku, v.k FROM quarry__owners, targets(?1) WHERE rows_ok ON CONFLICT DO NOTHING`, stmts[1].SQL)
+	assert.Equal(t, []any{2}, stmts[1].Args)
+
+	pairs := patch.RelationPairs{Field: "tags", Schema: rel, Targets: [][]any{{"red", "blue"}, nil, {"red"}}}
+	st, err := patchsql.RenderRelationPairs(pairs, d, patchsql.RelationOptions{OwnerRows: "SELECT n, a, b FROM handed"})
+	require.NoError(t, err)
+	assert.Equal(t, `WITH "quarry__owners" ("quarry__position", "depot", "sku") AS (SELECT n, a, b FROM handed) INSERT INTO "stock_tags" ("depot", "sku", "tag_id") SELECT quarry__owners.depot, quarry__owners.sku, v.k FROM quarry__owners, targets(?1) WHERE rows_ok AND quarry__owners.quarry__position = at(?2) ON CONFLICT DO NOTHING`, st.SQL)
+	assert.Equal(t, []any{3, []int64{0, 0, 2}}, st.Args)
+
+	pairs.Targets = [][]any{nil, nil}
+	st, err = patchsql.RenderRelationPairs(pairs, d, patchsql.RelationOptions{OwnerRows: "SELECT n, a, b FROM handed"})
+	require.NoError(t, err)
+	assert.Empty(t, st.SQL, "no pair needs no statement")
 }
 
 // TestRenderRelationPairs_InsertsEveryOwnersOwnTargets renders a create's

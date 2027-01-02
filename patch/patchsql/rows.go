@@ -60,8 +60,10 @@ type RowsStatement struct {
 // A row no other shares a form with is in no statement, nor is one the
 // database cannot write so (sqlwrite.Dialect.UpdateRows): Render renders its
 // own. Nor is a row whose update assigns nothing
-// (patch.ComposedPatch.Assigns). A row's preconditions and relation operations are
-// in no statement either, so a patch with any is an error.
+// (patch.ComposedPatch.Assigns). A row's relation operations are in no
+// statement, as they are in no Result of Render's: the caller runs them
+// (RenderRelationReplacePairs, RenderRelationOp). Its preconditions are in none
+// either, and a patch with any is an error.
 func RenderRows(rows []KeyedPatch, table RowsTable, dialect filtersql.Dialect, opts ...Option) ([]RowsStatement, error) {
 	d, err := sqlwrite.Of(dialect)
 	if err != nil {
@@ -135,9 +137,9 @@ func (r rowTexts) Placeholder(n int) string {
 
 // add sorts row, at position i, into the form its update has.
 func (b *rowsBuilder) add(i int, row KeyedPatch) error {
-	preconditions, relationOps := row.Patch.Preconditions(), row.Patch.RelationOps()
-	if len(preconditions) > 0 || len(relationOps) > 0 {
-		err := errors.New("patchsql: RenderRows renders no precondition or relation operation")
+	preconditions := row.Patch.Preconditions()
+	if len(preconditions) > 0 {
+		err := errors.New("patchsql: RenderRows renders no precondition")
 		return err
 	}
 	if !row.Patch.Assigns() {

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
@@ -119,7 +118,6 @@ func BuildFacetQuery(
 	for _, opt := range opts {
 		opt(&cfg)
 	}
-	cfg.related = cfg.related.at(time.Now().UTC())
 	facetQuery, err := buildFacetQuery(schema, dialect, filterWhere, filterArgs, facets, cfg)
 	return facetQuery, err
 }

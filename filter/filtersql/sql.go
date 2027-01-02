@@ -664,9 +664,8 @@ type RelationScope struct {
 	Related map[string]*filter.PolicyConstraints
 	// Now is the instant Related's relative-time tokens (`now-30d`)
 	// resolve against: the request's, so its page, count, facets and
-	// includes admit the same related rows. Zero is one reading per
-	// statement: the list's own instant (ListNow), the wall clock
-	// elsewhere.
+	// includes admit the same related rows. Zero is a list's own instant
+	// (ListNow); every other builder refuses a Related without it.
 	Now time.Time
 }
 
@@ -912,16 +911,6 @@ func WithRelationScope(s RelationScope) SQLBuilderOption {
 	return sqlBuilderOption
 }
 
-// checkStartParam refuses a negative placeholder offset: the first
-// placeholder, n+1, would be one no dialect numbers.
-func checkStartParam(n int) error {
-	if n < 0 {
-		err := fmt.Errorf("filter: start parameter %d is negative: the first placeholder is the offset plus one", n)
-		return err
-	}
-	return nil
-}
-
 // SQLBuilder generates parameterized SQL from a filter AST using a dialect.
 type SQLBuilder struct {
 	schema *filter.ResourceSchema
@@ -1033,11 +1022,15 @@ func (b *SQLBuilder) Build(ast *filter.FilterAST) (*filter.SQLResult, error) {
 
 // build is Build with the schema's computed columns read (ComputedSQL).
 func (b *SQLBuilder) build(ast *filter.FilterAST, exprs columnExprs) (*filter.SQLResult, error) {
-	err := checkStartParam(b.startParam)
+	err := dialect.CheckStartParam(b.startParam)
 	if err != nil {
 		return nil, err
 	}
 	err = b.scope.check()
+	if err != nil {
+		return nil, err
+	}
+	err = b.related.check()
 	if err != nil {
 		return nil, err
 	}
@@ -1047,7 +1040,6 @@ func (b *SQLBuilder) build(ast *filter.FilterAST, exprs columnExprs) (*filter.SQ
 	}
 	root := *b
 	root.exprs = exprs
-	root.related = b.related.at(time.Now().UTC())
 
 	filtered := ast.Root
 	if b.alias != "" && b.alias != b.schema.Name {

@@ -10,6 +10,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter/filtersql"
+	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/patchplan"
 	"github.com/ashtonian/quarry/internal/sqlwrite"
 	"github.com/ashtonian/quarry/patch"
@@ -83,7 +84,8 @@ type config struct {
 
 // WithStartParam offsets the SET clause's placeholders by n: the first is
 // n+1, as with filtersql.WithStartParam, so one zero-based offset composes
-// both builders. Default 0 (first placeholder $1).
+// both builders. Default 0 (first placeholder $1). A negative offset is an
+// error from Render.
 func WithStartParam(n int) Option {
 	option := func(c *config) { c.startParam = n }
 	return option
@@ -142,6 +144,10 @@ func newConfig(opts []Option) *config {
 
 // render is Render of plan, an update with preconditions, under cfg.
 func render(plan patchplan.Update, preconditions []patch.Precondition, d sqlwrite.Dialect, cfg *config) (*Result, error) {
+	err := dialect.CheckStartParam(cfg.startParam)
+	if err != nil {
+		return nil, err
+	}
 	b := &setBuilder{dialect: d, table: cfg.table, next: cfg.startParam + 1}
 	changes, err := b.columns(plan.Columns, cfg.changePredicate)
 	if err != nil {

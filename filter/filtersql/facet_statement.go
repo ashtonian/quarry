@@ -83,6 +83,11 @@ func checkFacetQuery(schema *filter.ResourceSchema, dialect Dialect, filterWhere
 		err = fmt.Errorf("BuildFacetQuery: %w", err)
 		return err
 	}
+	err = cfg.related.check()
+	if err != nil {
+		err = fmt.Errorf("BuildFacetQuery: %w", err)
+		return err
+	}
 	n := highestPlaceholder(dialect, filterWhere)
 	if n > len(filterArgs) {
 		err = fmt.Errorf("BuildFacetQuery: filterWhere names placeholder %d with %d arguments; number its placeholders from 1", n, len(filterArgs))

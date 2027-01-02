@@ -151,6 +151,12 @@ type Dialect interface {
 	// RelationRows renders its own: the pairs of owners that each relate
 	// their own targets, which a create writes.
 	RelationPairRows(rel *core.RelationSchema, pairs []core.Key, tenant *core.PairTenant, bind func(any) string) (core.PairRows, error)
+	// RelationOwnerRows renders the rows an insert into rel.JoinTable
+	// selects for owners the statement already reads as rows: each with
+	// every one of targets, keys of rel.TargetColumns, or with its own
+	// (dialect.OwnerRows.At). The targets bind as one set whatever its size,
+	// read back as RelationRows reads values.
+	RelationOwnerRows(rel *core.RelationSchema, owners dialect.OwnerRows, targets []core.Key, tenant *core.PairTenant, bind func(any) string) (core.PairRows, error)
 
 	// InsertRows is what an INSERT INTO table (columns, then a column per
 	// exprs) writes, its text the same whatever the rows hold: rows of a

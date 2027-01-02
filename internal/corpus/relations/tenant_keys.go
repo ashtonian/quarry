@@ -89,6 +89,25 @@ func relationWritesATenantHeldInTheOwnersKey(t *testing.T, engine kit.Engine) {
 		_, err = db.ExecContext(t.Context(), stmts[0].SQL, stmts[0].Args...)
 		require.NoError(t, err, stmts[0].SQL)
 		assert.Equal(t, []string{"t1/n/first", "t1/s/both", "t1/s/new", "t1/s/old", "t2/s/old"}, sharedPairs(t, db, "shared_site_labels", "label"))
+
+		// So are those of the owners a query returns, every tenant's among them.
+		opts := patchsql.RelationOptions{TenantValue: "t1", Owner: patchsql.RelationOwner{Tenant: "tenant_id"}, OwnerRows: "SELECT tenant_id, id FROM shared_sites WHERE id = 's'"}
+		for _, tc := range []struct {
+			verb   patch.RelationVerb
+			values []any
+			want   []string
+		}{
+			{patch.RelationVerbAdd, []any{"read"}, []string{"t1/n/first", "t1/s/both", "t1/s/new", "t1/s/old", "t1/s/read", "t2/s/old"}},
+			{patch.RelationVerbReplace, nil, []string{"t1/n/first", "t2/s/old"}},
+		} {
+			op.Verb, op.Values = tc.verb, tc.values
+			stmts, err = patchsql.RenderRelationOp(op, b.Typed(t, db).Dialect, nil, opts)
+			require.NoError(t, err)
+			require.Len(t, stmts, 1)
+			_, err = db.ExecContext(t.Context(), stmts[0].SQL, stmts[0].Args...)
+			require.NoError(t, err, stmts[0].SQL)
+			assert.Equal(t, tc.want, sharedPairs(t, db, "shared_site_labels", "label"), tc.verb)
+		}
 	})
 }
 

@@ -160,7 +160,7 @@ A table may take any name, among them the names an include's, an expansion's or 
 
 The names are compared in any case, as SQLite compares names, and on CockroachDB they are chosen apart from every table its catalog holds too. A name a table takes is suffixed (`j_1` beside a table named `j`) ([`Expand_TablesNamedAsAliases`, `Expand_PolicyTablesNamedAsAliases`](../../internal/corpus/relations/expand_names.go), [`Facet_TablesNamedAsAliases`](../../internal/corpus/reads/facet_names.go)). A relation a policy reads within the statement is aliased apart from them in turn.
 
-A CTE hides a table of its name from all of the statement, raw SQL it carries included. So a CTE's name also begins with `quarry__`: SQLite's owners (`quarry__owners`), CockroachDB's arrays of each owner's pairs (`quarry__kept`), a facet query's filtered rows (`quarry__base`). A computed column (`ReadExpr`), a raw policy or a `filtersql.WithFacetFrom` clause that reads a table no relation names should not name one beginning with `quarry__`.
+A CTE hides a table of its name from all of the statement, raw SQL it carries included. So a CTE's name also begins with `quarry__`: SQLite's owners (`quarry__owners`), CockroachDB's arrays of each owner's pairs (`quarry__kept`), the owners a relation's write reads from a query (`patchsql.RelationOptions.OwnerRows`, `quarry__owners`), a facet query's filtered rows (`quarry__base`). A computed column (`ReadExpr`), a raw policy or a `filtersql.WithFacetFrom` clause that reads a table no relation names should not name one beginning with `quarry__`.
 
 ## Choosing
 

@@ -303,8 +303,7 @@ func columnName(op *PatchOperation) (string, error) {
 	if schema != nil && schema.SQLColumn != "" {
 		return schema.SQLColumn, nil
 	}
-	// The request's path text is never a SQL identifier.
-	err := fmt.Errorf("path %s: %w", op.Path, ErrSQLColumnMissing)
+	err := noColumn(op.Path)
 	return "", err
 }
 

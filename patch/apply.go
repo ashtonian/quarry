@@ -519,7 +519,7 @@ func (w *workingCopy) own(p reflect.Value) error {
 // add or remove (no nested paths, merge objects, move, copy or test),
 // ordinary scalar merge patches included.
 func canApplyDirect(parsed *ParsedPatch) bool {
-	for _, op := range parsed.operations {
+	for _, op := range parsed.inOrder() {
 		if op.Op != PatchOpReplace && op.Op != PatchOpRemove && op.Op != PatchOpAdd {
 			return false
 		}
@@ -540,7 +540,7 @@ func canApplyDirect(parsed *ParsedPatch) bool {
 // serialization.
 func (a *applier) applyDirect(parsed *ParsedPatch, target reflect.Value) error {
 	out := newWorkingCopy(target)
-	for _, op := range parsed.operations {
+	for _, op := range parsed.inOrder() {
 		tokens, err := core.ParsePointer(op.Path)
 		if err != nil || len(tokens) != 1 {
 			err = fmt.Errorf("patch: direct apply: path %q is not a top-level field", op.Path)
@@ -788,13 +788,13 @@ func dropEmptiedAt(doc map[string]any, path string, emptiable [][]string) error 
 // operations after it. Every other field keeps its value, neither encoded
 // nor decoded.
 func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error {
-	doc, err := a.document(target, parsed.operations)
+	ops := parsed.inOrder()
+	doc, err := a.document(target, ops)
 	if err != nil {
 		return err
 	}
 	out := newWorkingCopy(target)
 
-	ops := parsed.operations
 	run := &jsonPatchRun{operations: ops, copyBudget: a.copyBudget}
 	for i := 0; i < len(ops); {
 		op := ops[i]
@@ -934,7 +934,7 @@ func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error
 
 	storage := make(map[string]core.SQLType)
 	var names []string
-	for _, op := range parsed.operations {
+	for _, op := range parsed.inOrder() {
 		if op.Op == PatchOpTest || op.changesMembership() {
 			continue
 		}

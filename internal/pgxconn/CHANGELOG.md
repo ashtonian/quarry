@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.44.0](https://github.com/ashtonian/quarry/compare/internal/pgxconn/v0.43.0...internal/pgxconn/v0.44.0) (2027-01-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* on PostgreSQL and CockroachDB, a write in a caller's transaction that fails in Go once the database has run it now leaves that transaction aborted, where it was left usable. That is a stored value a field cannot hold, or a type's decoder or an observer that panics. Nothing the transaction wrote is kept: roll it back. A write the database refuses, and one that reaches no row, still leave it usable.
+* on PostgreSQL and CockroachDB a write whose returned row cannot be read, or whose connection is lost while its last statement runs, fails with quarry.ErrCommitUnknown and may have been applied. A panic while such a row is read no longer rolls the write back.
+* quarrypgx.Open, quarrycrdb.Open and each package's Choice take OpenOption, which every Option is, so a []Option no longer passes as their variadic argument. They refuse a DSN that carries connect_timeout, default_query_exec_mode, statement_cache_capacity or description_cache_capacity, and a connect_timeout from PGCONNECT_TIMEOUT or a service file: use the setting of the same name.
+* quarryplan.UpdateBatchChunk has no Owner. The writes are UpdateBatchPlan.Owners, each with the keys it writes, and go after every chunk's Current.
+* on PostgreSQL and CockroachDB a write of a timestamp that its column would round past the year 9999, or of a time of day that its column would round to 24:00:00, fails with E2138 (422). The timestamp was stored before, and every later answer that held its row was a 500.
+* **core:** declaring a resource fails for a tag that had no effect. Remove the tag, or move it to the field that reads it. This covers the members of stored documents and hidden, embedded and unexported fields, `filter_ops` without `filter`, `patch_ops` without a write capability, `relation_name` without `relation`, and `geo_*` without `geo`. Name a key that another library reads with core.WithForeignTagKeys. A struct used both as a row and as the type of a document in another row is refused there for its row tags: give the document a type of its own, or tag the field that holds it `quarry:"-"`.
+* **patch:** an array_append, an add or a replace at an array's index, and a copy or a move below a field are refused with E2077 for a value the destination's enum, bounds or required tags refuse. A refused member of an appended element is at /steps/-/name, which was /steps/name, and a refused copy or move reads "invalid value for path", as an add's refusal does. A move to a location below its source is refused with E2075.
+* a field a patch writes whose type holds, in a map by value, a type that writes its JSON through a method of its pointer (map[string]big.Int) fails New. Hold a pointer, or declare the method on the value. A document's missing member of a type that cannot read what such a method writes for its zero value is E2077, as it is for a method of the value.
+
+### Features
+
+* configure pgx's pools, execution mode and connections through Open ([#264](https://github.com/ashtonian/quarry/issues/264)) ([4320644](https://github.com/ashtonian/quarry/commit/4320644062064a42c386cdaee01517bee67aad33))
+
+
+### Bug Fixes
+
+* **core:** refuse a tag that is not read where it is written ([#216](https://github.com/ashtonian/quarry/issues/216)) ([45bdcba](https://github.com/ashtonian/quarry/commit/45bdcba493d530cbbcb59d98011ef0a28557933a)), refs [#208](https://github.com/ashtonian/quarry/issues/208)
+* **patch:** hold a value appended, written at an index or copied to its tags ([#216](https://github.com/ashtonian/quarry/issues/216)) ([45bdcba](https://github.com/ashtonian/quarry/commit/45bdcba493d530cbbcb59d98011ef0a28557933a)), refs [#211](https://github.com/ashtonian/quarry/issues/211)
+* refuse writes no answer can carry, and tags quarry does not read ([#216](https://github.com/ashtonian/quarry/issues/216)) ([45bdcba](https://github.com/ashtonian/quarry/commit/45bdcba493d530cbbcb59d98011ef0a28557933a)), refs [#198](https://github.com/ashtonian/quarry/issues/198) [#200](https://github.com/ashtonian/quarry/issues/200) [#210](https://github.com/ashtonian/quarry/issues/210)
+* resolve upserts on conflicting NULLs, and answer values past PostgreSQL's size limits ([#214](https://github.com/ashtonian/quarry/issues/214)) ([9c330a0](https://github.com/ashtonian/quarry/commit/9c330a0ecc8aa1b1fb839c27d6a2e59760b31f15)), refs [#202](https://github.com/ashtonian/quarry/issues/202) [#203](https://github.com/ashtonian/quarry/issues/203)
+* write a value by the method of its pointer wherever it is encoded ([#216](https://github.com/ashtonian/quarry/issues/216)) ([45bdcba](https://github.com/ashtonian/quarry/commit/45bdcba493d530cbbcb59d98011ef0a28557933a)), refs [#209](https://github.com/ashtonian/quarry/issues/209)
+
+
+### Performance Improvements
+
+* read a page and its relations in one round trip ([#287](https://github.com/ashtonian/quarry/issues/287)) ([e34a6ac](https://github.com/ashtonian/quarry/commit/e34a6ac341921dc347b014c18e8d7f409f8f7126)), refs [#237](https://github.com/ashtonian/quarry/issues/237)
+* read UUIDs, dates, times, intervals, addresses and decimals from their binary values ([#277](https://github.com/ashtonian/quarry/issues/277)) ([f2e0c3c](https://github.com/ashtonian/quarry/commit/f2e0c3c08fdc40437bf9286327d0c949e130db73)), refs [#238](https://github.com/ashtonian/quarry/issues/238)
+* send a batch's dates, times and intervals in binary on PostgreSQL ([#252](https://github.com/ashtonian/quarry/issues/252)) ([108edf0](https://github.com/ashtonian/quarry/commit/108edf0c1f3640292fb3329ea5c9bd22bb83a81d)), refs [#232](https://github.com/ashtonian/quarry/issues/232)
+* send a write's COMMIT with its last statement on PostgreSQL and CockroachDB ([#263](https://github.com/ashtonian/quarry/issues/263)) ([23b39a3](https://github.com/ashtonian/quarry/commit/23b39a38e8481013ce78e2ed458782b11496d6d9)), refs [#233](https://github.com/ashtonian/quarry/issues/233)
+* send a write's statements in one round trip ([#292](https://github.com/ashtonian/quarry/issues/292)) ([42a5bbe](https://github.com/ashtonian/quarry/commit/42a5bbe79ae0b564469c8d04c314ac32d101bd55)), refs [#237](https://github.com/ashtonian/quarry/issues/237)
+* write batches from typed values, and read by a column's own type ([#234](https://github.com/ashtonian/quarry/issues/234)) ([54d0d09](https://github.com/ashtonian/quarry/commit/54d0d09300f5f1988a3c28e4fad2cdbbe4f0033a)), refs [#231](https://github.com/ashtonian/quarry/issues/231) [#232](https://github.com/ashtonian/quarry/issues/232)
+
 ## [0.43.0](https://github.com/ashtonian/quarry/compare/internal/pgxconn/v0.42.0...internal/pgxconn/v0.43.0) (2026-12-31)
 
 

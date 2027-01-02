@@ -1,12 +1,12 @@
 {
-  ".": "0.43.0",
-  "quarrypgx": "0.43.0",
-  "quarrycrdb": "0.43.0",
-  "internal/pgxconn": "0.43.0",
-  "quarrysql": "0.43.0",
-  "quarryslog": "0.43.0",
-  "quarryprom": "0.43.0",
-  "quarryotel": "0.43.0",
-  "client": "0.43.0",
-  "client/quarryclient": "0.43.0"
+  ".": "0.44.0",
+  "quarrypgx": "0.44.0",
+  "quarrycrdb": "0.44.0",
+  "internal/pgxconn": "0.44.0",
+  "quarrysql": "0.44.0",
+  "quarryslog": "0.44.0",
+  "quarryprom": "0.44.0",
+  "quarryotel": "0.44.0",
+  "client": "0.44.0",
+  "client/quarryclient": "0.44.0"
 }

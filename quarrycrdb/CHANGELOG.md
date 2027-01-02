@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.44.0](https://github.com/ashtonian/quarry/compare/quarrycrdb/v0.43.0...quarrycrdb/v0.44.0) (2027-01-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* on PostgreSQL and CockroachDB a write whose returned row cannot be read, or whose connection is lost while its last statement runs, fails with quarry.ErrCommitUnknown and may have been applied. A panic while such a row is read no longer rolls the write back.
+* quarrypgx.Open, quarrycrdb.Open and each package's Choice take OpenOption, which every Option is, so a []Option no longer passes as their variadic argument. They refuse a DSN that carries connect_timeout, default_query_exec_mode, statement_cache_capacity or description_cache_capacity, and a connect_timeout from PGCONNECT_TIMEOUT or a service file: use the setting of the same name.
+* quarryplan.UpdateBatchChunk has no Owner. The writes are UpdateBatchPlan.Owners, each with the keys it writes, and go after every chunk's Current.
+* **patch:** patch.BuildPatchSQL and ComposedPatch.SQL are replaced by patch.ComposePatch followed by patchsql.Render, in the new package github.com/ashtonian/quarry/patch/patchsql. WithStartParam, WithTable, WithChangePredicate, ColumnAssignment, RelationOwner, RenderRelationOp, RenderRelationPairs and RenderPreconditions move there under the same names. PatchSQLResult is patchsql.Result, without RelationOps and Preconditions, which are methods of the composed update, and without Empty, which is an empty SetClause and no RelationOps. RenderRelationOpOptions is patchsql.RelationOptions, RenderedRelationStatement is patchsql.RelationStatement, and PatchSQLOption is patch.ComposeOption or patchsql.Option.
+
+### Features
+
+* configure pgx's pools, execution mode and connections through Open ([#264](https://github.com/ashtonian/quarry/issues/264)) ([4320644](https://github.com/ashtonian/quarry/commit/4320644062064a42c386cdaee01517bee67aad33))
+* **patch:** render a patch's SQL in a package of its own ([#227](https://github.com/ashtonian/quarry/issues/227)) ([43899a9](https://github.com/ashtonian/quarry/commit/43899a999d3a69f8ba41a2e30c245c0d2c0f05c4)), refs [#166](https://github.com/ashtonian/quarry/issues/166)
+* **quarrybind:** generate random UUIDv4 keys, for CockroachDB ([#274](https://github.com/ashtonian/quarry/issues/274)) ([be709fa](https://github.com/ashtonian/quarry/commit/be709fae560b03901dd3d695bd73731a5024445b))
+
+
+### Bug Fixes
+
+* refuse nil values where they are given, and bound what the key validator pools ([#273](https://github.com/ashtonian/quarry/issues/273)) ([5fb8d17](https://github.com/ashtonian/quarry/commit/5fb8d1778e4906734113df0268bd50d02f39340e))
+
+
+### Performance Improvements
+
+* read a page and its relations in one round trip ([#287](https://github.com/ashtonian/quarry/issues/287)) ([e34a6ac](https://github.com/ashtonian/quarry/commit/e34a6ac341921dc347b014c18e8d7f409f8f7126)), refs [#237](https://github.com/ashtonian/quarry/issues/237)
+* read UUIDs, dates, times, intervals, addresses and decimals from their binary values ([#277](https://github.com/ashtonian/quarry/issues/277)) ([f2e0c3c](https://github.com/ashtonian/quarry/commit/f2e0c3c08fdc40437bf9286327d0c949e130db73)), refs [#238](https://github.com/ashtonian/quarry/issues/238)
+* send a write's COMMIT with its last statement on PostgreSQL and CockroachDB ([#263](https://github.com/ashtonian/quarry/issues/263)) ([23b39a3](https://github.com/ashtonian/quarry/commit/23b39a38e8481013ce78e2ed458782b11496d6d9)), refs [#233](https://github.com/ashtonian/quarry/issues/233)
+* send a write's statements in one round trip ([#292](https://github.com/ashtonian/quarry/issues/292)) ([42a5bbe](https://github.com/ashtonian/quarry/commit/42a5bbe79ae0b564469c8d04c314ac32d101bd55)), refs [#237](https://github.com/ashtonian/quarry/issues/237)
+* write batches from typed values, and read by a column's own type ([#234](https://github.com/ashtonian/quarry/issues/234)) ([54d0d09](https://github.com/ashtonian/quarry/commit/54d0d09300f5f1988a3c28e4fad2cdbbe4f0033a)), refs [#231](https://github.com/ashtonian/quarry/issues/231) [#232](https://github.com/ashtonian/quarry/issues/232)
+
 ## [0.43.0](https://github.com/ashtonian/quarry/compare/quarrycrdb/v0.42.0...quarrycrdb/v0.43.0) (2026-12-31)
 
 

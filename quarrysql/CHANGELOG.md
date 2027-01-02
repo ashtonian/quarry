@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.44.0](https://github.com/ashtonian/quarry/compare/quarrysql/v0.43.0...quarrysql/v0.44.0) (2027-01-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* **quarrysql:** NewDriver takes the place of RegisterOn. A caller that used RegisterOn ignores the first result. Open and Choice take an OpenOption, which an Option is, so only a []Option spread into them has to become a []OpenOption.
+* **quarrysql:** Open refuses a DSN that sets one of these, such as _journal_mode or _pragma=synchronous(1). Use the Config setting of the same name. journal_mode takes no "off", which keeps nothing to undo a refused write with. NewConnector and a database given to New still take them in the DSN.
+* **quarrysql:** quarrysql.Open refuses a DSN that carries _foreign_keys, _fk, _query_only, or a _pragma of busy_timeout, foreign_keys or query_only in either form, a _pragma value with a ; in it, and cache=shared with max_open_conns above 1 on a name that is not a file: URI. Use the busy_timeout, no_foreign_keys and reader_max_open_conns settings, one _pragma for each PRAGMA, and file::memory:?cache=shared.
+* quarryplan.UpdateBatchChunk has no Owner. The writes are UpdateBatchPlan.Owners, each with the keys it writes, and go after every chunk's Current.
+* **patch:** patch.BuildPatchSQL and ComposedPatch.SQL are replaced by patch.ComposePatch followed by patchsql.Render, in the new package github.com/ashtonian/quarry/patch/patchsql. WithStartParam, WithTable, WithChangePredicate, ColumnAssignment, RelationOwner, RenderRelationOp, RenderRelationPairs and RenderPreconditions move there under the same names. PatchSQLResult is patchsql.Result, without RelationOps and Preconditions, which are methods of the composed update, and without Empty, which is an empty SetClause and no RelationOps. RenderRelationOpOptions is patchsql.RelationOptions, RenderedRelationStatement is patchsql.RelationStatement, and PatchSQLOption is patch.ComposeOption or patchsql.Option.
+
+### Features
+
+* **patch:** render a patch's SQL in a package of its own ([#227](https://github.com/ashtonian/quarry/issues/227)) ([43899a9](https://github.com/ashtonian/quarry/commit/43899a999d3a69f8ba41a2e30c245c0d2c0f05c4)), refs [#166](https://github.com/ashtonian/quarry/issues/166)
+* **quarrysql:** open a database on a driver of the application's own ([#285](https://github.com/ashtonian/quarry/issues/285)) ([85961d1](https://github.com/ashtonian/quarry/commit/85961d14977a88d83dabe4a1ef3cf13baed064d2))
+* **quarrysql:** set the journal mode, synchronous and the caches through Open ([#283](https://github.com/ashtonian/quarry/issues/283)) ([9f5ff98](https://github.com/ashtonian/quarry/commit/9f5ff98b4337e89e52d5a3a9eec86d906d6ca4d5))
+
+
+### Bug Fixes
+
+* **quarrysql:** hold what Open sets against every spelling in the DSN ([#254](https://github.com/ashtonian/quarry/issues/254)) ([0b846a6](https://github.com/ashtonian/quarry/commit/0b846a6724ee4c2736abe7a4fcb781259c51b3d4))
+* refuse nil values where they are given, and bound what the key validator pools ([#273](https://github.com/ashtonian/quarry/issues/273)) ([5fb8d17](https://github.com/ashtonian/quarry/commit/5fb8d1778e4906734113df0268bd50d02f39340e))
+
+
+### Performance Improvements
+
+* read documents in place, and change many rows' memberships at once ([#213](https://github.com/ashtonian/quarry/issues/213)) ([83fd45e](https://github.com/ashtonian/quarry/commit/83fd45e7f5a5dbbc800d6d1d55d3a952df3932d8)), refs [#189](https://github.com/ashtonian/quarry/issues/189)
+* write batches from typed values, and read by a column's own type ([#234](https://github.com/ashtonian/quarry/issues/234)) ([54d0d09](https://github.com/ashtonian/quarry/commit/54d0d09300f5f1988a3c28e4fad2cdbbe4f0033a)), refs [#231](https://github.com/ashtonian/quarry/issues/231) [#232](https://github.com/ashtonian/quarry/issues/232)
+
 ## [0.43.0](https://github.com/ashtonian/quarry/compare/quarrysql/v0.42.0...quarrysql/v0.43.0) (2026-12-31)
 
 
